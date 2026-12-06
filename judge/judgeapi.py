@@ -57,7 +57,8 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
     from .models import ContestSubmission, Submission, SubmissionTestCase
 
     updates = {'time': None, 'memory': None, 'points': None, 'result': None, 'case_points': 0, 'case_total': 0,
-               'error': None, 'rejudged_date': timezone.now() if rejudge or batch_rejudge else None, 'status': 'QU'}
+               'error': None, 'judged_date': None,
+               'rejudged_date': timezone.now() if rejudge or batch_rejudge else None, 'status': 'QU'}
     try:
         # This is set proactively; it might get unset in judgecallback's on_grading_begin if the problem doesn't
         # actually have pretests stored on the judge.
@@ -104,11 +105,11 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
         })
     except BaseException:
         logger.exception('Failed to send request to judge')
-        Submission.objects.filter(id=submission.id).update(status='IE', result='IE')
+        Submission.objects.filter(id=submission.id).update(status='IE', result='IE', judged_date=timezone.now())
         success = False
     else:
         if response['name'] != 'submission-received' or response['submission-id'] != submission.id:
-            Submission.objects.filter(id=submission.id).update(status='IE', result='IE')
+            Submission.objects.filter(id=submission.id).update(status='IE', result='IE', judged_date=timezone.now())
         _post_update_submission(submission)
         success = True
     return success
@@ -132,6 +133,7 @@ def abort_submission(submission):
     # This defaults to true, so that in the case the JudgeList fails to remove the submission from the queue,
     # and returns a bad-request, the submission is not falsely shown as "Aborted" when it will still be judged.
     if not response.get('judge-aborted', True):
-        Submission.objects.filter(id=submission.id).update(status='AB', result='AB', points=0)
+        Submission.objects.filter(id=submission.id).update(status='AB', result='AB', points=0,
+                                                           judged_date=timezone.now())
         event.post('sub_%s' % Submission.get_id_secret(submission.id), {'type': 'aborted'})
         _post_update_submission(submission, done=True)
