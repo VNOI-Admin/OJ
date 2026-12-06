@@ -11,9 +11,9 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from judge.feed import AtomBlogFeed, AtomCommentFeed, AtomProblemFeed, BlogFeed, CommentFeed, ProblemFeed
 from judge.sitemap import sitemaps
-from judge.views import TitledTemplateView, api, blog, comment, contests, language, license, mailgun, notification, \
-    organization, preview, problem, problem_download, problem_manage, ranked_submission, register, stats, status, \
-    submission, tasks, ticket, two_factor, user, widgets
+from judge.views import TitledTemplateView, api, blog, comment, contests, icpc, language, license, mailgun, \
+    notification, organization, preview, problem, problem_download, problem_manage, ranked_submission, register, \
+    stats, status, submission, tasks, ticket, two_factor, user, widgets
 from judge.views.magazine import MagazinePage
 from judge.views.misc_config import MiscConfigEdit
 from judge.views.problem_data import ProblemDataView, ProblemSubmissionDiff, \
@@ -97,7 +97,7 @@ def paged_list_view(view, name):
 
 
 urlpatterns = [
-    path('', blog.PostList.as_view(template_name='home.html', title=_('Home')), kwargs={'page': 1}, name='home'),
+    path('', contests.ContestList.as_view(), name='home'),
     path('500/', exception),
     path('admin/', admin.site.urls),
     path('i18n/', include('django.conf.urls.i18n')),
@@ -190,6 +190,9 @@ urlpatterns = [
     path('set-theme/', user.set_theme, name='set_theme'),
     path('data/prepare/', user.UserPrepareData.as_view(), name='user_prepare_data'),
     path('data/download/', user.UserDownloadData.as_view(), name='user_download_data'),
+    path('bulk/create/', user.BulkUserCreate.as_view(), name='bulk_user_create'),
+    path('bulk/result/<str:task_id>/', user.BulkUserResult.as_view(), name='bulk_user_result'),
+    path('bulk/send-account/', user.SendAccount.as_view(), name='send_account'),
     path('user/<str:user>', include([
         path('', user.UserAboutPage.as_view(), name='user_page'),
         path('/ban', user.UserBan.as_view(), name='user_ban'),
@@ -265,6 +268,7 @@ urlpatterns = [
         path('/participation/disqualify', contests.ContestParticipationDisqualify.as_view(),
              name='contest_participation_disqualify'),
         path('/balloons', contests.ContestBalloons.as_view(), name='contest_balloons'),
+        path('/helper', contests.ContestHelper.as_view(), name='contest_helper'),
 
         path('/', lambda _, contest: HttpResponsePermanentRedirect(reverse('contest_view', args=[contest]))),
     ])),
@@ -337,6 +341,8 @@ urlpatterns = [
 
     path('runtimes/', language.LanguageList.as_view(), name='runtime_list'),
     path('runtimes/matrix/', status.version_matrix, name='version_matrix'),
+    path('api/v2/submit/<str:problem>', api.api_v2.APISubmit.as_view(), name='api_submit'),
+    path('api/v2/language/table', api.api_v2.APILanguageTable.as_view(), name='api_language_table'),
     path('status/', status.status_all, name='status_all'),
     path('status/oj/', status.status_oj, name='status_oj'),
 
@@ -450,6 +456,11 @@ urlpatterns = [
         path('progress', tasks.demo_progress),
     ])),
 
+    path('icpc/job/', include([
+        path('', icpc.ICPCJobView.as_view(), name='icpc_job'),
+        path('<slug:task_id>', icpc.icpc_job_status, name='icpc_job_status'),
+    ])),
+
     path('magazine/', MagazinePage.as_view(), name='magazine'),
 
     path('misc_config/', MiscConfigEdit.as_view(), name='misc_config'),
@@ -489,6 +500,15 @@ if settings.VNOJ_ENABLE_SYNC_API:
                 name='api_contest_sync_submissions',
             ),
         ])),
+    )
+    # CLICS Contest API event feed for the ICPC live overlay (live-v3 `clics` plugin).
+    # live-v3 settings: source = "<site>/api/clics", contestId = "<contest key>".
+    urlpatterns.append(
+        path(
+            'api/clics/contests/<str:contest_code>/event-feed',
+            api.api_v2.APIContestClicsEventFeed.as_view(),
+            name='api_contest_clics_event_feed',
+        ),
     )
 
 try:

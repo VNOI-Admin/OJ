@@ -73,12 +73,13 @@ def fill_problem(contest: Contest, root: ET.Element) -> Dict[int, int]:
 def fill_team(contest: Contest, root: ET.Element) -> Dict[int, int]:
     teams = contest.users.filter(virtual=0).select_related('user', 'user__user')
     team_index = {}
-    for id, participation in enumerate(teams, start=1):
+    for participation in teams:
         profile = participation.user
         user = profile.user
         team = ET.SubElement(root, 'team')
         team.tail = '\n'
-        ET.SubElement(team, 'id').text = str(id)
+        team_id = str(profile.notes)
+        ET.SubElement(team, 'id').text = str(team_id)
         ET.SubElement(team, 'external-id').text = str(user.id)
         ET.SubElement(team, 'name').text = user.first_name or profile.display_name
         ET.SubElement(team, 'nationality').text = 'VNM'
@@ -86,7 +87,7 @@ def fill_team(contest: Contest, root: ET.Element) -> Dict[int, int]:
         org = profile.organization
         ET.SubElement(team, 'university').text = org.name if org else ''
 
-        team_index[user.id] = id
+        team_index[user.id] = team_id
 
     return team_index
 
@@ -96,6 +97,7 @@ def fill_run(contest: Contest, root: ET.Element, problem_index: Dict[int, int], 
     for contest_sub in ContestSubmission.objects.filter(participation__contest=contest, participation__virtual=0) \
                                         .exclude(submission__result__isnull=True) \
                                         .exclude(submission__result__in=['IE', 'CE']) \
+                                        .order_by('submission__date', 'submission_id') \
                                         .select_related('submission', 'submission__problem',
                                                         'submission__language', 'submission__user__user'):
         run = ET.SubElement(root, 'run')
@@ -127,6 +129,38 @@ def fill_finalized(contest: Contest, root: ET.Element, last_medals: List[int]):
     ET.SubElement(finalized, 'timestamp').text = str(timezone.now().timestamp())
 
 
+def build_event_feed(contest: Contest, last_medals: List[int]) -> ET.Element:
+    # Create root element
+    root = ET.Element('contest')
+    root.text = '\n'
+
+    # Contest information
+    fill_info(contest, root)
+
+    # Programming languages
+    fill_language(contest, root)
+
+    # Regions
+    fill_region(contest, root)
+
+    # Judgement (AC, WA, etc.)
+    fill_judgement(contest, root)
+
+    # Problems
+    problem_index = fill_problem(contest, root)
+
+    # Teams
+    team_index = fill_team(contest, root)
+
+    # Runs (i.e. submissions)
+    fill_run(contest, root, problem_index, team_index)
+
+    # Contest finalization information
+    fill_finalized(contest, root, last_medals)
+
+    return root
+
+
 class Command(BaseCommand):
     help = 'export CLICS XML Event Feed for use in other tools (e.g. ICPC Resolver)'
 
@@ -155,34 +189,6 @@ class Command(BaseCommand):
         # Force using English
         translation.activate('en')
 
-        # Create root element
-        root = ET.Element('contest')
-        root.text = '\n'
-
-        # Contest information
-        fill_info(contest, root)
-
-        # Programming languages
-        fill_language(contest, root)
-
-        # Regions
-        fill_region(contest, root)
-
-        # Judgement (AC, WA, etc.)
-        fill_judgement(contest, root)
-
-        # Problems
-        problem_index = fill_problem(contest, root)
-
-        # Teams
-        team_index = fill_team(contest, root)
-
-        # Runs (i.e. submissions)
-        fill_run(contest, root, problem_index, team_index)
-
-        # Contest finalization information
-        fill_finalized(contest, root, last_medals)
-
         # Write to output file
-        tree = ET.ElementTree(root)
+        tree = ET.ElementTree(build_event_feed(contest, last_medals))
         tree.write(output_file, encoding='utf-8', xml_declaration=True)

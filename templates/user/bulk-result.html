@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block js_media %}
+    <script type="text/javascript" src="{{ static('vnoj/xlsx/xlsx.full.min.js') }}"></script>
+    <script type="text/javascript">
+        document.addEventListener('DOMContentLoaded', function () {
+            var table = document.getElementById('bulk-result-table');
+            var tokenToggle = document.getElementById('bulk-include-token');
+
+            function buildRows() {
+                var keys = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.dataset.key; });
+                var skip = tokenToggle && !tokenToggle.checked ? keys.indexOf('api_token') : -1;
+                function keep(_, i) { return i !== skip; }
+                var rows = [keys.filter(keep)];
+                table.querySelectorAll('tbody tr').forEach(function (tr) {
+                    rows.push(Array.prototype.map.call(tr.cells, function (td) { return td.textContent; }).filter(keep));
+                });
+                return rows;
+            }
+
+            if (tokenToggle) {
+                var syncTokenColumn = function () { table.classList.toggle('hide-api-token', !tokenToggle.checked); };
+                tokenToggle.addEventListener('change', syncTokenColumn);
+                syncTokenColumn();
+            }
+            function buildCsv() {
+                return buildRows().map(function (r) {
+                    return r.map(function (v) {
+                        v = v == null ? '' : String(v);
+                        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+                    }).join(',');
+                }).join('\r\n');
+            }
+            document.getElementById('bulk-download-csv').addEventListener('click', function () {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([buildCsv()], {type: 'text/csv'}));
+                a.download = 'bulk_users.csv';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(a.href);
+            });
+            document.getElementById('bulk-download-xlsx').addEventListener('click', function () {
+                var wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildRows()), 'Users');
+                XLSX.writeFile(wb, 'bulk_users.xlsx');
+            });
+            document.getElementById('bulk-copy').addEventListener('click', function () {
+                var btn = this, original = btn.textContent;
+                navigator.clipboard.writeText(buildCsv()).then(function () {
+                    btn.textContent = '{{ _('Copied!') }}';
+                    setTimeout(function () { btn.textContent = original; }, 1500);
+                });
+            });
+        });
+    </script>
+{% endblock %}
+
+{% block media %}
+    <style>
+        #bulk-result-table.hide-api-token [data-key="api_token"] { display: none; }
+        .bulk-result-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .bulk-result-actions .button { margin: 0; }
+        .bulk-result-actions label { display: flex; align-items: center; gap: 5px; cursor: pointer; margin: 0 8px 0 0; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <div class="alert alert-success">{{ _('Users created:') }} {{ users|length }}</div>
+
+    <p class="bulk-result-actions">
+        {% if 'api_token' in columns %}
+            <label>
+                <input type="checkbox" id="bulk-include-token" checked>
+                {{ _('Include API token') }}
+            </label>
+        {% endif %}
+        <button type="button" class="button" id="bulk-download-csv">{{ _('Download CSV') }}</button>
+        <button type="button" class="button" id="bulk-download-xlsx">{{ _('Download Excel') }}</button>
+        <button type="button" class="button" id="bulk-copy">{{ _('Copy to clipboard') }}</button>
+        <a class="button" href="{{ url('bulk_user_create') }}">{{ _('Create more') }}</a>
+        <a class="button" href="{{ url('send_account') }}">{{ _('Send account emails') }}</a>
+    </p>
+
+    <table id="bulk-result-table" class="table striped">
+        <thead>
+            <tr>
+                {% for column in columns %}
+                    <th data-key="{{ column }}">{{ column_labels.get(column, column) }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in users %}
+                <tr>
+                    {% for column in columns %}
+                        <td data-key="{{ column }}">{{ u[column] }}</td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
