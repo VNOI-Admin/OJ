@@ -66,7 +66,11 @@
 {% endblock %}
 
 {% block body %}
-    <div class="alert alert-success">{{ _('Users created:') }} {{ users|length }}</div>
+    {% if is_reset %}
+        <div class="alert alert-success">{{ _('Passwords reset:') }} {{ users|length }}</div>
+    {% else %}
+        <div class="alert alert-success">{{ _('Users created:') }} {{ users|length }}</div>
+    {% endif %}
 
     <p class="bulk-result-actions">
         {% if 'api_token' in columns %}
@@ -79,6 +83,7 @@
         <button type="button" class="button" id="bulk-download-xlsx">{{ _('Download Excel') }}</button>
         <button type="button" class="button" id="bulk-copy">{{ _('Copy to clipboard') }}</button>
         <a class="button" href="{{ url('bulk_user_create') }}">{{ _('Create more') }}</a>
+        <a class="button" href="{{ url('bulk_password_reset') }}">{{ _('Reset passwords') }}</a>
         <a class="button" href="{{ url('send_account') }}">{{ _('Send account emails') }}</a>
     </p>
 

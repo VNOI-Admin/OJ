@@ -43,7 +43,7 @@ from judge.models import Comment
 from judge.performance_points import get_pp_breakdown
 from judge.ratings import rating_class, rating_progress
 from judge.tasks import prepare_user_data
-from judge.tasks.user import bulk_create_users, send_account_emails
+from judge.tasks.user import bulk_create_users, bulk_reset_passwords, send_account_emails
 from judge.utils.celery import task_status_by_id, task_status_url_by_id
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.problems import contest_completed_ids, user_completed_ids
@@ -58,7 +58,7 @@ from judge.views.blog import PostListBase
 from .contests import ContestRanking
 
 __all__ = ['UserPage', 'UserAboutPage', 'UserProblemsPage', 'UserCommentPage', 'UserDownloadData', 'UserPrepareData',
-           'users', 'edit_profile', 'BulkUserCreate', 'BulkUserResult', 'SendAccount']
+           'users', 'edit_profile', 'BulkUserCreate', 'BulkUserResult', 'BulkPasswordReset', 'SendAccount']
 
 
 def remap_keys(iterable, mapping):
@@ -786,11 +786,59 @@ class BulkUserResult(LoginRequiredMixin, TitleMixin, TemplateView):
             reader = csv.DictReader(f)
             context['users'] = list(reader)
             context['columns'] = reader.fieldnames or []
+        context['is_reset'] = 'reset' in self.request.GET
         context['column_labels'] = {
             'username': _('Username'), 'fullname': _('Full name'), 'password': _('Password'),
             'api_token': _('API token'), 'email': _('Email'),
         }
         return context
+
+
+class BulkPasswordReset(LoginRequiredMixin, TitleMixin, TemplateView):
+    """Upload an account sheet, get the same sheet back with a new password for every user."""
+    template_name = 'user/bulk-reset-password.html'
+
+    def get_title(self):
+        return _('Bulk reset passwords')
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied(_('Only superusers can bulk reset passwords'))
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        upload = request.FILES.get('file')
+        if upload is None:
+            return self.render_to_response(self.get_context_data(errors=[_('Please choose a file.')]))
+        try:
+            rows = read_account_rows(upload, upload.name)
+        except Exception as e:
+            return self.render_to_response(self.get_context_data(errors=[_('Could not read the file: %s') % e]))
+        if not rows:
+            return self.render_to_response(self.get_context_data(errors=[_('No rows found.')]))
+
+        headers = list(rows[0])
+        username_col = SendAccount.pick_column(headers, None, 'username', 'Username')
+        if not username_col:
+            return self.render_to_response(self.get_context_data(errors=[_('No username column found.')]))
+        password_col = SendAccount.pick_column(headers, None, 'password', 'Password') or 'password'
+
+        for row in rows:
+            row[username_col] = str(row.get(username_col) or '').strip()
+        usernames = [row[username_col] for row in rows]
+        existing = set(User.objects.filter(username__in=usernames).values_list('username', flat=True))
+        errors = [_('User not found: %s') % ', '.join(sorted(set(usernames) - existing))] \
+            if existing != set(usernames) else []
+        if len(set(usernames)) != len(usernames):
+            errors.append(_('Some usernames appear more than once.'))
+        if errors:
+            return self.render_to_response(self.get_context_data(errors=errors))
+
+        status = bulk_reset_passwords.delay(rows, username_col, password_col)
+        return HttpResponseRedirect(task_status_url_by_id(
+            status.id, message=_('Resetting passwords...'),
+            redirect=reverse('bulk_user_result', args=[status.id]) + '?reset=1',
+        ))
 
 
 class SendAccount(LoginRequiredMixin, TitleMixin, TemplateView):

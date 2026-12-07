@@ -8,6 +8,7 @@ import zipfile
 
 from celery import shared_task
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.contrib.sites.models import Site
 from django.core.cache import cache
 from django.utils.translation import gettext as _
@@ -19,7 +20,7 @@ from judge.utils.unicode import utf8bytes
 from judge.utils.users import add_user, build_account_email, check_account_rows, fetch_org_logo_mapping, \
     generate_password, get_badge, get_org, validate_user_rows
 
-__all__ = ('prepare_user_data', 'bulk_create_users', 'send_account_emails')
+__all__ = ('prepare_user_data', 'bulk_create_users', 'bulk_reset_passwords', 'send_account_emails')
 rewildcard = re.compile(r'\*+')
 
 
@@ -191,6 +192,29 @@ def bulk_create_users(self, rows, admin_user_id):
         'created_count': len(created_users),
         'output_file': output_path,
     }
+
+
+@shared_task(bind=True)
+def bulk_reset_passwords(self, rows, username_col, password_col):
+    """Give every user in rows (sheet dicts) a new password; write the sheet back with the new passwords."""
+    users = {user.username: user for user in User.objects.filter(username__in=[row[username_col] for row in rows])}
+    with Progress(self, len(rows), stage=_('Resetting passwords')) as p:
+        for row in rows:
+            row[password_col] = generate_password()
+            users[row[username_col]].set_password(row[password_col])
+            p.did(1)
+    User.objects.bulk_update(users.values(), ['password'])
+
+    # Same file the bulk create result page reads, so that page serves the download.
+    output_path = os.path.join(
+        settings.DMOJ_USER_DATA_CACHE or tempfile.gettempdir(),
+        f'bulk_users_{self.request.id}.csv',
+    )
+    with open(output_path, 'w', newline='') as fout:
+        writer = csv.DictWriter(fout, fieldnames=list(dict.fromkeys(key for row in rows for key in row)))
+        writer.writeheader()
+        writer.writerows(rows)
+    return {'reset_count': len(rows)}
 
 
 @shared_task(bind=True)
