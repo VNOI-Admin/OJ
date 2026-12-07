@@ -144,6 +144,11 @@ class Contest(models.Model):
     hide_problem_authors = models.BooleanField(verbose_name=_('hide problem authors'),
                                                help_text=_('Whether problem authors should be hidden by default.'),
                                                default=True)
+    hide_time_limit = models.BooleanField(verbose_name=_('hide time limit'), default=False,
+                                          help_text=_('Whether to hide the time limit of problems from contestants.'))
+    hide_memory_limit = models.BooleanField(verbose_name=_('hide memory limit'), default=False,
+                                            help_text=_('Whether to hide the memory limit of problems from '
+                                                        'contestants.'))
     run_pretests_only = models.BooleanField(verbose_name=_('run pretests only'),
                                             help_text=_('Whether judges should grade pretests only, versus all '
                                                         'testcases. Commonly set during a contest, then unset '

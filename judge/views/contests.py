@@ -204,12 +204,26 @@ class ContestMixin(object):
         return self.object.is_editable_by(self.request.user)
 
     @cached_property
+    def can_see_hidden_limits(self):
+        return self.is_editor or self.object.is_editable_by(self.request.user)
+
+    @cached_property
+    def show_time_limit(self):
+        return not self.object.hide_time_limit or self.can_see_hidden_limits
+
+    @cached_property
+    def show_memory_limit(self):
+        return not self.object.hide_memory_limit or self.can_see_hidden_limits
+
+    @cached_property
     def can_view_all_problems(self):
         return self.is_in_contest or self.is_editor or self.is_tester or self.request.user.is_superuser or \
             not Problem.objects.filter(contests__contest=self.object, is_public=False).exists()
 
     def get_context_data(self, **kwargs):
         context = super(ContestMixin, self).get_context_data(**kwargs)
+        context['show_time_limit'] = self.show_time_limit
+        context['show_memory_limit'] = self.show_memory_limit
         if self.request.user.is_authenticated:
             try:
                 context['live_participation'] = (

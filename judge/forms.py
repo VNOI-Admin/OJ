@@ -875,6 +875,8 @@ class ContestForm(ModelForm):
             'use_clarifications',
             'hide_problem_tags',
             'hide_problem_authors',
+            'hide_time_limit',
+            'hide_memory_limit',
             'show_short_display',
             'scoreboard_visibility',
             'format_name',
