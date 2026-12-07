@@ -246,31 +246,16 @@ noscript #noscript {
 }
 
 #contest-info {
-    font-size: 1.25em;
-    border: 5px solid $highlight_blue;
-    border-left: 5px dotted white;
-    border-radius: 0 $widget_border_radius $widget_border_radius 0;
-    background: rgba(0, 0, 0, 0.77);
-    z-index: 100000;
-    padding: 10px 12px;
-    color: white;
-    cursor: move;
-    position: fixed;
-    left: 20px;
-    top: 90%;
-    display: none;
-
-    a {
-        height: 1.4em;
-        padding: 0;
-        margin: 0;
-        color: white;
-        display: block;
-    }
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 8px;
 }
 
 #contest-time-remaining {
-    display: inline-block;
+    font-weight: bold;
+    color: #DCD427;
+    font-variant-numeric: tabular-nums;
 }
 
 #page-container {
