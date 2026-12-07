@@ -730,7 +730,7 @@ class ProposeContestProblemForm(ModelForm):
         verbose_name = _('Problem')
         verbose_name_plural = 'Problems'
         fields = (
-            'problem', 'points', 'order', 'max_submissions', 'hide_time_limit', 'hide_memory_limit',
+            'problem', 'points', 'order', 'max_submissions',
         )
 
         error_messages = {
@@ -875,6 +875,8 @@ class ContestForm(ModelForm):
             'use_clarifications',
             'hide_problem_tags',
             'hide_problem_authors',
+            'hide_time_limit',
+            'hide_memory_limit',
             'show_short_display',
             'scoreboard_visibility',
             'format_name',

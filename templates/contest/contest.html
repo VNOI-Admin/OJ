@@ -274,10 +274,10 @@
                             {% endif %}
                         </td>
                         {% if show_time_limit %}
-                            <td> {{ '' if problem.hide_time_limit else problem.time_limit }} </td>
+                            <td> {{ problem.time_limit }} </td>
                         {% endif %}
                         {% if show_memory_limit %}
-                            <td> {{ '' if problem.hide_memory_limit else problem.memory_limit|kbsimpleformat }} </td>
+                            <td> {{ problem.memory_limit|kbsimpleformat }} </td>
                         {% endif %}
                         {% if not is_ICPC_format %}
                             <td>{{ problem.points|floatformat(-2) }}</td>

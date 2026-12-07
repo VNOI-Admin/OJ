@@ -66,8 +66,8 @@ class ContestProblemInline(SortableInlineAdminMixin, admin.TabularInline):
     model = ContestProblem
     verbose_name = _('Problem')
     verbose_name_plural = _('Problems')
-    fields = ('problem', 'points', 'partial', 'is_pretested', 'max_submissions', 'hide_time_limit',
-              'hide_memory_limit', 'output_prefix_override', 'order', 'rejudge_column', 'rescore_column')
+    fields = ('problem', 'points', 'partial', 'is_pretested', 'max_submissions', 'output_prefix_override', 'order',
+              'rejudge_column', 'rescore_column')
     readonly_fields = ('rejudge_column', 'rescore_column')
     form = ContestProblemInlineForm
 
@@ -149,7 +149,8 @@ class ContestAdmin(AdminFastPaginationMixin, NoBatchDeleteMixin, SortableAdminBa
     fieldsets = (
         (None, {'fields': ('key', 'name', 'authors', 'curators', 'testers')}),
         (_('Settings'), {'fields': ('is_visible', 'use_clarifications', 'push_announcements', 'disallow_virtual',
-                                    'hide_problem_tags', 'hide_problem_authors', 'show_short_display',
+                                    'hide_problem_tags', 'hide_problem_authors', 'hide_time_limit',
+                                    'hide_memory_limit', 'show_short_display',
                                     'run_pretests_only', 'locked_after', 'scoreboard_visibility',
                                     'ranking_access_code', 'scoreboard_cache_timeout', 'show_submission_list',
                                     'points_precision', 'banned_judges')}),

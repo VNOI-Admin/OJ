@@ -370,7 +370,7 @@
 {% macro form_as_row(form) -%}
     {% if form.non_field_errors() %}
     <tr>
-        <td colspan="7">{{ form.non_field_errors() }}</td>
+        <td colspan="5">{{ form.non_field_errors() }}</td>
     </tr>
     {% endif %}
     <tr>
@@ -388,8 +388,6 @@
         <td class="points-column">{{ form.points.errors }}{{ form.points }}</td>
         <td class="order-column">{{ form.order.errors }}{{ form.order }}</td>
         <td>{{ form.max_submissions.errors }}{{ form.max_submissions }}</td>
-        <td>{{ form.hide_time_limit.errors }}{{ form.hide_time_limit }}</td>
-        <td>{{ form.hide_memory_limit.errors }}{{ form.hide_memory_limit }}</td>
         <td>
         {% if contest_problem_formset.can_delete and form.instance.pk %}
             {{ form.DELETE }}
@@ -434,8 +432,6 @@
                             {{_('or leave blank for no limit.') }}
                         </span>
                     </th>
-                    <th> {{ _('Hide time limit') }} </th>
-                    <th> {{ _('Hide memory limit') }} </th>
                     <th> {{ _('Delete') }} </th>
                 </tr>
             </thead>

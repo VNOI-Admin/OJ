@@ -40,10 +40,10 @@
                     </div>
 
                     <div>
-                        {% if not problem.hide_time_limit %}
-                            <span><strong>{{ _('Time limit:') }}</strong> {{ problem.time_limit }}s{% if not problem.hide_memory_limit %} /{% endif %}</span>
+                        {% if show_time_limit %}
+                            <span><strong>{{ _('Time limit:') }}</strong> {{ problem.time_limit }}s{% if show_memory_limit %} /{% endif %}</span>
                         {% endif %}
-                        {% if not problem.hide_memory_limit %}
+                        {% if show_memory_limit %}
                             <span><strong>{{ _('Memory limit:') }}</strong> {{ problem.memory_limit|kbsimpleformat }}</span>
                         {% endif %}
                         <p><strong>{{ _('Points:') }}</strong> {{ problem.points }}</p>
