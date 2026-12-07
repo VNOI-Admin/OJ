@@ -39,6 +39,18 @@ class ShortCircuitMiddleware:
         return self.get_response(request)
 
 
+class ForceDefaultLanguageMiddleware:
+    """Ignore the browser's Accept-Language so LocaleMiddleware falls back to LANGUAGE_CODE.
+    A language picked via /i18n/setlang/ (stored in the language cookie) still takes precedence."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        request.META.pop('HTTP_ACCEPT_LANGUAGE', None)
+        return self.get_response(request)
+
+
 class DMOJLoginMiddleware(object):
     def __init__(self, get_response):
         self.get_response = get_response
