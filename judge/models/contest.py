@@ -782,6 +782,12 @@ class ContestProblem(models.Model):
                                           default=None, null=True, blank=True,
                                           validators=[MinValueOrNoneValidator(1, _('Why include a problem you '
                                                                                    "can't submit to?"))])
+    hide_time_limit = models.BooleanField(verbose_name=_('hide time limit'), default=False,
+                                          help_text=_('Whether to hide the time limit of this problem '
+                                                      'in the contest.'))
+    hide_memory_limit = models.BooleanField(verbose_name=_('hide memory limit'), default=False,
+                                            help_text=_('Whether to hide the memory limit of this problem '
+                                                        'in the contest.'))
 
     class Meta:
         unique_together = ('problem', 'contest')

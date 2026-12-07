@@ -274,6 +274,11 @@ class SubmissionStatus(SubmissionDetailBase):
             pass
         else:
             context['time_limit'] = lang_limit.time_limit
+
+        contest = submission.contest_object
+        if contest is not None and not contest.is_editable_by(self.request.user) and \
+                contest.contest_problems.filter(problem=submission.problem, hide_time_limit=True).exists():
+            context['time_limit'] = None
         return context
 
 

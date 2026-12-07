@@ -204,6 +204,10 @@ class ContestMixin(object):
         return self.object.is_editable_by(self.request.user)
 
     @cached_property
+    def can_see_hidden_limits(self):
+        return self.is_editor or self.object.is_editable_by(self.request.user)
+
+    @cached_property
     def can_view_all_problems(self):
         return self.is_in_contest or self.is_editor or self.is_tester or self.request.user.is_superuser or \
             not Problem.objects.filter(contests__contest=self.object, is_public=False).exists()
@@ -337,9 +341,14 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
             .add_i18n_name(self.request.LANGUAGE_CODE)
 
         # convert to problem points in contest instead of actual points
-        points_list = list(self.object.contest_problems.values_list('points').order_by('order'))
+        points_list = list(self.object.contest_problems.values_list('points', 'hide_time_limit', 'hide_memory_limit')
+                           .order_by('order'))
         for idx, p in enumerate(context['contest_problems']):
-            p.points = points_list[idx][0]
+            p.points, p.hide_time_limit, p.hide_memory_limit = points_list[idx]
+            if self.can_see_hidden_limits:
+                p.hide_time_limit = p.hide_memory_limit = False
+        context['show_time_limit'] = not all(p.hide_time_limit for p in context['contest_problems'])
+        context['show_memory_limit'] = not all(p.hide_memory_limit for p in context['contest_problems'])
 
         context['metadata'] = {
             'has_public_editorials': any(
@@ -411,9 +420,12 @@ class ContestAllProblems(ContestMixin, TitleMixin, DetailView):
             .add_i18n_description(self.request.LANGUAGE_CODE)
 
         # convert to problem points in contest instead of actual points
-        points_list = list(self.object.contest_problems.values_list('points').order_by('order'))
+        points_list = list(self.object.contest_problems.values_list('points', 'hide_time_limit', 'hide_memory_limit')
+                           .order_by('order'))
         for idx, p in enumerate(context['contest_problems']):
-            p.points = points_list[idx][0]
+            p.points, p.hide_time_limit, p.hide_memory_limit = points_list[idx]
+            if self.can_see_hidden_limits:
+                p.hide_time_limit = p.hide_memory_limit = False
 
         authenticated = self.request.user.is_authenticated
         context['completed_problem_ids'] = user_completed_ids(self.request.profile) if authenticated else []
