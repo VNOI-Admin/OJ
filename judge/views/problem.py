@@ -471,6 +471,10 @@ class ProblemDetail(ProblemMixin, ProblemClarificationsMixin, SolvedProblemMixin
                                                                           problem=self.object).exists()
         context['contest_problem'] = contest_problem
         context.update(self.get_clarifications_context())
+        contest = contest_problem.contest if contest_problem is not None else None
+        hide_limits = contest is not None and not contest.is_editable_by(user)
+        context['hide_time_limit'] = hide_limits and contest.hide_time_limit
+        context['hide_memory_limit'] = hide_limits and contest.hide_memory_limit
         if contest_problem:
             context['submission_limit'] = contest_problem.max_submissions
             if contest_problem.max_submissions:

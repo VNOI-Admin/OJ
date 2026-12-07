@@ -112,7 +112,11 @@
                 <td>
                     {%- if case.status != 'SC' -%}
                         {%- if case.status == 'TLE' -%}
-                            [&gt;<span>{{ time_limit|floatformat(3) }}s,</span>
+                            {%- if time_limit is not none -%}
+                                [&gt;<span>{{ time_limit|floatformat(3) }}s,</span>
+                            {%- else -%}
+                                [
+                            {%- endif -%}
                         {%- else -%}
                             [<span title="{{ case.time }}s">{{ case.time|floatformat(3) }}s,</span>
                         {%- endif -%}
