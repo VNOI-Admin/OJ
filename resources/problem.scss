@@ -471,3 +471,17 @@ ul.problem-list {
     height: 1000px;
     width: 100%;
 }
+
+// Keep the problem title row (title, PDF, clarification, submit) and its ruler
+// visible while scrolling.
+.problem-header {
+    position: sticky;
+    top: 48px; // flush with #nav-container; #nav-shadow overlaps it
+    z-index: 5;
+    background: $color_pageBg;
+    padding-top: 0.3em;
+
+    hr {
+        margin-bottom: 0;
+    }
+}

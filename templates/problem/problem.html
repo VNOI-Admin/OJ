@@ -60,6 +60,11 @@
             align-self: center;
         }
         
+        /* Sit below the sticky .problem-title row instead of under it. */
+        #content #content-right .info-float {
+            top: 105px;
+        }
+
         .highlighted {
             background: #f7ef81;
         }
@@ -120,6 +125,16 @@
                 }
             });
 
+            // Header "Submit solution" button: when the inline submit form is on
+            // this page, open the Submit Solution tab and scroll to it instead of
+            // navigating to the separate submit page.
+            $('.submit-solution-link').click(function(e) {
+                if (!$('#problem_submit').length) return;
+                e.preventDefault();
+                $('.problem-tabs a[href="#submit"]').click();
+                $('html, body').animate({scrollTop: $('.problem-tabs').offset().top - ($('.problem-header').outerHeight() || 0) - ($('#nav-container').outerHeight() || 0) - 10}, 300);
+            });
+
             // Handle initial hash in URL. A #comment-<id> permalink (e.g. from the
             // recent-comments widget) isn't a tab id, so it needs its own handling:
             // open the comments tab and let lazy-load-js.html scroll to it once loaded.
@@ -143,6 +158,7 @@
 {% endblock %}
 
 {% block title_row %}
+    <div class="problem-header">
     <div class="problem-title">
         {% if request.user.is_authenticated %}
             {% if problem.id in completed_problem_ids %}
@@ -190,15 +206,24 @@
                 {{ _('Request clarification') }}
             </a>
         {% endif %}
+        {% if request.user.is_authenticated and request.in_contest and submission_limit and submissions_left <= 0 %}
+            <a class="unselectable button disabled" style="align-self: center; margin-left: 0.5em;">{{ _('Submit solution') }}</a>
+        {% else %}
+            <a href="{{ url('problem_submit', problem.code) }}" class="button submit-solution-link" style="align-self: center; margin-left: 0.5em;">
+                {{ _('Submit solution') }}
+            </a>
+        {% endif %}
+    </div>
+    <hr>
     </div>
 {% endblock %}
+
+{# The ruler is rendered inside .problem-header so it sticks with the title row. #}
+{% block title_ruler %}{% endblock %}
 
 {% block info_float %}
     {% if request.user.is_authenticated and request.in_contest and submission_limit %}
         {% if submissions_left > 0 %}
-            <a href="{{ url('problem_submit', problem.code) }}" class="unselectable button full">
-                {{ _('Submit solution') }}
-            </a>
             <div class="submissions-left">
                 {% trans trimmed counter=submissions_left %}
                     {{ counter }} submission left
@@ -207,16 +232,10 @@
                 {% endtrans %}
             </div>
         {% else %}
-            <a class="unselectable button full disabled">{{ _('Submit solution') }}</a>
             <div class="no-submissions-left submissions-left">{{ _('0 submissions left') }}</div>
         {% endif %}
-    {% else %}
-        <a href="{{ url('problem_submit', problem.code) }}" class="unselectable button full">
-            {{ _('Submit solution') }}
-        </a>
+        <hr style="padding-bottom: 0.3em">
     {% endif %}
-
-    <hr style="padding-bottom: 0.3em">
     {% if request.in_contest and contest_problem %}
         {% set contest = contest_problem.contest %}
         <div><a href="{{ url('contest_user_submissions', contest.key, request.user.username, problem.code) }}">{{ _('My submissions') }}</a></div>
@@ -464,14 +483,6 @@
 {% block description %}
     <iframe name="raw_problem" id="raw_problem"></iframe>
     {% include "problem/problem-detail.html" %}
-{% endblock %}
-
-{% block post_description_end %}
-    {% if request.user.is_authenticated and not request.profile.mute %}
-        <a href="{{ url('new_problem_ticket', problem.code) }}" class="button clarify">
-            {{ _('Request clarification') }}
-        </a>
-    {% endif %}
 {% endblock %}
 
 {% block comments %}
