@@ -116,21 +116,65 @@
                 editor.setFontSize(14);
                 editor.setPrintMarginColumn(100);
                 editor.focus();
-
-                $(editor.container).on('dragover', function (e) {
-                    var types = e.originalEvent.dataTransfer.types;
-                    if (types && Array.prototype.indexOf.call(types, 'Files') !== -1) {
-                        e.stopPropagation();
-                        e.preventDefault();
-                    }
-                });
-
-                $(editor.container).on('drop', function (e) {
-                    e.preventDefault();
-                    $('#file_select').prop('files', e.originalEvent.dataTransfer.files);
-                    handleFileSelect();
-                });
             });
+
+            var dropZone = document.getElementById('submit-wrapper');
+            if (dropZone) {
+                var dragDepth = 0;
+
+                function hasFiles(e) {
+                    var types = e.dataTransfer && e.dataTransfer.types;
+                    return types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+                }
+
+                function isFileOnly() {
+                    return $('#id_language option:selected').attr('data-fileonly') === 'True';
+                }
+
+                function setDragHover(on) {
+                    $(dropZone).toggleClass('file-drag-over', on && !isFileOnly());
+                    $('#file_drag').toggleClass('hover', on && isFileOnly());
+                }
+
+                dropZone.addEventListener('dragenter', function (e) {
+                    if (!hasFiles(e)) return;
+                    e.preventDefault();
+                    if (++dragDepth === 1) setDragHover(true);
+                }, true);
+
+                dropZone.addEventListener('dragover', function (e) {
+                    if (!hasFiles(e)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'copy';
+                }, true);
+
+                dropZone.addEventListener('dragleave', function (e) {
+                    if (!hasFiles(e)) return;
+                    if (--dragDepth <= 0) {
+                        dragDepth = 0;
+                        setDragHover(false);
+                    }
+                }, true);
+
+                dropZone.addEventListener('drop', function (e) {
+                    if (!hasFiles(e)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dragDepth = 0;
+                    setDragHover(false);
+
+                    var files = e.dataTransfer.files;
+                    if (!files.length) return;
+                    if (isFileOnly()) {
+                        $('#file_upload').prop('files', files);
+                        handleFileChange();
+                    } else {
+                        $('#file_select').prop('files', files);
+                        handleFileSelect();
+                    }
+                }, true);
+            }
 
             $(window).resize(function () {
                 $('#ace_source').height(Math.max($(window).height() - 353, 100));
@@ -194,27 +238,6 @@
             });
 
             on_language_change();
-
-            function fileDragHover(e) {
-                e.stopPropagation();
-                e.preventDefault();
-
-                if (e.type === 'dragover') {
-                    $('#file_drag').addClass('hover');
-                } else {
-                    $('#file_drag').removeClass('hover');
-                }
-            }
-
-            function fileDropHandler(e) {
-                fileDragHover(e);
-                $('#file_upload').prop('files', e.originalEvent.dataTransfer.files);
-                handleFileChange()
-            }
-
-            $('#file_drag').on('dragover', fileDragHover);
-            $('#file_drag').on('dragleave', fileDragHover);
-            $('#file_drag').on('drop', fileDropHandler);
         });
 
         function handleFileSelect() {

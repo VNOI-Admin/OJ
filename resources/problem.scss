@@ -230,6 +230,13 @@ ul.problem-list {
 
     #submit-wrapper {
         margin-top: 0.7em;
+        border-radius: 4px;
+        transition: box-shadow 0.15s, background 0.15s;
+
+        &.file-drag-over {
+            background: rgba(0, 123, 255, 0.06);
+            box-shadow: 0 0 0 2px #007bff;
+        }
 
         #editor, #language {
             margin-top: 4px;
