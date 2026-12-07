@@ -15,7 +15,7 @@ from django.utils.translation import gettext as _
 
 from judge.models import Language, Organization, Profile
 from judge.models.profile import Badge
-from judge.tasks.user import bulk_create_users, send_account_emails
+from judge.tasks.user import bulk_create_users, bulk_reset_passwords, send_account_emails
 from judge.utils.users import validate_user_rows
 
 
@@ -212,3 +212,38 @@ class SendAccountViewTest(TestCase):
                 'send': '', 'rows_json': '[{"username": "team2", "password": "x"}]', 'subject': 'VNOI Cup',
             })
         delay.assert_not_called()
+
+
+class BulkPasswordResetViewTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        language = Language.objects.get_or_create(key=settings.DEFAULT_USER_LANGUAGE, defaults={'name': 'C++20'})[0]
+        cls.admin = User.objects.create_superuser('root', password='root')
+        Profile.objects.create(user=cls.admin, language=language)
+        User.objects.create_user('team1', password='old')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def upload(self, content):
+        self.tasks = []
+        with mock.patch('judge.views.user.bulk_reset_passwords.delay',
+                        side_effect=lambda *args: self.tasks.append(bulk_reset_passwords.apply(args=args)) or
+                        self.tasks[-1]):
+            return self.client.post(reverse('bulk_password_reset'), {
+                'file': SimpleUploadedFile('accounts.csv', content.encode('utf-8-sig')),
+            })
+
+    def test_reset(self):
+        self.upload('username,fullname,password\nteam1,Team One,old\n')
+        result = self.client.get(reverse('bulk_user_result', args=[self.tasks[0].id]) + '?reset=1')
+        self.assertContains(result, 'Passwords reset:')
+        [user] = result.context['users']
+        self.assertEqual(result.context['columns'], ['username', 'fullname', 'password'])
+        self.assertNotEqual(user['password'], 'old')
+        self.assertTrue(User.objects.get(username='team1').check_password(user['password']))
+
+    def test_unknown_user_blocks_reset(self):
+        response = self.upload('username\nteam1\nghost\n')
+        self.assertContains(response, 'ghost')
+        self.assertTrue(User.objects.get(username='team1').check_password('old'))
