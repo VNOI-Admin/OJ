@@ -1037,7 +1037,8 @@ class ContestCreateOrganization(AdminOrganizationMixin, CreateContest):
 
     def save_contest_form(self, form):
         self.object = form.save()
-        self.object.authors.add(self.request.profile)
+        if 'authors' not in form.fields:
+            self.object.authors.add(self.request.profile)
         self.object.is_organization_private = True
         self.object.organization = self.organization
         self.object.save()

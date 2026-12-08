@@ -1682,6 +1682,9 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
         kwargs['user'] = self.request.user
         return kwargs
 
+    def get_initial(self):
+        return {**super().get_initial(), 'authors': [self.request.profile]}
+
     def get_title(self):
         return _('Create new contest')
 
@@ -1700,7 +1703,8 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
 
     def save_contest_form(self, form):
         self.object = form.save()
-        self.object.authors.add(self.request.profile)
+        if 'authors' not in form.fields:
+            self.object.authors.add(self.request.profile)
         self.object.save()
 
     def post(self, request, *args, **kwargs):
