@@ -516,75 +516,40 @@
         });
 
         {% if tab == 'ranking' %}
-            $.fn.ignore = function(sel) {
-                return this.clone().find(sel || '>*').remove().end();
-            };
-
             function download_table_as_csv() {
-                function clean_text(text) {
-                    // Remove new line and leading/trailing spaces
-                    text = text.replace(/(\r\n|\n|\r)/gm, '').trim();
-                    // Escape double-quote with double-double-quote
-                    text = text.replace(/"/g, '""');
+                var data = window.LAST_RANKING_DATA;
+                if (!data) return false;
 
+                // Export only the rows shown (after filtering), skipping pinned favorite copies.
+                var indices = [];
+                $('#ranking-table tbody tr[data-index]').each(function () {
+                    if ($(this).is(':hidden') || $(this).hasClass('favorite')) return;
+                    indices.push(parseInt($(this).attr('data-index'), 10));
+                });
+
+                var rows = window.buildRankingCsvRows(data, indices, {
+                    rank: {{ _('Rank')|htmltojs }},
+                    username: {{ _('Username')|htmltojs }},
+                    fullName: {{ _('Full Name')|htmltojs }},
+                    organization: {{ _('Organization')|htmltojs }},
+                    virtual: {{ _('Virtual')|htmltojs }},
+                    points: {{ _('Points')|htmltojs }},
+                    totalTime: {{ _('Total time')|htmltojs }},
+                    time: {{ _('Time')|htmltojs }},
+                    penalty: {{ _('Penalty')|htmltojs }},
+                    bonus: {{ _('Bonus')|htmltojs }},
+                    rating: {{ _('Rating')|htmltojs }},
+                });
+
+                function clean_text(text) {
+                    // Remove new lines and surrounding spaces, escape double quotes.
+                    text = String(text).replace(/(\r\n|\n|\r)/gm, '').trim().replace(/"/g, '""');
                     return '"' + text + '"';
                 }
 
-                var csv = [];
-
-                $('#ranking-table thead tr').each(function () {
-                    var header = [];
-                    $(this).find('th').each(function () {
-                        var $col = $(this);
-
-                        if ($col.hasClass('rating-column')) {
-                            // Skip rating
-                            return;
-                        } else if ($col.hasClass('rank')) {
-                            // Rank
-                            header.push(clean_text($col.text()));
-                        } else if ($col.hasClass('username')) {
-                            // Username and Full name
-                            header.push(clean_text({{ _('Username')|htmltojs }}));
-                            header.push(clean_text({{ _('Full Name')|htmltojs }}));
-                        } else {
-                            // Point
-                            var name = $col.find('.problem-code').text();
-                            if (name == '') {
-                                name = $col.text();
-                            }
-                            header.push(clean_text(name));
-                        }
-                    });
-                    csv.push(header.join(','));
-                });
-
-                $('#ranking-table tbody tr').each(function () {
-                    // Skip hidden row (due to filtering) and pinned favorite copies
-                    if ($(this).is(':hidden') || $(this).hasClass('favorite')) {
-                        return;
-                    }
-
-                    var row_data = [];
-                    $(this).find('td').each(function () {
-                        var $col = $(this);
-
-                        if ($col.hasClass('rating-column')) {
-                            // Skip rating
-                            return;
-                        } else if ($col.hasClass('user-name')) {
-                            // Username and Full name
-                            row_data.push(clean_text($col.find('.rating').first().text()));
-                            row_data.push(clean_text($col.find('.personal-info').first().text()));
-                        } else {
-                            // Point or rank
-                            row_data.push(clean_text($col.ignore('.solving-time').text()));
-                        }
-                    });
-                    csv.push(row_data.join(','));
-                });
-
-                var csv_string = csv.join('\n');
+                var csv_string = rows.map(function (row) {
+                    return row.map(clean_text).join(',');
+                }).join('\n');
                 var filename = 'ranking_{{ contest.key }}_' + moment().format('YYYY-MM-DD-HH-mm-ss') + '.csv';
                 var link = document.createElement('a');
                 link.style.display = 'none';
@@ -594,6 +559,7 @@
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+                return false;
             }
         {% endif %}
     </script>
@@ -644,9 +610,7 @@
                 <label for="show-ghosts-checkbox" style="vertical-align: bottom">{{ _('Show ghost participations') }}</label>
             </span>
             {% endif %}
-            {% if not is_ICPC_format %}
-            <a href="#" onclick="download_table_as_csv()" style="float: right;">{{ _('Download as CSV') }}</a>
-            {% endif %}
+            <a href="#" onclick="return download_table_as_csv()" style="float: right;">{{ _('Download as CSV') }}</a>
         {% endif %}
     </div>
 {% endblock %}
