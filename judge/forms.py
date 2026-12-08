@@ -834,6 +834,7 @@ class ContestForm(ModelForm):
         if not (self.user and self.user.is_superuser):
             del self.fields['push_announcements']
             del self.fields['disallow_virtual']
+            del self.fields['authors']
 
         if org_pk:
             del self.fields['tags']
@@ -870,7 +871,7 @@ class ContestForm(ModelForm):
     class Meta:
         model = Contest
         fields = [
-            'key', 'name',
+            'key', 'name', 'authors',
             'start_time', 'end_time', 'is_visible',
             'use_clarifications',
             'hide_problem_tags',
@@ -897,6 +898,7 @@ class ContestForm(ModelForm):
             'scoreboard_visibility': Select2Widget(),
             'format_name': Select2Widget(),
             'tags': Select2MultipleWidget(attrs={'style': 'width: 100%'}),
+            'authors': HeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
             'private_contestants': HeavySelect2MultipleWidget(
                 data_view='profile_select2',
                 attrs={'style': 'width: 100%'},
