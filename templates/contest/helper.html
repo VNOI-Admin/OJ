@@ -25,12 +25,42 @@
         .helper-form textarea {
             width: 100%;
         }
+
+        .helper-panel {
+            display: none;
+        }
+
+        .helper-panel.active {
+            display: block;
+        }
+
+        .helper-ranking-code {
+            width: 100%;
+            max-width: 30em;
+        }
     </style>
 {% endblock %}
 
 {% block content_js_media %}
     <script>
         $(function () {
+            function showTab(name) {
+                var $tab = $('#helper-tab-' + name);
+                if (!$tab.length) return;
+                $('.helper-tabs li').removeClass('active');
+                $('.helper-tabs a[href="#' + name + '"]').parent().addClass('active');
+                $('.helper-panel').removeClass('active');
+                $tab.addClass('active');
+            }
+
+            $('.helper-tabs a').on('click', function (e) {
+                e.preventDefault();
+                var name = $(this).attr('href').substring(1);
+                history.replaceState(null, '', '#' + name);
+                showTab(name);
+            });
+            showTab(window.location.hash.substring(1) || $('.helper-tabs').data('active'));
+
             $('.helper-form').each(function () {
                 var $form = $(this);
                 var $preview = $form.find('.helper-preview');
@@ -56,6 +86,16 @@
 {% endblock %}
 
 {% block body %}
+    <div class="tabs helper-tabs" data-active="{{ active_tab or 'add_profiles' }}">
+        <ul>
+            <li class="tab"><a href="#add_profiles"><i class="tab-icon fa fa-users"></i> {{ _('Add users to contest') }}</a></li>
+            <li class="tab"><a href="#add_problems"><i class="tab-icon fa fa-list"></i> {{ _('Add problems to contest') }}</a></li>
+            <li class="tab"><a href="#set_ranking_code"><i class="tab-icon fa fa-trophy"></i> {{ _('Share public ranking') }}</a></li>
+            <li class="tab"><a href="#export"><i class="tab-icon fa fa-download"></i> {{ _('Export results and data') }}</a></li>
+        </ul>
+    </div>
+
+    <div class="helper-panel" id="helper-tab-export">
     <h3>{{ _('ICPC result') }}</h3>
     <form method="get">
         <input type="hidden" name="export" value="icpc">
@@ -80,10 +120,9 @@
         </form>
     {% endif %}
 
-    <h3>{{ _('ICPC problem import') }}</h3>
-    <a href="{{ url('icpc_job') }}" class="button">{{ _('Import problems') }}</a>
+    </div>
 
-    <h3>{{ _('Add problems to contest') }}</h3>
+    <div class="helper-panel" id="helper-tab-add_problems">
     {% if problem_result %}
         {% with plan=problem_result, applied=True %}{% include "contest/helper-problems.html" %}{% endwith %}
     {% endif %}
@@ -103,8 +142,9 @@
         <div class="helper-preview"></div>
         <input type="submit" class="button" value="{{ _('Add problems') }}">
     </form>
+    </div>
 
-    <h3>{{ _('Add users to contest') }}</h3>
+    <div class="helper-panel" id="helper-tab-add_profiles">
     {% if profile_result %}
         {% with plan=profile_result, applied=True %}{% include "contest/helper-profiles.html" %}{% endwith %}
     {% endif %}
@@ -126,4 +166,27 @@
         <div class="helper-preview"></div>
         <input type="submit" class="button" value="{{ _('Add users') }}">
     </form>
+    </div>
+
+    <div class="helper-panel" id="helper-tab-set_ranking_code">
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="set_ranking_code">
+        <p>
+            <label>{{ _('Ranking access code') }}</label>
+            <br>
+            <input type="text" name="ranking_access_code" class="helper-ranking-code" maxlength="255"
+                   autocomplete="off" value="{{ contest.ranking_access_code }}">
+            <br>
+            <small>{{ _('Anyone with the link below can see the full ranking. Leave it blank to disable.') }}</small>
+        </p>
+        <input type="submit" class="button" value="{{ _('Save') }}">
+    </form>
+    {% if contest.ranking_access_code %}
+        {% set public_url = request.build_absolute_uri(url('contest_public_ranking', contest.key)) + '?code=' + (contest.ranking_access_code|urlencode) %}
+        <p>{{ _('Public ranking link:') }} <a href="{{ public_url }}" target="_blank">{{ public_url }}</a></p>
+    {% else %}
+        <p>{{ _('The public ranking is disabled.') }}</p>
+    {% endif %}
+    </div>
 {% endblock %}

@@ -1512,8 +1512,11 @@ class ContestHelper(ContestMixin, TitleMixin, DetailView):
         self.object = self.get_object()
         prefixes = split_prefixes(request.POST.get('prefixes'))
         action = request.POST.get('action')
-        context = self.get_context_data(object=self.object)
-        if prefixes and action == 'add_problems':
+        context = self.get_context_data(object=self.object, active_tab=action)
+        if action == 'set_ranking_code':
+            self.object.ranking_access_code = request.POST.get('ranking_access_code', '').strip()[:255]
+            self.object.save(update_fields=['ranking_access_code'])
+        elif prefixes and action == 'add_problems':
             try:
                 points = int(request.POST.get('points') or 1)
             except ValueError:
