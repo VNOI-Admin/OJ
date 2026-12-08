@@ -178,7 +178,8 @@
             <input type="text" name="ranking_access_code" class="helper-ranking-code" maxlength="255"
                    autocomplete="off" value="{{ contest.ranking_access_code }}">
             <br>
-            <small>{{ _('Anyone with the link below can see the full ranking. Leave it blank to disable.') }}</small>
+            <small>{{ _('Anyone with the link below can see the full ranking. Leave it blank to disable.') }}
+                {{ _('It is hidden from the last 1 hour of the contest onward, including after the contest ends.') }}</small>
         </p>
         <input type="submit" class="button" value="{{ _('Save') }}">
     </form>

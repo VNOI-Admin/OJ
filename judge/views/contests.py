@@ -1230,9 +1230,14 @@ class ContestPublicRanking(ContestRanking):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         ranking_access_code = self.object.ranking_access_code
-        if not ranking_access_code or ranking_access_code != request.GET.get('code'):
+        if not ranking_access_code:
+            return generic_message(request, _('Ranking is hidden'), _('The public ranking is disabled.'))
+        if ranking_access_code != request.GET.get('code'):
             return generic_message(request, _('Ranking access code required'),
                                    _('You need to provide a valid ranking access code to access this page.'))
+        if self.object._now >= self.object.end_time - timedelta(hours=1):
+            return generic_message(request, _('Ranking is hidden'),
+                                   _('Ranking is not public in the last 1 hour of the contest.'))
 
         return super().get(request, *args, **kwargs)
 
