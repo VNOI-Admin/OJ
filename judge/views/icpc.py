@@ -39,8 +39,8 @@ class ICPCJobView(TitleMixin, FormView):
     title = 'ICPC problem import'
 
     def dispatch(self, request, *args, **kwargs):
-        if not request.user.is_superuser:
-            raise PermissionDenied(_('Only superusers can run ICPC jobs'))
+        if not request.user.has_perm('judge.run_icpc_job'):
+            raise PermissionDenied(_('You are not allowed to run ICPC jobs.'))
 
         self.folder_error = None
         self.problems = []
@@ -80,8 +80,8 @@ class ICPCJobView(TitleMixin, FormView):
 
 
 def icpc_job_status(request, task_id):
-    if not request.user.is_superuser:
-        raise PermissionDenied(_('Only superusers can view ICPC jobs'))
+    if not request.user.has_perm('judge.run_icpc_job'):
+        raise PermissionDenied(_('You are not allowed to view ICPC jobs.'))
     try:
         UUID(task_id)
     except ValueError:

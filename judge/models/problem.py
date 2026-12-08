@@ -689,6 +689,7 @@ class Problem(models.Model):
             ('see_organization_problem', _('See organization-private problems')),
             ('import_polygon_package', _('Import Codeforces Polygon package')),
             ('edit_type_group_all_problem', _('Edit type and group for all problems')),
+            ('run_icpc_job', _('Run ICPC problem import jobs')),
         )
         indexes = [
             # Ascending date on purpose: InnoDB appends the id ascending
