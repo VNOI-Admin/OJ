@@ -9584,6 +9584,26 @@ msgstr "Không tìm thấy URL rút gọn."
 msgid "This shortened URL is not active."
 msgstr "URL rút gọn này không hoạt động."
 
+#: templates/contest/ranking.html
+msgid "Virtual"
+msgstr "Ảo"
+
+#: templates/contest/ranking.html
+msgid "Total time"
+msgstr "Tổng thời gian"
+
+#: templates/contest/ranking.html
+msgid "Tries"
+msgstr "Số lần nộp"
+
+#: templates/contest/ranking.html
+msgid "Penalty"
+msgstr "Phạt"
+
+#: templates/contest/ranking.html
+msgid "Bonus"
+msgstr "Thưởng"
+
 #~ msgid "Lowercase letters and hyphens only."
 #~ msgstr "Chỉ bao gồm chữ thường và dấu gạch ngang."
 
@@ -9710,9 +9730,6 @@ msgstr "URL rút gọn này không hoạt động."
 
 #~ msgid "Participation ended."
 #~ msgstr "Thời gian tham gia đã kết thúc."
-
-#~ msgid "Penalty"
-#~ msgstr "Penalty"
 
 #~ msgid "Storage Summary"
 #~ msgstr "Tóm tắt lưu trữ"

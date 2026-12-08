@@ -447,7 +447,7 @@
         return html;
     }
 
-    function buildUserRow(participation, problems, firstSolves, contest, renderer) {
+    function buildUserRow(participation, index, problems, firstSolves, contest, renderer) {
         var p = participation;
         var u = p.user;
 
@@ -455,7 +455,8 @@
         if (p.is_disqualified) classes.push('disqualified');
         if (p.ghost) classes.push('ghost');
         var rowClass = classes.length ? ' class="' + classes.join(' ') + '"' : '';
-        var html = '<tr id="user-' + escapeHtml(u.username) + '"' + rowClass + '>';
+        var html = '<tr id="user-' + escapeHtml(u.username) + '"' + rowClass +
+            ' data-index="' + index + '">';
 
         // Rank cell
         var rankDisplay;
@@ -586,11 +587,13 @@
         html += '<tbody>';
 
         for (var i = 0; i < participations.length; i++) {
-            html += buildUserRow(participations[i], problems, firstSolves, contest, renderer);
+            html += buildUserRow(participations[i], i, problems, firstSolves, contest, renderer);
         }
 
         html += buildTotalACRow(problems, totalAC, renderer.colspanTotalAC, contest.has_rating);
         html += '</tbody></table>';
+
+        window.LAST_RANKING_DATA = data;
 
         var container = document.getElementById('ranking-container');
         if (container) {
@@ -599,6 +602,84 @@
         if (typeof window.onFinishRankingRender === 'function') {
             window.onFinishRankingRender(isNewDataFromBackend === true);
         }
+    };
+
+    // ─── CSV export ───────────────────────────────────────────────────────────
+
+    function formatShowsTime(contest) {
+        var cfg = contest.format_config || {};
+        if (contest.format === 'ioi' || contest.format === 'ioi16') return !!(cfg.cumtime || cfg.last_score_altering);
+        if (contest.format === 'ecoo') return !!cfg.cumtime;
+        return true;
+    }
+    
+    window.buildRankingCsvRows = function (data, indices, labels) {
+        var contest = data.contest;
+        var problems = data.problems;
+        var participations = data.participations || [];
+        var isICPC = contest.format === 'icpc';
+        var hasPenalty = contest.format === 'atcoder' || contest.format === 'vnoj';
+        var hasBonus = contest.format === 'ecoo';
+        var showTime = formatShowsTime(contest);
+        var precision = contest.points_precision;
+
+        var rows = indices.map(function (i) { return participations[i]; }).filter(Boolean);
+        var hasVirtual = rows.some(function (p) { return p.virtual > 0; });
+
+        var header = [labels.rank, labels.username, labels.fullName, labels.organization];
+        if (hasVirtual) header.push(labels.virtual);
+        header.push(labels.points);
+        if (isICPC) header.push(labels.penalty);
+        else if (showTime) header.push(labels.totalTime);
+        problems.forEach(function (prob) {
+            var name = prob.label + ' (' + prob.code + ')';
+            header.push(name);
+            if (showTime) header.push(name + ' ' + labels.time);
+            if (isICPC) header.push(name + ' ' + labels.tries);
+            if (hasPenalty) header.push(name + ' ' + labels.penalty);
+            if (hasBonus) header.push(name + ' ' + labels.bonus);
+        });
+        if (contest.has_rating) header.push(labels.rating);
+
+        var out = [header];
+        rows.forEach(function (p) {
+            var u = p.user;
+            var row = [
+                String(p.rank),
+                u.username,
+                u.name || '',
+                u.organization ? (u.organization.name || u.organization.short_name || '') : '',
+            ];
+            if (hasVirtual) row.push(p.virtual > 0 ? String(p.virtual) : '');
+            row.push(fmtPoints(p.score, precision));
+            if (isICPC) row.push(String(Math.round(p.cumtime)));
+            else if (showTime) row.push(fmtTime(p.cumtime));
+
+            problems.forEach(function (prob) {
+                var entry = (p.format_data || {})[String(prob.id)];
+                var attempted = entry && !(isICPC && !entry.tries);
+                var pending = entry && (entry.pending || entry.is_frozen);
+                var solved = attempted && entry.points;
+
+                var pts = '';
+                if (attempted) {
+                    pts = fmtPoints(entry.points, precision);
+                    if (pending) pts += '?';
+                }
+                row.push(pts);
+                if (showTime) {
+                    // ICPC only shows a time for solved problems; frozen VNOJ times are hidden.
+                    var hideTime = !attempted || (isICPC && !solved) || (entry.pending && !isICPC);
+                    row.push(hideTime ? '' : fmtTime(entry.time));
+                }
+                if (isICPC) row.push(attempted ? String(entry.tries) : '');
+                if (hasPenalty) row.push(entry && entry.penalty ? fmtPoints(entry.penalty, 0) : '');
+                if (hasBonus) row.push(entry && entry.bonus ? fmtPoints(entry.bonus, 0) : '');
+            });
+            if (contest.has_rating) row.push(p.rating === null || p.rating === undefined ? '' : String(p.rating));
+            out.push(row);
+        });
+        return out;
     };
 
     // A broken org logo falls back to showing the name as plain text. Image errors
