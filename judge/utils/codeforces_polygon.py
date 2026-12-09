@@ -1,265 +1,19 @@
-import hashlib
 import json
 import math
 import os
-import re
-import shutil
-import subprocess
 import tempfile
 import zipfile
-from operator import itemgetter
 from typing import BinaryIO, List, Union
 
 from django.conf import settings
 from django.core.files import File
-from django.core.files.storage import default_storage
 from django.db import transaction
-from django.utils import timezone
 from lxml import etree as ET
 
-from judge.models import Language, Problem, ProblemData, ProblemGroup, ProblemTestCase, ProblemTranslation, \
-    ProblemType, Profile, Solution
+from judge.models import Language, Problem, ProblemData, ProblemGroup, ProblemTestCase, ProblemType, Profile
 from judge.utils.problem_data import ProblemDataCompiler
-from judge.views.widgets import django_uploader
 
 __all__ = ['ImportPolygonError', 'PolygonImporter']
-
-
-PANDOC_FILTER = r"""
-local function normalize_quote(text)
-    -- These four quotes are disallowed characters.
-    -- See DMOJ_PROBLEM_STATEMENT_DISALLOWED_CHARACTERS
-    text = text:gsub('\u{2018}', "'") -- left single quote
-    text = text:gsub('\u{2019}', "'") -- right single quote
-    text = text:gsub('\u{201C}', '"') -- left double quote
-    text = text:gsub('\u{201D}', '"') -- right double quote
-    return text
-end
-
-local function escape_html_content(text)
-    -- Escape HTML/Markdown/MathJax syntax characters
-    text = text:gsub('&', '&amp;') -- must be first
-    text = text:gsub('<', "&lt;")
-    text = text:gsub('>', "&gt;")
-    text = text:gsub('*', '\\*')
-    text = text:gsub('_', '\\_')
-    text = text:gsub('%$', '<span>%$</span>')
-    text = text:gsub('~', '<span>~</span>')
-    return text
-end
-
-function Math(m)
-    -- Fix math delimiters
-    local delimiter = m.mathtype == 'InlineMath' and '~' or '$$'
-    return pandoc.RawInline('html', delimiter .. m.text .. delimiter)
-end
-
-function Image(el)
-    -- And blank lines before and after the image for caption to work
-    return {pandoc.RawInline('markdown', '\n\n'), el, pandoc.RawInline('markdown', '\n\n')}
-end
-
-function Code(el)
-    -- Normalize quotes and render similar to Codeforces
-    local text = normalize_quote(el.text)
-    text = escape_html_content(text)
-    return pandoc.RawInline('html', '<span style="font-family: courier new,monospace;">' .. text .. '</span>')
-end
-
-function CodeBlock(el)
-    -- Normalize quotes
-    el.text = normalize_quote(el.text)
-
-    -- Set language to empty string if it's nil
-    -- This is a hack to force backtick code blocks instead of indented code blocks
-    -- See https://github.com/jgm/pandoc/issues/7033
-    if el.classes[1] == nil then
-        el.classes[1] = ''
-    end
-
-    return el
-end
-
-function Quoted(el)
-    -- Normalize quotes
-    local quote = el.quotetype == 'SingleQuote' and "'" or '"'
-    local inlines = el.content
-    table.insert(inlines, 1, quote)
-    table.insert(inlines, quote)
-    return inlines
-end
-
-function Str(el)
-    -- Normalize quotes
-    el.text = normalize_quote(el.text)
-
-    -- en dash/em dash/non-breaking space would still show up correctly if we don't escape them,
-    -- but they would be hardly noticeable while editing.
-    local res = {}
-    local part = ''
-    for c in el.text:gmatch(utf8.charpattern) do
-        if c == '\u{2013}' then
-            -- en dash
-            if part ~= '' then
-                table.insert(res, pandoc.Str(part))
-                part = ''
-            end
-            table.insert(res, pandoc.RawInline('html', '&ndash;'))
-        elseif c == '\u{2014}' then
-            -- em dash
-            if part ~= '' then
-                table.insert(res, pandoc.Str(part))
-                part = ''
-            end
-            table.insert(res, pandoc.RawInline('html', '&mdash;'))
-        elseif c == '\u{00A0}' then
-            -- Non-breaking space
-            if part ~= '' then
-                table.insert(res, pandoc.Str(part))
-                part = ''
-            end
-            table.insert(res, pandoc.RawInline('html', '&nbsp;'))
-        else
-            part = part .. c
-        end
-    end
-    if part ~= '' then
-        table.insert(res, pandoc.Str(part))
-    end
-
-    return res
-end
-
--- Footnote handling. VNOJ's markdown engine (markdown2) does not understand
--- GFM footnote syntax, so we can't let pandoc's default [^N]/[^N]: output
--- through. Instead, replace each \footnote{...} call site with an inline
--- marker, capture the body, and at document level append the bodies as
--- regular blocks separated from the main content by a horizontal rule.
--- The Lua filter module state resets per pandoc invocation, so numbering is
--- naturally per-section and never collides when section outputs are merged.
--- Labels follow the academic \fnsymbol sequence used by Codeforces:
--- ∗ † ‡ § ¶, doubled on overflow (∗∗, ††, ...), then tripled, etc.
-local FOOTNOTE_SYMBOLS = {'\u{2217}', '\u{2020}', '\u{2021}', '\u{00A7}', '\u{00B6}'}
-local footnote_counter = 0
-local footnotes = {}
-
-local function footnote_label(n)
-    local idx = ((n - 1) % #FOOTNOTE_SYMBOLS) + 1
-    local rep = math.floor((n - 1) / #FOOTNOTE_SYMBOLS) + 1
-    return string.rep(FOOTNOTE_SYMBOLS[idx], rep)
-end
-
-function Note(el)
-    footnote_counter = footnote_counter + 1
-    local sym = footnote_label(footnote_counter)
-    local content = el.content
-    local label = pandoc.RawInline('html', '<strong>' .. sym .. '</strong> ')
-    if #content > 0 and content[1].t == 'Para' then
-        table.insert(content[1].content, 1, label)
-    else
-        table.insert(content, 1, pandoc.Para({label}))
-    end
-    table.insert(footnotes, content)
-    return pandoc.RawInline('html', '<sup>' .. sym .. '</sup>')
-end
-
-function Pandoc(doc)
-    if #footnotes == 0 then return doc end
-    table.insert(doc.blocks, pandoc.RawBlock('html', '<hr style="width: 25%;">'))
-    for _, content in ipairs(footnotes) do
-        for _, block in ipairs(content) do
-            table.insert(doc.blocks, block)
-        end
-    end
-    return doc
-end
-
-function Div(el)
-    if el.classes[1] == 'center' then
-        local res = {}
-        table.insert(res, pandoc.RawBlock('markdown', '<' .. el.classes[1] .. '>'))
-        for _, block in ipairs(el.content) do
-            table.insert(res, block)
-        end
-        table.insert(res, pandoc.RawBlock('markdown', '</' .. el.classes[1] .. '>'))
-        return res
-
-    elseif el.classes[1] == 'epigraph' then
-        local filter = {
-            Math = Math,
-            Code = Code,
-            Quoted = Quoted,
-            Str = Str,
-            Para = function (s)
-                return pandoc.Plain(s.content)
-            end,
-            Span = function (s)
-                return s.content
-            end
-        }
-
-        function renderHTML(el)
-            local doc = pandoc.Pandoc({el})
-            local rendered = pandoc.write(doc:walk(filter), 'html')
-            return pandoc.RawBlock('markdown', rendered)
-        end
-
-        local res = {}
-        table.insert(res, pandoc.RawBlock('markdown', '<div style="margin-left: 67%;">'))
-        if el.content[1] then
-            table.insert(res, renderHTML(el.content[1]))
-        end
-        table.insert(res, pandoc.RawBlock('markdown', '<div style="border-top: 1px solid #888;"></div>'))
-        if el.content[2] then
-            table.insert(res, renderHTML(el.content[2]))
-        end
-        table.insert(res, pandoc.RawBlock('markdown', '</div>'))
-        return res
-    end
-
-    return nil
-end
-"""
-
-
-# Polygon uses some custom macros: https://polygon.codeforces.com/docs/statements-tex-manual
-# For example, \bf is deprecated in modern LaTeX, but Polygon treats it the same as \textbf
-# and recommends writing \bf{...} instead of \textbf{...} for brevity.
-# Similar for \it, \tt, \t
-# We just redefine them to their modern counterparts.
-# Note that this would break {\bf abcd}, but AFAIK Polygon never recommends that so it's fine.
-TEX_MACROS = r"""
-\renewcommand{\bf}{\textbf}
-\renewcommand{\it}{\textit}
-\renewcommand{\tt}{\texttt}
-\renewcommand{\t}{\texttt}
-"""
-
-
-def pandoc_tex_to_markdown(tex):
-    tex = TEX_MACROS + tex
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        with open(os.path.join(tmp_dir, 'temp.tex'), 'w', encoding='utf-8') as f:
-            f.write(tex)
-
-        with open(os.path.join(tmp_dir, 'filter.lua'), 'w', encoding='utf-8') as f:
-            f.write(PANDOC_FILTER)
-
-        subprocess.run(
-            ['pandoc', '--lua-filter=filter.lua', '-t', 'gfm', '-o', 'temp.md', 'temp.tex'],
-            cwd=tmp_dir,
-            check=True,
-        )
-
-        with open(os.path.join(tmp_dir, 'temp.md'), 'r', encoding='utf-8') as f:
-            md = f.read()
-
-    return md
-
-
-def pandoc_get_version():
-    parts = subprocess.check_output(['pandoc', '--version']).decode().splitlines()[0].split(' ')[1].split('.')
-    return tuple(map(int, parts))
 
 
 class ImportPolygonError(Exception):
@@ -277,12 +31,6 @@ class PolygonImporter:
             interactive: bool = True,
             config=None,
     ):
-        # Check if pandoc is available
-        if not shutil.which('pandoc'):
-            raise ImportPolygonError('pandoc not installed')
-        if pandoc_get_version() < (3, 0, 0):
-            raise ImportPolygonError('pandoc version must be at least 3.0.0')
-
         if not interactive and config is None:
             raise ImportPolygonError('config must be provided if interactive is False')
         self.interactive = interactive
@@ -327,19 +75,12 @@ class PolygonImporter:
 
     def run(self):
         try:
-            self.meta['image_cache'] = {}
             self.meta['tmp_dir'] = tempfile.TemporaryDirectory()
             self.parse_assets()
             self.parse_tests()
-            self.parse_statements()
-            self.parse_solutions()
+            # Statements, tutorial and solutions are intentionally not imported, only tests.
+            self.parse_name()
             self.update_or_create_problem()
-        except Exception:
-            # Remove imported images
-            for image_url in self.meta['image_cache'].values():
-                default_storage.delete(os.path.join(settings.MARTOR_UPLOAD_MEDIA_DIR, os.path.basename(image_url)))
-
-            raise
         finally:
             self.meta['tmp_dir'].cleanup()
 
@@ -635,255 +376,32 @@ class PolygonImporter:
                 self.meta['grader_args']['io_input_file'] = io_input_file
                 self.meta['grader_args']['io_output_file'] = io_output_file
 
-    def parse_statements(self):
-        # Set default values
-        self.meta['name'] = ''
-        self.meta['description'] = ''
-        self.meta['translations'] = []
-        self.meta['tutorial'] = ''
-
-        def process_images(text):
-            image_cache = self.meta['image_cache']
-
-            def save_image(image_path):
-                norm_path = os.path.normpath(os.path.join(statement_folder, image_path))
-                sha1 = hashlib.sha1()
-                sha1.update(self.package.open(norm_path, 'r').read())
-                sha1 = sha1.hexdigest()
-
-                if sha1 not in image_cache:
-                    image = File(
-                        file=self.package.open(norm_path, 'r'),
-                        name=os.path.basename(image_path),
-                    )
-                    data = json.loads(django_uploader(image))
-                    image_cache[sha1] = data['link']
-
-                return image_cache[sha1]
-
-            for image_path in set(re.findall(r'!\[image\]\((.+?)\)', text)):
-                text = text.replace(
-                    f'![image]({image_path})',
-                    f'![image]({save_image(image_path)})',
-                )
-
-            for img_tag in set(re.findall(r'<\s*img[^>]*>', text)):
-                image_path = re.search(r'<\s*img[^>]+src\s*=\s*(["\'])(.*?)\1[^>]*>', img_tag).group(2)
-                text = text.replace(
-                    img_tag,
-                    img_tag.replace(image_path, save_image(image_path)),
-                )
-
-            return text
-
-        def parse_problem_properties(problem_properties):
-            description = ''
-
-            # Legend
-            description += pandoc_tex_to_markdown(problem_properties['legend'])
-
-            # Input
-            description += '\n## Input\n\n'
-            description += pandoc_tex_to_markdown(problem_properties['input'])
-
-            # Output
-            description += '\n## Output\n\n'
-            description += pandoc_tex_to_markdown(problem_properties['output'])
-
-            # Interaction
-            if problem_properties['interaction'] is not None:
-                description += '\n## Interaction\n\n'
-                description += pandoc_tex_to_markdown(problem_properties['interaction'])
-
-            # Scoring
-            if problem_properties['scoring'] is not None:
-                description += '\n## Scoring\n\n'
-                description += pandoc_tex_to_markdown(problem_properties['scoring'])
-
-            # Sample tests
-            for i, sample in enumerate(problem_properties['sampleTests'], start=1):
-                description += f'\n## Sample Input {i}\n\n'
-                description += '```\n' + sample['input'].strip() + '\n```\n'
-                description += f'\n## Sample Output {i}\n\n'
-                description += '```\n' + sample['output'].strip() + '\n```\n'
-
-            # Notes
-            if problem_properties['notes'] != '':
-                description += '\n## Notes\n\n'
-                description += pandoc_tex_to_markdown(problem_properties['notes'])
-
-            return description
-
-        def input_choice(prompt, choices):
-            while True:
-                choice = input(prompt)
-                if choice in choices:
-                    return choice
-                else:
-                    self.log('Invalid choice')
-
-        statements = self.root.findall('.//statement[@type="application/x-tex"]')
-        if len(statements) == 0:
-            if not self.interactive:
-                return
-
-            self.log('Statement not found! Would you like to skip statement (y/n)? ', end='', flush=True)
-            if input().lower() in ['y', 'yes']:
-                return
-
-            raise ImportPolygonError('statement not found')
-
-        translations = []
-        tutorials = []
-        for statement in statements:
-            language = statement.get('language', 'unknown')
-            statement_folder = os.path.dirname(statement.get('path'))
-            problem_properties_path = os.path.join(statement_folder, 'problem-properties.json')
-            if problem_properties_path not in self.package.namelist():
-                raise ImportPolygonError(f'problem-properties.json not found at path {problem_properties_path}')
-
-            problem_properties = json.loads(self.package.read(problem_properties_path).decode('utf-8'))
-
-            description = parse_problem_properties(problem_properties)
-            translations.append({
-                'language': language,
-                'description': process_images(description),
-            })
-
-            tutorial = problem_properties['tutorial']
-            if isinstance(tutorial, str) and tutorial != '':
-                tutorial = pandoc_tex_to_markdown(tutorial)
-                tutorials.append({
-                    'language': language,
-                    'tutorial': tutorial,
-                })
-
-        if len(translations) > 1:
-            languages = [t['language'] for t in translations]
-            if self.interactive:
-                self.log('Multilingual statements found:', languages)
-                main_statement_language = input_choice('Please select one as the main statement: ', languages)
-            else:
-                main_statement_language = self.config.get('main_statement_language', None)
-                if main_statement_language not in languages:
-                    raise ImportPolygonError(f'invalid main statement language {main_statement_language}')
-        else:
-            main_statement_language = translations[0]['language']
-
-        if len(tutorials) > 1:
-            languages = [t['language'] for t in tutorials]
-            if self.interactive:
-                self.log('Multilingual tutorials found:', languages)
-                main_tutorial_language = input_choice('Please select one as the sole tutorial: ', languages)
-            else:
-                main_tutorial_language = self.config.get('main_tutorial_language', None)
-                if main_tutorial_language not in languages:
-                    raise ImportPolygonError(f'invalid main tutorial language {main_tutorial_language}')
-
-            self.meta['tutorial'] = next(t for t in tutorials if t['language'] == main_tutorial_language)['tutorial']
-        elif len(tutorials) > 0:
-            self.meta['tutorial'] = tutorials[0]['tutorial']
-
-        # Process images for only the selected tutorial
-        self.meta['tutorial'] = process_images(self.meta['tutorial'])
-
-        for t in translations:
-            language = t['language']
-            description = t['description']
-            name_element = self.root.find(f'.//name[@language="{language}"]')
-            name = name_element.get('value') if name_element is not None else ''
-
-            if language == main_statement_language:
-                self.meta['name'] = name
-                self.meta['description'] = description
-            else:
-                choices = list(map(itemgetter(0), settings.LANGUAGES))
-                if self.interactive:
-                    site_language = input_choice(
-                        f'Please select corresponding site language for {language} '
-                        f'(available options are {", ".join(choices)}): ',
-                        choices,
-                    )
-                else:
-                    site_language = self.config.get('polygon_to_site_language_map', {}).get(language, None)
-                    if site_language not in choices:
-                        raise ImportPolygonError(f'invalid site language for {language}')
-
-                self.meta['translations'].append({
-                    'language': site_language,
-                    'name': name,
-                    'description': description,
-                })
-
-    def parse_solutions(self):
-        solutions = self.root.find('.//solutions')
-        main_solution = solutions.find('solution[@tag="main"]')
-        assert main_solution is not None
-
-        if not self.interactive:
-            if not self.config.get('append_main_solution_to_tutorial', False):
-                return
-        else:
-            self.log('Main solution found. Would you like to append it to the tutorial (y/n)? ', end='', flush=True)
-            if input().lower() not in ['y', 'yes']:
-                return
-
-        source = main_solution.find('source')
-        source_code = self.package.read(source.get('path')).decode('utf-8').strip()
-        source_lang = source.get('type')
-        markdown_lang = ''
-        if source_lang.startswith('cpp'):
-            markdown_lang = 'cpp'
-        elif source_lang.startswith('python'):
-            markdown_lang = 'python'
-        elif source_lang.startswith('java'):
-            markdown_lang = 'java'
-
-        self.meta['tutorial'] = self.meta['tutorial'].rstrip() + f"""\n
-<blockquote class="spoiler">
-```{markdown_lang}
-{source_code}
-```
-</blockquote>
-"""
+    def parse_name(self):
+        names = self.root.findall('.//names/name')
+        name = next((n for n in names if n.get('language') == 'english'), names[0] if names else None)
+        self.meta['name'] = name.get('value') if name is not None else self.meta['code']
 
     @transaction.atomic
     def update_or_create_problem(self):
         self.log('Creating/Updating problem in database.')
-        problem, _ = Problem.objects.update_or_create(code=self.meta['code'], defaults={
-            'code': self.meta['code'],
+        problem, _ = Problem.objects.get_or_create(code=self.meta['code'], defaults={
             'name': self.meta['name'],
-            'time_limit': self.meta['time_limit'],
-            'memory_limit': self.meta['memory_limit'],
-            'description': self.meta['description'],
-            'partial': self.meta['partial'],
+            'description': '',
             'group': ProblemGroup.objects.order_by('id').first(),  # Uncategorized
             'points': 0.01,
+            'time_limit': self.meta['time_limit'],
+            'memory_limit': self.meta['memory_limit'],
+            'partial': self.meta['partial'],
         })
+        problem.time_limit = self.meta['time_limit']
+        problem.memory_limit = self.meta['memory_limit']
+        problem.partial = self.meta['partial']
         problem.save()
         problem.allowed_languages.set(Language.objects.filter(include_in_problem=True))
         problem.authors.set(self.meta['authors'])
         problem.curators.set(self.meta['curators'])
         problem.types.set([ProblemType.objects.order_by('id').first()])  # Uncategorized
         problem.save()
-
-        ProblemTranslation.objects.filter(problem=problem).delete()
-        for tran in self.meta['translations']:
-            ProblemTranslation(
-                problem=problem,
-                language=tran['language'],
-                name=tran['name'],
-                description=tran['description'],
-            ).save()
-
-        Solution.objects.filter(problem=problem).delete()
-        if self.meta['tutorial'].strip() != '':
-            Solution(
-                problem=problem,
-                is_public=False,
-                publish_on=timezone.now(),
-                content=self.meta['tutorial'].strip(),
-            ).save()
 
         with open(self.meta['zipfile'], 'rb') as f:
             problem_data, _ = ProblemData.objects.update_or_create(problem=problem, defaults={

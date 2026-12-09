@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import re
@@ -28,7 +27,7 @@ from reversion import revisions
 
 from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemEditTypeGroupForm, \
-    ProblemImportPolygonForm, ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
+    ProblemImportPolygonForm, ProblemSubmitForm, ProposeProblemSolutionFormSet
 from judge.models import Contest, ContestSubmission, Judge, Language, Problem, ProblemGroup, \
     ProblemTranslation, ProblemType, RuntimeVersion, Solution, Submission, SubmissionSource
 from judge.template_context import misc_config
@@ -1009,43 +1008,16 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
     form_class = ProblemImportPolygonForm
     permission_required = 'judge.import_polygon_package'
 
-    def get_formset(self):
-        return ProblemImportPolygonStatementFormSet(
-            data=self.request.POST if self.request.POST else None,
-            prefix='statements',
-        )
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['formset'] = self.get_formset()
-        context['site_languages_json'] = mark_safe(json.dumps({code: str(name) for code, name in settings.LANGUAGES}))
-        return context
-
     def post(self, request, *args, **kwargs):
         form = self.get_form()
-        formset = self.get_formset()
-        if form.is_valid() and formset.is_valid():
+        if form.is_valid():
             package = form.cleaned_data['package'].file
             code = form.cleaned_data['code']
             do_update = form.cleaned_data['do_update']
             config = {
                 'ignore_zero_point_batches': form.cleaned_data['ignore_zero_point_batches'],
                 'ignore_zero_point_cases': form.cleaned_data['ignore_zero_point_cases'],
-                'append_main_solution_to_tutorial': form.cleaned_data['append_main_solution_to_tutorial'],
-                'main_tutorial_language': form.cleaned_data.get('main_tutorial_language', None),
-                'main_statement_language': None,
-                'polygon_to_site_language_map': {},
             }
-            if len(formset) > 1:
-                for statement in formset:
-                    polygon_language = statement.cleaned_data['polygon_language']
-                    site_language = statement.cleaned_data['site_language']
-
-                    if site_language == settings.LANGUAGE_CODE:
-                        config['main_statement_language'] = polygon_language
-                    else:
-                        config['polygon_to_site_language_map'][polygon_language] = site_language
-
             try:
                 importer = PolygonImporter(
                     package=package,
