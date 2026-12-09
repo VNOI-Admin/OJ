@@ -1227,6 +1227,10 @@ class ContestPublicRanking(ContestRanking):
     def _show_full_ranking(self):
         return True
 
+    def get_object(self, queryset=None):
+        # The ranking access code is the gate here, so skip the private contest check
+        return super(ContestMixin, self).get_object(queryset)
+
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         ranking_access_code = self.object.ranking_access_code
