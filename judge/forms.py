@@ -13,7 +13,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, RegexValidator
 from django.db.models import Q
 from django.forms import BooleanField, CharField, ChoiceField, DateInput, Form, ModelForm, MultipleChoiceField, \
-    formset_factory, inlineformset_factory
+    inlineformset_factory
 from django.forms.widgets import DateTimeInput
 from django.template.defaultfilters import filesizeformat
 from django.urls import reverse, reverse_lazy
@@ -299,9 +299,6 @@ class ProblemImportPolygonForm(Form):
     )
     ignore_zero_point_batches = forms.BooleanField(required=False, label=_('Ignore zero-point batches'))
     ignore_zero_point_cases = forms.BooleanField(required=False, label=_('Ignore zero-point cases'))
-    append_main_solution_to_tutorial = forms.BooleanField(required=False, initial=True,
-                                                          label=_('Append main solution to tutorial'))
-    main_tutorial_language = forms.CharField(required=False)
     do_update = forms.BooleanField(required=False, initial=False, disabled=True, widget=forms.HiddenInput())
 
     def __init__(self, code=None, *args, **kwargs):
@@ -310,15 +307,6 @@ class ProblemImportPolygonForm(Form):
             self.fields['code'].initial = code
             self.fields['code'].disabled = True
             self.fields['do_update'].initial = True
-
-
-class ProblemImportPolygonStatementForm(Form):
-    polygon_language = forms.CharField()
-    site_language = forms.CharField()
-
-
-class ProblemImportPolygonStatementFormSet(formset_factory(ProblemImportPolygonStatementForm)):
-    pass
 
 
 class ProposeProblemSolutionFormSet(inlineformset_factory(Problem, Solution, form=ProposeProblemSolutionForm)):
