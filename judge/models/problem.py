@@ -589,6 +589,8 @@ class Problem(models.Model):
 
     @property
     def has_test_data(self):
+        if self.is_manually_managed:
+            return True
         try:
             return self.data_files.has_yml()
         except ObjectDoesNotExist:
