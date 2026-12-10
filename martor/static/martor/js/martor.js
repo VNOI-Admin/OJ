@@ -47,6 +47,12 @@
             var mainMartor   = $(obj);
             var field_name   = mainMartor.data('field-name');
             var textareaId   = $('#id_' + field_name);
+            // On small screens the editor is unusable; keep the plain textarea instead.
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                textareaId.attr('rows', 8).css('width', '100%').insertBefore(mainMartor);
+                mainMartor.remove();
+                return;
+            }
             var editorId     = 'martor-' + field_name;
             var editor       = ace.edit(editorId);
             var editorConfig = JSON.parse(textareaId.data('enable-configs').replace(/'/g, '"'));
