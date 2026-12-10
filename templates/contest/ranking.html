@@ -629,16 +629,6 @@
         {%- endtrans -%}
     </p></div>
     {% endif %}
-    {% if not contest.ended and cache_timeout %}
-        <div class="alert-warning alert-dismissable">
-            <p style="padding: 10px; text-align: center">
-            <a class="close" id="cache_alert">x</a>
-            {%- trans -%}
-                The scoreboard is cached for {{cache_timeout}} seconds, your submission might take some time before it appears here.
-            {%- endtrans -%}
-            </p>
-        </div>
-    {% endif %}
     {{ super() }}
     {% if is_ICPC_format %}
     <table id="cell_legend" class="table" style="width: 10em; margin-left: 0">
