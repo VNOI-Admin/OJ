@@ -286,12 +286,22 @@ class ProblemSubmitMixin:
         if not self.request.user.is_authenticated:
             return None
 
+        # Judge choices must go through __init__ so the widget switches from HiddenInput to Select2
+        judge_choices = ()
+        if self.object.is_editable_by(self.request.user):
+            judge_choices = tuple(
+                Judge.objects.filter(
+                    online=True, storages__contains=[self.object.effective_storage],
+                ).values_list('name', 'name'),
+            )
+
         if self.request.method == 'POST':
             data, files = self.get_submit_data()
             form = ProblemSubmitForm(
                 data,
                 files,
                 instance=Submission(user=self.request.profile, problem=self.object),
+                judge_choices=judge_choices,
             )
         else:
             initial = kwargs.get('initial', {})
@@ -304,17 +314,8 @@ class ProblemSubmitMixin:
             form = ProblemSubmitForm(
                 instance=Submission(user=self.request.profile, problem=self.object),
                 initial=initial,
+                judge_choices=judge_choices,
             )
-
-        # Set judge choices
-        if self.object.is_editable_by(self.request.user):
-            form.fields['judge'].choices = tuple(
-                Judge.objects.filter(
-                    online=True, storages__contains=[self.object.effective_storage],
-                ).values_list('name', 'name'),
-            )
-        else:
-            form.fields['judge'].choices = ()
 
         # Set language queryset
         form.fields['language'].queryset = (
