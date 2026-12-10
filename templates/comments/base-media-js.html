@@ -67,8 +67,10 @@
                 $reply_form.appendTo($comment_reply);
                 $reply_form.find('form.comment-submit-form input#id_parent').val(parent);
                 rename_martor_widget($reply_form, 'body', reply_id);
-                if (!keepContent)
-                    ace.edit('martor-' + reply_id).setValue('');
+                if (!keepContent) {
+                    if ($reply_form.find('#martor-' + reply_id).length) ace.edit('martor-' + reply_id).setValue('');
+                    else $reply_form.find('#id_' + reply_id).val('');
+                }
             }
             $comment_reply.fadeIn();
 

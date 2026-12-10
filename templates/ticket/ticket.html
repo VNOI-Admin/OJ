@@ -155,7 +155,8 @@
             }
 
             window.add_autofill_reply = function (message) {
-                ace.edit('martor-body').setValue(message);
+                if ($('#martor-body').length) ace.edit('martor-body').setValue(message);
+                else $('#id_body').val(message);
             }
 
             const AUTOFILL_OPTIONS = {{ autofill_replies|default("[]")|safe }}
