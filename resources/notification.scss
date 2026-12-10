@@ -44,6 +44,15 @@
         max-height: 70vh;
         overflow-y: auto;
 
+        // Anchored to the bell, 340px runs off the left edge on phones; span the viewport instead
+        @media (max-width: 760px) {
+            position: fixed;
+            top: 56px;
+            left: 8px !important;
+            right: 8px !important;
+            width: auto !important;
+        }
+
         .notification-panel-header {
             display: flex;
             align-items: center;
