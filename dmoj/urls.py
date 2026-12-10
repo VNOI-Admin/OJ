@@ -266,6 +266,7 @@ urlpatterns = [
         path('/submissions/<str:user>/<str:problem>/',
              paged_list_view(submission.UserContestSubmissions, 'contest_user_submissions')),
 
+        path('/participations/', contests.ContestParticipationList.as_view(), name='contest_participation_own'),
         path('/participation/disqualify', contests.ContestParticipationDisqualify.as_view(),
              name='contest_participation_disqualify'),
         path('/balloons', contests.ContestBalloons.as_view(), name='contest_balloons'),

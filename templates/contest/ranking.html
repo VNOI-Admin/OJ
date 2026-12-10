@@ -66,7 +66,7 @@
         window.OFFICIAL_CONTEST_MODE = {{ 'true' if request.official_contest_mode else 'false' }};
         window.CONTEST_REPLAY_VIRTUAL_TOOLTIP = {{ _("Virtual participations aren't supported in replay, turn it off first.")|htmltojs }};
     </script>
-    {% if not contest.ended %}
+    {% if not contest.ended and tab != 'participation' %}
         <script type="text/javascript">
             $(function () {
                 // Auto reload every 10 seconds

@@ -61,7 +61,7 @@ from judge.views.submission import submission_related
 
 __all__ = ['ContestList', 'ContestDetail', 'ContestRanking', 'ContestJoin', 'ContestLeave', 'ContestCalendar',
            'ContestClone', 'ContestStats', 'ContestMossView', 'ContestMossDelete',
-           'ContestBalloons', 'ContestParticipationDisqualify',
+           'ContestBalloons', 'ContestParticipationList', 'ContestParticipationDisqualify',
            'ContestProblemMakePublic', 'ContestProblemSetSource']
 
 
@@ -1345,6 +1345,37 @@ class ContestBalloons(ContestMixin, TitleMixin, DetailView):
             return super().dispatch(request, *args, **kwargs)
         else:
             return HttpResponseForbidden()
+
+
+class ContestParticipationList(LoginRequiredMixin, ContestRankingBase):
+    tab = 'participation'
+
+    def get_title(self):
+        return _('Your participation in %(contest)s') % {'contest': self.object.name}
+
+    def _build_participation_json_data(self):
+        contest = self.object
+        problems, problems_data, contest_data = self._build_json_base()
+        # Own participations only, so always show unfrozen results
+        queryset = contest.users.filter(user=self.request.profile, virtual__gte=0).order_by('-virtual')
+        participations = make_contest_ranking_json(contest, problems, queryset)
+        for p in participations:
+            p['rank'] = p['virtual']  # 0 = live, N = Nth virtual
+
+        contest_data.update({
+            'is_frozen': False,
+            'has_rating': False,
+            'mode': 'participation',
+            'rank_header': str(_('Participation')),
+            'ranking_url': reverse('contest_ranking', args=[contest.key]),
+        })
+        return {'contest': contest_data, 'problems': problems_data, 'participations': participations}
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['can_see_full_submission_list'] = self.object.can_see_full_submission_list(self.request.user)
+        context['ranking_json'] = json.dumps(self._build_participation_json_data()).translate(_json_script_escapes)
+        return context
 
 
 class ContestParticipationDisqualify(ContestMixin, SingleObjectMixin, View):
