@@ -39,7 +39,7 @@ $(function () {
     }
 
     function renderItem(n) {
-        var $item = $('<a>').addClass('notification-item unread').attr('href', n.url || '#')
+        var $item = $('<a>').addClass('notification-item').toggleClass('unread', !n.read).attr('href', n.url || '#')
             .attr('data-id', n.id);
         $('<div>').addClass('notification-item-title').text(n.title).appendTo($item);
         if (n.body) {
@@ -51,7 +51,7 @@ $(function () {
         $item.on('click', function (e) {
             if (!n.url) e.preventDefault();
             $.post(cfg.markReadUrl, {id: n.id, read: '1'}, function (data) {
-                $item.remove();
+                $item.removeClass('unread');
                 setBadge(data.unread_count);
                 cfg.clearCache();
             });
@@ -78,7 +78,7 @@ $(function () {
             renderPanel(cached);
             return;
         }
-        $.get(cfg.ajaxUrl, {status: 'unread'}, function (data) {
+        $.get(cfg.ajaxUrl, function (data) {
             writeCache(data);
             renderPanel(data);
         });
@@ -87,8 +87,7 @@ $(function () {
     function markAllRead() {
         $.post(cfg.markReadUrl, {all: '1'}, function (data) {
             setBadge(data.unread_count);
-            $items.empty();
-            $empty.removeClass('hidden');
+            $items.children().removeClass('unread');
             cfg.clearCache();
         });
     }
