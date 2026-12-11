@@ -14,6 +14,11 @@
     {% endif %}
 
     <style>
+        .org-rank {
+            font-size: 0.75em;
+            opacity: 0.7;
+        }
+
         .select2-selection__arrow {
             display: none;
         }
@@ -399,7 +404,33 @@
                 localStorage.setItem(`filter-cleared-${contest_key}`, 'true');
             };
 
+            // Unfiltered view: adds "x/n" under each rank, meaning the team is the
+            // x-th best of the n teams from its organization.
+            window.addOrgRank = function () {
+                let $rows = $('#ranking-table > tbody > tr[id]:not(.ghost):not(.disqualified)');
+                let org_of = row => {
+                    let org_anchor = $(row).find("div > div > .personal-info > .organization > a")[0];
+                    return org_anchor ? org_anchor.dataset.org : null;
+                };
+
+                let total = new Map();
+                $rows.each(function () {
+                    let org = org_of(this);
+                    if (org !== null) total.set(org, (total.get(org) || 0) + 1);
+                });
+
+                let seen = new Map();
+                $rows.each(function () {
+                    let org = org_of(this);
+                    if (org === null) return;
+                    seen.set(org, (seen.get(org) || 0) + 1);
+                    $('<div class="org-rank">').text(`${seen.get(org)}/${total.get(org)}`).appendTo($(this).children('td').first());
+                });
+            };
+
             window.applyRankingFilter = function () {
+                // Rank parsing below reads the cell text, so drop the org rank first.
+                $('#ranking-table .org-rank').remove();
                 let counter = 0;
                 let previous_abs_rank = -1;
                 let selected_orgs = getSelectedOrgs();
@@ -408,6 +439,7 @@
 
                 if (!selected_orgs.length && !selected_tags.length && !selected_badges.length) {
                     window.clearRankingFilter();
+                    window.addOrgRank();
                     return;
                 }
                 console.time('applyRankingFilter');
@@ -530,7 +562,6 @@
             });
 
             // Top 12 teams, at most one per organization: 4 gold, 4 silver, 4 bronze.
-            // Must run before applyFavoriteUsers, which reorders rows.
             window.addMedalIndicator = function () {
                 let orgs_with_medal = new Set();
                 let medal_given = 0;
