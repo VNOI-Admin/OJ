@@ -65,6 +65,18 @@
         <script type="text/javascript" src="{{ static('contest-replay.js') }}"></script>
     {% endcompress %}
     <script type="text/javascript">
+        $(function () {
+            $('#banner .time-remaining').each(function () {
+                count_down($(this));
+            });
+
+            let show_countdown = localStorage.getItem('show-ranking-countdown') === 'true';
+            $('#banner').toggle(show_countdown);
+            $('#show-countdown-checkbox').prop('checked', show_countdown).on('change', function () {
+                localStorage.setItem('show-ranking-countdown', this.checked ? 'true' : 'false');
+                $('#banner').toggle(this.checked);
+            });
+        });
         window.RANKING_DATA = {{ ranking_json|safe }};
         window.CONTEST_CAN_SEE_SUBMISSIONS = {{ 'true' if can_see_full_submission_list else 'false' }};
         window.CONTEST_SHOW_VIRTUAL = {{ 'true' if show_virtual else 'false' }};
@@ -685,6 +697,10 @@
                 </div>
             </div>
         {% endif %}
+        {% if contest.can_join and not contest.ended %}
+            <input id="show-countdown-checkbox" type="checkbox" style="vertical-align: bottom">
+            <label for="show-countdown-checkbox" style="vertical-align: bottom">{{ _('Show countdown') }}</label>
+        {% endif %}
         {% if tab != 'official_ranking' %}
             <input id="show-personal-info-checkbox" type="checkbox" style="vertical-align: bottom">
             <label for="show-personal-info-checkbox" style="vertical-align: bottom">{{ _('Show full name/organization') }}</label>
@@ -710,6 +726,14 @@
 {% endblock %}
 
 {% block body %}
+    {% if contest.can_join and not contest.ended %}
+        <div id="banner" style="margin-bottom: 1em; display: none">
+            <a class="date">{{ _('Contest ends in %(countdown)s.', countdown=as_countdown(contest.time_before_end)) }}</a>
+            <div id="time">
+                {{ _('Ends at %(end_time)s', end_time=bold(contest.end_time|date(_("F j, Y, G:i T")))) }}
+            </div>
+        </div>
+    {% endif %}
     {% if is_frozen %}
     <div class="alert-warning">
         <p style="padding: 10px; text-align: center">

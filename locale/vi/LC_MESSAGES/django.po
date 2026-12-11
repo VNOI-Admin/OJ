@@ -7240,6 +7240,12 @@ msgstr "Đặt lại"
 msgid "Show full name/organization"
 msgstr "Hiển thị tên/tổ chức"
 
+msgid "Show countdown"
+msgstr "Hiển thị đếm ngược"
+
+msgid "Ends at %(end_time)s"
+msgstr "Kết thúc lúc %(end_time)s"
+
 #: templates/contest/ranking.html:605
 msgid "Show virtual participations"
 msgstr "Hiển thị xếp hạng của virtual"
