@@ -498,6 +498,26 @@
                 window.applyFavoriteUsers();
             });
 
+            // Top 12 teams, at most one per organization: 4 gold, 4 silver, 4 bronze.
+            // Must run before applyFavoriteUsers, which reorders rows.
+            window.addMedalIndicator = function () {
+                let orgs_with_medal = new Set();
+                let medal_given = 0;
+                $('#ranking-table > tbody > tr[id]:not(.ghost):not(.disqualified)').each(function () {
+                    let org_anchor = $(this).find("div > div > .personal-info > .organization > a")[0];
+                    if (org_anchor) {
+                        let org = $(org_anchor).attr('href');
+                        if (orgs_with_medal.has(org)) return;
+                        orgs_with_medal.add(org);
+                    }
+
+                    medal_given += 1;
+                    let medal = medal_given <= 4 ? 'gold-medal' : medal_given <= 8 ? 'silver-medal' : 'bronze-medal';
+                    $(this).children(':first').addClass(medal);
+                    if (medal_given == 12) return false;
+                });
+            };
+
             window.onFinishRankingRender = function (isNewDataFromBackend = false) {
                 window.applyPersonalInfoVisibility();
                 window.enableAdminOperations();
@@ -508,6 +528,9 @@
                         window.restoreChecklistOptions();
                     }
                     window.markGroups();
+                    {% if is_ICPC_format %}
+                        window.addMedalIndicator();
+                    {% endif %}
                     window.applyRankingFilter();
                 {% endif %}
                 window.applyFavoriteUsers();
