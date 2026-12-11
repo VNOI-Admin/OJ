@@ -149,7 +149,7 @@
             $(function() {
                 // Plain list boxes: a click toggles one option without dropping the
                 // others, so no Ctrl/Cmd-click is needed to pick several.
-                $('#org-check-list, #tag-check-list').on('mousedown', 'option', function (e) {
+                $('#org-check-list, #tag-check-list, #badge-check-list').on('mousedown', 'option', function (e) {
                     e.preventDefault();
                     this.selected = !this.selected;
                     $(this).parent().trigger('change');
@@ -232,6 +232,15 @@
                 }
             }
 
+            function getSelectedBadges() {
+                try {
+                    let selected_badges = JSON.parse(localStorage.getItem(`filter-selected-badges-${contest_key}`));
+                    return Array.isArray(selected_badges) ? selected_badges : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+
             // ?tags=A,B selects groups so a filtered ranking can be shared as a
             // link. It overrides whatever this browser had saved.
             (function () {
@@ -265,6 +274,8 @@
                 let selected_tags = ($('#tag-check-list').val() || []).map(x => x.trim());
                 localStorage.setItem(`filter-selected-tags-${contest_key}`, JSON.stringify(selected_tags));
                 updateTagsInUrl(selected_tags);
+                let selected_badges = $('#badge-check-list').val() || [];
+                localStorage.setItem(`filter-selected-badges-${contest_key}`, JSON.stringify(selected_badges));
                 window.applyRankingFilter();
                 window.applyFavoriteUsers();
             });
@@ -272,6 +283,7 @@
             $('#clear-organization-filter').click(function () {
                 $('#org-check-list').val(null).trigger('change');
                 $('#tag-check-list').val(null).trigger('change');
+                $('#badge-check-list').val(null).trigger('change');
                 $('#apply-organization-filter').click();
             });
 
@@ -348,6 +360,22 @@
                 $('#tag-check-list-wrapper').toggle(tags.size > 0);
             };
 
+            window.getBadgeNames = function () {
+                let badges = new Set();
+                $('#ranking-table > tbody > tr[data-badge]').each(function () {
+                    badges.add(this.dataset.badge);
+                });
+                getSelectedBadges().forEach(badge => badges.add(badge));
+
+                let badge_options = $('#badge-check-list');
+                badge_options.empty();
+                Array.from(badges).sort().forEach(function (badge) {
+                    badge_options.append(new Option(badge, badge));
+                });
+                badge_options.attr('size', Math.max(badges.size, 2));
+                $('#badge-check-list-wrapper').toggle(badges.size > 0);
+            };
+
             function extractCurrentAbsRank(row_text) {
                 let paren_surround_text = row_text.match(/\(([^)]+)\)/);
                 let current_abs_rank
@@ -376,8 +404,9 @@
                 let previous_abs_rank = -1;
                 let selected_orgs = getSelectedOrgs();
                 let selected_tags = getSelectedTags();
+                let selected_badges = getSelectedBadges();
 
-                if (!selected_orgs.length && !selected_tags.length) {
+                if (!selected_orgs.length && !selected_tags.length && !selected_badges.length) {
                     window.clearRankingFilter();
                     return;
                 }
@@ -393,7 +422,8 @@
                     let tag = tag_span ? tag_span.dataset.userTag : null;
 
                     if ((selected_orgs.length && !selected_orgs.includes(org.trim())) ||
-                        (selected_tags.length && !selected_tags.includes(tag))) {
+                        (selected_tags.length && !selected_tags.includes(tag)) ||
+                        (selected_badges.length && !selected_badges.includes(this.dataset.badge))) {
                         row.hide();
                         return;
                     }
@@ -418,6 +448,7 @@
             window.restoreChecklistOptions = function () {
                 $('#org-check-list').val(getSelectedOrgs()).trigger('change');
                 $('#tag-check-list').val(getSelectedTags()).trigger('change');
+                $('#badge-check-list').val(getSelectedBadges()).trigger('change');
             };
 
             function submitDisqualifyForm($a) {
@@ -525,6 +556,7 @@
                     if (isNewDataFromBackend) {
                         window.getOrganizationCodes();
                         window.getTagNames();
+                        window.getBadgeNames();
                         window.restoreChecklistOptions();
                     }
                     window.markGroups();
@@ -609,6 +641,10 @@
                         <div id="tag-check-list-wrapper" class="filter-column" style="display: none;">
                             <label for="tag-check-list">{{ _('Groups') }}</label>
                             <select id="tag-check-list" name="tags[]" multiple="multiple"></select>
+                        </div>
+                        <div id="badge-check-list-wrapper" class="filter-column" style="display: none;">
+                            <label for="badge-check-list">{{ _('Country') }}</label>
+                            <select id="badge-check-list" name="badges[]" multiple="multiple"></select>
                         </div>
                     </div>
                     <div class="filter-checklist-buttons">

@@ -455,7 +455,9 @@
         if (p.is_disqualified) classes.push('disqualified');
         if (p.ghost) classes.push('ghost');
         var rowClass = classes.length ? ' class="' + classes.join(' ') + '"' : '';
-        var html = '<tr id="user-' + escapeHtml(u.username) + '"' + rowClass +
+        // ranking.html reads data-badge for the badge filter.
+        var badgeAttr = u.badge ? ' data-badge="' + escapeHtml(u.badge.name) + '"' : '';
+        var html = '<tr id="user-' + escapeHtml(u.username) + '"' + rowClass + badgeAttr +
             ' data-index="' + index + '">';
 
         // Rank cell

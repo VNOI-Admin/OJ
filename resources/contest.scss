@@ -431,7 +431,7 @@ $group_hues: 210, 120, 30, 280, 0, 175, 55, 320, 90, 250;
         padding: 0.25em 0.5em;
     }
 
-    #org-check-list, #tag-check-list {
+    #org-check-list, #tag-check-list, #badge-check-list {
         border: 1px solid $color_primary25;
         border-radius: 4px;
         padding: 0.25em;
@@ -457,8 +457,8 @@ $group_hues: 210, 120, 30, 280, 0, 175, 55, 320, 90, 250;
         height: 15em;
     }
 
-    // Groups are few: list them all. The height is set to fit in getTagNames.
-    #tag-check-list {
+    // Groups and badges are few: list them all. The height is set to fit in getTagNames/getBadgeNames.
+    #tag-check-list, #badge-check-list {
         min-width: 12em;
         overflow-y: auto;
     }
