@@ -216,14 +216,12 @@ class Contest(models.Model):
         1. The contest must be visible to all users.
         2. The contest must be ended and not frozen.
         3. Ranking must be visible.
-        4. The contest format must support replay.
         """
         try:
             self.access_check(AnonymousUser())
         except Exception:
             return False
-        return self.ended and self.frozen_last_minutes == 0 and self.show_scoreboard and \
-            self.format.name != contest_format.IOIContestFormat.name  # new IOI format is not replayable
+        return self.ended and self.frozen_last_minutes == 0 and self.show_scoreboard
 
     @cached_property
     def format_class(self):

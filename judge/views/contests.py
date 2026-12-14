@@ -1110,17 +1110,20 @@ class ContestRanking(ContestRankingBase):
         contest_data['is_frozen'] = self.is_frozen
         contest_data['has_rating'] = contest.ratings.exists()
 
+        own_cs = ContestSubmission.objects.filter(participation=virtual_part)
+        extra = contest.format.get_replay_extra(own_cs)
         own_subs = []
-        for prob_id, points, result, sub_date in (
-            ContestSubmission.objects
-            .filter(participation=virtual_part)
-            .values_list('problem_id', 'points', 'submission__result', 'submission__date')
+        for sub_id, prob_id, points, result, sub_date in (
+            own_cs
+            .values_list('submission_id', 'problem_id', 'points', 'submission__result', 'submission__date')
             .order_by('submission__date')
         ):
             if result in (None, 'CE', 'IE'):
                 continue
             t = (sub_date - virtual_part.real_start).total_seconds()
             own_subs.append([prob_id, float(points), round(t, 3)])
+            if extra is not None:
+                own_subs[-1].append(extra.get(sub_id))
 
         profile = self.request.profile
         _user_url_tpl = reverse('user_page', args=['__USERNAME__'])
@@ -1356,22 +1359,26 @@ def build_contest_replay_data(contest):
     for p in participations_data:
         del p['score'], p['cumtime'], p['tiebreaker'], p['format_data']
 
+    live_cs = ContestSubmission.objects.filter(
+        participation__contest=contest,
+        participation__virtual=ContestParticipation.LIVE,
+    )
+    extra = contest.format.get_replay_extra(live_cs)
     subs_qs = (
-        ContestSubmission.objects
-        .filter(
-            participation__contest=contest,
-            participation__virtual=ContestParticipation.LIVE,
-        )
-        .values_list('participation_id', 'problem_id', 'points', 'submission__result', 'submission__date')
+        live_cs
+        .values_list('submission_id', 'participation_id', 'problem_id', 'points', 'submission__result',
+                     'submission__date')
         .order_by('submission__date')
     )
 
     subs = []
-    for part_id, prob_id, points, result, sub_date in subs_qs:
+    for sub_id, part_id, prob_id, points, result, sub_date in subs_qs:
         if result in (None, 'CE', 'IE'):
             continue
         t = (sub_date - contest.start_time).total_seconds()
         subs.append([part_id, prob_id, float(points), round(t, 3)])
+        if extra is not None:
+            subs[-1].append(extra.get(sub_id))
 
     return {
         'start': int(contest.start_time.timestamp()),

@@ -11,7 +11,7 @@
     // ─── Per-problem state (accumulated as subs arrive in time order) ─────────
 
     function emptyState() {
-        return { bestPts: 0, bestSubTime: 0, triesUpToAc: 0, totalTries: 0, lastValidSub: null, lastTime: 0, pending: 0 };
+        return { bestPts: 0, bestSubTime: 0, triesUpToAc: 0, totalTries: 0, lastValidSub: null, lastTime: 0, pending: 0, batches: null };
     }
 
     // Process one submission; mutates `s` (the state object for this problem).
@@ -21,6 +21,15 @@
             s.bestPts     = sub.pts;
             s.bestSubTime = sub.t;
             s.triesUpToAc = s.totalTries + 1;
+        }
+        // sub.extra comes from the format's get_replay_extra(); only ioi16 sends it, as {batch: pts}.
+        // Keep each batch's max and when it was first reached.
+        if (sub.extra) {
+            if (!s.batches) s.batches = {};
+            for (var b in sub.extra) {
+                var cur = s.batches[b];
+                if (!cur || sub.extra[b] > cur.pts) s.batches[b] = { pts: sub.extra[b], t: sub.t };
+            }
         }
         s.totalTries++;
         s.lastValidSub = sub;
@@ -148,6 +157,34 @@
             };
         },
 
+        // IOI 2016+ (ioi16): score = sum over batches of the batch's max across all subs.
+        // Problem time = latest time any batch first reached its max (incl. zero-point batches);
+        // cumtime = sum of those times on scoring problems if config.cumtime=true. No tiebreaker.
+        ioi16: function (cfg) {
+            var useCumtime = !!cfg.cumtime;
+            function sumBatches(st) {
+                var pts = 0, t = 0;
+                for (var b in st.batches) {
+                    pts += st.batches[b].pts;
+                    t = Math.max(t, st.batches[b].t);
+                }
+                return { pts: pts, t: t };
+            }
+            return {
+                probScore:      function (st)       { return st.batches ? sumBatches(st).pts : 0; },
+                probTime:       function (st)       { return useCumtime ? sumBatches(st).t : 0; },
+                probPenalty:    function ()         { return 0; },
+                probTiebreaker: function ()         { return 0; },
+                timeReducer: 'sum', tiebreakerReducer: 'none',
+
+                buildEntry: function (st) {
+                    if (!st.batches) return null;
+                    var r = sumBatches(st);
+                    return { points: r.pts, time: useCumtime ? r.t : 0 };
+                },
+            };
+        },
+
         // ECOO: score = last valid submission's score per problem + bonuses.
         //   first_ac_bonus (+10): if problem fully solved on very first submission.
         //   time_bonus: +1 point per N minutes remaining before contest end (default N=5).
@@ -230,7 +267,7 @@
         var state = {};
         var subs = virtualSubsData.subs;
         for (var i = 0; i < subs.length; i++) {
-            var s = subs[i]; // [partId, probId, pts, t]
+            var s = subs[i]; // [partId, probId, pts, t, extra?]
             if (s[3] > cutoff) continue;
             var partId = s[0], probId = s[1];
             if (!state[partId]) state[partId] = {};
@@ -238,7 +275,7 @@
             if (frozenSec > 0 && s[3] > freezePoint) {
                 state[partId][probId].pending++;
             } else {
-                updateState(state[partId][probId], { pts: s[2], t: s[3] });
+                updateState(state[partId][probId], { pts: s[2], t: s[3], extra: s[4] });
             }
         }
 
@@ -248,11 +285,11 @@
             var ownId   = ownData.id;
             state[ownId] = {};
             for (var j = 0; j < ownData.subs.length; j++) {
-                var os = ownData.subs[j]; // [probId, pts, t]
+                var os = ownData.subs[j]; // [probId, pts, t, extra?]
                 if (os[2] > elapsed) break; // subs ordered by t
                 var probId = os[0];
                 if (!state[ownId][probId]) state[ownId][probId] = emptyState();
-                updateState(state[ownId][probId], { pts: os[1], t: os[2] });
+                updateState(state[ownId][probId], { pts: os[1], t: os[2], extra: os[3] });
             }
         }
 

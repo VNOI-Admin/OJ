@@ -26,11 +26,11 @@ def merge_replay(a, b):
         p['ghost'] = True
         a['participations'].append(p)
 
-    for part_id, prob_id, points, t in b['subs']:
+    for part_id, prob_id, *rest in b['subs']:  # rest = points, t[, format extra]
         if prob_id not in pmap:
             raise CommandError('Submission references problem id %s not in the "problems" list; '
                                'regenerate the replay data.' % prob_id)
-        a['subs'].append([part_id + offset, pmap[prob_id], points, t])
+        a['subs'].append([part_id + offset, pmap[prob_id], *rest])
 
     return a
 

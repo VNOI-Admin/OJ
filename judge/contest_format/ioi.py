@@ -1,4 +1,7 @@
+from collections import defaultdict
+
 from django.db import connection
+from django.db.models import Min
 from django.utils.translation import gettext as _, gettext_lazy
 
 from judge.contest_format.legacy_ioi import LegacyIOIContestFormat
@@ -91,6 +94,20 @@ class IOIContestFormat(LegacyIOIContestFormat):
         participation.tiebreaker = 0
         participation.format_data = format_data
         participation.save()
+
+    def get_replay_extra(self, contest_submissions):
+        # {submission_id: {batch: points}}, mirroring update_participation
+        from judge.models import SubmissionTestCase
+
+        result = defaultdict(dict)
+        for sub_id, batch, points in (
+            SubmissionTestCase.objects
+            .filter(submission__contest__in=contest_submissions, submission__status='D')
+            .values('submission_id', 'batch').annotate(points=Min('points'))
+            .values_list('submission_id', 'batch', 'points')
+        ):
+            result[sub_id][batch] = float(points or 0)
+        return result
 
     def get_short_form_display(self):
         yield _('The maximum score for each problem batch will be used.')
