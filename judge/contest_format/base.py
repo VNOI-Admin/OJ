@@ -63,6 +63,17 @@ class BaseContestFormat(metaclass=ABCMeta):
         """
         return entry
 
+    def get_replay_extra(self, contest_submissions):
+        """
+        Returns extra per-submission data for ranking replay, for formats that cannot be replayed from a
+        submission's total points alone. Each value is appended to that submission's replay entry and is
+        interpreted by the format's scorer in contest-replay.js. The default implementation returns None.
+
+        :param contest_submissions: A ContestSubmission queryset.
+        :return: A dict {submission_id: JSON-serializable value}, or None.
+        """
+        return None
+
     @abstractmethod
     def get_problem_breakdown(self, participation, contest_problems):
         """
