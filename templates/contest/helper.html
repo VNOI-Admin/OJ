@@ -112,13 +112,11 @@
         <input type="submit" class="button" value="{{ _('Download') }}">
     </form>
 
-    {% if contest.format_name != 'ioi16' %}
-        <h3>{{ _('Replay data') }}</h3>
-        <form method="get">
-            <input type="hidden" name="export" value="replay">
-            <input type="submit" class="button" value="{{ _('Download') }}">
-        </form>
-    {% endif %}
+    <h3>{{ _('Replay data') }}</h3>
+    <form method="get">
+        <input type="hidden" name="export" value="replay">
+        <input type="submit" class="button" value="{{ _('Download') }}">
+    </form>
 
     </div>
 
