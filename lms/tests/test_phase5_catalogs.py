@@ -234,3 +234,64 @@ class LmsCatalogCrudAndQuickAddTestCase(TestCase):
         qz = Quiz.objects.create(title='Quiz Temp', owner=self.admin_profile)
         adm_client.post(reverse('lms:quiz_delete', args=[qz.id]))
         self.assertFalse(Quiz.objects.filter(pk=qz.id).exists())
+
+    def test_reusable_searchable_select_widget_and_lookup_apis(self):
+        from judge.models import Contest, Problem, ProblemGroup
+        from django.utils import timezone
+        from datetime import timedelta
+        from lms.forms import ResourceMetaForm
+
+        pg, _ = ProblemGroup.objects.get_or_create(name='Uncategorized', defaults={'full_name': 'Uncategorized'})
+        Problem.objects.create(
+            code='LOOK_PROB', name='Bài tìm kiếm nhị phân', group=pg, points=10,
+            is_public=True, time_limit=1.0, memory_limit=65536,
+        )
+        now = timezone.now()
+        Contest.objects.create(
+            key='look_ct', name='Kỳ thi thử HSG', start_time=now, end_time=now + timedelta(hours=2), is_visible=True,
+        )
+        Question.objects.create(
+            owner=self.gv1_profile, subject=self.subject, topic=self.official_topic,
+            question_type='short_answer', stem='Tìm ước chung lớn nhất của 12 và 18',
+            payload={'accepted_answers': ['6']},
+        )
+
+        # Widget renders reusable data-lms-select + optgroup
+        form = ResourceMetaForm(topics_qs=visible_topics_queryset(self.gv1_user))
+        html = form.as_p()
+        self.assertIn('data-lms-select="1"', html)
+        self.assertIn('data-remote-url="/lms/api/lookup/topics/"', html)
+        self.assertIn('Chuẩn Trường / Tổ chuyên môn', html)
+
+        gv_client = Client()
+        gv_client.force_login(self.gv1_user)
+
+        # Vietnamese diacritic-insensitive topic lookup ("re nhanh" matches "Cấu trúc rẽ nhánh")
+        r_top = gv_client.get(reverse('lms:lookup_topics') + f'?q=re+nhanh&subject={self.subject.id}')
+        self.assertEqual(r_top.status_code, 200)
+        groups = r_top.json()['groups']
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]['options'][0]['id'], str(self.official_topic.id))
+
+        # Problem, Contest, User & Question lookup APIs
+        r_prob = gv_client.get(reverse('lms:lookup_problems') + '?q=LOOK_PROB')
+        self.assertEqual(r_prob.status_code, 200)
+        self.assertEqual(len(r_prob.json()['options']), 1)
+
+        r_ct = gv_client.get(reverse('lms:lookup_contests') + '?q=look_ct')
+        self.assertEqual(r_ct.status_code, 200)
+        self.assertEqual(len(r_ct.json()['options']), 1)
+
+        r_usr = gv_client.get(reverse('lms:lookup_users') + '?q=gv_mot')
+        self.assertEqual(r_usr.status_code, 200)
+        self.assertTrue(any(o['id'] == 'gv_mot' for o in r_usr.json()['options']))
+
+        r_q = gv_client.get(reverse('lms:lookup_questions') + '?q=uoc+chung')
+        self.assertEqual(r_q.status_code, 200)
+        self.assertEqual(len(r_q.json()['questions']), 1)
+
+        # Student gets 403 on teacher lookup APIs
+        s_client = Client()
+        s_client.force_login(self.student_user)
+        for name in ('lms:lookup_topics', 'lms:lookup_problems', 'lms:lookup_contests', 'lms:lookup_users', 'lms:lookup_questions'):
+            self.assertEqual(s_client.get(reverse(name)).status_code, 403)

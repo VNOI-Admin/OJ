@@ -26,12 +26,12 @@
             <p>
                 <label>
                     Bảng tiêu chí (Rubric):
-                    <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
                             onclick="lmsQuickAddRubric({targetSelect:'#peer-rubric-select', subjectId:{{ classroom.course.subject_id if classroom.course.subject_id else 'null' }}})">
-                        + Tạo nhanh
+                        <i class="fa fa-plus"></i> Tạo nhanh
                     </button>
                 </label>
-                <select name="rubric_id" id="peer-rubric-select">
+                <select name="rubric_id" id="peer-rubric-select" data-lms-select="1" data-placeholder="-- Tìm hoặc chọn Rubric --">
                     <option value="">-- Chấm điểm trực tiếp (không Rubric) --</option>
                     {% for rb in rubrics %}<option value="{{ rb.id }}" {% if cfg.rubric_id == rb.id %}selected{% endif %}>{{ rb.title }}</option>{% endfor %}
                 </select>
@@ -76,7 +76,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="reassign">
                                     <input type="hidden" name="assignment_id" value="{{ asg.id }}">
-                                    <select name="new_reviewer_id" style="padding:3px;">
+                                    <select name="new_reviewer_id" data-lms-select="1" data-placeholder="Chọn HS..." style="padding:3px;">
                                         {% for enr in active_students %}
                                             <option value="{{ enr.profile_id }}">{{ enr.profile.user.username }}</option>
                                         {% endfor %}

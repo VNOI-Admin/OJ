@@ -1,0 +1,113 @@
+"""Reusable searchable select widgets & grouped choice fields for all CSOJ LMS forms.
+
+Any form (built-in or future handler plugin) can use `LmsSearchableSelect` or
+`LmsSearchableSelectMultiple` to automatically get:
+  - Vietnamese diacritic-insensitive live search
+  - <optgroup> preservation (e.g. Official School/Dept vs Personal topics)
+  - Optional remote AJAX lookup (`remote_url`)
+  - Optional cascading reload when parent fields change (`depends_on`)
+"""
+
+from django import forms
+
+
+def _merge_searchable_attrs(attrs, *, placeholder, remote_url, depends_on, allow_clear, multiple=False):
+    merged = dict(attrs or {})
+    merged['data-lms-select'] = '1'
+    if placeholder:
+        merged['data-placeholder'] = placeholder
+    if remote_url:
+        merged['data-remote-url'] = remote_url
+    if depends_on:
+        merged['data-depends-on'] = depends_on
+    if allow_clear and not multiple:
+        merged['data-allow-clear'] = '1'
+    existing_cls = merged.get('class', '')
+    if 'lms-searchable' not in existing_cls:
+        merged['class'] = f'{existing_cls} lms-searchable'.strip()
+    return merged
+
+
+class LmsSearchableSelect(forms.Select):
+    """Reusable single-value searchable combobox widget."""
+
+    def __init__(
+        self,
+        attrs=None,
+        choices=(),
+        *,
+        placeholder='-- Chọn hoặc gõ để tìm... --',
+        remote_url='',
+        depends_on='',
+        allow_clear=True,
+    ):
+        merged = _merge_searchable_attrs(
+            attrs,
+            placeholder=placeholder,
+            remote_url=remote_url,
+            depends_on=depends_on,
+            allow_clear=allow_clear,
+            multiple=False,
+        )
+        super().__init__(attrs=merged, choices=choices)
+
+
+class LmsSearchableSelectMultiple(forms.SelectMultiple):
+    """Reusable multi-value searchable combobox widget with removable chips."""
+
+    def __init__(
+        self,
+        attrs=None,
+        choices=(),
+        *,
+        placeholder='Gõ để tìm và chọn nhiều mục...',
+        remote_url='',
+        depends_on='',
+    ):
+        merged = _merge_searchable_attrs(
+            attrs,
+            placeholder=placeholder,
+            remote_url=remote_url,
+            depends_on=depends_on,
+            allow_clear=False,
+            multiple=True,
+        )
+        super().__init__(attrs=merged, choices=choices)
+
+
+class _GroupedTopicChoiceIterator(forms.models.ModelChoiceIterator):
+    """Lazy iterator grouping Topics into Official (School/Dept) & Personal <optgroup> sections."""
+
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield ('', self.field.empty_label)
+        official = []
+        personal = []
+        for obj in self.queryset.all():
+            pair = self.choice(obj)
+            if getattr(obj, 'scope', 'official') == 'personal':
+                personal.append(pair)
+            else:
+                official.append(pair)
+        if official:
+            yield ('Chuẩn Trường / Tổ chuyên môn', official)
+        if personal:
+            yield ('Chủ đề cá nhân của tôi', personal)
+
+
+class LmsGroupedTopicChoiceField(forms.ModelChoiceField):
+    """ModelChoiceField rendering Topics into Official (School/Dept) & Personal <optgroup> sections."""
+
+    iterator = _GroupedTopicChoiceIterator
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault('empty_label', '-- Không chọn chủ đề --')
+        kwargs.setdefault(
+            'widget',
+            LmsSearchableSelect(
+                placeholder='-- Chọn hoặc tìm chủ đề... --',
+                remote_url='/lms/api/lookup/topics/',
+                depends_on='select[name="subject"],select[name="grade_level"]',
+            ),
+        )
+        super().__init__(*args, **kwargs)

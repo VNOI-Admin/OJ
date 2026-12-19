@@ -1,6 +1,11 @@
 from django import forms
 
 from judge.models import Organization
+from lms.forms.widgets import (
+    LmsGroupedTopicChoiceField,
+    LmsSearchableSelect,
+    LmsSearchableSelectMultiple,
+)
 from lms.models import (
     GRADE_LEVEL_CHOICES,
     SHARE_SCOPE_CHOICES,
@@ -20,7 +25,12 @@ from lms.models import (
 class ClassroomCreateForm(forms.Form):
     name = forms.CharField(max_length=255, label='Tên lớp học')
     description = forms.CharField(widget=forms.Textarea(attrs={'rows': 3}), required=False, label='Mô tả')
-    subject = forms.ModelChoiceField(queryset=Subject.objects.filter(is_active=True), required=False, label='Môn học')
+    subject = forms.ModelChoiceField(
+        queryset=Subject.objects.filter(is_active=True),
+        required=False,
+        label='Môn học',
+        widget=LmsSearchableSelect(placeholder='-- Chọn hoặc tìm môn học... --'),
+    )
     grade_level = forms.ChoiceField(choices=GRADE_LEVEL_CHOICES, initial=0, label='Khối lớp')
     academic_year = forms.CharField(max_length=20, required=False, initial='2026-2027', label='Năm học')
     semester = forms.ChoiceField(choices=Classroom.SEMESTER_CHOICES, required=False, label='Học kỳ')
@@ -28,17 +38,20 @@ class ClassroomCreateForm(forms.Form):
         queryset=Department.objects.filter(is_active=True),
         required=False,
         label='Tổ chuyên môn',
+        widget=LmsSearchableSelect(placeholder='-- Chọn hoặc tìm tổ chuyên môn... --'),
     )
     organization = forms.ModelChoiceField(
         queryset=Organization.objects.all(),
         required=False,
         label='Tổ chức CSOJ liên kết (tùy chọn)',
+        widget=LmsSearchableSelect(placeholder='-- Chọn hoặc tìm Tổ chức CSOJ... --'),
     )
     blueprint = forms.ModelChoiceField(
         queryset=Course.objects.none(),
         required=False,
         label='Áp dụng từ Khóa học mẫu (Blueprint)',
         help_text='Sao chép cấu trúc chương/bài học và giữ con trỏ về học liệu gốc.',
+        widget=LmsSearchableSelect(placeholder='-- Chọn hoặc tìm khóa học mẫu... --'),
     )
     require_join_approval = forms.BooleanField(
         required=False,
@@ -58,7 +71,8 @@ class CourseBlueprintForm(forms.ModelForm):
         fields = ['title', 'description', 'subject', 'grade_level', 'share_scope', 'shared_departments']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
-            'shared_departments': forms.CheckboxSelectMultiple(),
+            'subject': LmsSearchableSelect(placeholder='-- Chọn hoặc tìm môn học... --'),
+            'shared_departments': LmsSearchableSelectMultiple(placeholder='Chọn các tổ chuyên môn được chia sẻ...'),
         }
 
 
@@ -72,6 +86,7 @@ class ModuleForm(forms.ModelForm):
 
 
 class ResourceMetaForm(forms.ModelForm):
+    topic = LmsGroupedTopicChoiceField(queryset=Topic.objects.all(), required=False, label='Chủ đề')
     tags_text = forms.CharField(
         required=False,
         label='Thẻ (phân cách bằng dấu phẩy)',
@@ -92,7 +107,9 @@ class ResourceMetaForm(forms.ModelForm):
         ]
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
-            'shared_departments': forms.CheckboxSelectMultiple(),
+            'subject': LmsSearchableSelect(placeholder='-- Chọn hoặc tìm môn học... --'),
+            'shared_departments': LmsSearchableSelectMultiple(placeholder='Chọn tổ chuyên môn được chia sẻ...'),
+            'organization': LmsSearchableSelect(placeholder='-- Chọn trường áp dụng... --'),
         }
 
     def __init__(self, *args, topics_qs=None, **kwargs):
@@ -143,7 +160,7 @@ class CourseItemConfigForm(forms.ModelForm):
             'instructions': forms.Textarea(attrs={'rows': 3}),
             'open_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'due_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
-            'target_groups': forms.CheckboxSelectMultiple(),
+            'target_groups': LmsSearchableSelectMultiple(placeholder='Chọn nhóm học sinh nhận bài...'),
         }
 
     def __init__(self, *args, classroom=None, **kwargs):
@@ -204,7 +221,8 @@ class DepartmentForm(forms.ModelForm):
         fields = ['name', 'organization', 'subjects', 'description', 'is_active']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 2}),
-            'subjects': forms.CheckboxSelectMultiple(),
+            'organization': LmsSearchableSelect(placeholder='-- Chọn trường / Tổ chức CSOJ... --'),
+            'subjects': LmsSearchableSelectMultiple(placeholder='Chọn các môn phụ trách...'),
         }
 
 
@@ -223,6 +241,9 @@ class TopicForm(forms.ModelForm):
         fields = ['subject', 'parent', 'grade_level', 'scope', 'department', 'code', 'name', 'order', 'description']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 2}),
+            'subject': LmsSearchableSelect(placeholder='-- Chọn môn học... --'),
+            'parent': LmsSearchableSelect(placeholder='-- Không có chủ đề cha --'),
+            'department': LmsSearchableSelect(placeholder='-- Chọn tổ chuyên môn (nếu thuộc tổ) --'),
         }
 
 
@@ -233,7 +254,12 @@ class ResourceTagForm(forms.ModelForm):
 
 
 class ClassroomEditForm(forms.ModelForm):
-    subject = forms.ModelChoiceField(queryset=Subject.objects.filter(is_active=True), required=False, label='Môn học')
+    subject = forms.ModelChoiceField(
+        queryset=Subject.objects.filter(is_active=True),
+        required=False,
+        label='Môn học',
+        widget=LmsSearchableSelect(placeholder='-- Chọn môn học... --'),
+    )
     grade_level = forms.ChoiceField(choices=GRADE_LEVEL_CHOICES, label='Khối lớp')
 
     class Meta:
@@ -250,6 +276,8 @@ class ClassroomEditForm(forms.ModelForm):
         ]
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
+            'department': LmsSearchableSelect(placeholder='-- Chọn tổ chuyên môn... --'),
+            'organization': LmsSearchableSelect(placeholder='-- Chọn tổ chức CSOJ... --'),
         }
 
     def __init__(self, *args, **kwargs):

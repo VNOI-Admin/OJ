@@ -12,7 +12,16 @@ from lms.forms.core import (
     TopicForm,
 )
 
+from lms.forms.widgets import (
+    LmsGroupedTopicChoiceField,
+    LmsSearchableSelect,
+    LmsSearchableSelectMultiple,
+)
+
 __all__ = [
+    'LmsSearchableSelect',
+    'LmsSearchableSelectMultiple',
+    'LmsGroupedTopicChoiceField',
     'ClassroomCreateForm',
     'ClassroomEditForm',
     'CourseBlueprintForm',

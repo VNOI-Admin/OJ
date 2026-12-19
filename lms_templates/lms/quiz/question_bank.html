@@ -20,30 +20,30 @@
     <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
         <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm nội dung câu hỏi, thẻ..."
                style="flex:1; min-width:180px; padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px;">
-        <select name="subject" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        <div style="min-width:170px;"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
             <option value="">Tất cả môn</option>
             {% for s in subjects %}
                 <option value="{{ s.id }}" {% if filters.subject == s.id|string %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
-        </select>
-        <select name="grade" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        </select></div>
+        <div style="min-width:150px;"><select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
             <option value="">Tất cả khối</option>
             {% for gval, glabel in grade_choices %}
                 <option value="{{ gval }}" {% if filters.grade == gval|string %}selected{% endif %}>{{ glabel }}</option>
             {% endfor %}
-        </select>
-        <select name="level" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        </select></div>
+        <div style="min-width:150px;"><select name="level" data-lms-select="1" data-placeholder="Mức độ">
             <option value="">Mức độ</option>
             {% for lval, llabel in level_choices %}
                 <option value="{{ lval }}" {% if filters.level == lval %}selected{% endif %}>{{ llabel }}</option>
             {% endfor %}
-        </select>
-        <select name="type" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        </select></div>
+        <div style="min-width:190px;"><select name="type" data-lms-select="1" data-placeholder="Dạng câu hỏi">
             <option value="">Dạng câu hỏi</option>
             {% for tval, tlabel in type_choices %}
                 <option value="{{ tval }}" {% if filters.type == tval %}selected{% endif %}>{{ tlabel }}</option>
             {% endfor %}
-        </select>
+        </select></div>
         <button type="submit" class="lms-btn lms-btn-primary">Lọc</button>
     </form>
 

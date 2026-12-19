@@ -17,24 +17,24 @@
     </div>
 
     <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <select name="group" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        <div style="min-width:190px;"><select name="group" data-lms-select="1" data-placeholder="Tất cả học sinh">
             <option value="">Tất cả học sinh</option>
             {% for g in groups %}
                 <option value="{{ g.id }}" {% if filters.group == g.id|string %}selected{% endif %}>Nhóm: {{ g.name }}</option>
             {% endfor %}
-        </select>
-        <select name="module" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        </select></div>
+        <div style="min-width:190px;"><select name="module" data-lms-select="1" data-placeholder="Tất cả chương">
             <option value="">Tất cả chương</option>
             {% for m in modules %}
                 <option value="{{ m.id }}" {% if filters.module == m.id|string %}selected{% endif %}>{{ m.title }}</option>
             {% endfor %}
-        </select>
-        <select name="category" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+        </select></div>
+        <div style="min-width:190px;"><select name="category" data-lms-select="1" data-placeholder="Tất cả nhóm điểm (TT 22)">
             <option value="">Tất cả nhóm điểm (TT 22)</option>
             {% for val, label in category_choices %}
                 <option value="{{ val }}" {% if filters.category == val %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
-        </select>
+        </select></div>
         <button type="submit" class="lms-btn lms-btn-primary">Lọc bảng điểm</button>
     </form>
 

@@ -4,6 +4,7 @@ from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.shortcuts import render
 
+from lms.forms.widgets import LmsSearchableSelect
 from lms.models import Quiz
 from lms.permissions import get_profile, is_class_staff
 from lms.resources.base import BaseResourceHandler
@@ -22,7 +23,8 @@ class QuizResourceForm(forms.Form):
     quiz = forms.ModelChoiceField(
         queryset=Quiz.objects.all(),
         label='Chọn đề kiểm tra (Quiz)',
-        help_text='Chọn đề đã tạo từ mục Đề kiểm tra / Ngân hàng câu hỏi.',
+        help_text='Gõ tên đề để tìm nhanh từ mục Đề kiểm tra.',
+        widget=LmsSearchableSelect(placeholder='-- Gõ tên đề kiểm tra để tìm... --'),
     )
     time_limit_minutes = forms.IntegerField(
         min_value=0,

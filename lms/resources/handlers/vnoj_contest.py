@@ -5,6 +5,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.shortcuts import render
 
 from judge.models import Contest
+from lms.forms.widgets import LmsSearchableSelect
 from lms.resources.base import BaseResourceHandler
 from lms.resources.registry import register_handler
 
@@ -12,8 +13,12 @@ from lms.resources.registry import register_handler
 class VnojContestResourceForm(forms.Form):
     contest_key = forms.CharField(
         max_length=64,
-        label='Mã Contest trên CSOJ (key)',
-        help_text='Nhập mã contest (ví dụ: hsg2026) hoặc chọn từ danh sách CSOJ.',
+        label='Chọn Contest trên CSOJ (tìm theo mã hoặc tên)',
+        help_text='Gõ mã hoặc tên kỳ thi để tìm nhanh từ danh sách Contest CSOJ.',
+        widget=LmsSearchableSelect(
+            placeholder='-- Gõ mã hoặc tên Contest CSOJ để tìm... --',
+            remote_url='/lms/api/lookup/contests/',
+        ),
     )
     allow_virtual = forms.BooleanField(
         required=False,

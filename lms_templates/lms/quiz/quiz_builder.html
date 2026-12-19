@@ -75,7 +75,7 @@
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                     <p>
                         <label>Chủ đề:</label>
-                        <select name="topic_id">
+                        <select name="topic_id" data-lms-select="1" data-placeholder="-- Bất kỳ chủ đề (gõ để tìm) --">
                             <option value="">Bất kỳ chủ đề</option>
                             {% for t in topics %}<option value="{{ t.id }}">{{ t }}</option>{% endfor %}
                         </select>
@@ -103,24 +103,71 @@
 
         <div class="lms-card">
             <h4 style="margin-top:0;">Chọn thủ công từ Ngân hàng câu hỏi</h4>
-            {% for q in available_questions %}
-                <div class="lms-item-row">
-                    <div>
-                        <span class="lms-badge">{{ q.question_type }}/{{ q.cognitive_level }}</span>
-                        {{ q.stem[:110] }}
+            <div style="margin-bottom:10px;">
+                <input type="text" id="qb-live-search" placeholder="Gõ từ khóa để tìm nhanh câu hỏi trong ngân hàng..."
+                       style="width:100%; padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px; box-sizing:border-box;"
+                       oninput="searchManualQuestions()">
+            </div>
+            <div id="qb-manual-list">
+                {% for q in available_questions %}
+                    <div class="lms-item-row">
+                        <div>
+                            <span class="lms-badge">{{ q.question_type }}/{{ q.cognitive_level }}</span>
+                            {{ q.stem[:110] }}
+                        </div>
+                        <form method="post" style="display:flex; gap:4px; align-items:center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="add_question">
+                            <input type="hidden" name="question_id" value="{{ q.id }}">
+                            <input type="number" step="0.05" name="points" value="{{ q.default_points }}" style="width:65px; padding:3px;">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+</button>
+                        </form>
                     </div>
-                    <form method="post" style="display:flex; gap:4px; align-items:center;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="add_question">
-                        <input type="hidden" name="question_id" value="{{ q.id }}">
-                        <input type="number" step="0.05" name="points" value="{{ q.default_points }}" style="width:65px; padding:3px;">
-                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+</button>
-                    </form>
-                </div>
-            {% else %}
-                <p class="lms-muted">Không còn câu hỏi khả dụng khác trong Ngân hàng.</p>
-            {% endfor %}
+                {% else %}
+                    <p class="lms-muted">Không còn câu hỏi khả dụng khác trong Ngân hàng.</p>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block lms_js %}
+<script>
+(function () {
+    var timer = null;
+    var quizId = {{ quiz.id }};
+    var lookupUrl = "{{ url('lms:lookup_questions') }}";
+    function esc(s) {
+        return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    window.searchManualQuestions = function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            var q = (document.getElementById('qb-live-search').value || '').trim();
+            var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
+            fetch(lookupUrl + '?exclude_quiz_id=' + quizId + '&q=' + encodeURIComponent(q))
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    var box = document.getElementById('qb-manual-list');
+                    if (!data || !data.ok || !data.questions.length) {
+                        box.innerHTML = '<p class="lms-muted">Không tìm thấy câu hỏi phù hợp.</p>';
+                        return;
+                    }
+                    box.innerHTML = data.questions.map(function (it) {
+                        return '<div class="lms-item-row">' +
+                            '<div><span class="lms-badge">' + esc(it.type) + '/' + esc(it.level) + '</span> ' + esc(it.stem) + '</div>' +
+                            '<form method="post" style="display:flex; gap:4px; align-items:center;">' +
+                            '<input type="hidden" name="csrfmiddlewaretoken" value="' + esc(csrf) + '">' +
+                            '<input type="hidden" name="action" value="add_question">' +
+                            '<input type="hidden" name="question_id" value="' + it.id + '">' +
+                            '<input type="number" step="0.05" name="points" value="' + esc(it.points) + '" style="width:65px; padding:3px;">' +
+                            '<button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+</button>' +
+                            '</form></div>';
+                    }).join('');
+                });
+        }, 200);
+    };
+})();
+</script>
 {% endblock %}

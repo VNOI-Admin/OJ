@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import api, classroom, course_builder, dashboard, gradebook, library, organization, peer_review, player, quiz
+from lms.views import api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, quiz
 
 app_name = 'lms'
 
@@ -85,10 +85,15 @@ urlpatterns = [
     path('org-hub/tags/<int:tag_id>/edit/', organization.tag_edit, name='tag_edit'),
     path('org-hub/tags/<int:tag_id>/delete/', organization.tag_delete, name='tag_delete'),
 
-    # Inline Quick-Add APIs (no page reload from any form)
+    # Inline Quick-Add & Reusable Searchable Lookup APIs (no page reload)
     path('api/quick-add/topic/', organization.api_quick_add_topic, name='api_quick_add_topic'),
     path('api/quick-add/tag/', organization.api_quick_add_tag, name='api_quick_add_tag'),
     path('api/quick-add/rubric/', organization.api_quick_add_rubric, name='api_quick_add_rubric'),
+    path('api/lookup/topics/', lookups.lookup_topics, name='lookup_topics'),
+    path('api/lookup/problems/', lookups.lookup_problems, name='lookup_problems'),
+    path('api/lookup/contests/', lookups.lookup_contests, name='lookup_contests'),
+    path('api/lookup/users/', lookups.lookup_users, name='lookup_users'),
+    path('api/lookup/questions/', lookups.lookup_questions, name='lookup_questions'),
 
     # Phase 3: Question Bank, AI Prompt->JSON Import, File Import & Quiz
     path('questions/', quiz.question_bank_list, name='question_bank_list'),

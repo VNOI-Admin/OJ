@@ -28,7 +28,7 @@
             </p>
             <p>
                 <label>Môn học:</label>
-                <select name="subject" id="q-subject-select">
+                <select name="subject" id="q-subject-select" data-lms-select="1" data-placeholder="-- Chọn hoặc tìm môn học --">
                     <option value="">-- Chọn môn --</option>
                     {% for s in subjects %}
                         <option value="{{ s.id }}" {% if question and question.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
@@ -49,12 +49,16 @@
             <p>
                 <label>
                     Chủ đề (Topic):
-                    <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
                             onclick="lmsQuickAddTopic({targetSelect:'#q-topic-select', subjectSelector:'#q-subject-select', gradeSelector:'#q-grade-select'})">
-                        + Thêm nhanh
+                        <i class="fa fa-plus"></i> Thêm nhanh
                     </button>
                 </label>
-                <select name="topic" id="q-topic-select">
+                <select name="topic" id="q-topic-select"
+                        data-lms-select="1"
+                        data-placeholder="-- Chọn hoặc gõ để tìm chủ đề... --"
+                        data-remote-url="/lms/api/lookup/topics/"
+                        data-depends-on="#q-subject-select,#q-grade-select">
                     <option value="">-- Chọn chủ đề --</option>
                     <optgroup label="Chuẩn Trường / Tổ chuyên môn">
                         {% for t in grouped_topics.official %}
@@ -151,9 +155,9 @@
         <p>
             <label>
                 Thẻ (cách nhau dấu phẩy):
-                <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
                         onclick="lmsQuickAddTag({targetInput:'#q-tags-input'})">
-                    + Thêm nhanh Thẻ
+                    <i class="fa fa-tag"></i> Thêm nhanh Thẻ
                 </button>
             </label>
             <input type="text" id="q-tags-input" name="tags_text" value="{% if question %}{{ question.tags.all()|join(', ') }}{% endif %}">

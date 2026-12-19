@@ -5,6 +5,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.shortcuts import render
 
 from judge.models import Problem, Submission
+from lms.forms.widgets import LmsSearchableSelect
 from lms.resources.base import BaseResourceHandler
 from lms.resources.registry import register_handler
 
@@ -12,8 +13,12 @@ from lms.resources.registry import register_handler
 class VnojProblemResourceForm(forms.Form):
     problem_code = forms.CharField(
         max_length=64,
-        label='Mã bài tập trên CSOJ (code)',
-        help_text='Nhập mã bài tập (ví dụ: aplb) hoặc chọn từ danh sách CSOJ.',
+        label='Chọn bài tập trên CSOJ (tìm theo mã hoặc tên)',
+        help_text='Gõ mã hoặc tên bài tập để tìm nhanh từ kho bài CSOJ.',
+        widget=LmsSearchableSelect(
+            placeholder='-- Gõ mã hoặc tên bài CSOJ để tìm... --',
+            remote_url='/lms/api/lookup/problems/',
+        ),
     )
     submission_window_mode = forms.ChoiceField(
         choices=[

@@ -79,7 +79,7 @@
         <hr>
         <strong>Thêm điều kiện tiên quyết (Prerequisite)</strong>
         <p>
-            <select name="add_prereq_item_id">
+            <select name="add_prereq_item_id" data-lms-select="1" data-placeholder="-- Tìm bài học điều kiện tiên quyết --">
                 <option value="">-- Không thêm mới --</option>
                 {% for sib in sibling_items %}
                     <option value="{{ sib.id }}">[{{ sib.module.title }}] {{ sib.display_title }}</option>

@@ -41,7 +41,7 @@
                             {% if admin_view %}
                                 <form action="{{ url('lms:department_remove_member', m.id) }}" method="post" style="display:inline; margin-left:4px;">
                                     {% csrf_token %}
-                                    <button type="submit" style="border:none; background:none; color:var(--lms-danger); cursor:pointer; padding:0;" title="Gỡ khỏi tổ">✕</button>
+                                    <button type="submit" class="lms-icon-close" title="Gỡ khỏi tổ">✕</button>
                                 </form>
                             {% endif %}
                         </span>
@@ -53,7 +53,11 @@
                     <form action="{{ url('lms:department_add_member', dept.id) }}" method="post"
                           style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
                         {% csrf_token %}
-                        <input type="text" name="username" placeholder="Username GV..." required style="padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+                        <div style="flex:1; min-width:200px;">
+                            <select name="username" required data-lms-select="1" data-remote-url="/lms/api/lookup/users/" data-placeholder="Gõ username/tên GV để tìm...">
+                                <option value="">-- Tìm giáo viên --</option>
+                            </select>
+                        </div>
                         <select name="role" style="padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
                             <option value="member">Giáo viên</option>
                             <option value="head">Tổ trưởng</option>
@@ -125,7 +129,7 @@
                             <a href="{{ url('lms:tag_edit', tg.id) }}" style="margin-left:4px;" title="Sửa thẻ"><i class="fa fa-pencil"></i></a>
                             <form action="{{ url('lms:tag_delete', tg.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa thẻ này?');">
                                 {% csrf_token %}
-                                <button type="submit" style="border:none; background:none; color:var(--lms-danger); cursor:pointer; padding:0;">✕</button>
+                                <button type="submit" class="lms-icon-close">✕</button>
                             </form>
                         {% endif %}
                     </span>

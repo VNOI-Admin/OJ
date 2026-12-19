@@ -51,7 +51,7 @@
                 <input type="hidden" name="action" value="sync_org">
                 <p>
                     <label>Chọn Organization CSOJ:</label>
-                    <select name="organization_id">
+                    <select name="organization_id" data-lms-select="1" data-placeholder="-- Chọn hoặc tìm Tổ chức CSOJ --">
                         {% for org in organizations %}
                             <option value="{{ org.id }}" {% if classroom.organization_id == org.id %}selected{% endif %}>
                                 {{ org.name }} ({{ org.slug }})
@@ -116,7 +116,7 @@
             <p><label>Tên nhóm:</label><input type="text" name="group_name" placeholder="Ví dụ: Nhóm Đội tuyển / Nhóm Khá" required></p>
             <p>
                 <label>Chọn học sinh trong nhóm:</label>
-                <select name="member_ids" multiple size="5">
+                <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="Gõ tên/username để chọn nhiều học sinh...">
                     {% for st in students_active %}
                         <option value="{{ st.profile_id }}">{{ st.profile.user.username }} - {{ st.profile.user.get_full_name() }}</option>
                     {% endfor %}

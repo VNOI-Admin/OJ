@@ -28,7 +28,7 @@
             </p>
             <p>
                 <label>Môn học:</label>
-                <select name="subject_id">
+                <select name="subject_id" id="ai-subject-select" data-lms-select="1" data-placeholder="-- Tất cả / Chọn môn học --">
                     <option value="">-- Tất cả / Chung --</option>
                     {% for s in subjects %}
                         <option value="{{ s.id }}" {% if selected_subject and selected_subject.id == s.id %}selected{% endif %}>{{ s.name }}</option>
@@ -80,14 +80,20 @@
             <textarea name="raw_json" rows="9" placeholder='{"schema_version": "csoj_qbank_v1", "questions": [...]}' style="font-family:monospace;">{{ raw_json }}</textarea>
         </p>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <select name="default_topic_id" id="ai-default-topic" style="max-width:300px; padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;">
-                <option value="">Chủ đề mặc định (nếu AI không gắn mã)</option>
-                {% for t in topics %}
-                    <option value="{{ t.id }}">{{ t }}</option>
-                {% endfor %}
-            </select>
-            <button type="button" class="lms-btn lms-btn-sm"
-                    onclick="lmsQuickAddTopic({targetSelect:'#ai-default-topic', defaultSubjectId:{{ selected_subject.id if selected_subject else 'null' }}, defaultGrade:{{ selected_grade }}})">
+            <div style="flex:1; min-width:240px; max-width:360px;">
+                <select name="default_topic_id" id="ai-default-topic"
+                        data-lms-select="1"
+                        data-placeholder="-- Chủ đề mặc định (tìm kiếm)... --"
+                        data-remote-url="/lms/api/lookup/topics/"
+                        data-depends-on="#ai-subject-select">
+                    <option value="">Chủ đề mặc định (nếu AI không gắn mã)</option>
+                    {% for t in topics %}
+                        <option value="{{ t.id }}">{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                    onclick="lmsQuickAddTopic({targetSelect:'#ai-default-topic', subjectSelector:'#ai-subject-select', defaultSubjectId:{{ selected_subject.id if selected_subject else 'null' }}, defaultGrade:{{ selected_grade }}})">
                 <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
             </button>
             <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-eye"></i> Kiểm tra &amp; Xem trước (MathJax)</button>
