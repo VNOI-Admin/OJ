@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261219b">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
 {% block js_media %}
     <script src="{{ static('lms/vendor/htmx.min.js') }}"></script>
     <script src="{{ static('lms/vendor/Sortable.min.js') }}"></script>
-    <script src="{{ static('lms/js/lms_select.js') }}"></script>
-    <script src="{{ static('lms/js/lms_quick_add.js') }}"></script>
+    <script src="{{ static('lms/js/lms_select.js') }}?v=20261219b"></script>
+    <script src="{{ static('lms/js/lms_quick_add.js') }}?v=20261219b"></script>
     <script>
         document.body && document.body.addEventListener('htmx:configRequest', function (evt) {
             var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');

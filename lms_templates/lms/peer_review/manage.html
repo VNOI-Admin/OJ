@@ -24,13 +24,13 @@
             <p style="padding-top:24px;"><label><input type="checkbox" name="is_enabled" {% if cfg.is_enabled %}checked{% endif %}> Bật đánh giá chéo</label></p>
             <p style="padding-top:24px;"><label><input type="checkbox" name="anonymous" {% if cfg.anonymous %}checked{% endif %}> Ẩn danh tác giả bài nộp</label></p>
             <p>
-                <label>
-                    Bảng tiêu chí (Rubric):
-                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
+                <div class="lms-label-row">
+                    <label for="peer-rubric-select">Bảng tiêu chí (Rubric):</label>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
                             onclick="lmsQuickAddRubric({targetSelect:'#peer-rubric-select', subjectId:{{ classroom.course.subject_id if classroom.course.subject_id else 'null' }}})">
                         <i class="fa fa-plus"></i> Tạo nhanh
                     </button>
-                </label>
+                </div>
                 <select name="rubric_id" id="peer-rubric-select" data-lms-select="1" data-placeholder="-- Tìm hoặc chọn Rubric --">
                     <option value="">-- Chấm điểm trực tiếp (không Rubric) --</option>
                     {% for rb in rubrics %}<option value="{{ rb.id }}" {% if cfg.rubric_id == rb.id %}selected{% endif %}>{{ rb.title }}</option>{% endfor %}

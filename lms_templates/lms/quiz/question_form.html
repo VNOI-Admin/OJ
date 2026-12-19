@@ -47,13 +47,13 @@
 
         <div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px;">
             <p>
-                <label>
-                    Chủ đề (Topic):
-                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
+                <div class="lms-label-row">
+                    <label for="q-topic-select">Chủ đề (Topic):</label>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
                             onclick="lmsQuickAddTopic({targetSelect:'#q-topic-select', subjectSelector:'#q-subject-select', gradeSelector:'#q-grade-select'})">
                         <i class="fa fa-plus"></i> Thêm nhanh
                     </button>
-                </label>
+                </div>
                 <select name="topic" id="q-topic-select"
                         data-lms-select="1"
                         data-placeholder="-- Chọn hoặc gõ để tìm chủ đề... --"
@@ -153,13 +153,13 @@
 
         <p><label>Lời giải chi tiết:</label><textarea name="explanation" rows="2">{{ question.explanation if question else '' }}</textarea></p>
         <p>
-            <label>
-                Thẻ (cách nhau dấu phẩy):
-                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;"
+            <div class="lms-label-row">
+                <label for="q-tags-input">Thẻ (cách nhau dấu phẩy):</label>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
                         onclick="lmsQuickAddTag({targetInput:'#q-tags-input'})">
                     <i class="fa fa-tag"></i> Thêm nhanh Thẻ
                 </button>
-            </label>
+            </div>
             <input type="text" id="q-tags-input" name="tags_text" value="{% if question %}{{ question.tags.all()|join(', ') }}{% endif %}">
         </p>
 

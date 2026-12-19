@@ -637,3 +637,15 @@ body[data-theme="dark"] .lms-select-option.selected {
 .lms-field-hidden {
     display: none !important;
 }
+
+
+.lms-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.lms-label-row label {
+    margin-bottom: 0 !important;
+}

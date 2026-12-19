@@ -30,7 +30,11 @@
 
     function closeAll(exceptWrap) {
         document.querySelectorAll('.lms-select-wrap.open').forEach(function (w) {
-            if (w !== exceptWrap) w.classList.remove('open');
+            if (w !== exceptWrap) {
+                w.classList.remove('open');
+                var dd = w.querySelector('.lms-select-dropdown');
+                if (dd) dd.style.display = 'none';
+            }
         });
         if (!exceptWrap) activeWrap = null;
     }
@@ -85,6 +89,7 @@
 
         var dropdown = document.createElement('div');
         dropdown.className = 'lms-select-dropdown';
+        dropdown.style.display = 'none';
 
         var searchBox = document.createElement('div');
         searchBox.className = 'lms-select-search-box';
@@ -146,7 +151,7 @@
             var totalShown = 0;
 
             function appendOptionRow(opt) {
-                if (opt.value === '' && isMultiple) return;
+                if (opt.value === '' && (isMultiple || q || (remoteUrl && searchInput.value.trim()))) return;
                 var text = opt.textContent || '';
                 if (q && foldVietnamese(text).indexOf(q) === -1 && foldVietnamese(opt.value).indexOf(q) === -1) {
                     return;
@@ -296,6 +301,7 @@
         function openDropdown() {
             closeAll(wrap);
             wrap.classList.add('open');
+            dropdown.style.display = 'block';
             activeWrap = wrap;
             searchInput.value = '';
             if (remoteUrl) {
