@@ -8,6 +8,7 @@
 {% block js_media %}
     <script src="{{ static('lms/vendor/htmx.min.js') }}"></script>
     <script src="{{ static('lms/vendor/Sortable.min.js') }}"></script>
+    <script src="{{ static('lms/js/lms_quick_add.js') }}"></script>
     <script>
         document.body && document.body.addEventListener('htmx:configRequest', function (evt) {
             var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
@@ -30,7 +31,7 @@
             <a href="{{ url('lms:quiz_list') }}"><i class="fa fa-check-square-o"></i> Đề kiểm tra</a>
             <a href="{{ url('lms:rubric_list') }}"><i class="fa fa-list-alt"></i> Rubric</a>
             <a href="{{ url('lms:blueprint_list') }}"><i class="fa fa-clone"></i> Khóa học mẫu</a>
-            <a href="{{ url('lms:organization_hub') }}"><i class="fa fa-sitemap"></i> Tổ chuyên môn &amp; Môn học</a>
+            <a href="{{ url('lms:organization_hub') }}"><i class="fa fa-sitemap"></i> Danh mục LMS</a>
         {% endif %}
     </div>
 

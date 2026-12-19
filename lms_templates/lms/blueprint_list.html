@@ -15,8 +15,14 @@
                         {% if bp.subject %}{{ bp.subject.name }} · {% endif %}
                         {{ bp.module_count }} chương · Tác giả: {{ bp.owner.user.username }} · {{ bp.get_share_scope_display() }}
                     </div>
-                    <div style="margin-top:10px;">
-                        <a href="{{ url('lms:course_builder', bp.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn cấu trúc khóa mẫu</a>
+                    <div style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap;">
+                        <a href="{{ url('lms:course_builder', bp.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn cấu trúc</a>
+                        <a href="{{ url('lms:blueprint_edit', bp.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i> Sửa</a>
+                        <form action="{{ url('lms:blueprint_archive', bp.id) }}" method="post" style="display:inline;"
+                              onsubmit="return confirm('Lưu trữ khóa học mẫu này?');">
+                            {% csrf_token %}
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">Lưu trữ</button>
+                        </form>
                     </div>
                 </div>
             {% endfor %}

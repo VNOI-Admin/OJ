@@ -47,7 +47,12 @@ class Subject(models.Model):
 
 
 class Topic(models.Model):
-    """Curriculum topic / sub-topic under a Subject and Grade level (CT 2018 ready)."""
+    """Curriculum topic / sub-topic under a Subject and Grade level (Official School/Dept or Personal Teacher)."""
+
+    SCOPE_CHOICES = [
+        ('official', 'Chuẩn Trường / Tổ chuyên môn'),
+        ('personal', 'Cá nhân giáo viên'),
+    ]
 
     subject = models.ForeignKey(
         Subject,
@@ -63,7 +68,7 @@ class Topic(models.Model):
         related_name='children',
         verbose_name='Chủ đề cha',
     )
-    code = models.CharField(max_length=64, verbose_name='Mã chủ đề')
+    code = models.CharField(max_length=64, blank=True, verbose_name='Mã chủ đề')
     name = models.CharField(max_length=255, verbose_name='Tên chủ đề')
     grade_level = models.PositiveSmallIntegerField(
         choices=GRADE_LEVEL_CHOICES,
@@ -71,26 +76,67 @@ class Topic(models.Model):
         db_index=True,
         verbose_name='Khối lớp',
     )
+    scope = models.CharField(
+        max_length=16,
+        choices=SCOPE_CHOICES,
+        default='official',
+        db_index=True,
+        verbose_name='Phạm vi danh mục',
+    )
+    department = models.ForeignKey(
+        'Department',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='topics',
+        verbose_name='Tổ chuyên môn (nếu thuộc tổ)',
+    )
+    owner = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='personal_lms_topics',
+        verbose_name='Giáo viên sở hữu (nếu cá nhân)',
+    )
     order = models.PositiveIntegerField(default=0, verbose_name='Thứ tự')
     description = models.TextField(blank=True, verbose_name='Mô tả')
 
     class Meta:
-        ordering = ['subject', 'grade_level', 'order', 'name']
+        ordering = ['scope', 'subject', 'grade_level', 'order', 'name']
         unique_together = [('subject', 'code')]
         verbose_name = 'Chủ đề'
         verbose_name_plural = 'Chủ đề'
 
     def save(self, *args, **kwargs):
         if not self.code:
-            base = slugify(self.name)[:40] or 'topic'
-            self.code = f'{self.subject.code}_{self.grade_level}_{base}'.upper()
+            base = slugify(self.name)[:36] or 'topic'
+            prefix = f'U{self.owner_id}_' if (self.scope == 'personal' and self.owner_id) else ''
+            base_code = f'{prefix}{self.subject.code}_{self.grade_level}_{base}'.upper()[:58]
+            candidate = base_code
+            idx = 1
+            while Topic.objects.filter(subject=self.subject, code=candidate).exclude(pk=self.pk).exists():
+                idx += 1
+                candidate = f'{base_code[:52]}_{idx}'
+            self.code = candidate
+        else:
+            self.code = self.code.strip().upper()
         super().save(*args, **kwargs)
+
+    @property
+    def scope_badge(self):
+        if self.scope == 'personal':
+            return 'Cá nhân'
+        if self.department_id:
+            return f'Tổ: {self.department.name}'
+        return 'Chuẩn Trường'
 
     def __str__(self):
         grade = f'K{self.grade_level}' if self.grade_level else 'Chung'
+        prefix = '[Cá nhân] ' if self.scope == 'personal' else ''
         if self.parent_id:
-            return f'[{grade}] {self.parent.name} › {self.name}'
-        return f'[{grade}] {self.name}'
+            return f'{prefix}[{grade}] {self.parent.name} › {self.name}'
+        return f'{prefix}[{grade}] {self.name}'
 
 
 class Department(models.Model):

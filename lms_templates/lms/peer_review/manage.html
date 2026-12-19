@@ -24,8 +24,14 @@
             <p style="padding-top:24px;"><label><input type="checkbox" name="is_enabled" {% if cfg.is_enabled %}checked{% endif %}> Bật đánh giá chéo</label></p>
             <p style="padding-top:24px;"><label><input type="checkbox" name="anonymous" {% if cfg.anonymous %}checked{% endif %}> Ẩn danh tác giả bài nộp</label></p>
             <p>
-                <label>Bảng tiêu chí (Rubric):</label>
-                <select name="rubric_id">
+                <label>
+                    Bảng tiêu chí (Rubric):
+                    <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                            onclick="lmsQuickAddRubric({targetSelect:'#peer-rubric-select', subjectId:{{ classroom.course.subject_id if classroom.course.subject_id else 'null' }}})">
+                        + Tạo nhanh
+                    </button>
+                </label>
+                <select name="rubric_id" id="peer-rubric-select">
                     <option value="">-- Chấm điểm trực tiếp (không Rubric) --</option>
                     {% for rb in rubrics %}<option value="{{ rb.id }}" {% if cfg.rubric_id == rb.id %}selected{% endif %}>{{ rb.title }}</option>{% endfor %}
                 </select>

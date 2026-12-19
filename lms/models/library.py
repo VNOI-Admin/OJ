@@ -20,9 +20,10 @@ class ResourceTag(models.Model):
     name = models.CharField(max_length=64, unique=True, verbose_name='Tên thẻ')
     slug = models.SlugField(max_length=80, unique=True)
     category = models.CharField(max_length=16, choices=CATEGORY_CHOICES, default='general')
+    is_official = models.BooleanField(default=False, db_index=True, verbose_name='Nhãn chuẩn Trường / Tổ')
 
     class Meta:
-        ordering = ['category', 'name']
+        ordering = ['-is_official', 'category', 'name']
         verbose_name = 'Thẻ học liệu'
         verbose_name_plural = 'Thẻ học liệu'
 

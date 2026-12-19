@@ -15,7 +15,14 @@
                             {{ qz.question_count }} câu · {{ qz.get_tf_scoring_mode_display() }}
                         </div>
                     </div>
-                    <a href="{{ url('lms:quiz_builder', qz.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn đề</a>
+                    <div style="display:flex; gap:6px;">
+                        <a href="{{ url('lms:quiz_builder', qz.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn đề</a>
+                        <form action="{{ url('lms:quiz_delete', qz.id) }}" method="post" style="display:inline;"
+                              onsubmit="return confirm('Xóa đề kiểm tra này?');">
+                            {% csrf_token %}
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa đề"><i class="fa fa-trash"></i></button>
+                        </form>
+                    </div>
                 </div>
             {% endfor %}
         {% else %}

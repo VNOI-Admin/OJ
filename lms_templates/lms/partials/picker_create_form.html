@@ -7,6 +7,16 @@
         {% csrf_token %}
         <input type="hidden" name="module_id" value="{{ module_id }}">
         {{ meta_form.as_p() }}
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin:-4px 0 10px 0;">
+            <button type="button" class="lms-btn lms-btn-sm"
+                    onclick="lmsQuickAddTopic({targetSelect:'#picker-create-form-container select[name=topic]', subjectSelector:'#picker-create-form-container select[name=subject]', gradeSelector:'#picker-create-form-container select[name=grade_level]'})">
+                <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
+            </button>
+            <button type="button" class="lms-btn lms-btn-sm"
+                    onclick="lmsQuickAddTag({targetInput:'#picker-create-form-container input[name=tags_text]'})">
+                <i class="fa fa-tag"></i> Thêm nhanh Thẻ
+            </button>
+        </div>
         <hr>
         {{ handler_form.as_p() }}
         <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-check"></i> Lưu vào Kho &amp; Gắn vào chương</button>

@@ -12,6 +12,8 @@ urlpatterns = [
     path('classes/create/', classroom.classroom_create, name='classroom_create'),
     path('classes/join/', classroom.classroom_join, name='classroom_join'),
     path('classes/<slug:code>/', classroom.classroom_detail, name='classroom_detail'),
+    path('classes/<slug:code>/edit/', classroom.classroom_edit, name='classroom_edit'),
+    path('classes/<slug:code>/archive/', classroom.classroom_archive_toggle, name='classroom_archive'),
     path('classes/<slug:code>/roster/', classroom.classroom_roster, name='classroom_roster'),
     path('classes/<slug:code>/announcements/create/', classroom.announcement_create, name='announcement_create'),
     path('classes/<slug:code>/apply-blueprint/', classroom.apply_blueprint_view, name='apply_blueprint'),
@@ -19,10 +21,13 @@ urlpatterns = [
     # Master Course Blueprints
     path('blueprints/', classroom.blueprint_list, name='blueprint_list'),
     path('blueprints/create/', classroom.blueprint_create, name='blueprint_create'),
+    path('blueprints/<int:course_id>/edit/', classroom.blueprint_edit, name='blueprint_edit'),
+    path('blueprints/<int:course_id>/archive/', classroom.blueprint_archive_toggle, name='blueprint_archive'),
 
     # 3-zone Course Builder (HTMX + SortableJS)
     path('builder/<int:course_id>/', course_builder.course_builder, name='course_builder'),
     path('builder/<int:course_id>/modules/create/', course_builder.module_create, name='module_create'),
+    path('builder/modules/<int:module_id>/edit/', course_builder.module_edit, name='module_edit'),
     path('builder/modules/<int:module_id>/delete/', course_builder.module_delete, name='module_delete'),
     path('builder/<int:course_id>/reorder/', course_builder.reorder_structure, name='reorder_structure'),
     path('builder/<int:course_id>/picker/library/', course_builder.picker_library_search, name='picker_library_search'),
@@ -43,6 +48,7 @@ urlpatterns = [
     path('library/create/', library.library_create, name='library_create'),
     path('library/create/<str:handler_code>/', library.library_create, name='library_create_handler'),
     path('library/<int:resource_id>/', library.library_detail, name='library_detail'),
+    path('library/<int:resource_id>/edit/', library.library_edit, name='library_edit'),
     path('library/<int:resource_id>/fork/', library.library_fork, name='library_fork'),
     path('library/<int:resource_id>/archive/', library.library_archive, name='library_archive'),
     path('library/<int:resource_id>/delete/', library.library_delete, name='library_delete'),
@@ -63,22 +69,38 @@ urlpatterns = [
     path('secure/doc/<int:item_id>/<str:kind>/', api.secure_doc_pdf_file, name='secure_doc_pdf_file'),
     path('secure/assignment/<int:attempt_id>/file/', api.secure_assignment_file, name='secure_assignment_file'),
 
-    # Organization Hub (Departments, Subjects, Topics)
+    # Organization & Catalog Hub (Departments, Subjects, Official/Personal Topics, Tags)
     path('org-hub/', organization.organization_hub, name='organization_hub'),
     path('org-hub/departments/create/', organization.department_create, name='department_create'),
+    path('org-hub/departments/<int:dept_id>/edit/', organization.department_edit, name='department_edit'),
     path('org-hub/departments/<int:dept_id>/add-member/', organization.department_add_member, name='department_add_member'),
+    path('org-hub/departments/members/<int:membership_id>/remove/', organization.department_remove_member, name='department_remove_member'),
     path('org-hub/subjects/create/', organization.subject_create, name='subject_create'),
+    path('org-hub/subjects/<int:subject_id>/edit/', organization.subject_edit, name='subject_edit'),
     path('org-hub/topics/create/', organization.topic_create, name='topic_create'),
+    path('org-hub/topics/<int:topic_id>/edit/', organization.topic_edit, name='topic_edit'),
+    path('org-hub/topics/<int:topic_id>/delete/', organization.topic_delete, name='topic_delete'),
+    path('org-hub/topics/<int:topic_id>/promote/', organization.topic_promote, name='topic_promote'),
+    path('org-hub/tags/create/', organization.tag_create, name='tag_create'),
+    path('org-hub/tags/<int:tag_id>/edit/', organization.tag_edit, name='tag_edit'),
+    path('org-hub/tags/<int:tag_id>/delete/', organization.tag_delete, name='tag_delete'),
+
+    # Inline Quick-Add APIs (no page reload from any form)
+    path('api/quick-add/topic/', organization.api_quick_add_topic, name='api_quick_add_topic'),
+    path('api/quick-add/tag/', organization.api_quick_add_tag, name='api_quick_add_tag'),
+    path('api/quick-add/rubric/', organization.api_quick_add_rubric, name='api_quick_add_rubric'),
 
     # Phase 3: Question Bank, AI Prompt->JSON Import, File Import & Quiz
     path('questions/', quiz.question_bank_list, name='question_bank_list'),
     path('questions/create/', quiz.question_create_or_edit, name='question_create'),
     path('questions/<int:question_id>/edit/', quiz.question_create_or_edit, name='question_edit'),
+    path('questions/<int:question_id>/archive/', quiz.question_archive_toggle, name='question_archive'),
     path('questions/ai-import/', quiz.question_ai_import, name='question_ai_import'),
     path('questions/file-import/', quiz.question_file_import, name='question_file_import'),
     path('questions/excel-template/', quiz.download_excel_template, name='download_excel_template'),
     path('quizzes/', quiz.quiz_list, name='quiz_list'),
     path('quizzes/create/', quiz.quiz_create, name='quiz_create'),
+    path('quizzes/<int:quiz_id>/delete/', quiz.quiz_delete, name='quiz_delete'),
     path('quizzes/<int:quiz_id>/builder/', quiz.quiz_builder, name='quiz_builder'),
     path('api/quiz/<int:attempt_id>/autosave/', quiz.api_quiz_autosave, name='api_quiz_autosave'),
     path('quiz/<int:attempt_id>/submit/', quiz.quiz_submit_view, name='quiz_submit'),

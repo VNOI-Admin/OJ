@@ -28,7 +28,7 @@
             </p>
             <p>
                 <label>Môn học:</label>
-                <select name="subject">
+                <select name="subject" id="q-subject-select">
                     <option value="">-- Chọn môn --</option>
                     {% for s in subjects %}
                         <option value="{{ s.id }}" {% if question and question.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
@@ -37,7 +37,7 @@
             </p>
             <p>
                 <label>Khối lớp:</label>
-                <select name="grade_level">
+                <select name="grade_level" id="q-grade-select">
                     {% for val, label in grade_choices %}
                         <option value="{{ val }}" {% if question and question.grade_level == val %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
@@ -47,12 +47,25 @@
 
         <div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px;">
             <p>
-                <label>Chủ đề (Topic):</label>
-                <select name="topic">
+                <label>
+                    Chủ đề (Topic):
+                    <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                            onclick="lmsQuickAddTopic({targetSelect:'#q-topic-select', subjectSelector:'#q-subject-select', gradeSelector:'#q-grade-select'})">
+                        + Thêm nhanh
+                    </button>
+                </label>
+                <select name="topic" id="q-topic-select">
                     <option value="">-- Chọn chủ đề --</option>
-                    {% for t in topics %}
-                        <option value="{{ t.id }}" {% if question and question.topic_id == t.id %}selected{% endif %}>{{ t }}</option>
-                    {% endfor %}
+                    <optgroup label="Chuẩn Trường / Tổ chuyên môn">
+                        {% for t in grouped_topics.official %}
+                            <option value="{{ t.id }}" {% if question and question.topic_id == t.id %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="Chủ đề cá nhân của tôi">
+                        {% for t in grouped_topics.personal %}
+                            <option value="{{ t.id }}" {% if question and question.topic_id == t.id %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </optgroup>
                 </select>
             </p>
             <p>
@@ -135,7 +148,16 @@
         </div>
 
         <p><label>Lời giải chi tiết:</label><textarea name="explanation" rows="2">{{ question.explanation if question else '' }}</textarea></p>
-        <p><label>Thẻ (cách nhau dấu phẩy):</label><input type="text" name="tags_text" value="{% if question %}{{ question.tags.all()|join(', ') }}{% endif %}"></p>
+        <p>
+            <label>
+                Thẻ (cách nhau dấu phẩy):
+                <button type="button" class="lms-btn lms-btn-sm" style="margin-left:6px; padding:1px 6px;"
+                        onclick="lmsQuickAddTag({targetInput:'#q-tags-input'})">
+                    + Thêm nhanh Thẻ
+                </button>
+            </label>
+            <input type="text" id="q-tags-input" name="tags_text" value="{% if question %}{{ question.tags.all()|join(', ') }}{% endif %}">
+        </p>
 
         <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu câu hỏi</button>
     </form>

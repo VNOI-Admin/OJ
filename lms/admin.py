@@ -43,9 +43,10 @@ class SubjectAdmin(admin.ModelAdmin):
 
 @admin.register(Topic)
 class TopicAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'subject', 'grade_level', 'parent', 'order')
-    list_filter = ('subject', 'grade_level')
+    list_display = ('code', 'name', 'subject', 'grade_level', 'scope', 'department', 'owner', 'parent', 'order')
+    list_filter = ('scope', 'subject', 'grade_level', 'department')
     search_fields = ('code', 'name')
+    raw_id_fields = ('owner', 'parent')
 
 
 class DepartmentMembershipInline(admin.TabularInline):
@@ -65,8 +66,8 @@ class DepartmentAdmin(admin.ModelAdmin):
 
 @admin.register(ResourceTag)
 class ResourceTagAdmin(admin.ModelAdmin):
-    list_display = ('name', 'slug', 'category')
-    list_filter = ('category',)
+    list_display = ('name', 'slug', 'category', 'is_official')
+    list_filter = ('is_official', 'category')
     search_fields = ('name',)
 
 

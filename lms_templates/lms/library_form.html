@@ -4,17 +4,48 @@
 <div class="lms-card" style="max-width:780px;">
     <div class="lms-card-header">
         <h3>
-            <i class="fa {{ handler.icon }}" style="color:{{ handler.color }};"></i>
-            Tạo học liệu: {{ handler.label }}
+            <i class="fa {{ handler.icon if handler else 'fa-file-o' }}" style="color:{{ handler.color if handler else '#2563eb' }};"></i>
+            {% if is_edit %}Sửa học liệu: {{ resource.title }}{% else %}Tạo học liệu: {{ handler.label }}{% endif %}
         </h3>
-        <a href="{{ url('lms:library_list') }}" class="lms-btn">Quay lại Kho</a>
+        <a href="{{ url('lms:library_detail', resource.id) if is_edit else url('lms:library_list') }}" class="lms-btn">Quay lại</a>
     </div>
+
     <form method="post" enctype="multipart/form-data" class="lms-form">
         {% csrf_token %}
         {{ meta_form.as_p() }}
-        <hr>
-        {{ handler_form.as_p() }}
-        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-check"></i> Lưu học liệu</button>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 12px 0;">
+            <button type="button" class="lms-btn lms-btn-sm"
+                    onclick="lmsQuickAddTopic({targetSelect:'#id_topic', subjectSelector:'#id_subject', gradeSelector:'#id_grade_level'})">
+                <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
+            </button>
+            <button type="button" class="lms-btn lms-btn-sm"
+                    onclick="lmsQuickAddTag({targetInput:'#id_tags_text'})">
+                <i class="fa fa-tag"></i> Thêm nhanh Thẻ
+            </button>
+        </div>
+
+        {% if handler_form %}
+            <hr>
+            {% if is_edit %}
+                <p>
+                    <label>
+                        <input type="checkbox" name="publish_new_version" id="chk-new-ver" onchange="document.getElementById('new-version-box').style.display = this.checked ? 'block' : 'none';">
+                        <strong>Xuất bản phiên bản mới (v{{ (resource.current_version.version_number + 1) if resource.current_version else 1 }})</strong>
+                    </label>
+                    <div class="lms-muted">Các lớp đang khóa v{{ resource.current_version.version_number if resource.current_version else 1 }} vẫn giữ nguyên điểm lịch sử, chỉ nâng cấp khi giáo viên lớp đó đồng ý.</div>
+                </p>
+                <div id="new-version-box" style="display:none; padding:12px; background:var(--lms-surface); border-radius:6px; margin-bottom:12px;">
+                    {{ handler_form.as_p() }}
+                </div>
+            {% else %}
+                {{ handler_form.as_p() }}
+            {% endif %}
+        {% endif %}
+
+        <button type="submit" class="lms-btn lms-btn-primary">
+            <i class="fa fa-save"></i> {% if is_edit %}Lưu thay đổi{% else %}Lưu học liệu{% endif %}
+        </button>
     </form>
 </div>
 {% endblock %}

@@ -37,7 +37,9 @@ from lms.permissions import (
     is_lms_teacher,
     visible_questions_queryset,
     visible_quizzes_queryset,
+    visible_topics_queryset,
 )
+from lms.services.catalogs import grouped_topics_for_user
 from lms.services.ai_question_import import (
     build_ai_question_prompt,
     commit_imported_questions,
@@ -98,7 +100,7 @@ def question_bank_list(request):
         'questions': qs[:100],
         'total_count': qs.count(),
         'subjects': Subject.objects.filter(is_active=True),
-        'topics': Topic.objects.select_related('subject').all(),
+        'topics': visible_topics_queryset(request.user),
         'grade_choices': GRADE_LEVEL_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
         'type_choices': QUESTION_TYPE_CHOICES,
@@ -192,7 +194,8 @@ def question_create_or_edit(request, question_id=None):
         'nav_tab': ['lms'],
         'question': question,
         'subjects': Subject.objects.filter(is_active=True),
-        'topics': Topic.objects.select_related('subject').all(),
+        'grouped_topics': grouped_topics_for_user(request.user),
+        'topics': visible_topics_queryset(request.user),
         'departments': Department.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
@@ -207,7 +210,7 @@ def question_ai_import(request):
     _require_teacher(request.user)
     profile = get_profile(request.user)
     subjects = Subject.objects.filter(is_active=True)
-    topics = Topic.objects.select_related('subject').all()
+    topics = visible_topics_queryset(request.user)
     departments = Department.objects.filter(is_active=True)
 
     selected_subject = None
@@ -496,7 +499,7 @@ def quiz_builder(request, quiz_id):
     qqs = quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')
     existing_ids = set(qqs.values_list('question_id', flat=True))
     available_questions = bank_qs.exclude(id__in=existing_ids)[:50]
-    topics = Topic.objects.filter(subject=quiz.subject) if quiz.subject_id else Topic.objects.all()
+    topics = visible_topics_queryset(request.user, subject=quiz.subject if quiz.subject_id else None)
 
     return render(request, 'lms/quiz/quiz_builder.html', {
         'title': f'Soạn đề: {quiz.title}',
@@ -680,3 +683,38 @@ def secure_essay_attachment(request, attachment_id):
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=True, filename=att_file.original_filename)
     resp['X-Content-Type-Options'] = 'nosniff'
     return resp
+
+
+@login_required
+@require_POST
+def question_archive_toggle(request, question_id):
+    _require_teacher(request.user)
+    q = get_object_or_404(Question, pk=question_id)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or q.owner_id == profile.id):
+        raise PermissionDenied('Bạn chỉ được lưu trữ câu hỏi của chính mình.')
+    q.is_archived = not q.is_archived
+    q.save(update_fields=['is_archived', 'updated_at'])
+    messages.info(request, f'Đã {"lưu trữ" if q.is_archived else "khôi phục"} câu hỏi #{q.id}.')
+    return redirect('lms:question_bank_list')
+
+
+@login_required
+@require_POST
+def quiz_delete(request, quiz_id):
+    _require_teacher(request.user)
+    quiz = get_object_or_404(Quiz, pk=quiz_id)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or quiz.owner_id == profile.id):
+        raise PermissionDenied('Bạn không có quyền xóa đề này.')
+    if quiz.submissions.exists():
+        messages.error(request, 'Không thể xóa đề đã có học sinh làm bài.')
+        return redirect('lms:quiz_list')
+    ct = ContentType.objects.get_for_model(Quiz)
+    if Resource.objects.filter(handler_code='quiz', content_type=ct, object_id=quiz.id, course_items__isnull=False).exists():
+        messages.error(request, 'Đề này đang được gắn vào lớp học nên không thể xóa cứng.')
+        return redirect('lms:quiz_list')
+    title = quiz.title
+    quiz.delete()
+    messages.info(request, f'Đã xóa đề kiểm tra "{title}".')
+    return redirect('lms:quiz_list')

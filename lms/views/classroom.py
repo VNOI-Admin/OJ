@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from judge.models import Organization
-from lms.forms import AnnouncementForm, ClassroomCreateForm, CourseBlueprintForm
+from lms.forms import AnnouncementForm, ClassroomCreateForm, ClassroomEditForm, CourseBlueprintForm
 from lms.models import (
     ClassAnnouncement,
     ClassEnrollment,
@@ -351,3 +351,76 @@ def blueprint_create(request):
         'nav_tab': ['lms'],
         'form': form,
     })
+
+
+@login_required
+def classroom_edit(request, code):
+    classroom = get_object_or_404(Classroom.objects.select_related('course'), code=code)
+    if not is_class_teacher(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên lớp mới được sửa thông tin lớp học.')
+    if request.method == 'POST':
+        form = ClassroomEditForm(request.POST, instance=classroom)
+        if form.is_valid():
+            cls_obj = form.save()
+            cls_obj.course.title = cls_obj.name
+            cls_obj.course.description = cls_obj.description
+            cls_obj.course.subject = form.cleaned_data['subject']
+            cls_obj.course.grade_level = int(form.cleaned_data['grade_level'])
+            cls_obj.course.save(update_fields=['title', 'description', 'subject', 'grade_level', 'updated_at'])
+            messages.success(request, f'Đã cập nhật thông tin lớp "{cls_obj.name}".')
+            return redirect('lms:classroom_detail', code=cls_obj.code)
+    else:
+        form = ClassroomEditForm(instance=classroom)
+    return render(request, 'lms/catalog_edit.html', {
+        'title': f'Sửa thông tin lớp: {classroom.name}',
+        'nav_tab': ['lms'],
+        'form': form,
+        'back_url_resolved': redirect('lms:classroom_detail', code=classroom.code).url,
+    })
+
+
+@login_required
+@require_POST
+def classroom_archive_toggle(request, code):
+    classroom = get_object_or_404(Classroom, code=code)
+    if not is_class_teacher(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên lớp mới được lưu trữ/khôi phục lớp.')
+    classroom.is_archived = not classroom.is_archived
+    classroom.save(update_fields=['is_archived', 'updated_at'])
+    messages.success(request, f'Đã {"lưu trữ" if classroom.is_archived else "khôi phục"} lớp "{classroom.name}".')
+    return redirect('lms:classroom_list')
+
+
+@login_required
+def blueprint_edit(request, course_id):
+    bp = get_object_or_404(Course, pk=course_id, is_blueprint=True)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or (is_lms_teacher(request.user) and bp.owner_id == profile.id)):
+        raise PermissionDenied('Bạn không có quyền sửa khóa học mẫu này.')
+    if request.method == 'POST':
+        form = CourseBlueprintForm(request.POST, instance=bp)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Đã cập nhật khóa học mẫu "{bp.title}".')
+            return redirect('lms:blueprint_list')
+    else:
+        form = CourseBlueprintForm(instance=bp)
+    return render(request, 'lms/blueprint_form.html', {
+        'title': f'Sửa khóa mẫu: {bp.title}',
+        'nav_tab': ['lms'],
+        'form': form,
+        'is_edit': True,
+    })
+
+
+@login_required
+@require_POST
+def blueprint_archive_toggle(request, course_id):
+    bp = get_object_or_404(Course, pk=course_id, is_blueprint=True)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or (is_lms_teacher(request.user) and bp.owner_id == profile.id)):
+        raise PermissionDenied('Bạn không có quyền lưu trữ khóa học mẫu này.')
+    bp.is_archived = not bp.is_archived
+    bp.save(update_fields=['is_archived', 'updated_at'])
+    messages.success(request, f'Đã {"lưu trữ" if bp.is_archived else "khôi phục"} khóa mẫu "{bp.title}".')
+    return redirect('lms:blueprint_list')

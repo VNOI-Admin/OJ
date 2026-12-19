@@ -69,7 +69,14 @@
                             {% if q.topic %}<div class="lms-muted">{{ q.topic.name }}</div>{% endif %}
                         </td>
                         <td>{{ q.default_points }}</td>
-                        <td><a href="{{ url('lms:question_edit', q.id) }}" class="lms-btn lms-btn-sm">Sửa</a></td>
+                        <td style="white-space:nowrap;">
+                            <a href="{{ url('lms:question_edit', q.id) }}" class="lms-btn lms-btn-sm">Sửa</a>
+                            <form action="{{ url('lms:question_archive', q.id) }}" method="post" style="display:inline;"
+                                  onsubmit="return confirm('Lưu trữ (ẩn khỏi ngân hàng) câu hỏi này?');">
+                                {% csrf_token %}
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Lưu trữ"><i class="fa fa-archive"></i></button>
+                            </form>
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

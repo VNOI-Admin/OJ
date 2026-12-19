@@ -102,6 +102,26 @@ def rubric_detail(request, rubric_id):
                     order=rubric.criteria.count(),
                 )
                 messages.success(request, f'Đã thêm tiêu chí "{ctitle}".')
+        elif action == 'edit_rubric':
+            rtitle = (request.POST.get('title') or '').strip()
+            if rtitle:
+                rubric.title = rtitle
+                rubric.description = (request.POST.get('description') or '').strip()
+                subj_id = request.POST.get('subject')
+                rubric.subject_id = int(subj_id) if (subj_id and subj_id.isdigit()) else None
+                rubric.share_scope = request.POST.get('share_scope', rubric.share_scope)
+                rubric.save()
+                messages.success(request, f'Đã cập nhật Rubric "{rubric.title}".')
+        elif action == 'edit_criterion':
+            cid = request.POST.get('criterion_id')
+            crit = get_object_or_404(RubricCriterion, pk=cid, rubric=rubric)
+            ctitle = (request.POST.get('title') or '').strip()
+            if ctitle:
+                crit.title = ctitle
+                crit.description = (request.POST.get('description') or '').strip()
+                crit.max_points = Decimal(request.POST.get('max_points') or crit.max_points)
+                crit.save()
+                messages.success(request, f'Đã cập nhật tiêu chí "{crit.title}".')
         elif action == 'delete_criterion':
             cid = request.POST.get('criterion_id')
             RubricCriterion.objects.filter(pk=cid, rubric=rubric).delete()
@@ -114,6 +134,7 @@ def rubric_detail(request, rubric_id):
         'rubric': rubric,
         'criteria': rubric.criteria.all(),
         'total_max': rubric.total_max_points(),
+        'subjects': Subject.objects.filter(is_active=True),
         'can_edit': can_edit,
     })
 

@@ -164,6 +164,35 @@ def visible_blueprints_queryset(user):
     return qs.filter(q).distinct()
 
 
+def visible_topics_queryset(user, subject=None):
+    """Return Topics visible to a teacher: Official (School/Dept) + Teacher's own Personal topics."""
+    from lms.models import Topic
+    if not is_lms_teacher(user):
+        return Topic.objects.none()
+    qs = Topic.objects.select_related('subject', 'parent', 'department', 'owner__user')
+    if subject is not None:
+        qs = qs.filter(subject=subject)
+    if user.is_superuser:
+        return qs
+    profile = get_profile(user)
+    dept_ids = get_user_department_ids(user)
+    q = Q(scope='official', department__isnull=True) | Q(scope='personal', owner=profile)
+    if dept_ids:
+        q |= Q(scope='official', department_id__in=dept_ids)
+    return qs.filter(q).distinct()
+
+
+def can_manage_official_catalog(user):
+    """Admin or any Department Head can manage official School/Department topics & tags."""
+    if is_lms_admin(user):
+        return True
+    profile = get_profile(user)
+    if not profile:
+        return False
+    from lms.models import DepartmentMembership
+    return DepartmentMembership.objects.filter(profile=profile, role='head').exists()
+
+
 def visible_questions_queryset(user):
     """Return Question Bank items visible to a teacher/staff user (never exposed to students)."""
     from lms.models import Question

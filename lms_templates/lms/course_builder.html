@@ -38,6 +38,10 @@
                                     onclick="openPickerModal('{{ mv.module.id }}')">
                                 <i class="fa fa-plus"></i> Thêm bài
                             </button>
+                            <button type="button" class="lms-btn lms-btn-sm" title="Đổi tên / Ẩn chương"
+                                    onclick="var el=document.getElementById('mod-edit-{{ mv.module.id }}'); el.style.display=(el.style.display==='none'?'block':'none');">
+                                <i class="fa fa-pencil"></i>
+                            </button>
                             <form action="{{ url('lms:module_delete', mv.module.id) }}" method="post" style="display:inline;"
                                   onsubmit="return confirm('Xóa chương này và toàn bộ liên kết bài trong chương?');">
                                 {% csrf_token %}
@@ -47,6 +51,16 @@
                             </form>
                         </div>
                     </div>
+                    <form id="mod-edit-{{ mv.module.id }}" action="{{ url('lms:module_edit', mv.module.id) }}" method="post"
+                          style="display:none; padding:8px 12px; background:var(--lms-surface); border-bottom:1px solid var(--lms-border);">
+                        {% csrf_token %}
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <input type="text" name="title" value="{{ mv.module.title }}" required style="flex:1; min-width:180px; padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+                            <input type="hidden" name="is_visible" value="0">
+                            <label style="font-size:0.88em;"><input type="checkbox" name="is_visible" value="1" {% if mv.module.is_visible %}checked{% endif %}> Hiển thị</label>
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu</button>
+                        </div>
+                    </form>
                     <ul class="lms-item-list" data-module-id="{{ mv.module.id }}">
                         {% for row in mv.item_rows %}
                             <li class="lms-item-row{% if not row.item.is_visible %} lms-item-hidden{% endif %}"

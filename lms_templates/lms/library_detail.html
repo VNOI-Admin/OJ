@@ -18,6 +18,9 @@
                 <button type="submit" class="lms-btn"><i class="fa fa-code-fork"></i> Nhân bản (Fork)</button>
             </form>
             {% if can_edit %}
+                <a href="{{ url('lms:library_edit', resource.id) }}" class="lms-btn lms-btn-primary">
+                    <i class="fa fa-pencil"></i> Sửa / Xuất bản bản mới
+                </a>
                 <form action="{{ url('lms:library_archive', resource.id) }}" method="post">
                     {% csrf_token %}
                     <button type="submit" class="lms-btn lms-btn-warning">

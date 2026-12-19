@@ -16,6 +16,7 @@ from lms.permissions import (
     get_profile,
     is_lms_teacher,
     visible_resources_queryset,
+    visible_topics_queryset,
 )
 from lms.resources.registry import get_handler, list_handlers
 
@@ -104,8 +105,9 @@ def library_create(request, handler_code=None):
         messages.error(request, 'Loại học liệu không tồn tại.')
         return redirect('lms:library_list')
 
+    topics_qs = visible_topics_queryset(request.user)
     if request.method == 'POST':
-        meta_form = ResourceMetaForm(request.POST)
+        meta_form = ResourceMetaForm(request.POST, topics_qs=topics_qs)
         handler_form = handler.get_form_class()(request.POST, request.FILES)
         if meta_form.is_valid() and handler_form.is_valid():
             resource = meta_form.save(commit=False)
@@ -118,7 +120,7 @@ def library_create(request, handler_code=None):
             messages.success(request, f'Đã tạo học liệu "{resource.title}" trong Kho.')
             return redirect('lms:library_detail', resource_id=resource.id)
     else:
-        meta_form = ResourceMetaForm()
+        meta_form = ResourceMetaForm(topics_qs=topics_qs)
         handler_form = handler.get_form_class()()
 
     return render(request, 'lms/library_form.html', {
@@ -127,7 +129,54 @@ def library_create(request, handler_code=None):
         'handler': handler,
         'meta_form': meta_form,
         'handler_form': handler_form,
+        'subjects': Subject.objects.filter(is_active=True),
         'is_edit': False,
+    })
+
+
+@login_required
+@transaction.atomic
+def library_edit(request, resource_id):
+    """Edit Resource metadata and optionally publish a new immutable ResourceVersion (v2, v3...)."""
+    resource = get_object_or_404(Resource, pk=resource_id)
+    if not can_edit_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền chỉnh sửa học liệu này.')
+
+    handler = resource.get_handler()
+    topics_qs = visible_topics_queryset(request.user)
+    publish_new = request.POST.get('publish_new_version') == 'on'
+
+    if request.method == 'POST':
+        meta_form = ResourceMetaForm(request.POST, instance=resource, topics_qs=topics_qs)
+        handler_form = handler.get_form_class()(request.POST, request.FILES) if (handler and publish_new) else (handler.get_form_class()() if handler else None)
+        meta_ok = meta_form.is_valid()
+        handler_ok = (not publish_new) or (handler_form is not None and handler_form.is_valid())
+        if meta_ok and handler_ok:
+            saved = meta_form.save()
+            _sync_tags(saved, meta_form.cleaned_data.get('tags_text'))
+            if publish_new and handler and handler_form:
+                new_ver = handler.on_save(saved, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+                messages.success(
+                    request,
+                    f'Đã cập nhật "{saved.title}" và xuất bản phiên bản mới v{new_ver.version_number} '
+                    '(các lớp cũ vẫn giữ an toàn phiên bản đã khóa cho tới khi giáo viên bấm nâng cấp).',
+                )
+            else:
+                messages.success(request, f'Đã cập nhật thông tin học liệu "{saved.title}".')
+            return redirect('lms:library_detail', resource_id=saved.id)
+    else:
+        meta_form = ResourceMetaForm(instance=resource, topics_qs=topics_qs)
+        handler_form = handler.get_form_class()() if handler else None
+
+    return render(request, 'lms/library_form.html', {
+        'title': f'Sửa học liệu: {resource.title}',
+        'nav_tab': ['lms'],
+        'resource': resource,
+        'handler': handler,
+        'meta_form': meta_form,
+        'handler_form': handler_form,
+        'subjects': Subject.objects.filter(is_active=True),
+        'is_edit': True,
     })
 
 

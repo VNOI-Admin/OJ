@@ -23,6 +23,18 @@
                 <a href="{{ url('lms:classroom_roster', classroom.code) }}" class="lms-btn">
                     <i class="fa fa-users"></i> Thành viên &amp; Nhóm
                 </a>
+                {% if teacher_view %}
+                    <a href="{{ url('lms:classroom_edit', classroom.code) }}" class="lms-btn">
+                        <i class="fa fa-pencil"></i> Sửa lớp
+                    </a>
+                    <form action="{{ url('lms:classroom_archive', classroom.code) }}" method="post" style="display:inline;"
+                          onsubmit="return confirm('Thay đổi trạng thái lưu trữ lớp học này?');">
+                        {% csrf_token %}
+                        <button type="submit" class="lms-btn lms-btn-warning">
+                            <i class="fa fa-archive"></i> {% if classroom.is_archived %}Khôi phục{% else %}Lưu trữ{% endif %}
+                        </button>
+                    </form>
+                {% endif %}
             </div>
         {% endif %}
     </div>

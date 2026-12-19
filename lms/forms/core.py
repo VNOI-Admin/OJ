@@ -11,6 +11,7 @@ from lms.models import (
     Department,
     Module,
     Resource,
+    ResourceTag,
     Subject,
     Topic,
 )
@@ -94,8 +95,10 @@ class ResourceMetaForm(forms.ModelForm):
             'shared_departments': forms.CheckboxSelectMultiple(),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, topics_qs=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if topics_qs is not None:
+            self.fields['topic'].queryset = topics_qs
         if self.instance and self.instance.pk:
             self.fields['tags_text'].initial = ', '.join(self.instance.tags.values_list('name', flat=True))
 
@@ -217,7 +220,40 @@ class SubjectForm(forms.ModelForm):
 class TopicForm(forms.ModelForm):
     class Meta:
         model = Topic
-        fields = ['subject', 'parent', 'grade_level', 'code', 'name', 'order', 'description']
+        fields = ['subject', 'parent', 'grade_level', 'scope', 'department', 'code', 'name', 'order', 'description']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 2}),
         }
+
+
+class ResourceTagForm(forms.ModelForm):
+    class Meta:
+        model = ResourceTag
+        fields = ['name', 'category', 'is_official']
+
+
+class ClassroomEditForm(forms.ModelForm):
+    subject = forms.ModelChoiceField(queryset=Subject.objects.filter(is_active=True), required=False, label='Môn học')
+    grade_level = forms.ChoiceField(choices=GRADE_LEVEL_CHOICES, label='Khối lớp')
+
+    class Meta:
+        model = Classroom
+        fields = [
+            'name',
+            'description',
+            'academic_year',
+            'semester',
+            'department',
+            'organization',
+            'join_code_enabled',
+            'require_join_approval',
+        ]
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk and self.instance.course_id:
+            self.fields['subject'].initial = self.instance.course.subject_id
+            self.fields['grade_level'].initial = self.instance.course.grade_level

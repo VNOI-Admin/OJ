@@ -20,6 +20,7 @@ from lms.permissions import (
     is_class_staff,
     is_lms_teacher,
     visible_resources_queryset,
+    visible_topics_queryset,
 )
 from lms.resources.registry import get_handler, list_handlers
 from lms.services.sync_vnoj import reconcile_course_item, sync_contest_private_contestants
@@ -100,6 +101,21 @@ def module_create(request, course_id):
     else:
         messages.error(request, 'Tên chương không hợp lệ.')
     return redirect('lms:course_builder', course_id=course.id)
+
+
+@login_required
+@require_POST
+def module_edit(request, module_id):
+    mod = get_object_or_404(Module.objects.select_related('course'), pk=module_id)
+    _require_course_editor(request.user, mod.course)
+    title = (request.POST.get('title') or '').strip()
+    if title:
+        mod.title = title
+    if 'is_visible' in request.POST:
+        mod.is_visible = request.POST.get('is_visible') in ('1', 'on', 'true')
+    mod.save(update_fields=['title', 'is_visible'])
+    messages.success(request, f'Đã cập nhật chương "{mod.title}".')
+    return redirect('lms:course_builder', course_id=mod.course_id)
 
 
 @login_required
@@ -190,7 +206,10 @@ def picker_create_form(request, course_id, handler_code):
         'course': course,
         'module_id': request.GET.get('module_id', ''),
         'handler': handler,
-        'meta_form': ResourceMetaForm(initial={'subject': course.subject_id, 'grade_level': course.grade_level}),
+        'meta_form': ResourceMetaForm(
+            initial={'subject': course.subject_id, 'grade_level': course.grade_level},
+            topics_qs=visible_topics_queryset(request.user),
+        ),
         'handler_form': handler.get_form_class()(),
     })
 
@@ -266,7 +285,7 @@ def item_create_new(request, course_id, handler_code):
     if not handler:
         raise PermissionDenied('Loại học liệu không tồn tại.')
 
-    meta_form = ResourceMetaForm(request.POST)
+    meta_form = ResourceMetaForm(request.POST, topics_qs=visible_topics_queryset(request.user))
     handler_form = handler.get_form_class()(request.POST, request.FILES)
     if meta_form.is_valid() and handler_form.is_valid():
         resource = meta_form.save(commit=False)
