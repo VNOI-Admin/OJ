@@ -8,8 +8,8 @@
             <div class="lms-muted">
                 {% if classroom.course.subject %}<strong>{{ classroom.course.subject.name }}</strong> · {% endif %}
                 {% if classroom.academic_year %}Năm học {{ classroom.academic_year }} · {% endif %}
-                {% if classroom.department %}Tổ: {{ classroom.department.name }} · {% endif %}
-                Mã tham gia: <code>{{ classroom.join_code }}</code>
+                {% if classroom.department %}Tổ: {{ classroom.department.name }}{% endif %}
+                {% if staff_view %} · Mã tham gia: <code>{{ classroom.join_code }}</code>{% endif %}
             </div>
         </div>
         {% if staff_view %}

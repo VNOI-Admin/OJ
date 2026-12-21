@@ -16,7 +16,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import AntiCheatLog, Attempt, CourseItem, GradeEntry, ReadingLog
-from lms.permissions import can_access_course_item, get_profile, is_class_staff
+from lms.permissions import can_access_course_item, check_course_item_entry, get_profile, is_class_staff
 from lms.services.grading import (
     effective_item_config,
     submit_attempt_score,
@@ -51,6 +51,8 @@ def api_attempt_submit(request, attempt_id):
     attempt = get_object_or_404(Attempt.objects.select_related('course_item__resource', 'course_item__module__course'), pk=attempt_id)
     if not profile or attempt.profile_id != profile.id:
         return JsonResponse({'ok': False, 'error': 'Không có quyền nộp bài cho phiên này.'}, status=403)
+    if not can_access_course_item(request.user, attempt.course_item):
+        return JsonResponse({'ok': False, 'error': 'Bạn không còn quyền truy cập bài học này.'}, status=403)
 
     data = _parse_json_body(request)
     if data is None:
@@ -90,8 +92,10 @@ def api_attempt_submit(request, attempt_id):
 def api_attempt_progress(request, attempt_id):
     """Save intermediate progress or client state (CSOJ_LMS_PROGRESS / CSOJ_LMS_SAVE_STATE)."""
     profile = get_profile(request.user)
-    attempt = get_object_or_404(Attempt, pk=attempt_id)
+    attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course', 'course_item__resource'), pk=attempt_id)
     if not profile or attempt.profile_id != profile.id:
+        return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+    if not can_access_course_item(request.user, attempt.course_item):
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
     if attempt.status != 'in_progress':
         return JsonResponse({'ok': False, 'error': 'Phiên làm bài không còn mở.'}, status=400)
@@ -144,8 +148,12 @@ def api_anti_cheat(request):
         event_type = 'tab_switch'
 
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
-    if not can_access_course_item(request.user, course_item):
+    try:
+        allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    except PermissionDenied:
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+    if not allowed:
+        return JsonResponse({'ok': False, 'error': reason}, status=403)
 
     attempt = None
     if attempt_id:
@@ -206,8 +214,12 @@ def api_reading_ping(request):
 
     item_id = data.get('course_item_id')
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
-    if not can_access_course_item(request.user, course_item):
+    try:
+        allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    except PermissionDenied:
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+    if not allowed:
+        return JsonResponse({'ok': False, 'error': reason}, status=403)
 
     try:
         current_page = max(1, int(data.get('current_page', 1)))
@@ -280,8 +292,9 @@ def api_reading_ping(request):
 def api_embed_self_complete(request, item_id):
     """Allow student to self-confirm completion on an embed_url CourseItem when enabled."""
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
-    if not can_access_course_item(request.user, course_item):
-        raise PermissionDenied('Không có quyền truy cập mục này.')
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
 
     cfg = effective_item_config(course_item)
     if not cfg.get('allow_self_complete', True):
@@ -317,8 +330,9 @@ def api_embed_self_complete(request, item_id):
 def assignment_submit_view(request, item_id):
     """Student submission for free-form Assignment (text, link, and/or file attachment)."""
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
-    if not can_access_course_item(request.user, course_item):
-        raise PermissionDenied('Không có quyền nộp bài tập này.')
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
 
     profile = get_profile(request.user)
     cfg = effective_item_config(course_item)
@@ -419,8 +433,9 @@ def secure_html_ai_asset(request, item_id, asset_path):
         CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
         pk=item_id,
     )
-    if not can_access_course_item(request.user, course_item):
-        raise PermissionDenied('Không có quyền truy cập học liệu này.')
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
 
     version = course_item.effective_version
     if not version or not version.file_path:
@@ -454,8 +469,9 @@ def secure_doc_pdf_file(request, item_id, kind='pdf'):
         CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
         pk=item_id,
     )
-    if not can_access_course_item(request.user, course_item):
-        raise PermissionDenied('Không có quyền truy cập tài liệu này.')
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
 
     version = course_item.effective_version
     if not version:

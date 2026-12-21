@@ -25,20 +25,22 @@ def _q2(value):
 # ---------------------------------------------------------------------------
 
 def can_teacher_link_problem(user, problem):
-    """Return True iff `user` (an LMS teacher) is authorized on CSOJ to view/edit `problem`."""
+    """Strict authorization: return True iff `user` (LMS teacher) is authorized on CSOJ to link `problem`.
+
+    - Never grants access via bare `is_staff` without actual Django/CSOJ problem permission.
+    - For hidden/unpublished problems (`is_public=False`), requires superuser, explicit
+      `judge.see_private_problem`/`judge.edit_all_problem`, `is_editable_by`, or author/curator/tester role.
+    """
     if not user or not user.is_authenticated or not problem:
         return False
-    if not (user.is_superuser or user.is_staff or is_lms_teacher(user)):
+    if not (user.is_superuser or is_lms_teacher(user)):
         return False
-    if user.is_superuser or user.is_staff:
+    if user.is_superuser:
+        return True
+    if user.has_perm('judge.see_private_problem') or user.has_perm('judge.edit_all_problem'):
         return True
     if problem.is_editable_by(user):
         return True
-    try:
-        if problem.is_accessible_by(user, skip_contest_problem_check=True):
-            return True
-    except Exception:
-        logger.debug('is_accessible_by check failed for problem %s', getattr(problem, 'code', None))
     profile = get_profile(user)
     if profile and (
         problem.authors.filter(pk=profile.pk).exists()
@@ -46,24 +48,32 @@ def can_teacher_link_problem(user, problem):
         or problem.testers.filter(pk=profile.pk).exists()
     ):
         return True
+    if problem.is_public:
+        if not problem.is_organization_private:
+            return True
+        if user.has_perm('judge.see_organization_problem'):
+            return True
+        if profile and problem.organization_id and profile.organizations.filter(pk=problem.organization_id).exists():
+            return True
     return False
 
 
 def can_teacher_link_contest(user, contest):
-    """Return True iff `user` (an LMS teacher) is authorized on CSOJ to view/edit `contest`."""
+    """Strict authorization: return True iff `user` (LMS teacher) is authorized on CSOJ to link `contest`.
+
+    - Never grants access via bare `is_staff` without actual Django/CSOJ contest permission.
+    - Being a mere `private_contestants` participant does NOT grant permission to re-alias someone else's private contest!
+    """
     if not user or not user.is_authenticated or not contest:
         return False
-    if not (user.is_superuser or user.is_staff or is_lms_teacher(user)):
+    if not (user.is_superuser or is_lms_teacher(user)):
         return False
-    if user.is_superuser or user.is_staff:
+    if user.is_superuser:
+        return True
+    if user.has_perm('judge.edit_all_contest') or user.has_perm('judge.see_private_contest'):
         return True
     if contest.is_editable_by(user):
         return True
-    try:
-        if contest.is_accessible_by(user):
-            return True
-    except Exception:
-        logger.debug('is_accessible_by check failed for contest %s', getattr(contest, 'key', None))
     profile = get_profile(user)
     if profile and (
         contest.authors.filter(pk=profile.pk).exists()
@@ -71,18 +81,55 @@ def can_teacher_link_contest(user, contest):
         or contest.testers.filter(pk=profile.pk).exists()
     ):
         return True
+    if contest.is_visible and not contest.is_private:
+        if not contest.is_organization_private:
+            return True
+        if profile and contest.organization_id and profile.organizations.filter(pk=contest.organization_id).exists():
+            return True
     return False
 
 
+def can_teacher_view_full_testcases(user, problem):
+    """Only teachers authorized on the underlying CSOJ problem may override testcase feedback hiding."""
+    return can_teacher_link_problem(user, problem)
+
+
+def can_user_link_resource(user, resource):
+    """Verify `user` is allowed to attach/fork/clone a Library Resource (blocks indirect Alias escalation)."""
+    if not resource:
+        return False
+    if resource.handler_code == 'vnoj_problem':
+        prob = None
+        if resource.object_id:
+            prob = Problem.objects.filter(pk=resource.object_id).first()
+        if not prob:
+            code = (resource.config or {}).get('problem_code')
+            if code:
+                prob = Problem.objects.filter(code=code).first()
+        return bool(prob and can_teacher_link_problem(user, prob))
+    if resource.handler_code == 'vnoj_contest':
+        contest = None
+        if resource.object_id:
+            contest = Contest.objects.filter(pk=resource.object_id).first()
+        if not contest:
+            key = (resource.config or {}).get('contest_key')
+            if key:
+                contest = Contest.objects.filter(key=key).first()
+        return bool(contest and can_teacher_link_contest(user, contest))
+    return True
+
+
 def filter_linkable_problems_queryset(user, qs=None):
-    """Filter Problem queryset to problems `user` is permitted to link into LMS."""
+    """Filter Problem queryset to problems `user` is strictly permitted to link into LMS."""
     qs = qs if qs is not None else Problem.objects.all()
-    if not user or not user.is_authenticated:
+    if not user or not user.is_authenticated or not (user.is_superuser or is_lms_teacher(user)):
         return qs.none()
-    if user.is_superuser or user.is_staff or user.has_perm('judge.see_private_problem') or user.has_perm('judge.edit_all_problem'):
+    if user.is_superuser or user.has_perm('judge.see_private_problem') or user.has_perm('judge.edit_all_problem'):
         return qs
     profile = get_profile(user)
     q = Q(is_public=True, is_organization_private=False)
+    if user.has_perm('judge.see_organization_problem'):
+        q |= Q(is_public=True, is_organization_private=True)
     if profile:
         org_ids = list(profile.organizations.values_list('id', flat=True))
         if org_ids:
@@ -92,11 +139,11 @@ def filter_linkable_problems_queryset(user, qs=None):
 
 
 def filter_linkable_contests_queryset(user, qs=None):
-    """Filter Contest queryset to contests `user` is permitted to link into LMS."""
+    """Filter Contest queryset to contests `user` is strictly permitted to link into LMS (excludes mere contestants)."""
     qs = qs if qs is not None else Contest.objects.all()
-    if not user or not user.is_authenticated:
+    if not user or not user.is_authenticated or not (user.is_superuser or is_lms_teacher(user)):
         return qs.none()
-    if user.is_superuser or user.is_staff or user.has_perm('judge.edit_all_contest') or user.has_perm('judge.see_private_contest'):
+    if user.is_superuser or user.has_perm('judge.edit_all_contest') or user.has_perm('judge.see_private_contest'):
         return qs
     profile = get_profile(user)
     q = Q(is_visible=True, is_private=False, is_organization_private=False)
@@ -104,7 +151,7 @@ def filter_linkable_contests_queryset(user, qs=None):
         org_ids = list(profile.organizations.values_list('id', flat=True))
         if org_ids:
             q |= Q(is_visible=True, is_private=False, is_organization_private=True, organization_id__in=org_ids)
-        q |= Q(authors=profile) | Q(curators=profile) | Q(testers=profile) | Q(private_contestants=profile)
+        q |= Q(authors=profile) | Q(curators=profile) | Q(testers=profile)
     return qs.filter(q).distinct()
 
 

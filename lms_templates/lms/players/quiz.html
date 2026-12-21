@@ -15,7 +15,7 @@
                     <i class="fa fa-check-circle"></i> Chấm bài &amp; Regrade
                     {% if pending_manual_count %}<span class="lms-badge lms-badge-warning">{{ pending_manual_count }} chờ chấm</span>{% endif %}
                 </a>
-                {% if quiz %}
+                {% if quiz and can_edit_quiz %}
                     <a href="{{ url('lms:quiz_builder', quiz.id) }}" class="lms-btn">Sửa đề Quiz</a>
                 {% endif %}
             </div>

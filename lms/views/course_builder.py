@@ -26,6 +26,7 @@ from lms.resources.registry import get_handler, list_handlers
 from lms.services.judge_alias import (
     can_teacher_link_contest,
     can_teacher_link_problem,
+    can_user_link_resource,
     ensure_judge_alias,
     filter_linkable_contests_queryset,
     filter_linkable_problems_queryset,
@@ -201,6 +202,14 @@ def picker_library_search(request, course_id):
     })
 
 
+def _build_handler_form(handler, *args, user=None, **kwargs):
+    form_cls = handler.get_form_class()
+    try:
+        return form_cls(*args, user=user, **kwargs)
+    except TypeError:
+        return form_cls(*args, **kwargs)
+
+
 @login_required
 def picker_create_form(request, course_id, handler_code):
     """HTMX partial for Tab 2: load dynamic handler form for creating a new Resource + CourseItem."""
@@ -218,7 +227,7 @@ def picker_create_form(request, course_id, handler_code):
             initial={'subject': course.subject_id, 'grade_level': course.grade_level},
             topics_qs=visible_topics_queryset(request.user),
         ),
-        'handler_form': handler.get_form_class()(),
+        'handler_form': _build_handler_form(handler, user=request.user),
     })
 
 
@@ -272,6 +281,8 @@ def item_add_from_library(request, course_id):
     resource = get_object_or_404(Resource, pk=request.POST.get('resource_id'))
     if not can_view_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền sử dụng học liệu này.')
+    if resource.handler_code in ('vnoj_problem', 'vnoj_contest') and not can_user_link_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền truy cập bài tập/kỳ thi CSOJ gốc để gắn vào lớp này.')
     mod = _get_target_module(course, request.POST.get('module_id'))
     item = CourseItem.objects.create(
         module=mod,
@@ -296,7 +307,7 @@ def item_create_new(request, course_id, handler_code):
         raise PermissionDenied('Loại học liệu không tồn tại.')
 
     meta_form = ResourceMetaForm(request.POST, topics_qs=visible_topics_queryset(request.user))
-    handler_form = handler.get_form_class()(request.POST, request.FILES)
+    handler_form = _build_handler_form(handler, request.POST, request.FILES, user=request.user)
     if meta_form.is_valid() and handler_form.is_valid():
         resource = meta_form.save(commit=False)
         resource.owner = get_profile(request.user)

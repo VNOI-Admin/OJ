@@ -238,3 +238,80 @@ def can_access_course_item(user, course_item):
     if not course_item.is_visible or not course_item.module.is_visible:
         return False
     return course_item.is_profile_targeted(enrollment.profile)
+
+
+def check_course_item_entry(user, course_item):
+    """Strict unified entry gate: RBAC + open_at + Prerequisites for students.
+
+    Returns (allowed: bool, reason: str, staff_view: bool).
+    Raises PermissionDenied when user has no RBAC access to `course_item`.
+    """
+    from django.core.exceptions import PermissionDenied
+    from django.utils import timezone
+    from lms.services.prerequisites import check_item_unlocked
+
+    if not can_access_course_item(user, course_item):
+        raise PermissionDenied('Bạn không có quyền truy cập nội dung học tập này.')
+
+    classroom = course_item.classroom
+    profile = get_profile(user)
+    staff_view = bool(classroom and is_class_staff(user, classroom)) or (
+        classroom is None and user.is_authenticated and (
+            user.is_superuser or course_item.module.course.owner_id == getattr(profile, 'id', None)
+        )
+    )
+    if staff_view:
+        return True, '', True
+
+    now = timezone.now()
+    if course_item.open_at and now < course_item.open_at:
+        return False, 'Bài học này chưa đến thời điểm mở.', False
+    unlocked, unmet = check_item_unlocked(profile, course_item)
+    if not unlocked:
+        reasons = ' '.join(u['reason'] for u in unmet)
+        return False, f'Chưa đủ điều kiện mở khóa: {reasons}', False
+    return True, '', False
+
+
+def can_edit_topic(user, topic):
+    """Centralized Topic edit/delete check shared by backend views and frontend templates."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or is_lms_admin(user):
+        return True
+    profile = get_profile(user)
+    if topic.scope == 'personal':
+        return bool(profile and topic.owner_id == profile.id)
+    if topic.department_id:
+        return is_department_head(user, topic.department)
+    return False
+
+
+def can_manage_organization(user, organization):
+    """Verify teacher is allowed to sync students from a CSOJ Organization."""
+    if not user or not user.is_authenticated or not organization:
+        return False
+    if user.is_superuser or is_lms_admin(user):
+        return True
+    profile = get_profile(user)
+    if not profile:
+        return False
+    return (
+        organization.admins.filter(pk=profile.pk).exists()
+        or profile.organizations.filter(pk=organization.pk).exists()
+    )
+
+
+def manageable_organizations_queryset(user):
+    """Return CSOJ Organizations a teacher is permitted to sync from."""
+    from judge.models import Organization
+    if not user or not user.is_authenticated:
+        return Organization.objects.none()
+    if user.is_superuser or is_lms_admin(user):
+        return Organization.objects.all().order_by('name')
+    profile = get_profile(user)
+    if not profile:
+        return Organization.objects.none()
+    return Organization.objects.filter(
+        Q(admins=profile) | Q(id__in=profile.organizations.values_list('id', flat=True))
+    ).distinct().order_by('name')

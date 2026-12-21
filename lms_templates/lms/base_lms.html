@@ -26,7 +26,7 @@
         <a href="{{ url('lms:dashboard') }}"><i class="fa fa-home"></i> Tổng quan LMS</a>
         <a href="{{ url('lms:classroom_list') }}"><i class="fa fa-graduation-cap"></i> Lớp học</a>
         <a href="{{ url('lms:peer_review_inbox') }}"><i class="fa fa-comments-o"></i> Chấm chéo</a>
-        {% if request.user.is_superuser or request.user.is_staff or request.user.has_perm('lms.create_course') or request.user.has_perm('lms.manage_library') %}
+        {% if lms_is_teacher(request.user) %}
             <a href="{{ url('lms:library_list') }}"><i class="fa fa-archive"></i> Kho học liệu</a>
             <a href="{{ url('lms:question_bank_list') }}"><i class="fa fa-database"></i> Ngân hàng câu hỏi</a>
             <a href="{{ url('lms:quiz_list') }}"><i class="fa fa-check-square-o"></i> Đề kiểm tra</a>

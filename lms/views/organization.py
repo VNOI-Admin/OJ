@@ -23,6 +23,7 @@ from lms.models import (
     Topic,
 )
 from lms.permissions import (
+    can_edit_topic,
     can_manage_official_catalog,
     get_profile,
     is_department_head,
@@ -38,14 +39,7 @@ from lms.services.catalogs import (
 
 
 def _can_edit_topic(user, topic):
-    if user.is_superuser or is_lms_admin(user):
-        return True
-    profile = get_profile(user)
-    if topic.scope == 'personal':
-        return bool(profile and topic.owner_id == profile.id)
-    if topic.department_id:
-        return is_department_head(user, topic.department)
-    return False
+    return can_edit_topic(user, topic)
 
 
 @login_required
@@ -59,8 +53,16 @@ def organization_hub(request):
     departments = Department.objects.select_related('organization').prefetch_related(
         'subjects', 'memberships__profile__user',
     )
+    dept_rows = [
+        {'dept': d, 'can_manage': is_department_head(request.user, d)}
+        for d in departments
+    ]
     subjects = Subject.objects.prefetch_related('topics').order_by('order', 'name')
     grouped = grouped_topics_for_user(request.user)
+    official_topic_rows = [
+        {'topic': t, 'can_edit': can_edit_topic(request.user, t)}
+        for t in grouped['official']
+    ]
     tags = ResourceTag.objects.all().order_by('-is_official', 'category', 'name')
 
     topic_form = TopicForm()
@@ -73,8 +75,10 @@ def organization_hub(request):
         'admin_view': admin_view,
         'official_manager': official_manager,
         'departments': departments,
+        'dept_rows': dept_rows,
         'subjects': subjects,
         'official_topics': grouped['official'],
+        'official_topic_rows': official_topic_rows,
         'personal_topics': grouped['personal'],
         'tags': tags,
         'dept_form': DepartmentForm(),
@@ -277,11 +281,23 @@ def topic_promote(request, topic_id):
     if not can_manage_official_catalog(request.user):
         raise PermissionDenied('Chỉ Tổ trưởng hoặc Quản trị LMS mới được thăng cấp chủ đề lên chuẩn Trường/Tổ.')
     topic = get_object_or_404(Topic, pk=topic_id)
+    profile = get_profile(request.user)
+    if not is_lms_admin(request.user):
+        head_dept_ids = set(
+            DepartmentMembership.objects.filter(profile=profile, role='head').values_list('department_id', flat=True)
+        )
+        owner_dept_ids = set(
+            DepartmentMembership.objects.filter(profile_id=topic.owner_id).values_list('department_id', flat=True)
+        ) if topic.owner_id else set()
+        if topic.owner_id != getattr(profile, 'id', None) and not (head_dept_ids & owner_dept_ids):
+            raise PermissionDenied('Bạn không có quyền thăng cấp chủ đề cá nhân của giáo viên thuộc tổ khác.')
     topic.scope = 'official'
     topic.owner = None
     dept_id = request.POST.get('department_id')
     if dept_id and dept_id.isdigit():
-        topic.department_id = int(dept_id)
+        target_dept = Department.objects.filter(pk=int(dept_id)).first()
+        if target_dept and is_department_head(request.user, target_dept):
+            topic.department = target_dept
     topic.save(update_fields=['scope', 'owner', 'department'])
     messages.success(request, f'Đã đưa chủ đề "{topic.name}" lên danh mục chuẩn Trường/Tổ!')
     return redirect('lms:organization_hub')

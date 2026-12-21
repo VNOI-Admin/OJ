@@ -155,7 +155,13 @@ def peer_review_manage(request, item_id):
         if action == 'save_config':
             cfg.is_enabled = request.POST.get('is_enabled') == 'on'
             rubric_id = request.POST.get('rubric_id')
-            cfg.rubric_id = int(rubric_id) if (rubric_id and rubric_id.isdigit()) else None
+            if rubric_id and rubric_id.isdigit():
+                chosen_rubric = rubrics.filter(pk=int(rubric_id)).first()
+                if not chosen_rubric:
+                    raise PermissionDenied('Bạn không có quyền sử dụng Rubric của giáo viên khác.')
+                cfg.rubric_id = chosen_rubric.id
+            else:
+                cfg.rubric_id = None
             cfg.reviews_per_student = max(1, int(request.POST.get('reviews_per_student') or 2))
             cfg.peer_weight_pct = Decimal(request.POST.get('peer_weight_pct') or '30')
             cfg.teacher_weight_pct = Decimal(request.POST.get('teacher_weight_pct') or '70')
@@ -176,6 +182,8 @@ def peer_review_manage(request, item_id):
         elif action == 'reassign':
             asg = get_object_or_404(PeerReviewAssignment, pk=request.POST.get('assignment_id'), course_item=course_item)
             new_prof = get_object_or_404(Profile, pk=request.POST.get('new_reviewer_id'))
+            if not classroom.enrollments.filter(profile=new_prof, role='student', status='active').exists():
+                raise PermissionDenied('Chỉ được phân công học sinh đang học trong lớp này làm người chấm chéo.')
             try:
                 reassign_peer_review(asg, new_prof)
                 messages.success(request, f'Đã chuyển người chấm sang {new_prof.user.username}.')

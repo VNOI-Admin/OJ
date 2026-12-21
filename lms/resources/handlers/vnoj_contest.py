@@ -104,6 +104,7 @@ class VnojContestHandler(BaseResourceHandler):
         from lms.services.grading import effective_item_config
         from lms.services.judge_alias import (
             _submission_raw_score,
+            can_teacher_link_contest,
             ensure_judge_alias,
             get_contest_problems_with_labels,
         )
@@ -199,6 +200,7 @@ class VnojContestHandler(BaseResourceHandler):
             'has_pending': has_pending,
             'all_alias_languages': all_alias_languages,
             'is_staff_view': staff_view,
+            'can_link_target': bool(contest and can_teacher_link_contest(request.user, contest)),
             'handler': self,
             'show_problem_col': True,
             'show_student_col': False,

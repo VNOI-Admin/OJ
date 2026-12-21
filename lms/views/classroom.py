@@ -20,11 +20,13 @@ from lms.models import (
     ReadingLog,
 )
 from lms.permissions import (
+    can_manage_organization,
     get_profile,
     is_class_member,
     is_class_staff,
     is_class_teacher,
     is_lms_teacher,
+    manageable_organizations_queryset,
     visible_blueprints_queryset,
 )
 from lms.services.blueprint import clone_blueprint_to_course
@@ -105,7 +107,9 @@ def classroom_create(request):
                 status='active',
             )
             if cd.get('blueprint'):
-                cloned = clone_blueprint_to_course(cd['blueprint'], course, clear_schedule=True)
+                cloned = clone_blueprint_to_course(
+                    cd['blueprint'], course, clear_schedule=True, acting_user=request.user,
+                )
                 messages.success(
                     request,
                     f'Đã tạo lớp "{classroom.name}" và áp dụng {cloned} mục từ khóa mẫu "{cd["blueprint"].title}".',
@@ -240,7 +244,7 @@ def apply_blueprint_view(request, code):
         raise PermissionDenied('Chỉ giáo viên lớp mới được áp dụng khóa học mẫu.')
     bp_id = request.POST.get('blueprint_id')
     blueprint = get_object_or_404(visible_blueprints_queryset(request.user), pk=bp_id)
-    count = clone_blueprint_to_course(blueprint, classroom.course, clear_schedule=True)
+    count = clone_blueprint_to_course(blueprint, classroom.course, clear_schedule=True, acting_user=request.user)
     messages.success(request, f'Đã sao chép {count} mục từ khóa học mẫu "{blueprint.title}" vào lớp.')
     return redirect('lms:course_builder', course_id=classroom.course_id)
 
@@ -267,6 +271,8 @@ def classroom_roster(request, code):
             org_id = request.POST.get('organization_id') or classroom.organization_id
             org = Organization.objects.filter(pk=org_id).first() if org_id else None
             if org:
+                if not can_manage_organization(request.user, org):
+                    raise PermissionDenied('Bạn không có quyền đồng bộ thành viên từ Tổ chức CSOJ này.')
                 res = sync_students_from_organization(classroom, org)
                 messages.success(request, f'Đồng bộ từ "{org.name}": thêm {res["added"]} học sinh (bỏ qua {res["skipped"]}).')
             else:
@@ -292,9 +298,13 @@ def classroom_roster(request, code):
             gname = (request.POST.get('group_name') or '').strip()
             if gname:
                 grp, created = ClassGroup.objects.get_or_create(classroom=classroom, name=gname)
-                member_ids = request.POST.getlist('member_ids')
-                if member_ids:
-                    grp.members.set(member_ids)
+                raw_ids = [int(i) for i in request.POST.getlist('member_ids') if str(i).isdigit()]
+                valid_ids = list(
+                    classroom.enrollments.filter(
+                        profile_id__in=raw_ids, role='student', status='active',
+                    ).values_list('profile_id', flat=True)
+                )
+                grp.members.set(valid_ids)
                 messages.success(request, f'Đã {"tạo" if created else "cập nhật"} nhóm "{gname}".')
         return redirect('lms:classroom_roster', code=classroom.code)
 
@@ -310,7 +320,7 @@ def classroom_roster(request, code):
         'enrollments': enrollments,
         'students_active': students_active,
         'groups': groups,
-        'organizations': Organization.objects.all().order_by('name'),
+        'organizations': manageable_organizations_queryset(request.user),
     })
 
 

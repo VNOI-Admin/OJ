@@ -19,7 +19,8 @@
         <div class="lms-card-header">
             <h3><i class="fa fa-users"></i> Tổ chuyên môn (Departments)</h3>
         </div>
-        {% for dept in departments %}
+        {% for drow in dept_rows %}
+            {% set dept = drow['dept'] %}
             <div style="border:1px solid var(--lms-border); border-radius:6px; padding:10px; margin-bottom:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                     <div>
@@ -27,7 +28,7 @@
                         {% if not dept.is_active %}<span class="lms-badge lms-badge-warning">Tạm tắt</span>{% endif %}
                         {% if dept.organization %}<span class="lms-badge">{{ dept.organization.name }}</span>{% endif %}
                     </div>
-                    {% if admin_view %}
+                    {% if drow['can_manage'] %}
                         <a href="{{ url('lms:department_edit', dept.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i> Sửa</a>
                     {% endif %}
                 </div>
@@ -38,7 +39,7 @@
                     {% for m in dept.memberships.all() %}
                         <span class="lms-badge" style="margin:2px;">
                             <code>{{ m.profile.user.username }}</code> ({{ m.get_role_display() }})
-                            {% if admin_view %}
+                            {% if drow['can_manage'] %}
                                 <form action="{{ url('lms:department_remove_member', m.id) }}" method="post" style="display:inline; margin-left:4px;">
                                     {% csrf_token %}
                                     <button type="submit" class="lms-icon-close" title="Gỡ khỏi tổ">✕</button>
@@ -49,7 +50,7 @@
                         <span class="lms-muted">Chưa có thành viên</span>
                     {% endfor %}
                 </div>
-                {% if admin_view %}
+                {% if drow['can_manage'] %}
                     <form action="{{ url('lms:department_add_member', dept.id) }}" method="post"
                           style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
                         {% csrf_token %}
@@ -168,13 +169,14 @@
                 <table class="lms-table">
                     <thead><tr><th>Môn/Khối</th><th>Mã</th><th>Tên chủ đề</th><th>Thao tác</th></tr></thead>
                     <tbody>
-                        {% for t in official_topics %}
+                        {% for trow in official_topic_rows %}
+                            {% set t = trow['topic'] %}
                             <tr>
                                 <td>{{ t.subject.code }} · {{ t.get_grade_level_display() }}</td>
                                 <td><code>{{ t.code }}</code></td>
                                 <td><strong>{{ t.name }}</strong> <div class="lms-muted">{{ t.scope_badge }}</div></td>
                                 <td style="white-space:nowrap;">
-                                    {% if official_manager %}
+                                    {% if trow['can_edit'] %}
                                         <a href="{{ url('lms:topic_edit', t.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i></a>
                                         <form action="{{ url('lms:topic_delete', t.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa chủ đề chuẩn này?');">
                                             {% csrf_token %}

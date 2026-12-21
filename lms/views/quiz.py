@@ -32,8 +32,11 @@ from lms.models import (
     Topic,
 )
 from lms.permissions import (
+    can_access_course_item,
     get_profile,
+    get_user_department_ids,
     is_class_staff,
+    is_lms_admin,
     is_lms_teacher,
     visible_questions_queryset,
     visible_quizzes_queryset,
@@ -168,7 +171,11 @@ def question_create_or_edit(request, question_id=None):
             if question is None:
                 question = Question(owner=profile)
             question.subject_id = int(subj_id) if (subj_id and subj_id.isdigit()) else None
-            question.topic_id = int(topic_id) if (topic_id and topic_id.isdigit()) else None
+            if topic_id and topic_id.isdigit():
+                allowed_topic = visible_topics_queryset(request.user).filter(pk=int(topic_id)).first()
+                question.topic_id = allowed_topic.id if allowed_topic else None
+            else:
+                question.topic_id = None
             question.grade_level = int(request.POST.get('grade_level') or 0)
             question.cognitive_level = request.POST.get('cognitive_level', 'NB')
             question.question_type = qtype
@@ -181,6 +188,9 @@ def question_create_or_edit(request, question_id=None):
 
             dept_ids = request.POST.getlist('shared_departments')
             if dept_ids:
+                if not is_lms_admin(request.user):
+                    allowed_depts = get_user_department_ids(request.user)
+                    dept_ids = [d for d in dept_ids if str(d).isdigit() and int(d) in allowed_depts]
                 question.shared_departments.set(dept_ids)
             tags_raw = (request.POST.get('tags_text') or '').strip()
             tag_objs = [ResourceTag.objects.get_or_create(name=t.strip()[:64])[0] for t in tags_raw.split(',') if t.strip()]
@@ -263,7 +273,11 @@ def question_ai_import(request):
 
     elif request.method == 'POST' and action == 'preview_json':
         default_topic_id = request.POST.get('default_topic_id')
-        default_topic = Topic.objects.filter(pk=int(default_topic_id)).first() if (default_topic_id and default_topic_id.isdigit()) else None
+        default_topic = (
+            visible_topics_queryset(request.user).filter(pk=int(default_topic_id)).first()
+            if (default_topic_id and default_topic_id.isdigit())
+            else None
+        )
         preview_result = parse_and_validate_ai_json(
             raw_json,
             default_subject=selected_subject,
@@ -318,7 +332,7 @@ def question_file_import(request):
     _require_teacher(request.user)
     profile = get_profile(request.user)
     subjects = Subject.objects.filter(is_active=True)
-    topics = Topic.objects.select_related('subject').all()
+    topics = visible_topics_queryset(request.user)
     preview_result = None
     selected_subject = None
     selected_grade = int(request.POST.get('grade_level') or 0)
@@ -521,8 +535,10 @@ def quiz_builder(request, quiz_id):
 def api_quiz_autosave(request, attempt_id):
     """Autosave in-progress student answers so F5/network drops never lose work."""
     profile = get_profile(request.user)
-    attempt = get_object_or_404(Attempt, pk=attempt_id)
+    attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course', 'course_item__resource'), pk=attempt_id)
     if not profile or attempt.profile_id != profile.id:
+        return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+    if not can_access_course_item(request.user, attempt.course_item):
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
     if attempt.status != 'in_progress':
         return JsonResponse({'ok': False, 'error': 'Phiên làm bài đã kết thúc.'}, status=400)
@@ -556,6 +572,8 @@ def quiz_submit_view(request, attempt_id):
     )
     if not profile or attempt.profile_id != profile.id:
         raise PermissionDenied('Bạn không có quyền nộp bài cho phiên này.')
+    if not can_access_course_item(request.user, attempt.course_item):
+        raise PermissionDenied('Bạn không còn quyền truy cập bài kiểm tra này.')
     if attempt.status == 'locked':
         messages.error(request, 'Bài làm đã bị khóa do vi phạm quy chế.')
         return redirect('lms:course_item_play', item_id=attempt.course_item_id)

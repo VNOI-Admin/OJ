@@ -1,0 +1,342 @@
+"""Phase 7 comprehensive security & RBAC hardening regression tests (JudgeAlias, Backend APIs, Frontend visibility)."""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth.models import Permission, User
+from django.core.exceptions import PermissionDenied
+from django.test import Client, TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from judge.models import (
+    Contest,
+    ContestProblem,
+    Language,
+    Organization,
+    Problem,
+    ProblemGroup,
+    Profile,
+    Submission,
+    SubmissionSource,
+    SubmissionTestCase,
+)
+from lms.models import (
+    AliasSubmission,
+    Attempt,
+    ClassEnrollment,
+    ClassGroup,
+    Classroom,
+    Course,
+    CourseItem,
+    Department,
+    DepartmentMembership,
+    Module,
+    PeerReviewAssignment,
+    PeerReviewConfig,
+    Prerequisite,
+    Quiz,
+    Resource,
+    Rubric,
+    Subject,
+)
+from lms.resources.handlers.quiz import QuizResourceForm
+from lms.resources.registry import get_handler
+from lms.services.blueprint import clone_blueprint_to_course
+from lms.services.judge_alias import ensure_judge_alias
+
+
+class LmsSecurityAuditTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.subject = Subject.objects.create(code='SEC_TIN', name='Tin học Bảo mật')
+        perm = Permission.objects.get(content_type__app_label='lms', codename='create_course')
+
+        # Teacher A (owns secret problem, secret contest, private quiz, private rubric)
+        cls.teacher_a = User.objects.create_user('sec_gv_a', 'sec_a@csoj.test', 'pass12345')
+        cls.teacher_a.user_permissions.add(perm)
+        cls.profile_a = Profile.objects.create(user=cls.teacher_a)
+
+        # Teacher B (even has is_staff=True, but NO judge.see_private_problem / judge.edit_all_problem!)
+        cls.teacher_b = User.objects.create_user('sec_gv_b', 'sec_b@csoj.test', 'pass12345', is_staff=True)
+        cls.teacher_b.user_permissions.add(perm)
+        cls.profile_b = Profile.objects.create(user=cls.teacher_b)
+
+        # Teacher C (only has DepartmentMembership, no is_staff and no create_course perm -> tests frontend lms_is_teacher)
+        cls.teacher_c = User.objects.create_user('sec_gv_c', 'sec_c@csoj.test', 'pass12345')
+        cls.profile_c = Profile.objects.create(user=cls.teacher_c)
+
+        # Students
+        cls.stu1 = User.objects.create_user('sec_hs1', 'hs1@csoj.test', 'pass12345')
+        cls.stu1_prof = Profile.objects.create(user=cls.stu1)
+
+        cls.stu2 = User.objects.create_user('sec_hs2', 'hs2@csoj.test', 'pass12345')
+        cls.stu2_prof = Profile.objects.create(user=cls.stu2)
+
+        cls.outsider = User.objects.create_user('sec_out', 'out@csoj.test', 'pass12345')
+        cls.outsider_prof = Profile.objects.create(user=cls.outsider)
+
+        cls.org_a = Organization.objects.create(name='Org A', slug='sec-org-a', short_name='ORGA')
+        cls.org_a.admins.add(cls.profile_a)
+        cls.org_b = Organization.objects.create(name='Org B', slug='sec-org-b', short_name='ORGB')
+        cls.org_b.admins.add(cls.profile_b)
+
+        cls.dept_a = Department.objects.create(name='Tổ A', slug='sec-dept-a', organization=cls.org_a)
+        DepartmentMembership.objects.create(department=cls.dept_a, profile=cls.profile_a, role='head')
+        DepartmentMembership.objects.create(department=cls.dept_a, profile=cls.profile_c, role='member')
+
+        cls.lang_py, _ = Language.objects.get_or_create(
+            key='PY3', defaults={'name': 'Python 3', 'short_name': 'Py3', 'common_name': 'Python'},
+        )
+        cls.pgroup, _ = ProblemGroup.objects.get_or_create(name='SecGroup', defaults={'full_name': 'Sec Group'})
+
+        # Teacher A's unpublished secret Problem
+        cls.secret_prob = Problem.objects.create(
+            code='SEC_HIDDEN_P1',
+            name='Bài bí mật GV A',
+            description='Đề bí mật chỉ GV A có quyền.',
+            group=cls.pgroup,
+            points=100,
+            is_public=False,
+            is_manually_managed=True,
+            time_limit=1.0,
+            memory_limit=65536,
+        )
+        cls.secret_prob.authors.add(cls.profile_a)
+        cls.secret_prob.allowed_languages.add(cls.lang_py)
+
+        # Teacher A's private Contest where Teacher B was only a contestant (NOT author/curator/tester!)
+        now = timezone.now()
+        cls.secret_contest = Contest.objects.create(
+            key='sec_priv_contest_a',
+            name='Contest mật GV A',
+            start_time=now - timedelta(days=5),
+            end_time=now - timedelta(days=4),
+            is_visible=False,
+            is_private=True,
+        )
+        cls.secret_contest.authors.add(cls.profile_a)
+        cls.secret_contest.private_contestants.add(cls.profile_b)
+        ContestProblem.objects.create(contest=cls.secret_contest, problem=cls.secret_prob, points=100, order=1)
+
+    def _make_class(self, name, teacher_prof, students=()):
+        course = Course.objects.create(title=name, owner=teacher_prof, subject=self.subject, grade_level=11)
+        cls = Classroom.objects.create(
+            name=name, course=course, created_by=teacher_prof, academic_year='2026-2027',
+        )
+        ClassEnrollment.objects.create(classroom=cls, profile=teacher_prof, role='teacher', status='active')
+        for sp in students:
+            ClassEnrollment.objects.create(classroom=cls, profile=sp, role='student', status='active')
+        mod = Module.objects.create(course=course, title='Ch 1', order=0)
+        return cls, mod
+
+    def test_cross_teacher_alias_escalation_blocked_even_with_is_staff_or_shared_library_or_blueprint(self):
+        """Teacher B (even is_staff=True / private_contestant) cannot alias Teacher A's secret Problem/Contest via any path."""
+        cls_a, mod_a = self._make_class('Lớp A', self.profile_a, students=[self.stu1_prof, self.stu2_prof])
+        cls_b, mod_b = self._make_class('Lớp B', self.profile_b, students=[self.outsider_prof])
+
+        c_b = Client()
+        c_b.force_login(self.teacher_b)
+
+        # 1. Direct CSOJ linking blocked for BOTH unpublished Problem & private Contest (even though teacher_b is_staff & contestant!)
+        self.assertEqual(
+            c_b.post(reverse('lms:item_link_csoj', args=[cls_b.course.id]), {
+                'kind': 'problem', 'code': self.secret_prob.code, 'module_id': mod_b.id,
+            }).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_b.post(reverse('lms:item_link_csoj', args=[cls_b.course.id]), {
+                'kind': 'contest', 'code': self.secret_contest.key, 'module_id': mod_b.id,
+            }).status_code,
+            403,
+        )
+        # Lookup APIs must NOT leak secret problem or private contest to Teacher B
+        self.assertEqual(c_b.get(reverse('lms:lookup_problems'), {'q': 'SEC_HIDDEN_P1'}).json()['options'], [])
+        self.assertEqual(c_b.get(reverse('lms:lookup_contests'), {'q': 'sec_priv_contest_a'}).json()['options'], [])
+
+        # 2. Indirect Library / Fork / Blueprint escalation blocked even if Teacher A shared resource public_teachers
+        shared_res = Resource.objects.create(
+            title='Bài mật lỡ share', owner=self.profile_a, subject=self.subject,
+            handler_code='vnoj_problem', share_scope='public_teachers',
+        )
+        ver = get_handler('vnoj_problem').on_save(shared_res, {'problem_code': self.secret_prob.code}, user=self.teacher_a)
+
+        # Teacher B cannot attach from Library into Class B
+        self.assertEqual(
+            c_b.post(reverse('lms:item_add_from_library', args=[cls_b.course.id]), {
+                'resource_id': shared_res.id, 'module_id': mod_b.id,
+            }).status_code,
+            403,
+        )
+        # Teacher B cannot fork it
+        self.assertEqual(c_b.post(reverse('lms:library_fork', args=[shared_res.id])).status_code, 403)
+
+        # Blueprint containing secret problem -> cloning as Teacher B SKIPS secret problem (0 items cloned)
+        bp = Course.objects.create(
+            title='BP Shared', owner=self.profile_a, subject=self.subject,
+            is_blueprint=True, share_scope='public_teachers',
+        )
+        bp_mod = Module.objects.create(course=bp, title='Ch BP', order=0)
+        CourseItem.objects.create(module=bp_mod, resource=shared_res, pinned_version=ver, order=0)
+
+        cloned_count = clone_blueprint_to_course(bp, cls_b.course, acting_user=self.teacher_b)
+        self.assertEqual(cloned_count, 0)
+        self.assertEqual(CourseItem.objects.filter(module__course=cls_b.course).count(), 0)
+
+        # 3. Teacher B cannot view Teacher A's classroom Alias or students' code; even as TA cannot see hidden judge feedback
+        item_a = CourseItem.objects.create(module=mod_a, resource=shared_res, pinned_version=ver, order=0)
+        alias_a = ensure_judge_alias(item_a, created_by=self.profile_a)
+        sub = Submission.objects.create(user=self.stu1_prof, problem=self.secret_prob, language=self.lang_py, status='D', result='WA', points=50)
+        SubmissionSource.objects.create(submission=sub, source='print("secret student code")')
+        SubmissionTestCase.objects.create(submission=sub, case=1, status='WA', points=0, total=100, feedback='HIDDEN_JUDGE_SECRET_42')
+        AliasSubmission.objects.create(alias=alias_a, profile=self.stu1_prof, problem=self.secret_prob, submission=sub)
+
+        detail_url = reverse('lms:alias_submission_detail', args=[alias_a.alias_slug, sub.id])
+        self.assertEqual(c_b.get(reverse('lms:alias_entry', args=[alias_a.alias_slug])).status_code, 403)
+        self.assertEqual(c_b.get(detail_url).status_code, 403)
+
+        # Even if Teacher B is added as TA in Class A, Teacher B MUST NOT see hidden judge feedback of Teacher A's unpublished problem
+        ClassEnrollment.objects.create(classroom=cls_a, profile=self.profile_b, role='ta', status='active')
+        r_ta = c_b.get(detail_url)
+        self.assertEqual(r_ta.status_code, 200)
+        self.assertNotContains(r_ta, 'HIDDEN_JUDGE_SECRET_42')
+
+        # Whereas Teacher A (author of the problem) DOES see full feedback
+        c_a = Client()
+        c_a.force_login(self.teacher_a)
+        r_owner = c_a.get(detail_url)
+        self.assertEqual(r_owner.status_code, 200)
+        self.assertContains(r_owner, 'HIDDEN_JUDGE_SECRET_42')
+
+    def test_quiz_ownership_prerequisite_gating_and_cross_class_idor_blocked(self):
+        """Quiz theft, direct API prereq/open_at bypass, removed student submit, gradebook/roster/peer IDOR are all blocked."""
+        cls_a, mod_a = self._make_class('Lớp Secure A', self.profile_a, students=[self.stu1_prof, self.stu2_prof])
+
+        # 1. Quiz isolation: Teacher B cannot see or attach Teacher A's private Quiz
+        quiz_a = Quiz.objects.create(title='Đề mật GV A', owner=self.profile_a, subject=self.subject)
+        form_b = QuizResourceForm(user=self.teacher_b)
+        self.assertFalse(form_b.fields['quiz'].queryset.filter(pk=quiz_a.id).exists())
+        res_q = Resource.objects.create(title='Trộm đề', owner=self.profile_b, handler_code='quiz')
+        with self.assertRaises(PermissionDenied):
+            get_handler('quiz').on_save(res_q, {'quiz': quiz_a, 'time_limit_minutes': 30}, user=self.teacher_b)
+
+        # 2. Direct API bypass of open_at & Prerequisite blocked
+        res_embed = Resource.objects.create(
+            title='Embed khóa', owner=self.profile_a, handler_code='embed_url',
+            config={'embed_url': 'https://example.com', 'allow_self_complete': True},
+        )
+        res_embed.create_new_version(payload={'embed_url': 'https://example.com'}, created_by=self.profile_a)
+        item_future = CourseItem.objects.create(
+            module=mod_a, resource=res_embed, pinned_version=res_embed.current_version,
+            open_at=timezone.now() + timedelta(days=2), order=0,
+        )
+        c_stu1 = Client()
+        c_stu1.force_login(self.stu1)
+        self.assertEqual(c_stu1.post(reverse('lms:api_embed_self_complete', args=[item_future.id])).status_code, 403)
+        self.assertEqual(
+            c_stu1.post(reverse('lms:api_reading_ping'), content_type='application/json', data={
+                'course_item_id': item_future.id, 'current_page': 1, 'total_pages': 5,
+            }).status_code,
+            403,
+        )
+
+        # Prerequisite gate on assignment_submit_view
+        res_asg = Resource.objects.create(title='Bài nộp sau', owner=self.profile_a, handler_code='assignment')
+        res_asg.create_new_version(payload={'prompt_body': 'Làm bài'}, created_by=self.profile_a)
+        item_locked = CourseItem.objects.create(
+            module=mod_a, resource=res_asg, pinned_version=res_asg.current_version, order=1,
+        )
+        Prerequisite.objects.create(course_item=item_locked, required_item=item_future, rule_type='completed')
+        self.assertEqual(
+            c_stu1.post(reverse('lms:assignment_submit', args=[item_locked.id]), {'text_answer': 'hack'}).status_code,
+            403,
+        )
+
+        # 3. Removed student blocked from submitting an already-opened Attempt
+        item_open = CourseItem.objects.create(
+            module=mod_a, resource=res_embed, pinned_version=res_embed.current_version, order=2,
+        )
+        att = Attempt.objects.create(course_item=item_open, profile=self.stu1_prof, status='in_progress')
+        ClassEnrollment.objects.filter(classroom=cls_a, profile=self.stu1_prof).update(status='removed')
+        self.assertEqual(
+            c_stu1.post(reverse('lms:api_attempt_submit', args=[att.id]), content_type='application/json', data={
+                'attemptToken': att.attempt_token, 'score': 10, 'maxScore': 10,
+            }).status_code,
+            403,
+        )
+        # Restore stu1 for remaining checks
+        ClassEnrollment.objects.filter(classroom=cls_a, profile=self.stu1_prof).update(status='active')
+
+        # 4. Cross-class IDOR blocked in Gradebook Override, Roster Group/Org Sync, PeerReview Rubric & Reassign
+        c_a = Client()
+        c_a.force_login(self.teacher_a)
+
+        # Gradebook override with non-enrolled student -> 403
+        self.assertEqual(
+            c_a.post(reverse('lms:gradebook_override', args=[cls_a.code]), {
+                'course_item_id': item_open.id, 'profile_id': self.outsider_prof.id, 'override_score': '9.5',
+            }).status_code,
+            403,
+        )
+        # Sync from unauthorized Organization -> 403
+        self.assertEqual(
+            c_a.post(reverse('lms:classroom_roster', args=[cls_a.code]), {
+                'action': 'sync_org', 'organization_id': self.org_b.id,
+            }).status_code,
+            403,
+        )
+        # Create ClassGroup silently strips non-enrolled member_ids
+        c_a.post(reverse('lms:classroom_roster', args=[cls_a.code]), {
+            'action': 'create_group', 'group_name': 'Nhóm 1',
+            'member_ids': [str(self.stu1_prof.id), str(self.outsider_prof.id)],
+        })
+        grp = ClassGroup.objects.get(classroom=cls_a, name='Nhóm 1')
+        self.assertEqual(list(grp.members.values_list('id', flat=True)), [self.stu1_prof.id])
+
+        # PeerReview: cannot attach Teacher B's private Rubric -> 403
+        priv_rubric_b = Rubric.objects.create(title='Rubric mật GV B', owner=self.profile_b, share_scope='private')
+        self.assertEqual(
+            c_a.post(reverse('lms:peer_review_manage', args=[item_locked.id]), {
+                'action': 'save_config', 'rubric_id': priv_rubric_b.id, 'is_enabled': 'on',
+            }).status_code,
+            403,
+        )
+        # PeerReview: cannot reassign reviewer to outsider -> 403
+        PeerReviewConfig.objects.get_or_create(course_item=item_locked)
+        sub_att = Attempt.objects.create(course_item=item_locked, profile=self.stu1_prof, status='submitted')
+        asg = PeerReviewAssignment.objects.create(
+            course_item=item_locked, submission_attempt=sub_att, reviewer=self.stu2_prof, anonymous_label='Bài #1',
+        )
+        self.assertEqual(
+            c_a.post(reverse('lms:peer_review_manage', args=[item_locked.id]), {
+                'action': 'reassign', 'assignment_id': asg.id, 'new_reviewer_id': self.outsider_prof.id,
+            }).status_code,
+            403,
+        )
+
+    def test_frontend_rbac_hides_join_code_and_syncs_teacher_nav(self):
+        """Frontend hides classroom join_code from students and renders teacher subnav via canonical lms_is_teacher."""
+        cls_a, _ = self._make_class('Lớp UI RBAC', self.profile_a, students=[self.stu1_prof])
+
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        r_stu = c_stu.get(reverse('lms:classroom_detail', args=[cls_a.code]))
+        self.assertEqual(r_stu.status_code, 200)
+        self.assertNotContains(r_stu, cls_a.join_code)
+        self.assertNotContains(r_stu, 'Kho học liệu')
+
+        c_ta = Client()
+        c_ta.force_login(self.teacher_a)
+        r_ta = c_ta.get(reverse('lms:classroom_detail', args=[cls_a.code]))
+        self.assertEqual(r_ta.status_code, 200)
+        self.assertContains(r_ta, cls_a.join_code)
+        self.assertContains(r_ta, 'Kho học liệu')
+
+        # Teacher C (via DepartmentMembership only, no is_staff/create_course) DOES see teacher subnav
+        c_tc = Client()
+        c_tc.force_login(self.teacher_c)
+        r_tc = c_tc.get(reverse('lms:dashboard'))
+        self.assertEqual(r_tc.status_code, 200)
+        self.assertContains(r_tc, 'Kho học liệu')
+        self.assertContains(r_tc, 'Danh mục LMS')

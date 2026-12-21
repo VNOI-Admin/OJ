@@ -27,7 +27,7 @@
                         <i class="fa fa-refresh"></i> Tính lại điểm lớp
                     </button>
                 </form>
-                {% if problem %}
+                {% if problem and can_link_target %}
                     <a href="{{ url('problem_detail', problem.code) }}" class="lms-btn lms-btn-sm" target="_blank">
                         <i class="fa fa-external-link"></i> Mở bài gốc CSOJ
                     </a>

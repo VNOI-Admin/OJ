@@ -3,16 +3,18 @@
 from django.db import transaction
 
 from lms.models import CourseItem, Module, Prerequisite
-from lms.services.judge_alias import ensure_judge_alias
+from lms.services.judge_alias import can_user_link_resource, ensure_judge_alias
 
 
 @transaction.atomic
-def clone_blueprint_to_course(blueprint_course, target_course, *, clear_schedule=True):
+def clone_blueprint_to_course(blueprint_course, target_course, *, clear_schedule=True, acting_user=None):
     """Clone Modules, CourseItems, and Prerequisites from a blueprint Course into `target_course`.
 
     Canonical `Resource` objects are referenced (never duplicated), pinned to each resource's
     `current_version` (or the blueprint's pinned version), and schedules/targets are cleared so
     each Classroom configures its own dates and groups independently.
+    When `acting_user` is provided, CSOJ Problem/Contest items the user is not authorized to link
+    are skipped so a Blueprint can never be abused to create an unauthorized JudgeAlias.
     """
     target_course.source_blueprint = blueprint_course
     if not target_course.subject_id and blueprint_course.subject_id:
@@ -33,6 +35,9 @@ def clone_blueprint_to_course(blueprint_course, target_course, *, clear_schedule
             is_visible=src_mod.is_visible,
         )
         for src_item in src_mod.items.all().order_by('order', 'id'):
+            if acting_user is not None and src_item.resource.handler_code in ('vnoj_problem', 'vnoj_contest'):
+                if not can_user_link_resource(acting_user, src_item.resource):
+                    continue
             pinned = src_item.resource.current_version or src_item.pinned_version
             dst_item = CourseItem.objects.create(
                 module=dst_mod,

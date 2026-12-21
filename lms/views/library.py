@@ -19,6 +19,15 @@ from lms.permissions import (
     visible_topics_queryset,
 )
 from lms.resources.registry import get_handler, list_handlers
+from lms.services.judge_alias import can_user_link_resource
+
+
+def _build_handler_form(handler, *args, user=None, **kwargs):
+    form_cls = handler.get_form_class()
+    try:
+        return form_cls(*args, user=user, **kwargs)
+    except TypeError:
+        return form_cls(*args, **kwargs)
 
 
 def _sync_tags(resource, tags_text):
@@ -108,7 +117,7 @@ def library_create(request, handler_code=None):
     topics_qs = visible_topics_queryset(request.user)
     if request.method == 'POST':
         meta_form = ResourceMetaForm(request.POST, topics_qs=topics_qs)
-        handler_form = handler.get_form_class()(request.POST, request.FILES)
+        handler_form = _build_handler_form(handler, request.POST, request.FILES, user=request.user)
         if meta_form.is_valid() and handler_form.is_valid():
             resource = meta_form.save(commit=False)
             resource.owner = get_profile(request.user)
@@ -121,7 +130,7 @@ def library_create(request, handler_code=None):
             return redirect('lms:library_detail', resource_id=resource.id)
     else:
         meta_form = ResourceMetaForm(topics_qs=topics_qs)
-        handler_form = handler.get_form_class()()
+        handler_form = _build_handler_form(handler, user=request.user)
 
     return render(request, 'lms/library_form.html', {
         'title': f'Tạo học liệu: {handler.label}',
@@ -148,7 +157,11 @@ def library_edit(request, resource_id):
 
     if request.method == 'POST':
         meta_form = ResourceMetaForm(request.POST, instance=resource, topics_qs=topics_qs)
-        handler_form = handler.get_form_class()(request.POST, request.FILES) if (handler and publish_new) else (handler.get_form_class()() if handler else None)
+        handler_form = (
+            _build_handler_form(handler, request.POST, request.FILES, user=request.user)
+            if (handler and publish_new)
+            else (_build_handler_form(handler, user=request.user) if handler else None)
+        )
         meta_ok = meta_form.is_valid()
         handler_ok = (not publish_new) or (handler_form is not None and handler_form.is_valid())
         if meta_ok and handler_ok:
@@ -166,7 +179,7 @@ def library_edit(request, resource_id):
             return redirect('lms:library_detail', resource_id=saved.id)
     else:
         meta_form = ResourceMetaForm(instance=resource, topics_qs=topics_qs)
-        handler_form = handler.get_form_class()() if handler else None
+        handler_form = _build_handler_form(handler, user=request.user) if handler else None
 
     return render(request, 'lms/library_form.html', {
         'title': f'Sửa học liệu: {resource.title}',
@@ -189,9 +202,21 @@ def library_detail(request, resource_id):
     if not can_view_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền xem học liệu này.')
 
-    referencing_items = CourseItem.objects.filter(resource=resource).select_related(
+    ref_qs = CourseItem.objects.filter(resource=resource).select_related(
         'module__course__classroom', 'pinned_version',
     )
+    if not request.user.is_superuser:
+        prof = get_profile(request.user)
+        ref_qs = ref_qs.filter(
+            Q(module__course__owner=prof)
+            | Q(module__course__classroom__created_by=prof)
+            | Q(
+                module__course__classroom__enrollments__profile=prof,
+                module__course__classroom__enrollments__role__in=('teacher', 'ta'),
+                module__course__classroom__enrollments__status='active',
+            )
+        ).distinct()
+    referencing_items = ref_qs
     return render(request, 'lms/library_detail.html', {
         'title': resource.title,
         'nav_tab': ['lms'],
@@ -210,6 +235,8 @@ def library_fork(request, resource_id):
     resource = get_object_or_404(Resource, pk=resource_id)
     if not can_view_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền nhân bản học liệu này.')
+    if resource.handler_code in ('vnoj_problem', 'vnoj_contest') and not can_user_link_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền truy cập bài tập/kỳ thi CSOJ gốc để nhân bản học liệu này.')
     forked = resource.fork_for(get_profile(request.user))
     messages.success(request, f'Đã nhân bản thành "{forked.title}" (bản riêng của bạn).')
     return redirect('lms:library_detail', resource_id=forked.id)

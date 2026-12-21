@@ -52,6 +52,8 @@ def gradebook_override(request, code):
 
     item = get_object_or_404(CourseItem, pk=request.POST.get('course_item_id'), module__course=classroom.course)
     profile = get_object_or_404(Profile, pk=request.POST.get('profile_id'))
+    if not classroom.enrollments.filter(profile=profile, role='student', status='active').exists():
+        raise PermissionDenied('Học sinh này không thuộc danh sách đang học của lớp này.')
 
     entry, _ = GradeEntry.objects.get_or_create(
         course_item=item,

@@ -2,11 +2,12 @@
 
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 
 from lms.forms.widgets import LmsSearchableSelect
 from lms.models import Quiz
-from lms.permissions import get_profile, is_class_staff
+from lms.permissions import get_profile, is_class_staff, visible_quizzes_queryset
 from lms.resources.base import BaseResourceHandler
 from lms.resources.registry import register_handler
 from lms.services.grading import effective_item_config, get_or_create_attempt
@@ -21,9 +22,9 @@ from lms.services.shortcodes import render_lms_shortcodes
 
 class QuizResourceForm(forms.Form):
     quiz = forms.ModelChoiceField(
-        queryset=Quiz.objects.all(),
+        queryset=Quiz.objects.none(),
         label='Chọn đề kiểm tra (Quiz)',
-        help_text='Gõ tên đề để tìm nhanh từ mục Đề kiểm tra.',
+        help_text='Gõ tên đề để tìm nhanh từ mục Đề kiểm tra của bạn.',
         widget=LmsSearchableSelect(placeholder='-- Gõ tên đề kiểm tra để tìm... --'),
     )
     time_limit_minutes = forms.IntegerField(
@@ -32,6 +33,13 @@ class QuizResourceForm(forms.Form):
         initial=45,
         label='Thời gian làm bài mặc định (phút, 0 = không giới hạn)',
     )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None:
+            self.fields['quiz'].queryset = visible_quizzes_queryset(user)
+        else:
+            self.fields['quiz'].queryset = Quiz.objects.all()
 
 
 @register_handler
@@ -54,6 +62,8 @@ class QuizHandler(BaseResourceHandler):
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         quiz = cleaned_data['quiz']
+        if user is not None and not visible_quizzes_queryset(user).filter(pk=quiz.pk).exists():
+            raise PermissionDenied('Bạn không có quyền sử dụng đề kiểm tra của giáo viên khác.')
         ct = ContentType.objects.get_for_model(Quiz)
         resource.content_type = ct
         resource.object_id = quiz.id
@@ -147,6 +157,7 @@ class QuizHandler(BaseResourceHandler):
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'is_staff_view': staff_view,
+            'can_edit_quiz': bool(quiz and (request.user.is_superuser or (profile and quiz.owner_id == profile.id))),
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,

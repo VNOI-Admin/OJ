@@ -14,6 +14,7 @@ from lms.permissions import can_access_course_item, get_profile, is_class_staff
 from lms.services.grading import effective_item_config, get_or_create_attempt
 from lms.services.judge_alias import (
     build_alias_contest_scoreboard,
+    can_teacher_view_full_testcases,
     get_alias_languages,
     get_contest_problems_with_labels,
     problem_has_test_data,
@@ -355,7 +356,13 @@ def alias_submission_detail(request, alias_slug, sub_id):
     except Exception:
         source_text = ''
 
-    visibility = 'full' if staff_view else alias.show_testcase_details
+    if staff_view and can_teacher_view_full_testcases(request.user, alias_sub.problem):
+        visibility = 'full'
+    elif staff_view:
+        # Classroom co-teacher/TA without CSOJ problem ownership sees verdicts, never hidden judge feedback
+        visibility = 'verdict_only' if alias.show_testcase_details != 'none' else 'none'
+    else:
+        visibility = alias.show_testcase_details
     test_cases = []
     if visibility in ('verdict_only', 'full'):
         test_cases = list(SubmissionTestCase.objects.filter(submission=sub).order_by('batch', 'case', 'id'))

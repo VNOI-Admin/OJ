@@ -98,6 +98,7 @@ class VnojProblemHandler(BaseResourceHandler):
         from lms.models import AliasSubmission, GradeEntry
         from lms.permissions import get_profile, is_class_staff
         from lms.services.judge_alias import (
+            can_teacher_link_problem,
             ensure_judge_alias,
             get_alias_languages,
             problem_has_test_data,
@@ -149,6 +150,7 @@ class VnojProblemHandler(BaseResourceHandler):
             'has_pending': has_pending,
             'can_submit': can_submit,
             'is_staff_view': staff_view,
+            'can_link_target': bool(problem and can_teacher_link_problem(request.user, problem)),
             'handler': self,
             'ace_url': getattr(settings, 'ACE_URL', '/static/vnoj/ace/1.4.14'),
             'show_problem_col': False,
