@@ -1,7 +1,7 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-card" style="max-width:780px;">
+<div class="lms-card" style="max-width:920px;">
     <div class="lms-card-header">
         <h3>
             <i class="fa {{ handler.icon if handler else 'fa-file-o' }}" style="color:{{ handler.color if handler else '#2563eb' }};"></i>
@@ -12,23 +12,85 @@
 
     <form method="post" enctype="multipart/form-data" class="lms-form">
         {% csrf_token %}
-        {{ meta_form.as_p() }}
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin:-4px 0 12px 0;">
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
-                    onclick="lmsQuickAddTopic({targetSelect:'#id_topic', subjectSelector:'#id_subject', gradeSelector:'#id_grade_level'})">
-                <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
-            </button>
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
-                    onclick="lmsQuickAddTag({targetInput:'#id_tags_text'})">
-                <i class="fa fa-tag"></i> Thêm nhanh Thẻ
-            </button>
+        {# === BƯỚC 1: PHÂN LOẠI TỪ LỚN ĐẾN NHỎ (Môn -> Khối -> Chủ đề -> Tiêu đề/Thẻ -> Mô tả -> Chia sẻ) === #}
+        <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+            <div style="font-weight:700; margin-bottom:10px; color:#1e3a8a;">
+                <i class="fa fa-sitemap"></i> Bước 1: Phân loại &amp; Thông tin học liệu (Từ lớn → nhỏ)
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+                <div>
+                    <label for="{{ meta_form.subject.id_for_label }}">1. Môn học:</label>
+                    {{ meta_form.subject }}
+                    {{ meta_form.subject.errors }}
+                </div>
+                <div>
+                    <label for="{{ meta_form.grade_level.id_for_label }}">2. Khối lớp:</label>
+                    {{ meta_form.grade_level }}
+                    {{ meta_form.grade_level.errors }}
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                        <label for="{{ meta_form.topic.id_for_label }}" style="margin:0;">3. Chủ đề (Topic):</label>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="lmsQuickAddTopic({targetSelect:'#id_topic', subjectSelector:'#id_subject', gradeSelector:'#id_grade_level'})">
+                            <i class="fa fa-plus"></i> Thêm nhanh
+                        </button>
+                    </div>
+                    {{ meta_form.topic }}
+                    {{ meta_form.topic.errors }}
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:2fr 1fr; gap:12px; margin-top:12px;">
+                <div>
+                    <label for="{{ meta_form.title.id_for_label }}">4. Tiêu đề học liệu:</label>
+                    {{ meta_form.title }}
+                    {{ meta_form.title.errors }}
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                        <label for="{{ meta_form.tags_text.id_for_label }}" style="margin:0;">5. Thẻ (Tags):</label>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="lmsQuickAddTag({targetInput:'#id_tags_text'})">
+                            <i class="fa fa-tag"></i> Thêm nhanh
+                        </button>
+                    </div>
+                    {{ meta_form.tags_text }}
+                    {{ meta_form.tags_text.errors }}
+                </div>
+            </div>
+
+            <div style="margin-top:10px;">
+                <label for="{{ meta_form.description.id_for_label }}">6. Mô tả nội dung / Yêu cầu sư phạm:</label>
+                {{ meta_form.description }}
+                {{ meta_form.description.errors }}
+            </div>
+
+            <details style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--lms-border);">
+                <summary style="cursor:pointer; font-weight:600; font-size:0.92em; color:#334155;">
+                    <i class="fa fa-share-alt"></i> Phạm vi chia sẻ trong tổ / toàn trường (mặc định: Cá nhân)
+                </summary>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:10px;">
+                    <div>
+                        <label for="{{ meta_form.share_scope.id_for_label }}">Phạm vi chia sẻ:</label>
+                        {{ meta_form.share_scope }}
+                    </div>
+                    <div>
+                        <label for="{{ meta_form.shared_departments.id_for_label }}">Tổ chuyên môn được chia sẻ:</label>
+                        {{ meta_form.shared_departments }}
+                    </div>
+                    <div>
+                        <label for="{{ meta_form.organization.id_for_label }}">Trường áp dụng:</label>
+                        {{ meta_form.organization }}
+                    </div>
+                </div>
+            </details>
         </div>
 
-        {% include "lms/partials/html_ai_prompt_box.html" %}
-
+        {# === BƯỚC 2, 3, 4: CẤU HÌNH ĐẶC THÙ HANDLER === #}
         {% if handler_form %}
-            <hr>
             {% if is_edit %}
                 <p>
                     <label>
@@ -38,15 +100,75 @@
                     <div class="lms-muted">Các lớp đang khóa v{{ resource.current_version.version_number if resource.current_version else 1 }} vẫn giữ nguyên điểm lịch sử, chỉ nâng cấp khi giáo viên lớp đó đồng ý.</div>
                 </p>
                 <div id="new-version-box" style="display:none; padding:12px; background:var(--lms-surface); border-radius:6px; margin-bottom:12px;">
-                    {{ handler_form.as_p() }}
+            {% endif %}
+
+            {% if handler and handler.code == 'html_ai' %}
+                {# Bước 2: Điểm, thời gian & chống gian lận -> tự động đưa vào Bước 3 (Prompt AI) #}
+                <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+                    <div style="font-weight:700; margin-bottom:10px; color:#0f766e;">
+                        <i class="fa fa-sliders"></i> Bước 2: Thiết lập điểm số, thời gian &amp; giám sát (tự động đưa vào Prompt AI)
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+                        <div>
+                            <label for="{{ handler_form.default_max_score.id_for_label }}">Điểm tối đa mặc định:</label>
+                            {{ handler_form.default_max_score }}
+                            {{ handler_form.default_max_score.errors }}
+                        </div>
+                        <div>
+                            <label for="{{ handler_form.suggested_minutes.id_for_label }}">Thời gian làm bài (phút, 0 = không giới hạn):</label>
+                            {{ handler_form.suggested_minutes }}
+                            {{ handler_form.suggested_minutes.errors }}
+                        </div>
+                        <div>
+                            <label for="{{ handler_form.max_tab_switches.id_for_label }}">Ngưỡng vi phạm tự khóa (0 = chỉ ghi log):</label>
+                            {{ handler_form.max_tab_switches }}
+                            {{ handler_form.max_tab_switches.errors }}
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;">
+                        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                            {{ handler_form.require_fullscreen }}
+                            <strong>Bắt buộc Toàn màn hình (Fullscreen Lockdown)</strong>
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                            {{ handler_form.lockdown_anti_inspect }}
+                            <strong>Chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U, Copy)</strong>
+                        </label>
+                    </div>
+                </div>
+
+                {# Bước 3: Khung tạo Prompt chuẩn dán AI (tự đồng bộ từ Bước 1 & 2) #}
+                {% include "lms/partials/html_ai_prompt_box.html" %}
+
+                {# Bước 4: Tải lên tệp HTML hoặc gói ZIP (tự động lưu ảnh & chèn lại link mới vào HTML) #}
+                <div style="padding:14px; border:2px dashed #93c5fd; border-radius:8px; background:#eff6ff; margin-bottom:14px;">
+                    <div style="font-weight:700; margin-bottom:6px; color:#1d4ed8;">
+                        <i class="fa fa-upload"></i> Bước 4: Tải lên tệp <code>.html</code> hoặc gói <code>.zip</code> từ AI
+                    </div>
+                    <p style="margin:0 0 8px 0;">
+                        {{ handler_form.package_file }}
+                        {{ handler_form.package_file.errors }}
+                    </p>
+                    <div class="lms-muted" style="font-size:0.88em;">
+                        <i class="fa fa-image"></i> <strong>Hỗ trợ ảnh tự động trong gói .zip:</strong> Nếu gói nén chứa ảnh (<code>.png, .jpg, .gif, .svg, .webp</code>), hệ thống sẽ tự tách lưu ảnh lên server và tự động chèn lại đường dẫn mới vào toàn bộ mã HTML/CSS/JS.
+                    </div>
                 </div>
             {% else %}
-                {{ handler_form.as_p() }}
+                <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+                    <div style="font-weight:700; margin-bottom:10px; color:#0f766e;">
+                        <i class="fa fa-cogs"></i> Bước 2: Nội dung &amp; Cấu hình {{ handler.label if handler else '' }}
+                    </div>
+                    {{ handler_form.as_p() }}
+                </div>
+            {% endif %}
+
+            {% if is_edit %}
+                </div>
             {% endif %}
         {% endif %}
 
-        <button type="submit" class="lms-btn lms-btn-primary">
-            <i class="fa fa-save"></i> {% if is_edit %}Lưu thay đổi{% else %}Lưu học liệu{% endif %}
+        <button type="submit" class="lms-btn lms-btn-primary" style="padding:9px 18px !important;">
+            <i class="fa fa-save"></i> {% if is_edit %}Lưu thay đổi{% else %}Lưu học liệu vào Kho{% endif %}
         </button>
     </form>
 </div>

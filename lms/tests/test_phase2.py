@@ -465,3 +465,80 @@ class LmsPhase2TestCase(TestCase):
         r_form = t_client.get(reverse('lms:library_create_handler', args=['html_ai']))
         self.assertEqual(r_form.status_code, 200)
         self.assertContains(r_form, 'Sao chép Prompt cho AI')
+
+    def test_zip_image_extraction_html_css_js_link_rewriting_and_form_order(self):
+        """ZIP images are saved on server with 128-bit capability URLs, rewritten in HTML/CSS/JS, and form is coarse-to-fine."""
+        buf = io.BytesIO()
+        html_src = (
+            '<!doctype html><html><head>'
+            '<link rel="stylesheet" href="styles/main.css">'
+            '<style>.hero{background:url("./images/bg.jpg");}</style>'
+            '</head><body>'
+            '<img src="images/diagram.png" alt="d">'
+            '<img src="https://example.com/keep-external.png">'
+            '<script>const ICON = "images/icon.svg";</script>'
+            '</body></html>'
+        )
+        css_src = '.box { background-image: url("../images/diagram.png"); }'
+        png_bytes = b'\x89PNG\r\n\x1a\nFAKEPNGDATA'
+        jpg_bytes = b'\xff\xd8\xffFAKEJPGDATA'
+        svg_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"><circle r="10"/></svg>'
+
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('index.html', html_src)
+            zf.writestr('styles/main.css', css_src)
+            zf.writestr('images/diagram.png', png_bytes)
+            zf.writestr('images/bg.jpg', jpg_bytes)
+            zf.writestr('images/icon.svg', svg_bytes)
+
+        res = Resource.objects.create(title='ZIP có ảnh', owner=self.teacher_profile, handler_code='html_ai')
+        ver = get_handler('html_ai').on_save(
+            res,
+            {'package_file': SimpleUploadedFile('lesson_with_imgs.zip', buf.getvalue(), content_type='application/zip')},
+            user=self.teacher_user,
+        )
+        imgs = ver.payload.get('images') or []
+        self.assertEqual(len(imgs), 3)
+        url_map = {img['filename']: img['url'] for img in imgs}
+        self.assertIn('diagram.png', url_map)
+        self.assertIn('bg.jpg', url_map)
+        self.assertIn('icon.svg', url_map)
+
+        # Verify rewritten HTML & CSS on disk contain new server URLs & preserve external URLs
+        from lms.services.storage import safe_resolve_private_path
+        with open(safe_resolve_private_path(f'{ver.file_path}/index.html'), 'r', encoding='utf-8') as f:
+            rewritten_html = f.read()
+        self.assertIn(url_map['diagram.png'], rewritten_html)
+        self.assertIn(url_map['bg.jpg'], rewritten_html)
+        self.assertIn(url_map['icon.svg'], rewritten_html)
+        self.assertIn('https://example.com/keep-external.png', rewritten_html)
+
+        with open(safe_resolve_private_path(f'{ver.file_path}/styles/main.css'), 'r', encoding='utf-8') as f:
+            rewritten_css = f.read()
+        self.assertIn(url_map['diagram.png'], rewritten_css)
+
+        # Verify image endpoint serves real bytes (works even without cookie for sandboxed opaque-origin iframe) & neutralizes SVG
+        anon_client = Client()
+        r_png = anon_client.get(url_map['diagram.png'])
+        self.assertEqual(r_png.status_code, 200)
+        self.assertEqual(b''.join(r_png.streaming_content), png_bytes)
+        self.assertIn('sandbox;', r_png['Content-Security-Policy'])
+
+        # Wrong token returns 404
+        bad_url = reverse('lms:secure_html_ai_media', args=[res.id, '0' * 32, 'diagram.png'])
+        self.assertEqual(anon_client.get(bad_url).status_code, 404)
+
+        # Verify coarse-to-fine form ordering & PC+Mobile prompt text on /lms/library/create/html_ai/
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        r_form = t_client.get(reverse('lms:library_create_handler', args=['html_ai']))
+        self.assertEqual(r_form.status_code, 200)
+        body = r_form.content.decode('utf-8')
+        pos_step1 = body.find('Bước 1:')
+        pos_step2 = body.find('Bước 2:')
+        pos_step3 = body.find('Bước 3:')
+        pos_step4 = body.find('Bước 4:')
+        self.assertTrue(0 < pos_step1 < pos_step2 < pos_step3 < pos_step4)
+        self.assertIn('PC + Điện thoại', body)
+        self.assertIn('44×44px', body)
+        self.assertIn('Pointer Events', body)

@@ -6,20 +6,65 @@
     <form action="{{ url('lms:item_create_new', course.id, handler.code) }}" method="post" enctype="multipart/form-data" class="lms-form">
         {% csrf_token %}
         <input type="hidden" name="module_id" value="{{ module_id }}">
-        {{ meta_form.as_p() }}
-        <div style="display:flex; gap:6px; flex-wrap:wrap; margin:-4px 0 10px 0;">
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
-                    onclick="lmsQuickAddTopic({targetSelect:'#picker-create-form-container select[name=topic]', subjectSelector:'#picker-create-form-container select[name=subject]', gradeSelector:'#picker-create-form-container select[name=grade_level]'})">
-                <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
-            </button>
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
-                    onclick="lmsQuickAddTag({targetInput:'#picker-create-form-container input[name=tags_text]'})">
-                <i class="fa fa-tag"></i> Thêm nhanh Thẻ
-            </button>
+
+        <div style="padding:10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); margin-bottom:10px;">
+            <div style="font-weight:700; font-size:0.92em; margin-bottom:8px; color:#1e3a8a;">1. Phân loại (Lớn → nhỏ) &amp; Thông tin</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+                <div><label>Môn học:</label>{{ meta_form.subject }}</div>
+                <div><label>Khối lớp:</label>{{ meta_form.grade_level }}</div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                        <label style="margin:0;">Chủ đề:</label>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="lmsQuickAddTopic({targetSelect:'#picker-create-form-container select[name=topic]', subjectSelector:'#picker-create-form-container select[name=subject]', gradeSelector:'#picker-create-form-container select[name=grade_level]'})">+ Nhanh</button>
+                    </div>
+                    {{ meta_form.topic }}
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-top:8px;">
+                <div><label>Tiêu đề học liệu:</label>{{ meta_form.title }}</div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                        <label style="margin:0;">Thẻ:</label>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="lmsQuickAddTag({targetInput:'#picker-create-form-container input[name=tags_text]'})">+ Thẻ</button>
+                    </div>
+                    {{ meta_form.tags_text }}
+                </div>
+            </div>
+            <div style="margin-top:8px;"><label>Mô tả:</label>{{ meta_form.description }}</div>
+            <details style="margin-top:6px;">
+                <summary style="cursor:pointer; font-size:0.86em;" class="lms-muted">Phạm vi chia sẻ (Tổ / Trường)</summary>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin-top:6px;">
+                    <div><label>Phạm vi:</label>{{ meta_form.share_scope }}</div>
+                    <div><label>Tổ chia sẻ:</label>{{ meta_form.shared_departments }}</div>
+                    <div><label>Trường:</label>{{ meta_form.organization }}</div>
+                </div>
+            </details>
         </div>
-        <hr>
-        {% include "lms/partials/html_ai_prompt_box.html" %}
-        {{ handler_form.as_p() }}
+
+        {% if handler.code == 'html_ai' %}
+            <div style="padding:10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); margin-bottom:10px;">
+                <div style="font-weight:700; font-size:0.92em; margin-bottom:8px; color:#0f766e;">2. Điểm số, thời gian &amp; giám sát</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px;">
+                    <div><label>Điểm tối đa:</label>{{ handler_form.default_max_score }}</div>
+                    <div><label>Số phút gợi ý:</label>{{ handler_form.suggested_minutes }}</div>
+                    <div><label>Ngưỡng vi phạm:</label>{{ handler_form.max_tab_switches }}</div>
+                </div>
+                <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:8px;">
+                    <label>{{ handler_form.require_fullscreen }} Bắt buộc Toàn màn hình</label>
+                    <label>{{ handler_form.lockdown_anti_inspect }} Chống xem mã nguồn</label>
+                </div>
+            </div>
+            {% include "lms/partials/html_ai_prompt_box.html" %}
+            <div style="padding:10px; border:2px dashed #93c5fd; border-radius:6px; background:#eff6ff; margin-bottom:10px;">
+                <label style="font-weight:700; color:#1d4ed8;">4. Tải tệp .html hoặc gói .zip (ảnh trong .zip tự lưu lên server &amp; cập nhật link):</label>
+                {{ handler_form.package_file }}
+            </div>
+        {% else %}
+            {{ handler_form.as_p() }}
+        {% endif %}
+
         <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-check"></i> Lưu vào Kho &amp; Gắn vào chương</button>
     </form>
 </div>

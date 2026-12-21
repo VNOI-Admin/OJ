@@ -6,11 +6,15 @@ import posixpath
 import re
 import secrets
 import shutil
+from urllib.parse import unquote
 import zipfile
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.urls import reverse
 
+
+HTML_AI_IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}
 
 HTML_AI_ALLOWED_EXTS = {
     '.html', '.htm', '.css', '.js',
@@ -141,6 +145,185 @@ def _validate_zip_member(info):
     return clean_rel
 
 
+def _is_external_or_data_url(ref):
+    low = (ref or '').strip().lower()
+    return (
+        not low
+        or low.startswith(('http://', 'https://', '//', 'data:', 'blob:', 'mailto:', 'javascript:', '#'))
+    )
+
+
+def _resolve_zip_image_url(raw_ref, current_file_dir, image_url_by_rel, image_url_by_base):
+    """Map a relative/rooted image reference inside HTML/CSS/JS to its newly generated server URL."""
+    if _is_external_or_data_url(raw_ref):
+        return None
+    # Split off optional query/hash suffix
+    path_only = raw_ref.strip().split('?', 1)[0].split('#', 1)[0]
+    decoded = unquote(path_only).replace('\\', '/')
+    if not decoded:
+        return None
+
+    candidates = []
+    # 1. Exact relative resolution from current file's directory
+    if decoded.startswith('/'):
+        candidates.append(posixpath.normpath(decoded.lstrip('/')))
+    else:
+        joined = posixpath.join(current_file_dir, decoded) if current_file_dir else decoded
+        candidates.append(posixpath.normpath(joined))
+        candidates.append(posixpath.normpath(decoded.lstrip('./')))
+
+    for cand in candidates:
+        if cand in image_url_by_rel:
+            return image_url_by_rel[cand]
+        low_cand = cand.lower()
+        for k, v in image_url_by_rel.items():
+            if k.lower() == low_cand:
+                return v
+
+    # 2. Unambiguous basename fallback (if exact basename exists uniquely in the zip)
+    base = posixpath.basename(decoded).lower()
+    if base in image_url_by_base and image_url_by_base[base] is not None:
+        return image_url_by_base[base]
+    return None
+
+
+def _rewrite_asset_image_links(text, file_ext, current_file_dir, image_url_by_rel, image_url_by_base):
+    """Rewrite image URLs in HTML attributes, srcset, CSS url(...), and JS string literals."""
+    if not image_url_by_rel:
+        return text
+
+    def _lookup(ref):
+        return _resolve_zip_image_url(ref, current_file_dir, image_url_by_rel, image_url_by_base)
+
+    # 1. CSS url(...) — works inside both .css files and <style> blocks in .html
+    css_url_re = re.compile(r'url\(\s*(["\']?)([^)"\']+)\1\s*\)', re.IGNORECASE)
+
+    def _repl_css_url(m):
+        quote, ref = m.group(1), m.group(2)
+        new_url = _lookup(ref)
+        return f'url({quote}{new_url}{quote})' if new_url else m.group(0)
+
+    text = css_url_re.sub(_repl_css_url, text)
+
+    if file_ext in ('.html', '.htm'):
+        # 2. HTML attributes: src, href, poster, data-src, data-image
+        attr_re = re.compile(
+            r'(\b(?:src|href|poster|data-src|data-image)\s*=\s*)(["\'])([^"\']+)\2',
+            re.IGNORECASE,
+        )
+
+        def _repl_attr(m):
+            prefix, quote, ref = m.group(1), m.group(2), m.group(3)
+            new_url = _lookup(ref)
+            return f'{prefix}{quote}{new_url}{quote}' if new_url else m.group(0)
+
+        text = attr_re.sub(_repl_attr, text)
+
+        # 3. HTML srcset="..."
+        srcset_re = re.compile(r'(\bsrcset\s*=\s*)(["\'])([^"\']+)\2', re.IGNORECASE)
+
+        def _repl_srcset(m):
+            prefix, quote, val = m.group(1), m.group(2), m.group(3)
+            parts = []
+            changed = False
+            for item in val.split(','):
+                seg = item.strip()
+                if not seg:
+                    continue
+                toks = seg.split(None, 1)
+                new_url = _lookup(toks[0])
+                if new_url:
+                    changed = True
+                    parts.append(f'{new_url} {toks[1]}' if len(toks) > 1 else new_url)
+                else:
+                    parts.append(seg)
+            return f'{prefix}{quote}{", ".join(parts)}{quote}' if changed else m.group(0)
+
+        text = srcset_re.sub(_repl_srcset, text)
+
+    # 4. Quoted image literals in JS / inline <script> (only strings ending in image extensions)
+    js_img_re = re.compile(
+        r'(["\'`])([^"\'`\r\n<>]+?\.(?:png|jpe?g|gif|svg|webp)(?:\?[^"\'`\r\n<>]*)?)\1',
+        re.IGNORECASE,
+    )
+
+    def _repl_js_img(m):
+        quote, ref = m.group(1), m.group(2)
+        new_url = _lookup(ref)
+        return f'{quote}{new_url}{quote}' if new_url else m.group(0)
+
+    text = js_img_re.sub(_repl_js_img, text)
+    return text
+
+
+def _extract_and_rewrite_zip_images(rel_dir, resource_id, media_token, extracted_files):
+    """Store all image files from a ZIP under dedicated server media dir & rewrite HTML/CSS/JS references."""
+    image_files = [f for f in extracted_files if os.path.splitext(f)[1].lower() in HTML_AI_IMAGE_EXTS]
+    if not image_files:
+        return []
+
+    media_rel_dir = os.path.join('html_ai_media', f'res_{resource_id}', media_token)
+    media_abs_dir = safe_resolve_private_path(media_rel_dir)
+    os.makedirs(media_abs_dir, exist_ok=True)
+
+    image_url_by_rel = {}
+    image_url_by_base = {}
+    used_names = set()
+    saved_images = []
+
+    for idx, img_rel in enumerate(image_files, start=1):
+        src_abs = safe_resolve_private_path(os.path.join(rel_dir, img_rel))
+        base_orig = posixpath.basename(img_rel)
+        safe_base = _sanitize_filename(base_orig)
+        stem, ext = os.path.splitext(safe_base)
+        cand_name = safe_base
+        if cand_name.lower() in used_names:
+            cand_name = f'{stem}_{idx}{ext}'
+        used_names.add(cand_name.lower())
+
+        dst_abs = safe_resolve_private_path(os.path.join(media_rel_dir, cand_name))
+        shutil.copy2(src_abs, dst_abs)
+
+        try:
+            public_url = reverse('lms:secure_html_ai_media', args=[resource_id, media_token, cand_name])
+        except Exception:
+            public_url = f'/lms/media/html-ai/{resource_id}/{media_token}/{cand_name}'
+
+        image_url_by_rel[img_rel] = public_url
+        base_low = base_orig.lower()
+        if base_low in image_url_by_base:
+            # Ambiguous duplicate filename in different subfolders -> disable basename fallback
+            image_url_by_base[base_low] = None
+        else:
+            image_url_by_base[base_low] = public_url
+
+        saved_images.append({
+            'original': img_rel,
+            'filename': cand_name,
+            'url': public_url,
+            'rel_path': os.path.join(media_rel_dir, cand_name),
+        })
+
+    # Rewrite links across every .html, .htm, .css, .js file in the package
+    for rel_f in extracted_files:
+        fext = os.path.splitext(rel_f)[1].lower()
+        if fext not in ('.html', '.htm', '.css', '.js'):
+            continue
+        f_abs = safe_resolve_private_path(os.path.join(rel_dir, rel_f))
+        try:
+            with open(f_abs, 'r', encoding='utf-8', errors='replace') as fh:
+                original_text = fh.read()
+        except OSError:
+            continue
+        cur_dir = posixpath.dirname(rel_f)
+        rewritten = _rewrite_asset_image_links(original_text, fext, cur_dir, image_url_by_rel, image_url_by_base)
+        if rewritten != original_text:
+            with open(f_abs, 'w', encoding='utf-8') as fh:
+                fh.write(rewritten)
+
+    return saved_images
+
+
 def save_html_ai_upload(uploaded_file, resource_id):
     """Validate and save a single .html file or .zip HTML+JS package into private storage.
 
@@ -161,6 +344,7 @@ def save_html_ai_upload(uploaded_file, resource_id):
         raise ValidationError('Dung lượng gói HTML+JS vượt quá giới hạn 25 MB.')
 
     token = secrets.token_hex(8)
+    media_token = secrets.token_hex(16)
     rel_dir = os.path.join('html_ai', f'res_{resource_id}', token)
     abs_dir = safe_resolve_private_path(rel_dir)
     os.makedirs(abs_dir, exist_ok=True)
@@ -179,6 +363,7 @@ def save_html_ai_upload(uploaded_file, resource_id):
                 'original_filename': orig_name,
                 'manifest': manifest,
                 'file_count': 1,
+                'images': [],
             }
 
         # Handle .zip package safely
@@ -246,13 +431,18 @@ def save_html_ai_upload(uploaded_file, resource_id):
             with open(entry_abs, 'r', encoding='utf-8', errors='ignore') as ef:
                 manifest = parse_manifest_from_html_text(ef.read())
 
+        saved_images = _extract_and_rewrite_zip_images(rel_dir, resource_id, media_token, extracted_files)
+
         return {
             'package_dir': rel_dir,
             'entry_file': entry_file,
             'original_filename': orig_name,
             'manifest': manifest,
             'file_count': len(extracted_files),
+            'images': saved_images,
         }
     except Exception:
         shutil.rmtree(abs_dir, ignore_errors=True)
+        media_dir_cleanup = safe_resolve_private_path(os.path.join('html_ai_media', f'res_{resource_id}', media_token))
+        shutil.rmtree(media_dir_cleanup, ignore_errors=True)
         raise

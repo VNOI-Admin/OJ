@@ -500,6 +500,43 @@ def secure_html_ai_asset(request, item_id, asset_path):
     return response
 
 
+@require_GET
+def secure_html_ai_media(request, resource_id, token, filename):
+    """Serve extracted ZIP image assets via 128-bit unguessable capability URL.
+
+    Note: Sandboxed iframes (`sandbox="allow-scripts allow-forms"`) have opaque origin `null`,
+    so browsers omit SameSite=Lax session cookies on `<img>` subresource fetches. The 128-bit
+    capability token is ONLY exposed inside the RBAC-protected HTML file served by
+    `secure_html_ai_asset` / `preview_resource_html_asset`, keeping images inaccessible to outsiders
+    while loading 100% reliably inside sandboxed iframes on Chrome/Firefox/Safari/Mobile.
+    """
+    import re
+    from lms.services.storage import HTML_AI_IMAGE_EXTS
+
+    if not re.fullmatch(r'[0-9a-f]{32}', token or ''):
+        raise Http404('Token không hợp lệ.')
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in HTML_AI_IMAGE_EXTS or '/' in filename or '\\' in filename or '..' in filename:
+        raise Http404('Tên tệp ảnh không hợp lệ.')
+
+    rel_path = os.path.join('html_ai_media', f'res_{resource_id}', token, filename)
+    try:
+        abs_path = safe_resolve_private_path(rel_path)
+    except ValidationError:
+        raise Http404('Đường dẫn không hợp lệ.')
+    if not os.path.isfile(abs_path):
+        raise Http404('Tệp ảnh không tồn tại.')
+
+    content_type, _ = mimetypes.guess_type(abs_path)
+    resp = FileResponse(open(abs_path, 'rb'), content_type=content_type or 'application/octet-stream')
+    # Hardened headers: neutralize any embedded JS inside SVG images if opened directly
+    resp['Content-Security-Policy'] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox;"
+    resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Access-Control-Allow-Origin'] = '*'
+    resp['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
 @login_required
 @require_GET
 @xframe_options_sameorigin

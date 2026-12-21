@@ -15,13 +15,13 @@ from lms.services.storage import save_html_ai_upload
 class HtmlAiResourceForm(forms.Form):
     package_file = forms.FileField(
         label='Tệp học liệu (.html hoặc gói .zip)',
-        help_text='Hỗ trợ file .html đơn hoặc gói .zip (tối đa 25MB). Tự đọc metadata từ manifest.json hoặc #csoj-manifest.',
+        help_text='Hỗ trợ file .html đơn hoặc gói .zip (tối đa 25MB). Ảnh trong file .zip (.png, .jpg, .gif, .svg, .webp) sẽ tự động lưu lên server và tự chèn lại link mới vào HTML/CSS/JS.',
     )
     suggested_minutes = forms.IntegerField(
         min_value=0,
         required=False,
-        initial=0,
-        label='Thời lượng gợi ý (phút, 0 = tự lấy từ manifest hoặc không giới hạn)',
+        initial=15,
+        label='Thời lượng làm bài gợi ý (phút, 0 = không giới hạn)',
     )
     default_max_score = forms.DecimalField(
         min_value=1,
@@ -113,6 +113,8 @@ class HtmlAiHandler(BaseResourceHandler):
                     resource.tags.add(tag_obj)
 
         profile = getattr(user, 'profile', None) if user else resource.owner
+        saved_images = saved.get('images') or []
+        img_note = f', đã lưu & gắn lại {len(saved_images)} ảnh lên server' if saved_images else ''
         return resource.create_new_version(
             file_path=saved['package_dir'],
             original_filename=saved['original_filename'],
@@ -121,10 +123,11 @@ class HtmlAiHandler(BaseResourceHandler):
                 'package_dir': saved['package_dir'],
                 'entry_file': saved['entry_file'],
                 'file_count': saved['file_count'],
+                'images': saved_images,
                 'manifest': manifest,
             },
             config_snapshot=cfg,
-            changelog=f'Tải lên gói HTML+JS: {saved["original_filename"]} ({saved["file_count"]} tệp)',
+            changelog=f'Tải lên gói HTML+JS: {saved["original_filename"]} ({saved["file_count"]} tệp{img_note})',
             created_by=profile,
         )
 

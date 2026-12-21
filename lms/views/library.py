@@ -125,8 +125,10 @@ def library_create(request, handler_code=None):
             resource.save()
             meta_form.save_m2m()
             _sync_tags(resource, meta_form.cleaned_data.get('tags_text'))
-            handler.on_save(resource, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
-            messages.success(request, f'Đã tạo học liệu "{resource.title}" trong Kho.')
+            ver = handler.on_save(resource, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+            imgs = (ver.payload or {}).get('images') if ver else []
+            extra_msg = f' (đã tự động lưu {len(imgs)} ảnh từ gói .zip lên server và cập nhật link trong HTML)' if imgs else ''
+            messages.success(request, f'Đã tạo học liệu "{resource.title}" trong Kho{extra_msg}.')
             return redirect('lms:library_detail', resource_id=resource.id)
     else:
         meta_form = ResourceMetaForm(topics_qs=topics_qs)

@@ -84,6 +84,7 @@ urlpatterns = [
     path('assignment/attempt/<int:attempt_id>/grade/', api.assignment_grade_view, name='assignment_grade'),
     path('doc/<int:item_id>/retry-convert/', api.doc_retry_convert, name='doc_retry_convert'),
     path('secure/html/<int:item_id>/<path:asset_path>', api.secure_html_ai_asset, name='secure_html_ai_asset'),
+    path('media/html-ai/<int:resource_id>/<str:token>/<str:filename>', api.secure_html_ai_media, name='secure_html_ai_media'),
     path('secure/doc/<int:item_id>/<str:kind>/', api.secure_doc_pdf_file, name='secure_doc_pdf_file'),
     path('secure/assignment/<int:attempt_id>/file/', api.secure_assignment_file, name='secure_assignment_file'),
 
