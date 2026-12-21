@@ -542,3 +542,94 @@ class LmsPhase2TestCase(TestCase):
         self.assertIn('PC + Điện thoại', body)
         self.assertIn('44×44px', body)
         self.assertIn('Pointer Events', body)
+
+    def test_zip_deep_security_bomb_magic_bytes_svg_xss_and_student_malware_blocked(self):
+        """Blocks zip bombs, fake/polyglot PNG/EXE, encrypted/deep zips, sanitizes SVG XSS, and inspects student zips."""
+        from lms.services.storage import (
+            ASSIGNMENT_ALLOWED_EXTS,
+            MAX_ASSIGNMENT_UPLOAD_BYTES,
+            safe_resolve_private_path,
+            save_html_ai_upload,
+            save_uploaded_private_file,
+        )
+
+        # 1. Fake PNG containing HTML/JS or Windows PE executable -> REJECTED
+        for bad_bytes, fname in [
+            (b'<html><script>alert(1)</script></html>', 'fake.png'),
+            (b'MZ\x90\x00FAKE_WINDOWS_EXE', 'evil.jpg'),
+            (b'\x7fELF\x02\x01\x01FAKE_LINUX_BIN', 'bin.gif'),
+            (b'<?php system($_GET["c"]); ?>', 'shell.txt'),
+        ]:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w') as zf:
+                zf.writestr('index.html', '<html><body>hi</body></html>')
+                zf.writestr(fname, bad_bytes)
+            with self.assertRaises(ValidationError):
+                save_html_ai_upload(SimpleUploadedFile('bad_magic.zip', buf.getvalue()), resource_id=901)
+
+        # 2. Malicious SVG XSS -> automatically sanitized (script, foreignObject, onload, javascript: stripped!)
+        buf_svg = io.BytesIO()
+        evil_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'
+            '<script>fetch("https://evil.test")</script>'
+            '<foreignObject><body>XSS</body></foreignObject>'
+            '<a href="javascript:alert(2)"><circle r="10"/></a>'
+            '</svg>'
+        )
+        with zipfile.ZipFile(buf_svg, 'w') as zf:
+            zf.writestr('index.html', '<html><body><img src="pic.svg"></body></html>')
+            zf.writestr('pic.svg', evil_svg)
+        saved_svg = save_html_ai_upload(SimpleUploadedFile('svg_xss.zip', buf_svg.getvalue()), resource_id=902)
+        img_info = saved_svg['images'][0]
+        with open(safe_resolve_private_path(img_info['rel_path']), 'r', encoding='utf-8') as f:
+            clean_svg = f.read()
+        self.assertNotIn('<script', clean_svg.lower())
+        self.assertNotIn('foreignobject', clean_svg.lower())
+        self.assertNotIn('onload=', clean_svg.lower())
+        self.assertNotIn('javascript:', clean_svg.lower())
+        self.assertIn('<circle', clean_svg)
+
+        # 3. High-compression-ratio Zip Bomb (6 MB zeros compressed to ~6 KB -> >100x ratio) -> REJECTED
+        buf_bomb = io.BytesIO()
+        with zipfile.ZipFile(buf_bomb, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('index.html', '<html></html>')
+            zf.writestr('bomb.txt', b'0' * (6 * 1024 * 1024))
+        with self.assertRaises(ValidationError):
+            save_html_ai_upload(SimpleUploadedFile('bomb.zip', buf_bomb.getvalue()), resource_id=903)
+
+        # 4. Deep nesting (> 8 folder levels) -> REJECTED
+        buf_deep = io.BytesIO()
+        with zipfile.ZipFile(buf_deep, 'w') as zf:
+            zf.writestr('a/b/c/d/e/f/g/h/i/index.html', '<html></html>')
+        with self.assertRaises(ValidationError):
+            save_html_ai_upload(SimpleUploadedFile('deep.zip', buf_deep.getvalue()), resource_id=904)
+
+        # 5. Student assignment .zip containing .exe, nested .zip, zip-slip, or MZ binary disguised as .txt -> REJECTED
+        for member_name, member_bytes in [
+            ('virus.exe', b'MZ\x90\x00'),
+            ('nested.zip', b'PK\x03\x04'),
+            ('../escape.txt', b'hack'),
+            ('fake_code.txt', b'MZ\x90\x00hidden_pe'),
+        ]:
+            buf_stu = io.BytesIO()
+            with zipfile.ZipFile(buf_stu, 'w') as zf:
+                zf.writestr(member_name, member_bytes)
+            with self.assertRaises(ValidationError):
+                save_uploaded_private_file(
+                    SimpleUploadedFile('hw.zip', buf_stu.getvalue()),
+                    subdir='assignments/test_sec',
+                    allowed_exts=ASSIGNMENT_ALLOWED_EXTS,
+                    max_bytes=MAX_ASSIGNMENT_UPLOAD_BYTES,
+                )
+
+        # Clean student .zip with Python source -> ACCEPTED
+        buf_ok = io.BytesIO()
+        with zipfile.ZipFile(buf_ok, 'w') as zf:
+            zf.writestr('src/main.py', b'print("Hello LMS")')
+        rel_ok, _ = save_uploaded_private_file(
+            SimpleUploadedFile('clean_hw.zip', buf_ok.getvalue()),
+            subdir='assignments/test_sec',
+            allowed_exts=ASSIGNMENT_ALLOWED_EXTS,
+            max_bytes=MAX_ASSIGNMENT_UPLOAD_BYTES,
+        )
+        self.assertTrue(rel_ok.endswith('clean_hw.zip'))

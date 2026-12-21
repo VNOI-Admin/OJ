@@ -35,7 +35,7 @@ from lms.services.preview import (
     build_virtual_item_for_quiz,
     build_virtual_item_for_resource,
 )
-from lms.services.storage import safe_resolve_private_path
+from lms.services.storage import build_html_ai_csp, safe_resolve_private_path
 
 
 def _safe_next_url(request, fallback):
@@ -118,7 +118,7 @@ def preview_resource_html_asset(request, resource_id, asset_path):
 
     content_type, _ = mimetypes.guess_type(target_abs)
     response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
-    response['Content-Security-Policy'] = 'sandbox allow-scripts allow-forms;'
+    response['Content-Security-Policy'] = build_html_ai_csp(request)
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
     return response

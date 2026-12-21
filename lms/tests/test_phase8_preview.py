@@ -161,7 +161,8 @@ class LmsStudentPreviewTestCase(TestCase):
 
         r_asset = c.get(reverse('lms:preview_resource_html_asset', args=[self.res_html.id, 'index.html']))
         self.assertEqual(r_asset.status_code, 200)
-        self.assertEqual(r_asset['Content-Security-Policy'], 'sandbox allow-scripts allow-forms;')
+        self.assertIn('sandbox allow-scripts allow-forms;', r_asset['Content-Security-Policy'])
+        self.assertIn("object-src 'none'", r_asset['Content-Security-Policy'])
 
         r_res_assign = c.get(reverse('lms:preview_resource', args=[self.res_assign.id]))
         self.assertEqual(r_res_assign.status_code, 200)

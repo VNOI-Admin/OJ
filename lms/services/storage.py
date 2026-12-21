@@ -33,15 +33,65 @@ ASSIGNMENT_ALLOWED_EXTS = {
 }
 
 MAX_HTML_AI_UPLOAD_BYTES = 25 * 1024 * 1024       # 25 MB compressed
-MAX_HTML_AI_UNZIPPED_BYTES = 60 * 1024 * 1024     # 60 MB extracted (zip-bomb guard)
+MAX_HTML_AI_UNZIPPED_BYTES = 60 * 1024 * 1024     # 60 MB actual extracted (zip-bomb guard)
+MAX_HTML_AI_SINGLE_FILE_BYTES = 15 * 1024 * 1024  # 15 MB per extracted file
 MAX_HTML_AI_FILE_COUNT = 300
+MAX_ZIP_DEPTH = 8
+MAX_ZIP_COMPRESSION_RATIO = 100                   # Reject >100x ratio on files > 5 MB
 MAX_DOC_UPLOAD_BYTES = 30 * 1024 * 1024           # 30 MB
 MAX_ASSIGNMENT_UPLOAD_BYTES = 20 * 1024 * 1024    # 20 MB
+
+# Executable / script / nested-archive extensions blocked inside student-uploaded .zip files
+DANGEROUS_STUDENT_ZIP_EXTS = {
+    '.exe', '.dll', '.com', '.bat', '.cmd', '.msi', '.scr', '.pif',
+    '.vbs', '.vbe', '.jse', '.wsf', '.wsh', '.ps1', '.psm1', '.psd1',
+    '.sh', '.bash', '.zsh', '.csh', '.ksh',
+    '.jar', '.war', '.ear', '.apk', '.ipa', '.dmg', '.pkg', '.app',
+    '.lnk', '.hta', '.reg', '.inf', '.iso', '.img', '.vhd',
+    '.php', '.phtml', '.php3', '.php4', '.php5', '.jsp', '.jspx', '.asp', '.aspx', '.cgi',
+    '.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz', '.cab',
+}
+
+SVG_DANGEROUS_TAG_RE = re.compile(
+    r'<\s*(script|foreignObject|iframe|object|embed|applet|meta|link)\b[^>]*>.*?<\s*/\s*\1\s*>|'
+    r'<\s*(script|foreignObject|iframe|object|embed|applet|meta|link)\b[^>]*/\s*>',
+    re.IGNORECASE | re.DOTALL,
+)
+SVG_EVENT_ATTR_RE = re.compile(
+    r'\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)',
+    re.IGNORECASE,
+)
+SVG_BAD_URI_RE = re.compile(
+    r'((?:xlink:)?href|src)\s*=\s*(["\'])\s*(?:javascript|vbscript|data\s*:\s*text/html)[^"\']*\2',
+    re.IGNORECASE,
+)
 
 MANIFEST_SCRIPT_RE = re.compile(
     r'<script[^>]+id=["\']csoj-manifest["\'][^>]*>(.*?)</script>',
     re.IGNORECASE | re.DOTALL,
 )
+
+
+def build_html_ai_csp(request):
+    """Strict origin-locked sandbox CSP for HTML+JS AI lessons.
+
+    - Enforces `sandbox allow-scripts allow-forms` (opaque origin `null` -> zero cookie/DOM access).
+    - Blocks ALL external scripts, trackers, and fetch/XHR exfiltration to third-party domains.
+    - Allows local CSOJ origin assets (sibling CSS/JS/JSON and auto-rewritten `/lms/media/html-ai/...` images).
+    """
+    origin = f'{request.scheme}://{request.get_host()}'
+    return (
+        f"sandbox allow-scripts allow-forms; "
+        f"default-src {origin} 'unsafe-inline' 'unsafe-eval' data: blob:; "
+        f"script-src {origin} 'unsafe-inline' 'unsafe-eval' blob:; "
+        f"style-src {origin} 'unsafe-inline' data:; "
+        f"img-src {origin} data: blob:; "
+        f"media-src {origin} data: blob:; "
+        f"font-src {origin} data:; "
+        f"connect-src {origin} data: blob:; "
+        f"object-src 'none'; "
+        f"base-uri 'none';"
+    )
 
 
 def get_private_storage_root():
@@ -82,6 +132,10 @@ def save_uploaded_private_file(uploaded_file, subdir, allowed_exts, max_bytes):
         mb = max_bytes // (1024 * 1024)
         raise ValidationError(f'Dung lượng tệp vượt quá giới hạn cho phép ({mb} MB).')
 
+    # Inspect inside student/assignment .zip uploads to block zip-slip, zip-bombs, symlinks, encrypted & malware zips
+    if ext == '.zip':
+        validate_student_zip_upload(uploaded_file)
+
     token = secrets.token_hex(8)
     safe_name = _sanitize_filename(orig_name)
     rel_dir = os.path.join(subdir, token)
@@ -108,16 +162,24 @@ def parse_manifest_from_html_text(html_text):
         return {}
 
 
-def _validate_zip_member(info):
-    """Prevent zip-slip, absolute paths, symlinks, and disallowed file extensions."""
+def _validate_zip_member(info, *, allowed_exts=None, blocked_exts=None):
+    """Prevent zip-slip, absolute paths, symlinks, encrypted entries, deep nesting & disallowed extensions."""
     raw_name = info.filename
     if info.is_dir():
         return None
 
-    # Reject symlinks (UNIX mode 0120000)
+    # Reject encrypted / password-protected zip entries (cannot be inspected for malware)
+    if info.flag_bits & 0x1:
+        raise ValidationError(f'Không cho phép tệp .zip có mật khẩu mã hóa: {raw_name}')
+
+    # Reject null bytes or ASCII control characters in filenames
+    if '\x00' in raw_name or any(ord(ch) < 32 for ch in raw_name):
+        raise ValidationError('Tên tệp trong gói .zip chứa ký tự điều khiển không hợp lệ.')
+
+    # Reject symlinks (0120000) and special Unix files (FIFO/char/block devices)
     unix_mode = (info.external_attr >> 16) & 0o170000
-    if unix_mode == 0o120000:
-        raise ValidationError(f'Gói .zip chứa symlink không được phép: {raw_name}')
+    if unix_mode in (0o120000, 0o010000, 0o020000, 0o060000, 0o140000):
+        raise ValidationError(f'Gói .zip chứa symlink hoặc tệp hệ thống không được phép: {raw_name}')
 
     # Normalize POSIX slashes and reject traversal / absolute / Windows drive paths
     if '\\' in raw_name:
@@ -126,6 +188,8 @@ def _validate_zip_member(info):
         raise ValidationError(f'Phát hiện đường dẫn tuyệt đối (zip-slip): {raw_name}')
 
     parts = [p for p in raw_name.split('/') if p]
+    if not parts:
+        return None
     if any(p in ('..', '.') for p in parts):
         raise ValidationError(f'Phát hiện path traversal (zip-slip): {raw_name}')
 
@@ -133,16 +197,145 @@ def _validate_zip_member(info):
     if parts[0] == '__MACOSX' or parts[-1] == '.DS_Store' or parts[-1].startswith('._'):
         return None
 
+    if len(parts) > MAX_ZIP_DEPTH:
+        raise ValidationError(f'Cấu trúc thư mục trong gói .zip quá sâu (tối đa {MAX_ZIP_DEPTH} cấp): {raw_name}')
+
     clean_rel = posixpath.normpath('/'.join(parts))
     if clean_rel.startswith('..') or clean_rel.startswith('/'):
         raise ValidationError(f'Phát hiện path traversal (zip-slip): {raw_name}')
 
     ext = os.path.splitext(clean_rel)[1].lower()
-    if ext not in HTML_AI_ALLOWED_EXTS:
+    if allowed_exts is not None and ext not in allowed_exts:
         raise ValidationError(
-            f'Tệp "{clean_rel}" có phần mở rộng "{ext}" không được phép trong học liệu HTML+JS.'
+            f'Tệp "{clean_rel}" có phần mở rộng "{ext}" không được phép trong gói .zip này.'
+        )
+    if blocked_exts is not None and ext in blocked_exts:
+        raise ValidationError(
+            f'Tệp "{clean_rel}" có định dạng nguy hiểm/không được phép ("{ext}") trong gói .zip.'
         )
     return clean_rel
+
+
+def _read_zip_member_safely(zf, info, *, max_file_bytes, remaining_total_bytes):
+    """Stream-read a ZIP entry counting ACTUAL decompressed bytes (immune to forged zip-bomb headers)."""
+    chunks = []
+    actual_bytes = 0
+    limit = min(max_file_bytes, remaining_total_bytes)
+    with zf.open(info, 'r') as src:
+        while True:
+            chunk = src.read(65536)
+            if not chunk:
+                break
+            actual_bytes += len(chunk)
+            if actual_bytes > limit:
+                raise ValidationError(
+                    'Phát hiện tệp nén vượt quá giới hạn dung lượng giải nén thực tế (nghi ngờ Zip Bomb).'
+                )
+            if actual_bytes > 5 * 1024 * 1024:
+                ratio = actual_bytes / max(info.compress_size, 1024)
+                if ratio > MAX_ZIP_COMPRESSION_RATIO:
+                    raise ValidationError(
+                        f'Phát hiện tỷ lệ nén bất thường ({int(ratio)}x — nghi ngờ Zip Bomb) ở tệp "{info.filename}".'
+                    )
+            chunks.append(chunk)
+    return b''.join(chunks), actual_bytes
+
+
+def sanitize_svg_bytes(raw_bytes, filename='image.svg'):
+    """Verify SVG XML structure and strip all script/foreignObject/event-handler XSS vectors."""
+    try:
+        text = raw_bytes.decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValidationError(f'Tệp SVG "{filename}" không đúng bảng mã UTF-8.')
+    low = text.lstrip().lower()
+    if not (low.startswith('<svg') or (low.startswith('<?xml') and '<svg' in low[:2048])):
+        raise ValidationError(f'Tệp "{filename}" không phải ảnh SVG hợp lệ.')
+    cleaned = SVG_DANGEROUS_TAG_RE.sub('', text)
+    cleaned = SVG_EVENT_ATTR_RE.sub('', cleaned)
+    cleaned = SVG_BAD_URI_RE.sub('', cleaned)
+    return cleaned.encode('utf-8')
+
+
+def _validate_extracted_member_content(ext, data, filename):
+    """Verify binary magic bytes, reject executable/PHP polyglots, and sanitize SVGs."""
+    head = data[:4096]
+    # Reject binary executable magic headers (Windows PE, Linux ELF, Mach-O)
+    if head.startswith((b'MZ', b'\x7fELF', b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe')):
+        raise ValidationError(f'Phát hiện mã thực thi (binary executable) giả mạo trong tệp "{filename}".')
+    if b'<?php' in head.lower():
+        raise ValidationError(f'Phát hiện mã kịch bản máy chủ (<?php) không được phép trong tệp "{filename}".')
+
+    if ext == '.png':
+        if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh PNG thực sự (sai magic bytes).')
+    elif ext in ('.jpg', '.jpeg'):
+        if not data.startswith(b'\xff\xd8\xff'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh JPEG thực sự (sai magic bytes).')
+    elif ext == '.gif':
+        if not data.startswith((b'GIF87a', b'GIF89a')):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh GIF thực sự (sai magic bytes).')
+    elif ext == '.webp':
+        if len(data) < 12 or not (data[:4] == b'RIFF' and data[8:12] == b'WEBP'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh WebP thực sự.')
+    elif ext == '.woff':
+        if not data.startswith(b'wOFF'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng font WOFF.')
+    elif ext == '.woff2':
+        if not data.startswith(b'wOF2'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng font WOFF2.')
+    elif ext == '.svg':
+        return sanitize_svg_bytes(data, filename=filename)
+
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.webp') and b'<script' in head.lower():
+        raise ValidationError(f'Phát hiện mã script bất thường trong ảnh "{filename}".')
+    return data
+
+
+def validate_student_zip_upload(uploaded_file):
+    """Deep-inspect a student-submitted .zip without extracting it to disk (anti zip-slip/zip-bomb/malware)."""
+    uploaded_file.seek(0)
+    if not zipfile.is_zipfile(uploaded_file):
+        raise ValidationError('Tệp .zip nộp lên không hợp lệ hoặc bị hỏng.')
+    uploaded_file.seek(0)
+
+    total_actual = 0
+    file_count = 0
+    try:
+        with zipfile.ZipFile(uploaded_file, 'r') as zf:
+            for info in zf.infolist():
+                clean_rel = _validate_zip_member(info, blocked_exts=DANGEROUS_STUDENT_ZIP_EXTS)
+                if not clean_rel:
+                    continue
+                file_count += 1
+                if file_count > MAX_HTML_AI_FILE_COUNT:
+                    raise ValidationError(f'Tệp .zip chứa quá nhiều mục (tối đa {MAX_HTML_AI_FILE_COUNT}).')
+                # Stream-inspect actual decompressed bytes & check binary executable headers
+                remaining = MAX_HTML_AI_UNZIPPED_BYTES - total_actual
+                actual_bytes = 0
+                first_chunk = b''
+                with zf.open(info, 'r') as src:
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        if not first_chunk:
+                            first_chunk = chunk[:64]
+                        actual_bytes += len(chunk)
+                        if actual_bytes > MAX_HTML_AI_SINGLE_FILE_BYTES or actual_bytes > remaining:
+                            raise ValidationError(
+                                'Tệp .zip vượt quá dung lượng giải nén cho phép (nghi ngờ Zip Bomb).'
+                            )
+                        if actual_bytes > 5 * 1024 * 1024:
+                            ratio = actual_bytes / max(info.compress_size, 1024)
+                            if ratio > MAX_ZIP_COMPRESSION_RATIO:
+                                raise ValidationError('Phát hiện tỷ lệ nén bất thường (nghi ngờ Zip Bomb).')
+                if first_chunk.startswith((b'MZ', b'\x7fELF', b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe')):
+                    raise ValidationError(f'Không cho phép tệp thực thi nhị phân bên trong gói .zip ("{clean_rel}").')
+                total_actual += actual_bytes
+    except zipfile.BadZipFile:
+        raise ValidationError('Tệp .zip bị hỏng hoặc cấu trúc không hợp lệ.')
+    finally:
+        uploaded_file.seek(0)
 
 
 def _is_external_or_data_url(ref):
@@ -377,19 +570,31 @@ def save_html_ai_upload(uploaded_file, resource_id):
         with zipfile.ZipFile(uploaded_file, 'r') as zf:
             infos = zf.infolist()
             for info in infos:
-                clean_rel = _validate_zip_member(info)
+                clean_rel = _validate_zip_member(info, allowed_exts=HTML_AI_ALLOWED_EXTS)
                 if not clean_rel:
                     continue
                 if len(extracted_files) >= MAX_HTML_AI_FILE_COUNT:
                     raise ValidationError(f'Gói .zip chứa quá nhiều tệp (tối đa {MAX_HTML_AI_FILE_COUNT}).')
-                total_uncompressed += info.file_size
-                if total_uncompressed > MAX_HTML_AI_UNZIPPED_BYTES:
+
+                remaining = MAX_HTML_AI_UNZIPPED_BYTES - total_uncompressed
+                if remaining <= 0:
                     raise ValidationError('Tổng dung lượng giải nén của gói .zip vượt quá giới hạn 60 MB.')
+
+                raw_data, actual_size = _read_zip_member_safely(
+                    zf,
+                    info,
+                    max_file_bytes=MAX_HTML_AI_SINGLE_FILE_BYTES,
+                    remaining_total_bytes=remaining,
+                )
+                total_uncompressed += actual_size
+
+                m_ext = os.path.splitext(clean_rel)[1].lower()
+                safe_data = _validate_extracted_member_content(m_ext, raw_data, clean_rel)
 
                 dest_abs = safe_resolve_private_path(os.path.join(rel_dir, clean_rel))
                 os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
-                with zf.open(info, 'r') as src, open(dest_abs, 'wb') as dst:
-                    shutil.copyfileobj(src, dst)
+                with open(dest_abs, 'wb') as dst:
+                    dst.write(safe_data)
                 extracted_files.append(clean_rel)
 
         if not extracted_files:

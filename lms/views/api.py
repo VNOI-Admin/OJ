@@ -26,6 +26,7 @@ from lms.services.grading import (
 from lms.services.storage import (
     ASSIGNMENT_ALLOWED_EXTS,
     MAX_ASSIGNMENT_UPLOAD_BYTES,
+    build_html_ai_csp,
     safe_resolve_private_path,
     save_uploaded_private_file,
 )
@@ -490,8 +491,8 @@ def secure_html_ai_asset(request, item_id, asset_path):
     else:
         response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
 
-    # Critical security defense-in-depth: even if opened in a new tab directly, CSP enforces sandbox!
-    response['Content-Security-Policy'] = 'sandbox allow-scripts allow-forms;'
+    # Critical security defense-in-depth: strict origin-locked sandbox CSP (blocks external scripts & data exfiltration)
+    response['Content-Security-Policy'] = build_html_ai_csp(request)
     # Allow opaque-origin ("null") sandboxed iframe to fetch sibling assets (JSON/CSS/JS) inside zip packages
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
@@ -624,4 +625,5 @@ def secure_assignment_file(request, attempt_id):
         raise Http404('Tệp đính kèm không tồn tại.')
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=True, filename=orig_name)
     resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Content-Security-Policy'] = 'sandbox;'
     return resp

@@ -700,6 +700,7 @@ def secure_essay_attachment(request, attachment_id):
         raise Http404('Tệp không tồn tại.')
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=True, filename=att_file.original_filename)
     resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Content-Security-Policy'] = 'sandbox;'
     return resp
 
 
