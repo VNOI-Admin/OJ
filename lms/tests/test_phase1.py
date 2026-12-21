@@ -102,6 +102,7 @@ class LmsPhase1TestCase(TestCase):
             is_visible=True,
             is_private=True,
         )
+        cls.contest.authors.add(cls.teacher_profile)
         ContestProblem.objects.create(contest=cls.contest, problem=cls.problem, points=100, order=1)
 
     def _create_classroom(self, name='Lớp 10A1', owner=None):

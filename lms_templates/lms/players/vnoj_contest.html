@@ -1,59 +1,159 @@
-{% extends "lms/base_lms.html" %}
+{% extends "lms/players/base_shell.html" %}
 
-{% block lms_body %}
-<div class="lms-card">
-    <div class="lms-card-header">
-        <div>
-            <h3><i class="fa fa-trophy" style="color:#d97706;"></i> {{ course_item.display_title }}</h3>
-            {% if classroom %}<div class="lms-muted">Lớp: {{ classroom.name }} · {{ course_item.module.title }}</div>{% endif %}
+{% block shell_content %}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div class="lms-muted">
+            {% if alias %}
+                Alias: <code>{{ alias.alias_slug }}</code> · Chế độ: <strong>{{ alias.get_contest_scoring_mode_display() }}</strong>
+            {% endif %}
+            {% if course_item.due_at %} · Hạn chót lớp: <strong>{{ course_item.due_at.strftime('%d/%m/%Y %H:%M') }}</strong>{% endif %}
+            {% if item_config.time_limit_minutes %} · Thời gian làm bài: <strong>{{ item_config.time_limit_minutes }} phút</strong>{% endif %}
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if grade_entry and grade_entry.final_score is not none %}
+                <span class="lms-badge lms-badge-success">
+                    Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
+                    (Thô: {{ grade_entry.raw_score }}/{{ grade_entry.max_score }})
+                </span>
+            {% endif %}
+            {% if alias and (alias.show_scoreboard or is_staff_view) %}
+                <a href="{{ url('lms:alias_scoreboard', alias.alias_slug) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                    <i class="fa fa-list-ol"></i> Bảng xếp hạng lớp
+                </a>
+            {% endif %}
             {% if is_staff_view %}
-                <form action="{{ url('lms:item_resync_vnoj', course_item.id) }}" method="post">
+                <form action="{{ url('lms:item_resync_vnoj', course_item.id) }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.path }}">
-                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-refresh"></i> Đồng bộ điểm &amp; thí sinh</button>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
+                        <i class="fa fa-refresh"></i> Tính lại điểm lớp
+                    </button>
                 </form>
-            {% endif %}
-            {% if classroom %}
-                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">Quay lại lớp</a>
+                {% if contest %}
+                    <a href="{{ url('contest_view', contest.key) }}" class="lms-btn lms-btn-sm" target="_blank">
+                        <i class="fa fa-external-link"></i> Mở Contest gốc CSOJ
+                    </a>
+                {% endif %}
             {% endif %}
         </div>
     </div>
 
-    {% if course_item.instructions %}
-        <div style="padding:10px; background:var(--lms-surface); border-radius:6px; margin-bottom:14px; white-space:pre-line;">
-            {{ course_item.instructions }}
-        </div>
-    {% endif %}
+    {% include "lms/partials/alias_config_drawer.html" %}
 
-    {% if contest %}
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div>
-                <div><strong>Kỳ thi CSOJ:</strong> {{ contest.name }} (<code>{{ contest.key }}</code>)</div>
-                <div class="lms-muted">
-                    Thời gian: {{ contest.start_time.strftime('%d/%m/%Y %H:%M') }} → {{ contest.end_time.strftime('%d/%m/%Y %H:%M') }}
-                </div>
+    {% if contest and alias %}
+        {% if is_staff_view %}
+            <div style="padding:8px 12px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); margin-bottom:12px; font-size:0.9em;">
+                <strong>Contest gốc CSOJ:</strong> {{ contest.name }} (<code>{{ contest.key }}</code>)
+                {% if contest.is_private %}<span class="lms-badge lms-badge-warning">Private trên CSOJ</span>{% endif %}
+                · Lịch gốc CSOJ ({{ contest.start_time.strftime('%d/%m/%Y %H:%M') }} → {{ contest.end_time.strftime('%d/%m/%Y %H:%M') }})
+                <strong>được giữ nguyên 100%</strong>; học sinh lớp này thi độc lập theo lịch &amp; đồng hồ LMS.
             </div>
-            <a href="{{ url('contest_view', contest.key) }}" class="lms-btn lms-btn-primary" target="_blank">
-                <i class="fa fa-external-link"></i> Mở Kỳ thi trên CSOJ
-            </a>
-        </div>
+        {% endif %}
+
+        {# Attempt gate for timed Contest Alias #}
+        {% if needs_start and not is_staff_view %}
+            <div class="lms-card" style="text-align:center; padding:24px; background:var(--lms-surface);">
+                <h4 style="margin-top:0;"><i class="fa fa-clock-o" style="color:#d97706;"></i> Kỳ thi có giới hạn thời gian ({{ item_config.time_limit_minutes }} phút)</h4>
+                <p class="lms-muted">
+                    Kỳ thi gồm <strong>{{ problem_rows|length }}</strong> bài lập trình. Đồng hồ máy chủ sẽ bắt đầu đếm ngược ngay khi bạn bấm nút bên dưới.
+                </p>
+                {% if attempt and attempt.status in ('submitted', 'graded', 'expired', 'locked') %}
+                    <p>
+                        <span class="lms-badge lms-badge-warning">Trạng thái lượt trước: {{ attempt.get_status_display() }}</span>
+                    </p>
+                {% endif %}
+                {% if can_start_new %}
+                    <form action="{{ url('lms:alias_contest_start', alias.alias_slug) }}" method="post">
+                        {% csrf_token %}
+                        <button type="submit" class="lms-btn lms-btn-primary">
+                            <i class="fa fa-play"></i> Bắt đầu làm bài ngay
+                        </button>
+                    </form>
+                {% else %}
+                    <div class="alert alert-warning" style="display:inline-block; margin-top:8px;">
+                        Bạn đã hết lượt làm bài cho kỳ thi này.
+                    </div>
+                {% endif %}
+            </div>
+        {% else %}
+            {% if attempt and attempt.status == 'in_progress' and not is_staff_view %}
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <span class="lms-muted">Bạn đang trong phiên làm bài #{{ attempt.attempt_number }}. Chọn một bài bên dưới để xem đề và nộp code.</span>
+                    <form action="{{ url('lms:alias_contest_finish', alias.alias_slug) }}" method="post"
+                          onsubmit="return confirm('Kết thúc phiên làm bài ngay bây giờ? Bạn sẽ không thể nộp thêm trong phiên này.');">
+                        {% csrf_token %}
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">
+                            <i class="fa fa-flag-checkered"></i> Kết thúc bài thi
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+
+            <h4><i class="fa fa-tasks"></i> Danh sách bài thi ({{ problem_rows|length }} bài)</h4>
+            {% if problem_rows %}
+                <table class="lms-table">
+                    <thead>
+                        <tr>
+                            <th style="width:70px;">Bài</th>
+                            <th>Tên bài tập</th>
+                            <th>Điểm tối đa</th>
+                            <th>Kết quả của bạn</th>
+                            <th style="width:160px;">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in problem_rows %}
+                            <tr>
+                                <td><span class="lms-badge" style="font-weight:700;">{{ row['label'] }}</span></td>
+                                <td>
+                                    <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, row['problem'].code) }}" style="font-weight:600;">
+                                        {{ row['problem'].name }}
+                                    </a>
+                                    <span class="lms-muted">(<code>{{ row['problem'].code }}</code>)</span>
+                                    {% if is_staff_view and not row['problem'].is_public %}
+                                        <span class="lms-badge lms-badge-warning">Ẩn trên CSOJ</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ row['contest_problem'].points }}</td>
+                                <td>
+                                    {% if row['ac'] %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> AC ({{ row['best_score'] }}đ)</span>
+                                    {% elif row['attempts'] > 0 %}
+                                        <span class="lms-badge lms-badge-warning">{{ row['best_score'] }}đ ({{ row['attempts'] }} lần nộp)</span>
+                                    {% else %}
+                                        <span class="lms-muted">Chưa nộp</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, row['problem'].code) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                        <i class="fa fa-code"></i> Mở đề &amp; Nộp bài
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <div class="alert alert-warning">Contest gốc trên CSOJ chưa có bài tập nào.</div>
+            {% endif %}
+
+            <hr style="margin:18px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <h4 style="margin:0;"><i class="fa fa-history"></i> Bài nộp gần đây trong kỳ thi</h4>
+                {% if is_staff_view %}
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="lms-btn lms-btn-sm"
+                                hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=mine"
+                                hx-target="#alias-submissions-box" hx-swap="outerHTML">Của tôi</button>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                                hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=all"
+                                hx-target="#alias-submissions-box" hx-swap="outerHTML">Toàn lớp</button>
+                    </div>
+                {% endif %}
+            </div>
+            {% include "lms/partials/alias_submissions_table.html" %}
+        {% endif %}
     {% else %}
         <div class="alert alert-warning">Không tìm thấy Contest liên kết trên CSOJ.</div>
     {% endif %}
-
-    <hr>
-    <div>
-        <strong>Điểm đã đồng bộ vào Sổ điểm LMS:</strong>
-        {% if grade_entry and grade_entry.final_score is not none %}
-            <span class="lms-badge lms-badge-success">{{ grade_entry.final_score }} / {{ course_item.max_score }}</span>
-            <span class="lms-muted">(Điểm thô: {{ grade_entry.raw_score }}/{{ grade_entry.max_score }})</span>
-        {% elif grade_entry and grade_entry.status == 'disqualified' %}
-            <span class="lms-badge lms-badge-danger">Bị loại / Vi phạm</span>
-        {% else %}
-            <span class="lms-muted">Chưa có điểm đồng bộ.</span>
-        {% endif %}
-    </div>
-</div>
 {% endblock %}

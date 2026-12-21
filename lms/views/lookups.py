@@ -67,16 +67,21 @@ def lookup_topics(request):
 @login_required
 @require_GET
 def lookup_problems(request):
-    """Remote searchable lookup for judge.Problem (code + name)."""
+    """Remote searchable lookup for judge.Problem (code + name) authorized for teacher."""
     if not is_lms_teacher(request.user):
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
 
+    from lms.services.judge_alias import filter_linkable_problems_queryset
+
     q = (request.GET.get('q') or '').strip()
-    qs = Problem.objects.all()
+    qs = filter_linkable_problems_queryset(request.user)
     if q:
         qs = qs.filter(Q(code__icontains=q) | Q(name__icontains=q))
     options = [
-        {'id': p.code, 'text': f'{p.code} — {p.name} ({p.points}đ)'}
+        {
+            'id': p.code,
+            'text': f'{p.code} — {p.name} ({p.points}đ)' + (' [Ẩn — dùng qua LMS Alias]' if not p.is_public else ''),
+        }
         for p in qs.order_by('-id')[:40]
     ]
     return JsonResponse({'ok': True, 'options': options})
@@ -85,16 +90,21 @@ def lookup_problems(request):
 @login_required
 @require_GET
 def lookup_contests(request):
-    """Remote searchable lookup for judge.Contest (key + name)."""
+    """Remote searchable lookup for judge.Contest (key + name) authorized for teacher."""
     if not is_lms_teacher(request.user):
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
 
+    from lms.services.judge_alias import filter_linkable_contests_queryset
+
     q = (request.GET.get('q') or '').strip()
-    qs = Contest.objects.all()
+    qs = filter_linkable_contests_queryset(request.user)
     if q:
         qs = qs.filter(Q(key__icontains=q) | Q(name__icontains=q))
     options = [
-        {'id': c.key, 'text': f'{c.key} — {c.name}' + (' [Private]' if c.is_private else '')}
+        {
+            'id': c.key,
+            'text': f'{c.key} — {c.name}' + (' [Private — dùng qua LMS Alias]' if c.is_private else ''),
+        }
         for c in qs.order_by('-start_time')[:40]
     ]
     return JsonResponse({'ok': True, 'options': options})

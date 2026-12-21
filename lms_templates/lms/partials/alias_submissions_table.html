@@ -1,0 +1,79 @@
+<div id="alias-submissions-box"
+     {% if has_pending %}
+     hx-get="{{ poll_url }}"
+     hx-trigger="every 2s"
+     hx-swap="outerHTML"
+     {% endif %}>
+    {% if has_pending %}
+        <div class="lms-muted" style="margin-bottom:6px; font-size:0.88em;">
+            <i class="fa fa-spinner fa-spin"></i> Đang chấm bài tự động, kết quả sẽ cập nhật mỗi 2 giây...
+        </div>
+    {% endif %}
+
+    {% if alias_subs %}
+        <table class="lms-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    {% if show_student_col %}<th>Học sinh</th>{% endif %}
+                    {% if show_problem_col %}<th>Bài</th>{% endif %}
+                    <th>Thời gian</th>
+                    <th>Ngôn ngữ</th>
+                    <th>Trạng thái / Kết quả</th>
+                    <th>Điểm</th>
+                    <th>Chi tiết</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asub in alias_subs %}
+                    {% set s = asub.submission %}
+                    <tr>
+                        <td><strong>#{{ s.id }}</strong></td>
+                        {% if show_student_col %}
+                            <td>{{ asub.profile.user.get_full_name() or asub.profile.user.username }} <span class="lms-muted">({{ asub.profile.user.username }})</span></td>
+                        {% endif %}
+                        {% if show_problem_col %}
+                            <td>
+                                <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, asub.problem.code) }}">
+                                    <code>{{ asub.problem.code }}</code>
+                                </a>
+                            </td>
+                        {% endif %}
+                        <td>
+                            {{ asub.submitted_at.strftime('%d/%m/%Y %H:%M:%S') }}
+                            {% if asub.is_late %}<span class="lms-badge lms-badge-warning">Muộn</span>{% endif %}
+                        </td>
+                        <td>{{ s.language.short_name or s.language.name }}</td>
+                        <td>
+                            {% if s.status in ('QU', 'P', 'G') %}
+                                <span class="lms-badge lms-badge-warning"><i class="fa fa-spinner fa-spin"></i> Đang chấm ({{ s.status }})</span>
+                            {% elif s.result == 'AC' %}
+                                <span class="lms-badge lms-badge-success">AC</span>
+                            {% elif s.result in ('WA', 'TLE', 'MLE', 'RTE', 'OLE', 'IR', 'CE', 'IE', 'AB') %}
+                                <span class="lms-badge lms-badge-danger">{{ s.result }}</span>
+                            {% else %}
+                                <span class="lms-badge">{{ s.result or s.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.points is not none %}
+                                {{ s.points }} / {{ asub.problem.points }}
+                            {% elif s.case_total %}
+                                {{ s.case_points }} / {{ s.case_total }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url('lms:alias_submission_detail', alias.alias_slug, s.id) }}" class="lms-btn lms-btn-sm">
+                                <i class="fa fa-eye"></i> Xem
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="lms-muted" style="margin:6px 0;">Chưa có bài nộp nào qua LMS Alias này.</p>
+    {% endif %}
+</div>

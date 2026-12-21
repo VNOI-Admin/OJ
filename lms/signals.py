@@ -18,6 +18,22 @@ def handle_submission_saved(sender, instance, **kwargs):
     if instance.status != 'D':
         return
     try:
+        from lms.models import AliasSubmission
+        alias_sub = (
+            AliasSubmission.objects.filter(submission_id=instance.id)
+            .select_related(
+                'alias__course_item__module__course__classroom',
+                'alias__problem',
+                'alias__contest',
+                'attempt',
+                'profile',
+            )
+            .first()
+        )
+        if alias_sub is not None:
+            from lms.services.judge_alias import sync_alias_submission_grade
+            sync_alias_submission_grade(alias_sub)
+            return
         from lms.services.sync_vnoj import sync_submission_to_lms
         sync_submission_to_lms(instance)
     except Exception:

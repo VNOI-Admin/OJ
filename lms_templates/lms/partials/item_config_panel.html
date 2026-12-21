@@ -16,11 +16,16 @@
                 </button>
             </form>
         {% endif %}
+        {% if alias %}
+            <a href="{{ url('lms:alias_entry', alias.alias_slug) }}" class="lms-btn lms-btn-sm lms-btn-primary" target="_blank">
+                <i class="fa fa-link"></i> LMS Alias: {{ alias.alias_slug }}
+            </a>
+        {% endif %}
         {% if item.resource.handler_code in ('vnoj_problem', 'vnoj_contest') and classroom %}
             <form action="{{ url('lms:item_resync_vnoj', item.id) }}" method="post" style="display:inline;">
                 {% csrf_token %}
                 <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
-                    <i class="fa fa-refresh"></i> Đồng bộ điểm CSOJ ngay
+                    <i class="fa fa-refresh"></i> Tính lại điểm CSOJ
                 </button>
             </form>
         {% endif %}

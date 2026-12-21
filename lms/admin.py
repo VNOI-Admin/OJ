@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from lms.models import (
+    AliasSubmission,
     AntiCheatLog,
     Attempt,
     ClassAnnouncement,
@@ -13,6 +14,7 @@ from lms.models import (
     DepartmentMembership,
     EssayAttachment,
     GradeEntry,
+    JudgeAlias,
     Module,
     PeerReviewAssignment,
     PeerReviewConfig,
@@ -243,3 +245,18 @@ class PeerReviewAssignmentAdmin(admin.ModelAdmin):
 class PeerReviewScoreAdmin(admin.ModelAdmin):
     list_display = ('assignment', 'criterion', 'score')
     raw_id_fields = ('assignment', 'criterion')
+
+
+@admin.register(JudgeAlias)
+class JudgeAliasAdmin(admin.ModelAdmin):
+    list_display = ('alias_slug', 'target_type', 'course_item', 'problem', 'contest', 'is_active', 'allow_direct_submit', 'show_testcase_details')
+    list_filter = ('target_type', 'is_active', 'allow_direct_submit', 'contest_scoring_mode')
+    search_fields = ('alias_slug', 'problem__code', 'contest__key')
+    raw_id_fields = ('course_item', 'problem', 'contest', 'created_by')
+
+
+@admin.register(AliasSubmission)
+class AliasSubmissionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'alias', 'profile', 'problem', 'submission', 'is_late', 'submitted_at')
+    list_filter = ('is_late',)
+    raw_id_fields = ('alias', 'attempt', 'profile', 'problem', 'submission')

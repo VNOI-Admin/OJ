@@ -1,17 +1,23 @@
 {% if problems %}
     <h4 style="margin:6px 0;">Bài tập CSOJ (Problems)</h4>
+    <div class="lms-muted" style="font-size:0.85em; margin-bottom:6px;">
+        Mỗi bài gắn vào sẽ tự động tạo <strong>LMS Alias</strong> độc lập — kể cả bài đang ẩn trên CSOJ, học sinh lớp vẫn làm được mà không cần mở public trên CSOJ.
+    </div>
     {% for p in problems %}
         <div class="lms-item-row">
             <div>
                 <code>{{ p.code }}</code> — <strong>{{ p.name }}</strong>
                 <span class="lms-muted">({{ p.points }}đ)</span>
+                {% if not p.is_public %}
+                    <span class="lms-badge lms-badge-warning">Ẩn trên CSOJ · Tự tạo LMS Alias</span>
+                {% endif %}
             </div>
             <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
                 {% csrf_token %}
                 <input type="hidden" name="kind" value="problem">
                 <input type="hidden" name="code" value="{{ p.code }}">
                 <input type="hidden" name="module_id" value="{{ module_id }}">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">+ Gắn bài</button>
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">+ Gắn bài (Tạo Alias)</button>
             </form>
         </div>
     {% endfor %}
@@ -19,23 +25,28 @@
 
 {% if contests %}
     <h4 style="margin:10px 0 6px 0;">Kỳ thi CSOJ (Contests)</h4>
+    <div class="lms-muted" style="font-size:0.85em; margin-bottom:6px;">
+        Tự động tạo <strong>LMS Contest Alias</strong> độc lập — không sửa lịch thi, không sửa danh sách thí sinh hay trạng thái Private của Contest gốc.
+    </div>
     {% for c in contests %}
         <div class="lms-item-row">
             <div>
                 <code>{{ c.key }}</code> — <strong>{{ c.name }}</strong>
-                {% if c.is_private %}<span class="lms-badge lms-badge-warning">Private</span>{% endif %}
+                {% if c.is_private %}
+                    <span class="lms-badge lms-badge-warning">Private · Tự tạo LMS Alias</span>
+                {% endif %}
             </div>
             <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
                 {% csrf_token %}
                 <input type="hidden" name="kind" value="contest">
                 <input type="hidden" name="code" value="{{ c.key }}">
                 <input type="hidden" name="module_id" value="{{ module_id }}">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">+ Gắn Contest</button>
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">+ Gắn Contest (Tạo Alias)</button>
             </form>
         </div>
     {% endfor %}
 {% endif %}
 
 {% if not problems and not contests %}
-    <p class="lms-muted">Không tìm thấy Problem hoặc Contest khớp từ khóa.</p>
+    <p class="lms-muted">Không tìm thấy Problem hoặc Contest mà bạn có quyền liên kết khớp từ khóa.</p>
 {% endif %}

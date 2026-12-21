@@ -1,0 +1,95 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
+        <div>
+            <h3 style="margin:0;">
+                <i class="fa fa-list-ol" style="color:#d97706;"></i>
+                Bảng xếp hạng riêng của lớp — {{ course_item.display_title }}
+            </h3>
+            <div class="lms-muted" style="margin-top:4px;">
+                {% if classroom %}Lớp: <strong>{{ classroom.name }}</strong> · {% endif %}
+                Chế độ tính điểm: <strong>{{ alias.get_contest_scoring_mode_display() }}</strong>
+                · Độc lập hoàn toàn với bảng xếp hạng gốc trên CSOJ.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <a href="{{ url('lms:alias_entry', alias.alias_slug) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-arrow-left"></i> Quay lại kỳ thi
+            </a>
+            {% if classroom %}
+                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">Về lớp học</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if rows %}
+        <div style="overflow-x:auto;">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th style="width:60px;">Hạng</th>
+                        <th>Học sinh</th>
+                        <th style="width:90px;">Số bài AC</th>
+                        <th style="width:110px;">
+                            {% if alias.contest_scoring_mode == 'icpc' %}Phạt (phút){% else %}Tổng điểm{% endif %}
+                        </th>
+                        {% for col in problem_cols %}
+                            <th style="text-align:center;">
+                                <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, col['problem'].code) }}" title="{{ col['problem'].name }}">
+                                    {{ col['label'] }}
+                                </a>
+                            </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                        <tr>
+                            <td><strong>#{{ r['rank'] }}</strong></td>
+                            <td>
+                                <strong>{{ r['profile'].user.get_full_name() or r['profile'].user.username }}</strong>
+                                <span class="lms-muted">({{ r['profile'].user.username }})</span>
+                            </td>
+                            <td><strong>{{ r['solved_count'] }}</strong> / {{ problem_cols|length }}</td>
+                            <td>
+                                {% if alias.contest_scoring_mode == 'icpc' %}
+                                    {{ r['penalty_minutes'] }}
+                                {% else %}
+                                    <strong>{{ r['total_score'] }}</strong>
+                                {% endif %}
+                            </td>
+                            {% for cell in r['ordered_cells'] %}
+                                <td style="text-align:center;">
+                                    {% if cell['ac'] %}
+                                        <span class="lms-badge lms-badge-success">
+                                            {% if alias.contest_scoring_mode == 'icpc' %}
+                                                +{% if cell['wrong_before_ac'] %}{{ cell['wrong_before_ac'] }}{% endif %} ({{ cell['ac_minutes'] }}p)
+                                            {% else %}
+                                                {{ cell['score'] }}
+                                            {% endif %}
+                                        </span>
+                                    {% elif cell['has_sub'] %}
+                                        <span class="lms-badge lms-badge-warning">
+                                            {% if alias.contest_scoring_mode == 'icpc' %}
+                                                -{{ cell['attempts'] }}
+                                            {% else %}
+                                                {{ cell['score'] }} ({{ cell['attempts'] }})
+                                            {% endif %}
+                                        </span>
+                                    {% else %}
+                                        <span class="lms-muted">—</span>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="lms-muted">Chưa có học sinh nào nộp bài trong kỳ thi này.</p>
+    {% endif %}
+</div>
+{% endblock %}

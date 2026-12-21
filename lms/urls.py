@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, quiz
+from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, quiz
 
 app_name = 'lms'
 
@@ -55,6 +55,18 @@ urlpatterns = [
 
     # Player
     path('play/<int:item_id>/', player.course_item_play, name='course_item_play'),
+
+    # LMS Judge Alias (independent Problem/Contest access & direct submit without touching CSOJ core)
+    path('a/<slug:alias_slug>/', alias.alias_entry, name='alias_entry'),
+    path('a/<slug:alias_slug>/start/', alias.alias_contest_start, name='alias_contest_start'),
+    path('a/<slug:alias_slug>/finish/', alias.alias_contest_finish, name='alias_contest_finish'),
+    path('a/<slug:alias_slug>/submit/', alias.alias_submit, name='alias_submit'),
+    path('a/<slug:alias_slug>/p/<str:problem_code>/', alias.alias_contest_problem, name='alias_contest_problem'),
+    path('a/<slug:alias_slug>/p/<str:problem_code>/submit/', alias.alias_submit, name='alias_contest_problem_submit'),
+    path('a/<slug:alias_slug>/submissions/partial/', alias.alias_submissions_partial, name='alias_submissions_partial'),
+    path('a/<slug:alias_slug>/submission/<int:sub_id>/', alias.alias_submission_detail, name='alias_submission_detail'),
+    path('a/<slug:alias_slug>/scoreboard/', alias.alias_scoreboard, name='alias_scoreboard'),
+    path('a/<slug:alias_slug>/config/', alias.alias_config_update, name='alias_config_update'),
 
     # Phase 2 APIs & Secure Asset Serving
     path('api/attempt/<int:attempt_id>/submit/', api.api_attempt_submit, name='api_attempt_submit'),

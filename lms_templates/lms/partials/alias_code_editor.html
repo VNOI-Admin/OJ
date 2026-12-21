@@ -1,0 +1,91 @@
+{# Reusable Problem Statement + ACE Code Editor + Direct Submit via LMS JudgeAlias #}
+<div style="display:grid; grid-template-columns:1fr; gap:16px; margin-top:12px;">
+    {# Problem metadata bar #}
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+        <span><strong>Mã bài:</strong> <code>{{ problem.code }}</code></span>
+        <span>· <strong>Điểm bài gốc:</strong> {{ problem.points }}</span>
+        <span>· <strong>Giới hạn thời gian:</strong> {{ problem.time_limit }}s</span>
+        <span>· <strong>Bộ nhớ:</strong> {{ (problem.memory_limit / 1024)|round(1) if problem.memory_limit else '?' }} MB</span>
+        {% if is_staff_view %}
+            {% if not problem.is_public %}
+                <span class="lms-badge lms-badge-warning"><i class="fa fa-lock"></i> Bài gốc đang ẨN trên CSOJ — HS vẫn làm được qua LMS Alias</span>
+            {% endif %}
+            {% if not has_test_data %}
+                <span class="lms-badge lms-badge-danger"><i class="fa fa-exclamation-triangle"></i> Bài gốc chưa có bộ test (init.yml)</span>
+            {% endif %}
+        {% endif %}
+    </div>
+
+    {# Problem statement #}
+    <div class="lms-card" style="padding:18px; margin:0;">
+        <h4 style="margin-top:0; border-bottom:1px solid var(--lms-border); padding-bottom:8px;">
+            <i class="fa fa-file-text-o"></i> Đề bài: {{ problem.name }}
+        </h4>
+        {% if problem.pdf_url %}
+            <p class="lms-muted">
+                Tài liệu PDF đính kèm:
+                <a href="{{ problem.pdf_url }}" target="_blank" class="lms-btn lms-btn-sm"><i class="fa fa-file-pdf-o"></i> Tải đề PDF</a>
+            </p>
+        {% endif %}
+        <div class="content-description" style="line-height:1.65;">
+            {{ (problem.i18n_description or problem.description)|markdown(problem.markdown_style, MATH_ENGINE)|reference|str|safe }}
+        </div>
+    </div>
+
+    {# Direct Submit Form #}
+    <div class="lms-card" style="padding:16px; margin:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h4 style="margin:0;"><i class="fa fa-paper-plane" style="color:#059669;"></i> Nộp bài trực tiếp qua LMS</h4>
+            {% if alias.max_submissions_per_problem > 0 %}
+                <span class="lms-badge lms-badge-warning">Giới hạn: tối đa {{ alias.max_submissions_per_problem }} lần nộp</span>
+            {% endif %}
+        </div>
+
+        {% if not has_test_data %}
+            <div class="alert alert-warning" style="margin-bottom:10px;">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Lưu ý:</strong> Bài tập gốc <code>{{ problem.code }}</code> hiện chưa có bộ dữ liệu chấm (test data) trên máy chấm CSOJ.
+                {% if is_staff_view %}
+                    Giáo viên cần tải bộ test lên CSOJ trước khi máy chấm có thể chấm bài này.
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if can_submit %}
+            <form id="lms-alias-submit-form" action="{{ submit_action_url }}" method="post" class="lms-form">
+                {% csrf_token %}
+                <input type="hidden" name="problem_code" value="{{ problem.code }}">
+
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+                    <label for="lms-alias-lang" style="margin:0; font-weight:600;">Ngôn ngữ lập trình:</label>
+                    <select id="lms-alias-lang" name="language" style="min-width:240px;">
+                        {% for lang in languages %}
+                            <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}"
+                                    {% if lang.key == default_lang_key %}selected{% endif %}>
+                                {{ lang.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div id="lms-ace-editor" style="width:100%; height:360px; border:1px solid var(--lms-border); border-radius:6px; display:none;"></div>
+                <textarea id="lms-source-textarea" name="source" rows="14"
+                          placeholder="Dán hoặc nhập mã nguồn tại đây..."
+                          style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid var(--lms-border); border-radius:6px;"></textarea>
+
+                <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span class="lms-muted" style="font-size:0.88em;">
+                        Bài nộp được gửi thẳng vào hàng đợi chấm CSOJ và tự động đồng bộ điểm về Sổ điểm lớp.
+                    </span>
+                    <button type="submit" class="lms-btn lms-btn-success">
+                        <i class="fa fa-send"></i> Nộp bài chấm ngay
+                    </button>
+                </div>
+            </form>
+        {% else %}
+            <div class="alert alert-info" style="margin:0;">
+                Chức năng nộp bài trực tiếp hiện đang đóng (hoặc phiên làm bài đã kết thúc).
+            </div>
+        {% endif %}
+    </div>
+</div>

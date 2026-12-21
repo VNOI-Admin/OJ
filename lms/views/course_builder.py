@@ -23,7 +23,15 @@ from lms.permissions import (
     visible_topics_queryset,
 )
 from lms.resources.registry import get_handler, list_handlers
-from lms.services.sync_vnoj import reconcile_course_item, sync_contest_private_contestants
+from lms.services.judge_alias import (
+    can_teacher_link_contest,
+    can_teacher_link_problem,
+    ensure_judge_alias,
+    filter_linkable_contests_queryset,
+    filter_linkable_problems_queryset,
+    reconcile_alias_grades,
+)
+from lms.services.sync_vnoj import reconcile_course_item
 
 
 def _require_course_editor(user, course):
@@ -226,12 +234,12 @@ def picker_csoj_search(request, course_id):
     contests = []
 
     if kind in ('problem', 'all'):
-        pqs = Problem.objects.all()
+        pqs = filter_linkable_problems_queryset(request.user)
         if q:
             pqs = pqs.filter(Q(code__icontains=q) | Q(name__icontains=q))
         problems = list(pqs.order_by('-id')[:20])
     if kind in ('contest', 'all'):
-        cqs = Contest.objects.all()
+        cqs = filter_linkable_contests_queryset(request.user)
         if q:
             cqs = cqs.filter(Q(key__icontains=q) | Q(name__icontains=q))
         contests = list(cqs.order_by('-start_time')[:20])
@@ -265,12 +273,14 @@ def item_add_from_library(request, course_id):
     if not can_view_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền sử dụng học liệu này.')
     mod = _get_target_module(course, request.POST.get('module_id'))
-    CourseItem.objects.create(
+    item = CourseItem.objects.create(
         module=mod,
         resource=resource,
         pinned_version=resource.current_version,
         order=mod.items.count(),
     )
+    if resource.handler_code in ('vnoj_problem', 'vnoj_contest'):
+        ensure_judge_alias(item, created_by=get_profile(request.user))
     messages.success(request, f'Đã gắn "{resource.title}" vào chương "{mod.title}".')
     return redirect('lms:course_builder', course_id=course.id)
 
@@ -303,8 +313,8 @@ def item_create_new(request, course_id, handler_code):
             pinned_version=version,
             order=mod.items.count(),
         )
-        if handler.code == 'vnoj_contest' and item.classroom:
-            sync_contest_private_contestants(item)
+        if handler.code in ('vnoj_problem', 'vnoj_contest'):
+            ensure_judge_alias(item, created_by=get_profile(request.user))
         messages.success(request, f'Đã tạo học liệu "{resource.title}" và gắn vào "{mod.title}".')
     else:
         errors = '; '.join([str(e) for e in list(meta_form.errors.values()) + list(handler_form.errors.values())])
@@ -325,6 +335,8 @@ def item_link_csoj(request, course_id):
 
     if kind == 'problem':
         problem = get_object_or_404(Problem, code=request.POST.get('code'))
+        if not can_teacher_link_problem(request.user, problem):
+            raise PermissionDenied(f'Bạn không có quyền truy cập bài tập CSOJ "{problem.code}" để tạo Alias.')
         handler = get_handler('vnoj_problem')
         resource = Resource.objects.filter(
             handler_code='vnoj_problem', object_id=problem.id, owner=profile, is_archived=False,
@@ -345,11 +357,15 @@ def item_link_csoj(request, course_id):
             pinned_version=resource.current_version,
             order=mod.items.count(),
         )
-        if item.classroom:
-            reconcile_course_item(item)
-        messages.success(request, f'Đã gắn bài CSOJ "{problem.code}" vào "{mod.title}".')
+        alias = ensure_judge_alias(item, created_by=profile)
+        messages.success(
+            request,
+            f'Đã gắn bài CSOJ "{problem.code}" vào "{mod.title}" (tạo LMS Alias: {alias.alias_slug}, không sửa bài gốc CSOJ).',
+        )
     elif kind == 'contest':
         contest = get_object_or_404(Contest, key=request.POST.get('code'))
+        if not can_teacher_link_contest(request.user, contest):
+            raise PermissionDenied(f'Bạn không có quyền truy cập Contest CSOJ "{contest.key}" để tạo Alias.')
         handler = get_handler('vnoj_contest')
         resource = Resource.objects.filter(
             handler_code='vnoj_contest', object_id=contest.id, owner=profile, is_archived=False,
@@ -370,11 +386,11 @@ def item_link_csoj(request, course_id):
             pinned_version=resource.current_version,
             order=mod.items.count(),
         )
-        if item.classroom:
-            if contest.is_private:
-                sync_contest_private_contestants(item)
-            reconcile_course_item(item)
-        messages.success(request, f'Đã gắn Contest "{contest.key}" vào "{mod.title}".')
+        alias = ensure_judge_alias(item, created_by=profile)
+        messages.success(
+            request,
+            f'Đã gắn Contest "{contest.key}" vào "{mod.title}" (tạo LMS Alias: {alias.alias_slug}, giữ nguyên Contest gốc trên CSOJ).',
+        )
     else:
         messages.error(request, 'Loại liên kết CSOJ không hợp lệ.')
     return redirect('lms:course_builder', course_id=course.id)
@@ -421,10 +437,13 @@ def item_config_panel(request, item_id):
         module__course=item.module.course,
     ).exclude(pk=item.pk).select_related('module', 'resource')
 
+    alias = ensure_judge_alias(item) if item.resource.handler_code in ('vnoj_problem', 'vnoj_contest') else None
+
     return render(request, 'lms/partials/item_config_panel.html', {
         'item': item,
         'classroom': classroom,
         'handler': handler,
+        'alias': alias,
         'form': form,
         'prereqs': item.prerequisites.select_related('required_item__resource'),
         'sibling_items': sibling_items,
@@ -468,11 +487,14 @@ def item_upgrade_version(request, item_id):
 @login_required
 @require_POST
 def item_resync_vnoj(request, item_id):
-    """Trigger manual idempotent VNOJ score & private_contestants resync."""
+    """Trigger manual idempotent LMS Alias / VNOJ score resync (never mutates CSOJ core)."""
     item = get_object_or_404(CourseItem.objects.select_related('module__course', 'resource'), pk=item_id)
     _require_course_editor(request.user, item.module.course)
-    synced = reconcile_course_item(item)
-    messages.success(request, f'Đã đồng bộ điểm CSOJ cho {synced} học sinh.')
+    alias = ensure_judge_alias(item) if item.resource.handler_code in ('vnoj_problem', 'vnoj_contest') else None
+    alias_synced = reconcile_alias_grades(alias) if alias else 0
+    legacy_synced = reconcile_course_item(item) if alias_synced == 0 else 0
+    synced = alias_synced + legacy_synced
+    messages.success(request, f'Đã đồng bộ điểm cho {synced} học sinh.')
     next_url = request.POST.get('next')
     if next_url and next_url.startswith('/lms/'):
         return redirect(next_url)

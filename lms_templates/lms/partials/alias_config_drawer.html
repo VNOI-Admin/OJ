@@ -1,0 +1,82 @@
+{% if is_staff_view and alias %}
+<details style="margin:12px 0; border:1px solid var(--lms-border); border-radius:8px; padding:10px 14px; background:var(--lms-surface);">
+    <summary style="cursor:pointer; font-weight:600; display:flex; align-items:center; justify-content:space-between;">
+        <span>
+            <i class="fa fa-sliders" style="color:#2563eb;"></i>
+            Cấu hình phân quyền &amp; nộp bài riêng của LMS Alias
+            <code style="margin-left:6px; font-weight:400;">/lms/a/{{ alias.alias_slug }}/</code>
+        </span>
+        <span class="lms-muted" style="font-size:0.85em; font-weight:400;">(Không làm thay đổi bài/kỳ thi gốc trên CSOJ)</span>
+    </summary>
+
+    <form action="{{ url('lms:alias_config_update', alias.alias_slug) }}" method="post" class="lms-form" style="margin-top:12px;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+            <label style="display:flex; align-items:center; gap:6px;">
+                <input type="checkbox" name="is_active" value="1" {% if alias.is_active %}checked{% endif %}>
+                <strong>Bật truy cập qua Alias</strong>
+            </label>
+            <label style="display:flex; align-items:center; gap:6px;">
+                <input type="checkbox" name="allow_direct_submit" value="1" {% if alias.allow_direct_submit %}checked{% endif %}>
+                <strong>Cho phép nộp code trực tiếp trong LMS</strong>
+            </label>
+            {% if alias.target_type == 'contest' %}
+                <label style="display:flex; align-items:center; gap:6px;">
+                    <input type="checkbox" name="show_scoreboard" value="1" {% if alias.show_scoreboard %}checked{% endif %}>
+                    <strong>Hiện bảng xếp hạng riêng của lớp</strong>
+                </label>
+            {% endif %}
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:10px;">
+            <div>
+                <label>Mức hiển thị chi tiết test:</label>
+                <select name="show_testcase_details">
+                    <option value="none" {% if alias.show_testcase_details == 'none' %}selected{% endif %}>Chỉ hiện kết quả tổng (AC/WA/Điểm)</option>
+                    <option value="verdict_only" {% if alias.show_testcase_details == 'verdict_only' %}selected{% endif %}>Hiện kết quả từng test (ẩn feedback/output)</option>
+                    <option value="full" {% if alias.show_testcase_details == 'full' %}selected{% endif %}>Hiện chi tiết phản hồi từng test</option>
+                </select>
+            </div>
+            <div>
+                <label>Số lần nộp tối đa / bài (0 = không giới hạn):</label>
+                <input type="number" name="max_submissions_per_problem" min="0" value="{{ alias.max_submissions_per_problem }}">
+            </div>
+            {% if alias.target_type == 'contest' %}
+                <div>
+                    <label>Cách tính điểm Contest Alias:</label>
+                    <select name="contest_scoring_mode">
+                        <option value="ioi" {% if alias.contest_scoring_mode == 'ioi' %}selected{% endif %}>IOI (Tổng điểm cao nhất từng bài)</option>
+                        <option value="icpc" {% if alias.contest_scoring_mode == 'icpc' %}selected{% endif %}>ICPC (Số bài AC + phạt thời gian)</option>
+                    </select>
+                </div>
+            {% endif %}
+        </div>
+
+        {% if all_alias_languages %}
+            <div style="margin-top:10px;">
+                <label>Giới hạn ngôn ngữ riêng cho lớp (để trống = dùng toàn bộ ngôn ngữ hợp lệ của bài gốc):</label>
+                <select name="allowed_language_keys" multiple data-lms-select="1" data-placeholder="-- Tất cả ngôn ngữ hợp lệ của bài gốc --">
+                    {% for lang in all_alias_languages %}
+                        <option value="{{ lang.key }}" {% if lang.key in alias.allowed_language_keys %}selected{% endif %}>
+                            {{ lang.name }} ({{ lang.key }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% endif %}
+
+        <div style="margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="submit" class="lms-btn lms-btn-primary">
+                <i class="fa fa-save"></i> Lưu cấu hình Alias
+            </button>
+            {% if course_item %}
+                <a href="{{ url('lms:course_builder', course_item.module.course_id) }}" class="lms-btn">
+                    <i class="fa fa-calendar"></i> Sửa lịch mở / hạn nộp / thời gian trong Course Builder
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</details>
+{% endif %}

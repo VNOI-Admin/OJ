@@ -1,10 +1,12 @@
-"""Resource handler linking an existing CSOJ/VNOJ Problem."""
+"""Resource handler linking an existing CSOJ/VNOJ Problem via an isolated LMS JudgeAlias."""
 
 from django import forms
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 
-from judge.models import Problem, Submission
+from judge.models import Language, Problem
 from lms.forms.widgets import LmsSearchableSelect
 from lms.resources.base import BaseResourceHandler
 from lms.resources.registry import register_handler
@@ -14,7 +16,7 @@ class VnojProblemResourceForm(forms.Form):
     problem_code = forms.CharField(
         max_length=64,
         label='Chọn bài tập trên CSOJ (tìm theo mã hoặc tên)',
-        help_text='Gõ mã hoặc tên bài tập để tìm nhanh từ kho bài CSOJ.',
+        help_text='Gõ mã hoặc tên bài tập để tìm nhanh. Hệ thống tự tạo LMS Alias độc lập (kể cả bài đang ẩn trên CSOJ).',
         widget=LmsSearchableSelect(
             placeholder='-- Gõ mã hoặc tên bài CSOJ để tìm... --',
             remote_url='/lms/api/lookup/problems/',
@@ -51,7 +53,7 @@ class VnojProblemResourceForm(forms.Form):
 class VnojProblemHandler(BaseResourceHandler):
     code = 'vnoj_problem'
     label = 'Bài tập lập trình CSOJ (Problem)'
-    description = 'Liên kết một bài tập chấm tự động trên CSOJ và đồng bộ điểm Submission.'
+    description = 'Liên kết bài tập CSOJ qua LMS Alias độc lập: phân quyền & nộp bài ngay trong LMS mà không sửa bài gốc.'
     category = 'oj'
     icon = 'fa-code'
     color = '#059669'
@@ -66,7 +68,12 @@ class VnojProblemHandler(BaseResourceHandler):
         return VnojProblemResourceForm
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
+        from lms.services.judge_alias import can_teacher_link_problem
+
         problem = Problem.objects.get(code=cleaned_data['problem_code'].strip())
+        if user is not None and not can_teacher_link_problem(user, problem):
+            raise PermissionDenied(f'Bạn không có quyền truy cập bài tập CSOJ "{problem.code}" để tạo Alias.')
+
         ct = ContentType.objects.get_for_model(Problem)
         resource.content_type = ct
         resource.object_id = problem.id
@@ -88,29 +95,65 @@ class VnojProblemHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
-        from lms.models import GradeEntry
+        from lms.models import AliasSubmission, GradeEntry
         from lms.permissions import get_profile, is_class_staff
-
-        version = course_item.effective_version
-        problem_code = (version.payload or {}).get('problem_code') if version else None
-        if not problem_code:
-            problem_code = (course_item.resource.config or {}).get('problem_code')
-        problem = Problem.objects.filter(code=problem_code).first() if problem_code else None
-        profile = get_profile(request.user)
-        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
-        recent_subs = (
-            Submission.objects.filter(problem=problem, user=profile).order_by('-date')[:10]
-            if (problem and profile) else []
+        from lms.services.judge_alias import (
+            ensure_judge_alias,
+            get_alias_languages,
+            problem_has_test_data,
         )
+
+        profile = get_profile(request.user)
+        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom)) or (
+            course_item.classroom is None and request.user.is_authenticated and (
+                request.user.is_superuser
+                or course_item.module.course.owner_id == getattr(profile, 'id', None)
+            )
+        )
+        alias = ensure_judge_alias(course_item, created_by=profile)
+        if alias and not alias.is_active and not staff_view:
+            raise PermissionDenied('Alias bài tập này đang tạm tắt bởi giáo viên.')
+
+        problem = alias.problem if alias else None
+        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
+
+        languages = get_alias_languages(alias, problem) if (alias and problem) else []
+        all_alias_languages = list(Language.objects.filter(is_disabled=False).order_by('name')) if staff_view else []
+        default_lang_key = ''
+        if profile and getattr(profile, 'language', None) and any(l.key == profile.language.key for l in languages):
+            default_lang_key = profile.language.key
+        elif languages:
+            default_lang_key = languages[0].key
+
+        alias_subs = list(
+            AliasSubmission.objects.filter(alias=alias, profile=profile)
+            .select_related('submission', 'submission__language', 'problem', 'profile__user')
+            .order_by('-submitted_at', '-id')[:20]
+        ) if (alias and profile) else []
+        has_pending = any(a.submission.status in ('QU', 'P', 'G') for a in alias_subs)
+        can_submit = bool(alias and problem and ((alias.is_active and alias.allow_direct_submit) or staff_view))
+
         ctx = {
             'title': course_item.display_title,
+            'nav_tab': ['lms'],
             'course_item': course_item,
             'classroom': course_item.classroom,
+            'alias': alias,
             'problem': problem,
             'grade_entry': grade_entry,
-            'recent_subs': recent_subs,
-            'is_staff_view': is_class_staff(request.user, course_item.classroom),
+            'languages': languages,
+            'all_alias_languages': all_alias_languages,
+            'default_lang_key': default_lang_key,
+            'has_test_data': problem_has_test_data(problem) if problem else False,
+            'alias_subs': alias_subs,
+            'has_pending': has_pending,
+            'can_submit': can_submit,
+            'is_staff_view': staff_view,
             'handler': self,
+            'ace_url': getattr(settings, 'ACE_URL', '/static/vnoj/ace/1.4.14'),
+            'show_problem_col': False,
+            'show_student_col': False,
+            'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/' if alias else '',
         }
         if extra_context:
             ctx.update(extra_context)

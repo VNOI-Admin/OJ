@@ -1,3 +1,4 @@
+from lms.models.alias import AliasSubmission, JudgeAlias
 from lms.models.assessment import (
     AntiCheatLog,
     Attempt,
@@ -74,4 +75,6 @@ __all__ = [
     'QuizQuestion',
     'QuizSubmission',
     'EssayAttachment',
+    'JudgeAlias',
+    'AliasSubmission',
 ]

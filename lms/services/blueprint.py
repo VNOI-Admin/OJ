@@ -3,6 +3,7 @@
 from django.db import transaction
 
 from lms.models import CourseItem, Module, Prerequisite
+from lms.services.judge_alias import ensure_judge_alias
 
 
 @transaction.atomic
@@ -50,6 +51,8 @@ def clone_blueprint_to_course(blueprint_course, target_course, *, clear_schedule
                 is_visible=src_item.is_visible,
                 config=dict(src_item.config or {}),
             )
+            if src_item.resource.handler_code in ('vnoj_problem', 'vnoj_contest'):
+                ensure_judge_alias(dst_item)
             item_map[src_item.pk] = dst_item
 
     # Remap Prerequisite edges between cloned CourseItems

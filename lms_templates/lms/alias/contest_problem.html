@@ -1,0 +1,64 @@
+{% extends "lms/players/base_shell.html" %}
+
+{% block shell_content %}
+    {# Contest problem switcher bar #}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <a href="{{ url('lms:alias_entry', alias.alias_slug) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-list"></i> Danh sách bài
+            </a>
+            {% for col in problem_cols %}
+                <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, col['problem'].code) }}"
+                   class="lms-btn lms-btn-sm {% if col['problem'].id == problem.id %}lms-btn-primary{% endif %}">
+                    {{ col['label'] }}. {{ col['problem'].name|truncate(24) }}
+                </a>
+            {% endfor %}
+        </div>
+        {% if alias.show_scoreboard or is_staff_view %}
+            <a href="{{ url('lms:alias_scoreboard', alias.alias_slug) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-list-ol"></i> Bảng xếp hạng lớp
+            </a>
+        {% endif %}
+    </div>
+
+    {% set submit_action_url = url('lms:alias_contest_problem_submit', alias.alias_slug, problem.code) %}
+    {% include "lms/partials/alias_code_editor.html" %}
+
+    <hr style="margin:18px 0;">
+    <h4 style="margin:0 0 8px 0;"><i class="fa fa-history"></i> Lịch sử nộp bài {{ current_label }} ({{ problem.code }})</h4>
+    {% include "lms/partials/alias_submissions_table.html" %}
+{% endblock %}
+
+{% block shell_extra_js %}
+    {% include "mathjax-load.html" %}
+    {% if can_submit %}
+        <script src="{{ ace_url }}/ace.js"></script>
+        <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var textarea = document.getElementById('lms-source-textarea');
+            var editorDiv = document.getElementById('lms-ace-editor');
+            var langSel = document.getElementById('lms-alias-lang');
+            var form = document.getElementById('lms-alias-submit-form');
+            if (window.ace && textarea && editorDiv) {
+                editorDiv.style.display = 'block';
+                textarea.style.display = 'none';
+                var editor = ace.edit('lms-ace-editor');
+                editor.setTheme('ace/theme/chrome');
+                editor.setOptions({ fontSize: '14px', showPrintMargin: false });
+                function applyMode() {
+                    var opt = langSel && langSel.options[langSel.selectedIndex];
+                    var mode = (opt && opt.getAttribute('data-ace')) || 'plain_text';
+                    editor.session.setMode('ace/mode/' + mode);
+                }
+                applyMode();
+                if (langSel) langSel.addEventListener('change', applyMode);
+                if (form) {
+                    form.addEventListener('submit', function () {
+                        textarea.value = editor.getValue();
+                    });
+                }
+            }
+        });
+        </script>
+    {% endif %}
+{% endblock %}

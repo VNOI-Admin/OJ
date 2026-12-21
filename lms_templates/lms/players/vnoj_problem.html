@@ -2,76 +2,108 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:10px;">
         <div>
-            <h3><i class="fa fa-code" style="color:#059669;"></i> {{ course_item.display_title }}</h3>
-            {% if classroom %}<div class="lms-muted">Lớp: {{ classroom.name }} · {{ course_item.module.title }}</div>{% endif %}
+            <h3 style="margin:0;">
+                <i class="fa fa-code" style="color:#059669;"></i> {{ course_item.display_title }}
+            </h3>
+            <div class="lms-muted" style="margin-top:4px;">
+                {% if classroom %}Lớp: <strong>{{ classroom.name }}</strong> · {{ course_item.module.title }}{% endif %}
+                {% if alias %} · Alias: <code>{{ alias.alias_slug }}</code>{% endif %}
+                {% if course_item.due_at %} · Hạn nộp: <strong>{{ course_item.due_at.strftime('%d/%m/%Y %H:%M') }}</strong>{% endif %}
+            </div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if grade_entry and grade_entry.final_score is not none %}
+                <span class="lms-badge lms-badge-success">
+                    Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
+                </span>
+            {% endif %}
             {% if is_staff_view %}
-                <form action="{{ url('lms:item_resync_vnoj', course_item.id) }}" method="post">
+                <form action="{{ url('lms:item_resync_vnoj', course_item.id) }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.path }}">
-                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-refresh"></i> Đồng bộ điểm CSOJ</button>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
+                        <i class="fa fa-refresh"></i> Tính lại điểm lớp
+                    </button>
                 </form>
+                {% if problem %}
+                    <a href="{{ url('problem_detail', problem.code) }}" class="lms-btn lms-btn-sm" target="_blank">
+                        <i class="fa fa-external-link"></i> Mở bài gốc CSOJ
+                    </a>
+                {% endif %}
             {% endif %}
             {% if classroom %}
-                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">Quay lại lớp</a>
+                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-arrow-left"></i> Quay lại lớp
+                </a>
             {% endif %}
         </div>
     </div>
 
     {% if course_item.instructions %}
-        <div style="padding:10px; background:var(--lms-surface); border-radius:6px; margin-bottom:14px; white-space:pre-line;">
+        <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:12px; white-space:pre-line;">
             {{ course_item.instructions }}
         </div>
     {% endif %}
 
-    {% if problem %}
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div>
-                <div><strong>Bài tập CSOJ:</strong> {{ problem.name }} (<code>{{ problem.code }}</code>)</div>
-                <div class="lms-muted">Thang điểm bài gốc: {{ problem.points }} · Quy đổi LMS: {{ course_item.max_score }}đ</div>
-            </div>
-            <div style="display:flex; gap:8px;">
-                <a href="{{ url('problem_detail', problem.code) }}" class="lms-btn lms-btn-primary" target="_blank">
-                    <i class="fa fa-external-link"></i> Mở đề bài trên CSOJ
-                </a>
-                <a href="{{ url('problem_submit', problem.code) }}" class="lms-btn lms-btn-success" target="_blank">
-                    <i class="fa fa-paper-plane"></i> Nộp bài ngay
-                </a>
-            </div>
+    {% include "lms/partials/alias_config_drawer.html" %}
+
+    {% if problem and alias %}
+        {% set submit_action_url = url('lms:alias_submit', alias.alias_slug) %}
+        {% include "lms/partials/alias_code_editor.html" %}
+
+        <hr style="margin:18px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h4 style="margin:0;"><i class="fa fa-history"></i> Lịch sử nộp bài qua LMS Alias</h4>
+            {% if is_staff_view %}
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm"
+                            hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=mine"
+                            hx-target="#alias-submissions-box" hx-swap="outerHTML">Bài nộp của tôi</button>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                            hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=all"
+                            hx-target="#alias-submissions-box" hx-swap="outerHTML">Tất cả bài nộp trong lớp</button>
+                </div>
+            {% endif %}
         </div>
+        {% include "lms/partials/alias_submissions_table.html" %}
     {% else %}
         <div class="alert alert-warning">Không tìm thấy Problem liên kết trên CSOJ.</div>
     {% endif %}
-
-    <hr>
-    <div style="margin-bottom:12px;">
-        <strong>Điểm đã đồng bộ vào Sổ điểm LMS:</strong>
-        {% if grade_entry and grade_entry.final_score is not none %}
-            <span class="lms-badge lms-badge-success">{{ grade_entry.final_score }} / {{ course_item.max_score }}</span>
-            <span class="lms-muted">(Điểm gốc: {{ grade_entry.raw_score }}/{{ grade_entry.max_score }})</span>
-        {% else %}
-            <span class="lms-muted">Chưa có bài nộp được đồng bộ.</span>
-        {% endif %}
-    </div>
-
-    {% if recent_subs %}
-        <h4>Các lần nộp gần đây của bạn</h4>
-        <table class="lms-table">
-            <thead><tr><th>#</th><th>Thời gian</th><th>Kết quả</th><th>Điểm</th></tr></thead>
-            <tbody>
-                {% for s in recent_subs %}
-                    <tr>
-                        <td><a href="{{ url('submission_status', s.id) }}" target="_blank">#{{ s.id }}</a></td>
-                        <td>{{ s.date.strftime('%d/%m/%Y %H:%M') }}</td>
-                        <td><span class="lms-badge">{{ s.result or s.status }}</span></td>
-                        <td>{{ s.points if s.points is not none else '-' }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% endif %}
 </div>
+{% endblock %}
+
+{% block lms_js %}
+    {% include "mathjax-load.html" %}
+    {% if problem and can_submit %}
+        <script src="{{ ace_url }}/ace.js"></script>
+        <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var textarea = document.getElementById('lms-source-textarea');
+            var editorDiv = document.getElementById('lms-ace-editor');
+            var langSel = document.getElementById('lms-alias-lang');
+            var form = document.getElementById('lms-alias-submit-form');
+            if (window.ace && textarea && editorDiv) {
+                editorDiv.style.display = 'block';
+                textarea.style.display = 'none';
+                var editor = ace.edit('lms-ace-editor');
+                editor.setTheme('ace/theme/chrome');
+                editor.setOptions({ fontSize: '14px', showPrintMargin: false });
+                function applyMode() {
+                    var opt = langSel && langSel.options[langSel.selectedIndex];
+                    var mode = (opt && opt.getAttribute('data-ace')) || 'plain_text';
+                    editor.session.setMode('ace/mode/' + mode);
+                }
+                applyMode();
+                if (langSel) langSel.addEventListener('change', applyMode);
+                if (form) {
+                    form.addEventListener('submit', function () {
+                        textarea.value = editor.getValue();
+                    });
+                }
+            }
+        });
+        </script>
+    {% endif %}
 {% endblock %}
