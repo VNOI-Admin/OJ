@@ -25,7 +25,7 @@ from judge.highlight_code import highlight_code
 from judge.models import Problem, ProblemData, ProblemTestCase, Submission, problem_data_storage
 from judge.models.problem_data import CUSTOM_CHECKERS, IO_METHODS
 from judge.utils.organization import add_quota_context
-from judge.utils.problem_data import ProblemDataCompiler
+from judge.utils.problem_data import DEFAULT_CPP_CHECKER_LANG, ProblemDataCompiler, get_cpp_checker_languages
 from judge.utils.unicode import utf8text
 from judge.utils.views import TitleMixin, add_file_response, generic_message
 from judge.views.problem import ProblemMixin
@@ -65,6 +65,22 @@ class ProblemDataForm(ModelForm):
     io_input_file = CharField(max_length=100, label=gettext_lazy('Input from file'), required=False)
     io_output_file = CharField(max_length=100, label=gettext_lazy('Output to file'), required=False)
     checker_type = ChoiceField(choices=CUSTOM_CHECKERS, widget=Select2Widget(attrs={'style': 'width: 200px'}))
+    checker_lang = ChoiceField(label=gettext_lazy('Checker C++ version'), required=False,
+                               widget=Select2Widget(attrs={'style': 'width: 200px'}))
+    interactor_lang = ChoiceField(label=gettext_lazy('Interactor C++ version'), required=False,
+                                  widget=Select2Widget(attrs={'style': 'width: 200px'}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        cpp_choices = [(key, key) for key in get_cpp_checker_languages()]
+        self.fields['checker_lang'].choices = cpp_choices
+        self.fields['interactor_lang'].choices = cpp_choices
+        self.fields['checker_lang'].initial = self._saved_lang(self.instance.checker_args)
+        self.fields['interactor_lang'].initial = self._saved_lang(self.instance.grader_args)
+
+    @staticmethod
+    def _saved_lang(args):
+        return json.loads(args or '{}').get('lang', DEFAULT_CPP_CHECKER_LANG)
 
     def clean_zipfile(self):
         if hasattr(self, 'zip_valid_err'):
@@ -80,8 +96,8 @@ class ProblemDataForm(ModelForm):
         fields = [
             'zipfile',
             'grader', 'io_method', 'io_input_file', 'io_output_file',
-            'custom_grader', 'custom_header', 'grader_args',
-            'checker', 'custom_checker', 'checker_args', 'checker_type',
+            'custom_grader', 'interactor_lang', 'custom_header', 'grader_args',
+            'checker', 'custom_checker', 'checker_args', 'checker_type', 'checker_lang',
             'output_limit',
         ]
         widgets = {

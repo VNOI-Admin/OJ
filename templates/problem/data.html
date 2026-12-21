@@ -84,8 +84,10 @@
 
             var $custom_checker_file = $('#id_problem-data-custom_checker');
             var $custom_checker_type = $('#id_problem-data-checker_type');
+            var $checker_lang = $('#id_problem-data-checker_lang');
             var $tr_custom_checker_file = $custom_checker_file.parent().parent();
             var $tr_custom_checker_type = $custom_checker_type.parent().parent();
+            var $tr_checker_lang = $checker_lang.parent().parent();
 
             (function checker_args_auto_fill() {
                 var $precision = $('<input>', {
@@ -113,7 +115,17 @@
                     }
                 }
 
+                function custom_checker_ext() {
+                    var file_name = $custom_checker_file.val().split('\\').pop();
+                    var old_file = $custom_checker_file.parent().find('a')[0];
+                    if (old_file && file_name == '') {
+                        file_name = old_file.innerText;
+                    }
+                    return file_name == '' ? '' : file_name.split('/').pop().split('.').pop();
+                }
+
                 function fill_args() {
+                    $tr_checker_lang.toggle($checker.val() === 'bridged' && custom_checker_ext() === 'cpp');
                     if ($checker.val().startsWith('floats')) {
                         $args.val(JSON.stringify({precision: parseInt($precision.val())}));
                     } else if ($checker.val() === 'bridged') {
@@ -131,7 +143,7 @@
                             } else {
                                 var custom_checker_type = $custom_checker_type.find(":selected").val();
                                 var lang = $file_ext.toUpperCase();
-                                if (lang == "CPP") lang = "CPP20";
+                                if (lang == "CPP") lang = $checker_lang.val();
                                 if (lang == "JAVA") lang = "JAVA8";
                                 var args = {
                                     files: $file_name,
@@ -152,6 +164,7 @@
                 $precision.change(fill_args);
                 $treat_checker_points_as_percentage.change(fill_args);
                 $custom_checker_file.change(fill_args);
+                $checker_lang.change(fill_args);
                 $custom_checker_type.change(function() {
                     var is_testlib_checker = $custom_checker_type.find(":selected").val() === 'testlib';
                     $treat_checker_points_as_percentage.toggle(is_testlib_checker);
@@ -175,6 +188,8 @@
             var $custom_grader_file = $('#id_problem-data-custom_grader');
             var $custom_header_file = $('#id_problem-data-custom_header');
             var $grader_args = $('#id_problem-data-grader_args');
+            var $interactor_lang = $('#id_problem-data-interactor_lang');
+            var $tr_interactor_lang = $interactor_lang.parent().parent();
 
             var $tr_io_method = $io_method.parent().parent();
             var $tr_io_input_file = $io_input_file.parent().parent();
@@ -191,6 +206,12 @@
                 $grader_args.val(JSON.stringify(old_args));
             }
 
+            $interactor_lang.change(function () {
+                var old_args = try_parse_json($grader_args.val());
+                old_args['lang'] = $interactor_lang.val();
+                $grader_args.val(JSON.stringify(old_args));
+            });
+
             $grader.change(function () {
                 var grader = $grader.val();
                 var standard_grader = grader === 'standard';
@@ -201,6 +222,15 @@
                 if (!standard_grader) {
                     clean_io_method();
                 }
+
+                var old_args = try_parse_json($grader_args.val());
+                if (grader === 'interactive') {
+                    old_args['lang'] = $interactor_lang.val();
+                } else {
+                    delete old_args.lang;
+                }
+                $grader_args.val(JSON.stringify(old_args));
+                $tr_interactor_lang.toggle(grader === 'interactive');
 
                 $tr_io_method.toggle(standard_grader);
                 $tr_io_input_file.toggle(standard_grader && !standard_io);
