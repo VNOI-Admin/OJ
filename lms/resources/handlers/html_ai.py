@@ -31,6 +31,22 @@ class HtmlAiResourceForm(forms.Form):
         initial=10,
         label='Điểm tối đa mặc định',
     )
+    require_fullscreen = forms.BooleanField(
+        required=False,
+        initial=False,
+        label='Bật sẵn chế độ Toàn màn hình bắt buộc (Fullscreen Lockdown)',
+    )
+    lockdown_anti_inspect = forms.BooleanField(
+        required=False,
+        initial=True,
+        label='Bật chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U, Ctrl+C/S)',
+    )
+    max_tab_switches = forms.IntegerField(
+        min_value=0,
+        required=False,
+        initial=3,
+        label='Ngưỡng vi phạm tự khóa bài (chuyển tab / thoát fullscreen; 0 = chỉ ghi nhận)',
+    )
 
 
 @register_handler
@@ -79,6 +95,10 @@ class HtmlAiHandler(BaseResourceHandler):
         cfg.update({
             'time_limit_minutes': int(suggested_min),
             'default_max_score': float(max_score),
+            'require_fullscreen': bool(cleaned_data.get('require_fullscreen', False)),
+            'lockdown_anti_inspect': bool(cleaned_data.get('lockdown_anti_inspect', True)),
+            'max_tab_switches': int(cleaned_data.get('max_tab_switches') or 0),
+            'auto_submit_on_timeout': True,
             'manifest': manifest,
         })
         resource.config = cfg
@@ -140,6 +160,16 @@ class HtmlAiHandler(BaseResourceHandler):
         else:
             html_entry_url = ''
 
+        student_attempts = []
+        if pstate['is_staff_view'] and getattr(course_item, 'pk', None):
+            from django.db.models import Count
+            student_attempts = list(
+                course_item.attempts.select_related('profile__user')
+                .prefetch_related('anti_cheat_logs')
+                .annotate(violation_total=Count('anti_cheat_logs'))
+                .order_by('-submitted_at', '-started_at')[:100]
+            )
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
@@ -150,6 +180,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'attempt': attempt,
             'attempt_error': attempt_error,
             'past_attempts': past_attempts,
+            'student_attempts': student_attempts,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'handler': self,

@@ -57,6 +57,8 @@ def api_attempt_submit(request, attempt_id):
     data = _parse_json_body(request)
     if data is None:
         return JsonResponse({'ok': False, 'error': 'Payload JSON không hợp lệ.'}, status=400)
+    if len(request.body) > 262144:
+        return JsonResponse({'ok': False, 'error': 'Dữ liệu bài nộp vượt quá 256KB.'}, status=400)
 
     token = (data.get('attemptToken') or data.get('attempt_token') or '').strip()
     if token != attempt.attempt_token:
@@ -67,12 +69,18 @@ def api_attempt_submit(request, attempt_id):
     if raw_score is None:
         return JsonResponse({'ok': False, 'error': 'Thiếu trường score.'}, status=400)
 
+    # Merge any top-level rich telemetry keys (items, hints_used, time_spent_sec, events, summary) into detail
+    detail_payload = dict(data.get('detail') or {}) if isinstance(data.get('detail'), dict) else {'detail': data.get('detail')}
+    for extra_key in ('summary', 'items', 'hints_used', 'time_spent_sec', 'events', 'correct_count', 'wrong_count', 'total_questions', 'accuracy_pct', 'auto_submitted'):
+        if extra_key in data and extra_key not in detail_payload:
+            detail_payload[extra_key] = data[extra_key]
+
     ok, msg = submit_attempt_score(
         attempt,
         raw_score=raw_score,
         raw_max_score=raw_max,
         answers=data.get('answers', {}),
-        detail=data.get('detail', {}),
+        detail=detail_payload,
     )
     if not ok:
         return JsonResponse({'ok': False, 'error': msg, 'status': attempt.status}, status=400)
@@ -451,12 +459,44 @@ def secure_html_ai_asset(request, item_id, asset_path):
         raise Http404('Tệp không tồn tại.')
 
     content_type, _ = mimetypes.guess_type(target_abs)
-    response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+    ext = os.path.splitext(target_abs)[1].lower()
+    cfg = effective_item_config(course_item)
+    lockdown_anti_inspect = bool(cfg.get('lockdown_anti_inspect', True))
+    is_staff = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
+
+    if ext in ('.html', '.htm') and lockdown_anti_inspect and not is_staff:
+        with open(target_abs, 'rb') as fh:
+            raw_html = fh.read().decode('utf-8', errors='replace')
+        guard_script = (
+            '\n<script>(function(){"use strict";'
+            'function report(ev,dt){try{window.parent.postMessage({type:"CSOJ_LMS_VIOLATION",eventType:ev,detail:dt},"*");}catch(e){}}'
+            'document.addEventListener("contextmenu",function(e){e.preventDefault();report("copy_paste","Chuột phải trong nội dung bài");});'
+            'document.addEventListener("dragstart",function(e){e.preventDefault();});'
+            'document.addEventListener("copy",function(e){var t=e.target&&e.target.tagName;if(t!=="INPUT"&&t!=="TEXTAREA"){e.preventDefault();report("copy_paste","Sao chép nội dung bài");}});'
+            'document.addEventListener("keydown",function(e){'
+            'var k=(e.key||"").toLowerCase();var mod=e.ctrlKey||e.metaKey;'
+            'if(e.keyCode===123||(mod&&e.shiftKey&&(k==="i"||k==="j"||k==="c"))||(mod&&(k==="u"||k==="s"||k==="p"))){'
+            'e.preventDefault();e.stopPropagation();report("copy_paste","Tổ hợp phím xem mã nguồn/DevTools: "+(e.key||e.keyCode));return false;}'
+            '},true);'
+            '})();</script>\n'
+        )
+        lower_html = raw_html.lower()
+        idx = lower_html.rfind('</body>')
+        if idx != -1:
+            injected = raw_html[:idx] + guard_script + raw_html[idx:]
+        else:
+            injected = raw_html + guard_script
+        response = HttpResponse(injected, content_type='text/html; charset=utf-8')
+    else:
+        response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+
     # Critical security defense-in-depth: even if opened in a new tab directly, CSP enforces sandbox!
     response['Content-Security-Policy'] = 'sandbox allow-scripts allow-forms;'
     # Allow opaque-origin ("null") sandboxed iframe to fetch sibling assets (JSON/CSS/JS) inside zip packages
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'
+    response['Pragma'] = 'no-cache'
     return response
 
 

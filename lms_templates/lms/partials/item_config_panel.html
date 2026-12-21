@@ -64,9 +64,11 @@
 
         {% if handler and handler.supports_anti_cheat %}
             <hr>
-            <strong>Chống gian lận</strong>
-            <p><label>{{ form.require_fullscreen }} Bắt buộc Fullscreen</label></p>
-            <p><label>Ngưỡng chuyển tab tự khóa:</label>{{ form.max_tab_switches }}</p>
+            <strong>Chống gian lận &amp; Toàn màn hình</strong>
+            <p><label>{{ form.require_fullscreen }} Bắt buộc Toàn màn hình (Fullscreen Lockdown)</label></p>
+            <p><label>{{ form.lockdown_anti_inspect }} Chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U, Copy)</label></p>
+            <p><label>{{ form.auto_submit_on_timeout }} Tự động thu bài khi hết giờ máy chủ</label></p>
+            <p><label>Ngưỡng vi phạm tự khóa (chuyển tab / thoát fullscreen):</label>{{ form.max_tab_switches }}</p>
         {% endif %}
 
         {% if handler and handler.supports_reading_track %}

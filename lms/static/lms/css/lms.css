@@ -649,3 +649,82 @@ body[data-theme="dark"] .lms-select-option.selected {
 .lms-label-row label {
     margin-bottom: 0 !important;
 }
+
+/* === Fullscreen Exam Lockdown Mode (shows purely embedded HTML + live server timer) === */
+#lms-shell-root:fullscreen,
+#lms-shell-root:-webkit-full-screen,
+#lms-shell-root.lms-is-fullscreen {
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: var(--lms-bg) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+
+#lms-shell-root:fullscreen > .lms-card-header,
+#lms-shell-root:-webkit-full-screen > .lms-card-header,
+#lms-shell-root.lms-is-fullscreen > .lms-card-header {
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    min-height: 48px;
+    background: #0f172a !important;
+    color: #f8fafc !important;
+    border-bottom: 1px solid #334155 !important;
+    flex-shrink: 0;
+}
+
+#lms-shell-root:fullscreen > .lms-card-header h3,
+#lms-shell-root:-webkit-full-screen > .lms-card-header h3,
+#lms-shell-root.lms-is-fullscreen > .lms-card-header h3 {
+    color: #ffffff !important;
+    font-size: 1.02em;
+}
+
+#lms-shell-root:fullscreen .lms-hide-in-fs,
+#lms-shell-root:-webkit-full-screen .lms-hide-in-fs,
+#lms-shell-root.lms-is-fullscreen .lms-hide-in-fs {
+    display: none !important;
+}
+
+#lms-shell-root:fullscreen #lms-sandbox-iframe,
+#lms-shell-root:-webkit-full-screen #lms-sandbox-iframe,
+#lms-shell-root.lms-is-fullscreen #lms-sandbox-iframe {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    height: calc(100vh - 52px) !important;
+    border: none !important;
+    border-radius: 0 !important;
+}
+
+.lms-fs-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.lms-fs-overlay-card {
+    max-width: 520px;
+    width: 100%;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 12px;
+    padding: 24px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.lms-fs-overlay-card h3 {
+    margin: 0 0 10px 0;
+}

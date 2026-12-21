@@ -390,3 +390,78 @@ class LmsPhase2TestCase(TestCase):
         # Teacher sees private resource card
         out_teacher = str(render_lms_shortcodes(raw, self.teacher_user, classroom=self.classroom))
         self.assertIn('Tài liệu mật GV', out_teacher)
+
+    def test_html_ai_fullscreen_lockdown_anti_inspect_injection_and_rich_telemetry(self):
+        html = b'<!doctype html><html><head><title>Sim</title></head><body><h1>Bai tap</h1></body></html>'
+        res = Resource.objects.create(title='HTML Fullscreen Lockdown', owner=self.teacher_profile, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            res,
+            {
+                'package_file': SimpleUploadedFile('index.html', html, content_type='text/html'),
+                'require_fullscreen': True,
+                'lockdown_anti_inspect': True,
+                'max_tab_switches': 2,
+                'suggested_minutes': 20,
+            },
+            user=self.teacher_user,
+        )
+        item = CourseItem.objects.create(
+            module=self.module, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'),
+        )
+
+        # Student player renders deferred data-src + Fullscreen Gate & Exit Warning overlays
+        s_client = Client()
+        s_client.force_login(self.student_user)
+        r_play = s_client.get(reverse('lms:course_item_play', args=[item.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'lms-fs-gate-overlay')
+        self.assertContains(r_play, 'lms-fs-warning-overlay')
+        self.assertContains(r_play, 'data-src=')
+        self.assertContains(r_play, 'lockdownAntiInspect: true')
+
+        # Served HTML for student includes injected anti-inspect guard & no-store Cache-Control
+        asset_url = reverse('lms:secure_html_ai_asset', args=[item.id, 'index.html'])
+        r_asset = s_client.get(asset_url)
+        self.assertEqual(r_asset.status_code, 200)
+        self.assertIn('no-store', r_asset['Cache-Control'])
+        self.assertIn(b'CSOJ_LMS_VIOLATION', r_asset.content)
+        self.assertIn(b'contextmenu', r_asset.content)
+
+        # Submit rich telemetry payload (items, hints_used, time_spent_sec)
+        att = Attempt.objects.get(course_item=item, profile=self.student_profile)
+        Attempt.objects.filter(pk=att.pk).update(started_at=timezone.now() - timedelta(seconds=60))
+        r_sub = s_client.post(
+            reverse('lms:api_attempt_submit', args=[att.id]),
+            data=json.dumps({
+                'attemptToken': att.attempt_token,
+                'score': 8,
+                'maxScore': 10,
+                'answers': {'q1': 'A', 'q2': 'B'},
+                'detail': {
+                    'summary': 'Đúng 4/5 câu',
+                    'hints_used': 1,
+                    'items': [
+                        {'id': 'q1', 'label': 'Câu 1', 'student_answer': 'A', 'correct_answer': 'A', 'is_correct': True, 'score': 2, 'max_score': 2},
+                        {'id': 'q2', 'label': 'Câu 2', 'student_answer': 'B', 'correct_answer': 'C', 'is_correct': False, 'score': 0, 'max_score': 2},
+                    ],
+                },
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_sub.status_code, 200)
+        att.refresh_from_db()
+        self.assertEqual(att.result_detail['correct_count'], 1)
+        self.assertEqual(att.result_detail['total_questions'], 2)
+        self.assertEqual(att.result_detail['accuracy_pct'], 50.0)
+        self.assertEqual(att.result_detail['hints_used'], 1)
+
+        # Teacher views rich analytics table & AI Prompt box on library_create
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        r_tplay = t_client.get(reverse('lms:course_item_play', args=[item.id]))
+        self.assertEqual(r_tplay.status_code, 200)
+        self.assertContains(r_tplay, 'Đúng 4/5 câu')
+        self.assertContains(r_tplay, 'Câu 1')
+        r_form = t_client.get(reverse('lms:library_create_handler', args=['html_ai']))
+        self.assertEqual(r_form.status_code, 200)
+        self.assertContains(r_form, 'Sao chép Prompt cho AI')

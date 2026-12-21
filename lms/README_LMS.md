@@ -91,26 +91,42 @@ Mọi học liệu `html_ai` chạy cô lập trong `<iframe sandbox="allow-scri
      "savedState": null
    }
    ```
-2. **Iframe → LMS Shell (Nộp điểm cuối cùng)**:
+2. **Iframe → LMS Shell (Nộp điểm cuối cùng — hỗ trợ dữ liệu chi tiết phong phú)**:
    ```json
    {
      "type": "CSOJ_LMS_SUBMIT",
      "score": 8.5,
      "maxScore": 10,
      "answers": { "q1": "A", "step2": 42 },
-     "detail": { "summary": "Đúng 17/20 câu" }
+     "detail": {
+       "summary": "Đúng 17/20 câu",
+       "total_questions": 20,
+       "correct_count": 17,
+       "wrong_count": 3,
+       "accuracy_pct": 85,
+       "hints_used": 1,
+       "time_spent_sec": 420,
+       "auto_submitted": false,
+       "items": [
+         { "id": "q1", "label": "Câu 1", "student_answer": "A", "correct_answer": "A", "is_correct": true, "score": 0.5, "max_score": 0.5, "time_sec": 12 }
+       ]
+     }
    }
    ```
    - LMS Shell kiểm tra `event.source === iframe.contentWindow`, gửi kèm `attemptToken` lên `POST /lms/api/attempt/<id>/submit/`.
-   - Server kiểm tra lại: `0 <= score <= maxScore`, phiên chưa bị khóa, chưa hết giờ theo đồng hồ server, và gắn cờ `suspicious_speed` nếu nộp `< 3 giây`.
-3. **Iframe → LMS Shell (Lưu tiến độ / Lưu nháp thay cho `localStorage`)**:
+   - Server kiểm tra lại: `0 <= score <= maxScore`, phiên chưa bị khóa, chưa hết giờ theo đồng hồ server, tự tính `server_elapsed_seconds` & `violation_count`, và gắn cờ `suspicious_speed` nếu nộp `< 3 giây`.
+3. **LMS Shell → Iframe (Hết giờ máy chủ thu bài tự động)**:
+   ```json
+   { "type": "CSOJ_LMS_FORCE_SUBMIT", "reason": "timeout" }
+   ```
+4. **Iframe → LMS Shell (Lưu tiến độ / Lưu nháp thay cho `localStorage`)**:
    ```json
    { "type": "CSOJ_LMS_PROGRESS", "progressPct": 60 }
    ```
    ```json
    { "type": "CSOJ_LMS_SAVE_STATE", "state": { "currentStep": 3, "inputs": {} } }
    ```
-4. **LMS Shell → Iframe (Xác nhận đã lưu thành công)**:
+5. **LMS Shell → Iframe (Xác nhận đã lưu thành công)**:
    ```json
    { "type": "CSOJ_LMS_SUBMIT_ACK", "ok": true, "result": { "score": "8.50", "max_score": "10.00" } }
    ```

@@ -126,8 +126,10 @@ class CourseItemConfigForm(forms.ModelForm):
     # Capability-driven config fields stored inside CourseItem.config JSON
     time_limit_minutes = forms.IntegerField(min_value=0, required=False, label='Giới hạn thời gian (phút, 0 = không giới hạn)')
     max_attempts = forms.IntegerField(min_value=0, required=False, label='Số lần làm tối đa (0 = không giới hạn)')
-    require_fullscreen = forms.BooleanField(required=False, label='Bắt buộc toàn màn hình (Fullscreen)')
-    max_tab_switches = forms.IntegerField(min_value=0, required=False, label='Số lần chuyển tab tối đa trước khi khóa (0 = chỉ ghi log)')
+    require_fullscreen = forms.BooleanField(required=False, label='Bắt buộc toàn màn hình (Fullscreen — thoát sẽ cảnh báo & chặn màn hình)')
+    max_tab_switches = forms.IntegerField(min_value=0, required=False, label='Số lần vi phạm (chuyển tab / thoát fullscreen) tối đa trước khi tự khóa (0 = chỉ ghi log)')
+    lockdown_anti_inspect = forms.BooleanField(required=False, label='Chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U, Ctrl+C/S/P)')
+    auto_submit_on_timeout = forms.BooleanField(required=False, label='Tự động thu bài khi đồng hồ máy chủ về 00:00')
     min_reading_minutes = forms.IntegerField(min_value=0, required=False, label='Thời gian đọc tối thiểu (phút)')
     min_pages_pct = forms.IntegerField(min_value=0, max_value=100, required=False, label='Tỷ lệ % trang cần đọc tối thiểu')
     submission_window_mode = forms.ChoiceField(
@@ -177,6 +179,8 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['max_attempts'].initial = cfg.get('max_attempts', 0)
         self.fields['require_fullscreen'].initial = cfg.get('require_fullscreen', False)
         self.fields['max_tab_switches'].initial = cfg.get('max_tab_switches', 0)
+        self.fields['lockdown_anti_inspect'].initial = cfg.get('lockdown_anti_inspect', True)
+        self.fields['auto_submit_on_timeout'].initial = cfg.get('auto_submit_on_timeout', True)
         self.fields['min_reading_minutes'].initial = cfg.get('min_reading_minutes', 0)
         self.fields['min_pages_pct'].initial = cfg.get('min_pages_pct', 80)
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
@@ -192,6 +196,8 @@ class CourseItemConfigForm(forms.ModelForm):
         if handler and handler.supports_anti_cheat:
             cfg['require_fullscreen'] = bool(self.cleaned_data.get('require_fullscreen'))
             cfg['max_tab_switches'] = self.cleaned_data.get('max_tab_switches') or 0
+            cfg['lockdown_anti_inspect'] = bool(self.cleaned_data.get('lockdown_anti_inspect'))
+            cfg['auto_submit_on_timeout'] = bool(self.cleaned_data.get('auto_submit_on_timeout'))
         if handler and handler.supports_reading_track:
             cfg['min_reading_minutes'] = self.cleaned_data.get('min_reading_minutes') or 0
             cfg['min_pages_pct'] = self.cleaned_data.get('min_pages_pct') or 0

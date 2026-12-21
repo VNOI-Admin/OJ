@@ -1,0 +1,110 @@
+{% if handler and handler.code == 'html_ai' %}
+<details style="margin:12px 0; padding:12px 14px; border:1px solid #c4b5fd; border-radius:8px; background:#f5f3ff;">
+    <summary style="cursor:pointer; font-weight:700; color:#5b21b6;">
+        <i class="fa fa-magic"></i> Tạo Prompt chuẩn dán vào AI (ChatGPT / Gemini / Claude) để tự lấy điểm &amp; chi tiết bài làm
+    </summary>
+    <div style="margin-top:10px; font-size:0.92em;">
+        <p style="margin:0 0 8px 0; color:#334155;">
+            Điền nhanh chủ đề bên dưới rồi bấm <strong>Sao chép Prompt</strong> dán vào AI bất kỳ. File <code>index.html</code> AI tạo ra sẽ tự khớp giao thức <code>CSOJ_LMS_SUBMIT</code> (trả điểm, từng câu đúng/sai, gợi ý đã dùng, thời gian làm, và tự nộp khi hết giờ).
+        </p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:8px;">
+            <input type="text" id="html-ai-topic" placeholder="Chủ đề bài học (VD: Sắp xếp nổi bọt)"
+                   style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;" oninput="rebuildHtmlAiPrompt()">
+            <input type="number" id="html-ai-grade" value="10" min="1" max="12" placeholder="Khối lớp"
+                   style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;" oninput="rebuildHtmlAiPrompt()">
+            <input type="number" id="html-ai-max" value="10" min="1" max="100" placeholder="Thang điểm"
+                   style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;" oninput="rebuildHtmlAiPrompt()">
+            <input type="number" id="html-ai-mins" value="15" min="0" max="180" placeholder="Số phút gợi ý"
+                   style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px;" oninput="rebuildHtmlAiPrompt()">
+        </div>
+        <textarea id="html-ai-prompt-out" rows="10" readonly
+                  style="width:100%; font-family:monospace; font-size:12px; padding:8px; border:1px solid var(--lms-border); border-radius:6px; background:#fff; box-sizing:border-box;"></textarea>
+        <div style="margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyHtmlAiPrompt()">
+                <i class="fa fa-copy"></i> Sao chép Prompt cho AI
+            </button>
+            <span id="html-ai-copy-msg" class="lms-muted"></span>
+        </div>
+    </div>
+</details>
+<script>
+(function () {
+    window.rebuildHtmlAiPrompt = function () {
+        var topic = (document.getElementById('html-ai-topic') && document.getElementById('html-ai-topic').value.trim()) || '[ĐIỀN CHỦ ĐỀ BÀI HỌC TẠI ĐÂY]';
+        var grade = (document.getElementById('html-ai-grade') && document.getElementById('html-ai-grade').value) || '10';
+        var maxScore = (document.getElementById('html-ai-max') && document.getElementById('html-ai-max').value) || '10';
+        var mins = (document.getElementById('html-ai-mins') && document.getElementById('html-ai-mins').value) || '15';
+        var out = document.getElementById('html-ai-prompt-out');
+        if (!out) return;
+        out.value =
+'Hãy tạo cho tôi một bài tập / mô phỏng tương tác hoàn chỉnh bằng HTML + CSS + JavaScript trong DUY NHẤT 1 tệp `index.html` (không dùng CDN ngoài, tự viết CSS/JS thuần, chạy offline được trên mạng LAN) về chủ đề: ' + topic + ' (Khối ' + grade + ').\n\n' +
+'YÊU CẦU KỸ THUẬT BẮT BUỘC ĐỂ KHỚP HỆ THỐNG CHẤM ĐIỂM CSOJ LMS:\n' +
+'1. Nhúng thẻ metadata trong <head>:\n' +
+'   <script type="application/json" id="csoj-manifest">\n' +
+'   {"title": "' + topic + '", "max_score": ' + maxScore + ', "suggested_minutes": ' + mins + ', "grade": ' + grade + ', "tags": ["CT2018", "TuongTac"]}\n' +
+'   <\/script>\n' +
+'2. KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi phản hồi trực tiếp trên giao diện.\n' +
+'3. BẢO MẬT ĐÁP ÁN TRONG JS:\n' +
+'   - Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số/trộn thứ tự câu để mỗi học sinh có bộ dữ liệu khác nhau.\n' +
+'   - KHÔNG ghi đáp án dạng chuỗi rõ dễ đọc; kiểm tra đáp án bằng hàm tính toán động hoặc so khớp mã băm (hash).\n' +
+'   - Không hiển thị đáp án đúng trước khi học sinh bấm nộp bài.\n' +
+'4. LẮNG NGHE 3 SỰ KIỆN TỪ LMS SHELL:\n' +
+'   window.addEventListener("message", function (e) {\n' +
+'     var d = e.data || {};\n' +
+'     if (d.type === "CSOJ_LMS_INIT") {\n' +
+'       // Khởi tạo seed từ d.attemptToken và khôi phục d.savedState nếu có\n' +
+'     }\n' +
+'     if (d.type === "CSOJ_LMS_FORCE_SUBMIT") {\n' +
+'       // Hết giờ máy chủ -> tự động chấm điểm phần đã làm và gửi CSOJ_LMS_SUBMIT (auto_submitted: true)\n' +
+'     }\n' +
+'     if (d.type === "CSOJ_LMS_SUBMIT_ACK" && d.ok) {\n' +
+'       // Khóa nút nộp bài và hiển thị "Đã lưu điểm thành công vào Sổ điểm LMS"\n' +
+'     }\n' +
+'   });\n' +
+'5. KHI HỌC SINH BẤM "NỘP BÀI" (HOẶC KHI NHẬN CSOJ_LMS_FORCE_SUBMIT), GỬI ĐẦY ĐỦ DỮ LIỆU CHẤM:\n' +
+'   window.parent.postMessage({\n' +
+'     type: "CSOJ_LMS_SUBMIT",\n' +
+'     score: earnedScore,             // số thực trong [0, ' + maxScore + ']\n' +
+'     maxScore: ' + maxScore + ',\n' +
+'     answers: userAnswersMap,        // đối tượng lưu câu trả lời của học sinh\n' +
+'     detail: {\n' +
+'       summary: "Đúng X/Y câu",\n' +
+'       total_questions: Y,\n' +
+'       correct_count: X,\n' +
+'       wrong_count: Y - X,\n' +
+'       accuracy_pct: Math.round((X / Y) * 100),\n' +
+'       hints_used: hintsCount,\n' +
+'       time_spent_sec: elapsedSeconds,\n' +
+'       auto_submitted: false,\n' +
+'       items: [\n' +
+'         // Mảng chi tiết từng câu/bước để giáo viên phân tích lỗi sai\n' +
+'         { id: "q1", label: "Câu 1", student_answer: "...", correct_answer: "...", is_correct: true, score: 1, max_score: 1, time_sec: 12 }\n' +
+'       ]\n' +
+'     }\n' +
+'   }, "*");\n' +
+'6. Giao diện gọn đẹp, vừa khít màn hình Fullscreen (100vh), tiếng Việt có dấu rõ ràng, responsive.';
+    };
+
+    window.copyHtmlAiPrompt = function () {
+        var out = document.getElementById('html-ai-prompt-out');
+        var msg = document.getElementById('html-ai-copy-msg');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(out.value).then(function () {
+                if (msg) msg.textContent = 'Đã sao chép Prompt! Hãy dán vào ChatGPT / Gemini / Claude.';
+            });
+        } else {
+            document.execCommand('copy');
+            if (msg) msg.textContent = 'Đã sao chép Prompt!';
+        }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', window.rebuildHtmlAiPrompt);
+    } else {
+        window.rebuildHtmlAiPrompt();
+    }
+})();
+</script>
+{% endif %}

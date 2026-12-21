@@ -24,11 +24,12 @@
             {% if attempt %}
                 <span class="lms-badge">Lần #{{ attempt.attempt_number }}</span>
                 {% if attempt.expires_at and attempt.status == 'in_progress' %}
-                    <span class="lms-badge lms-badge-warning">
+                    <span class="lms-badge lms-badge-warning" style="font-size:0.92em;">
                         <i class="fa fa-clock-o"></i> <span id="lms-timer-display">--:--</span>
                     </span>
                 {% endif %}
             {% endif %}
+            <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:none;">Vi phạm: 0</span>
             <span id="lms-shell-status" class="lms-badge">
                 {% if attempt %}{{ attempt.get_status_display() }}{% else %}Sẵn sàng{% endif %}
             </span>
@@ -40,22 +41,55 @@
         </div>
     </div>
 
-    <div id="lms-anticheat-banner" class="alert alert-danger" style="display:none; margin-bottom:12px;"></div>
+    <div id="lms-anticheat-banner" class="alert alert-danger lms-hide-in-fs" style="display:none; margin-bottom:12px;"></div>
 
     {% if instructions_html %}
-        <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:12px;">
+        <div class="lms-hide-in-fs" style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:12px;">
             {{ instructions_html }}
         </div>
     {% endif %}
 
     {% block shell_content %}{% endblock %}
+
+    {# Mandatory Fullscreen Gate Overlay (shown before entering fullscreen when require_fullscreen=True) #}
+    <div id="lms-fs-gate-overlay" class="lms-fs-overlay" style="display:none;">
+        <div class="lms-fs-overlay-card">
+            <div style="font-size:2.4em; color:#2563eb; margin-bottom:8px;"><i class="fa fa-arrows-alt"></i></div>
+            <h3>Bài học yêu cầu chế độ Toàn màn hình</h3>
+            <p style="color:#475569; line-height:1.55;">
+                Bài này được kích hoạt chế độ giám sát Toàn màn hình (Fullscreen Lockdown).
+                Trong quá trình làm bài, vui lòng <strong>không thoát toàn màn hình</strong>, không chuyển tab và không mở công cụ kiểm tra mã nguồn.
+                {% if item_config.max_tab_switches %}
+                    Hệ thống ghi nhận mọi vi phạm và sẽ tự khóa bài sau <strong>{{ item_config.max_tab_switches }}</strong> lần vi phạm.
+                {% endif %}
+            </p>
+            <button type="button" id="lms-fs-enter-btn" class="lms-btn lms-btn-primary" style="padding:10px 20px !important; font-size:1em !important;">
+                <i class="fa fa-play"></i> Bắt đầu Toàn màn hình ngay
+            </button>
+        </div>
+    </div>
+
+    {# Exit-Fullscreen Blocking Warning Overlay (covers iframe immediately on ESC / exit fullscreen) #}
+    <div id="lms-fs-warning-overlay" class="lms-fs-overlay" style="display:none;">
+        <div class="lms-fs-overlay-card" style="border:2px solid #dc2626;">
+            <div style="font-size:2.4em; color:#dc2626; margin-bottom:8px;"><i class="fa fa-exclamation-triangle"></i></div>
+            <h3 style="color:#b91c1c;">Cảnh báo: Bạn vừa thoát Toàn màn hình!</h3>
+            <p id="lms-fs-warning-text" style="color:#334155; line-height:1.55;">
+                Hành vi thoát chế độ toàn màn hình đã được ghi nhận vào nhật ký giám sát của giáo viên.
+                Vui lòng quay lại chế độ Toàn màn hình để tiếp tục làm bài.
+            </p>
+            <button type="button" id="lms-fs-resume-btn" class="lms-btn lms-btn-danger" style="padding:10px 20px !important; font-size:1em !important;">
+                <i class="fa fa-arrows-alt"></i> Quay lại Toàn màn hình ngay
+            </button>
+        </div>
+    </div>
 </div>
 
 <input type="hidden" id="lms-shell-csrf" value="{{ csrf_token }}">
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -75,6 +109,8 @@ document.addEventListener('DOMContentLoaded', function () {
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
         antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat and (item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0)) else 'false' }},
         requireFullscreen: {{ 'true' if item_config.require_fullscreen else 'false' }},
+        lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
+        autoSubmitOnTimeout: {{ 'true' if item_config.get('auto_submit_on_timeout', True) else 'false' }},
         antiCheatUrl: "{{ url('lms:api_anti_cheat') }}",
         enablePostMessage: {{ 'true' if enable_postmessage else 'false' }},
         submitUrl: "{% if attempt %}{{ url('lms:api_attempt_submit', attempt.id) }}{% endif %}",

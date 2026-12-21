@@ -168,11 +168,26 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
     elapsed = max(0, int((now - attempt.started_at).total_seconds()))
     suspicious = bool(elapsed < 3 and score_dec > 0)
 
+    # Normalize rich telemetry detail (supports both simple {summary} and full structured breakdown)
+    norm_detail = dict(detail) if isinstance(detail, dict) else {'detail': detail}
+    items_list = norm_detail.get('items')
+    if isinstance(items_list, list) and items_list:
+        if 'total_questions' not in norm_detail:
+            norm_detail['total_questions'] = len(items_list)
+        if 'correct_count' not in norm_detail:
+            norm_detail['correct_count'] = sum(1 for it in items_list if isinstance(it, dict) and it.get('is_correct'))
+        if 'wrong_count' not in norm_detail:
+            norm_detail['wrong_count'] = norm_detail['total_questions'] - norm_detail['correct_count']
+        if 'accuracy_pct' not in norm_detail and norm_detail['total_questions'] > 0:
+            norm_detail['accuracy_pct'] = round((norm_detail['correct_count'] / norm_detail['total_questions']) * 100, 1)
+    norm_detail['server_elapsed_seconds'] = elapsed
+    norm_detail['violation_count'] = attempt.anti_cheat_logs.count()
+
     attempt.score = _q2(score_dec)
     attempt.max_score = _q2(max_dec)
     attempt.progress_pct = _q2((score_dec / max_dec) * Decimal('100'))
     attempt.answers = answers if isinstance(answers, dict) else {'raw': answers}
-    attempt.result_detail = detail if isinstance(detail, dict) else {'detail': detail}
+    attempt.result_detail = norm_detail
     attempt.elapsed_seconds = elapsed
     attempt.submitted_at = now
     attempt.is_late = bool(attempt.course_item.due_at and now > attempt.course_item.due_at)

@@ -4,20 +4,28 @@
     {% if attempt_error %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
     {% elif version %}
-        <div class="lms-muted" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div class="lms-muted lms-hide-in-fs" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <span>
                 <i class="fa fa-shield"></i> Học liệu chạy cô lập trong iframe sandbox an toàn (v{{ version.version_number }}).
+                {% if item_config.require_fullscreen %}<span class="lms-badge lms-badge-warning">Toàn màn hình bắt buộc</span>{% endif %}
+                {% if item_config.get('lockdown_anti_inspect', True) %}<span class="lms-badge lms-badge-primary">Chống xem mã nguồn</span>{% endif %}
             </span>
-            {% if attempt and attempt.status in ('graded', 'submitted', 'expired') %}
+            {% if attempt and attempt.status in ('graded', 'submitted', 'expired') and not preview_mode %}
                 <a href="{{ url('lms:course_item_play', course_item.id) }}?new_attempt=1" class="lms-btn lms-btn-sm lms-btn-primary">
                     <i class="fa fa-repeat"></i> Làm lượt mới
                 </a>
             {% endif %}
         </div>
 
+        {% set defer_fs = (item_config.require_fullscreen and not is_staff_view and not preview_mode and (not attempt or attempt.status == 'in_progress')) %}
         <iframe
             id="lms-sandbox-iframe"
-            src="{{ html_entry_url }}"
+            {% if defer_fs %}
+                data-src="{{ html_entry_url }}"
+                src="about:blank"
+            {% else %}
+                src="{{ html_entry_url }}"
+            {% endif %}
             sandbox="allow-scripts allow-forms"
             style="width:100%; height:680px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
             referrerpolicy="no-referrer"
@@ -27,10 +35,10 @@
     {% endif %}
 
     {% if past_attempts %}
-        <div style="margin-top:16px;">
+        <div class="lms-hide-in-fs" style="margin-top:16px;">
             <h4>Lịch sử làm bài của bạn</h4>
             <table class="lms-table">
-                <thead><tr><th>Lần</th><th>Trạng thái</th><th>Điểm</th><th>Thời gian làm</th><th>Nộp lúc</th></tr></thead>
+                <thead><tr><th>Lần</th><th>Trạng thái</th><th>Điểm</th><th>Tóm tắt</th><th>Thời gian làm</th><th>Nộp lúc</th></tr></thead>
                 <tbody>
                     {% for att in past_attempts %}
                         <tr>
@@ -40,9 +48,98 @@
                                     {{ att.get_status_display() }}
                                 </span>
                             </td>
-                            <td>{% if att.score is not none %}{{ att.score }} / {{ att.max_score }}{% else %}-{% endif %}</td>
+                            <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}-{% endif %}</td>
+                            <td>{{ att.result_detail.get('summary', '-') if att.result_detail else '-' }}</td>
                             <td>{{ att.elapsed_seconds }}s</td>
                             <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if is_staff_view and student_attempts %}
+        <div class="lms-hide-in-fs" style="margin-top:20px;">
+            <h4><i class="fa fa-bar-chart"></i> Kết quả chi tiết &amp; Nhật ký giám sát học sinh ({{ student_attempts|length }} lượt)</h4>
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th>Học sinh</th>
+                        <th>Lần</th>
+                        <th>Trạng thái</th>
+                        <th>Điểm</th>
+                        <th>Độ chính xác / Tóm tắt</th>
+                        <th>Thời gian</th>
+                        <th>Vi phạm giám sát</th>
+                        <th>Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sa in student_attempts %}
+                        {% set det = sa.result_detail or {} %}
+                        <tr>
+                            <td>
+                                <strong>{{ sa.profile.user.get_full_name() or sa.profile.user.username }}</strong>
+                                <div class="lms-muted">{{ sa.profile.user.username }}</div>
+                            </td>
+                            <td>#{{ sa.attempt_number }}</td>
+                            <td>
+                                <span class="lms-badge{% if sa.cheat_flag or sa.status == 'locked' %} lms-badge-danger{% elif sa.status == 'graded' %} lms-badge-success{% endif %}">
+                                    {{ sa.get_status_display() }}
+                                </span>
+                            </td>
+                            <td>{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
+                            <td>
+                                {% if det.get('summary') %}<div>{{ det.get('summary') }}</div>{% endif %}
+                                {% if det.get('accuracy_pct') is not none %}
+                                    <span class="lms-badge lms-badge-primary">{{ det.get('correct_count', 0) }}/{{ det.get('total_questions', 0) }} ({{ det.get('accuracy_pct') }}%)</span>
+                                {% endif %}
+                                {% if det.get('hints_used') %}<span class="lms-badge">Gợi ý: {{ det.get('hints_used') }}</span>{% endif %}
+                                {% if det.get('auto_submitted') %}<span class="lms-badge lms-badge-warning">Tự thu hết giờ</span>{% endif %}
+                            </td>
+                            <td>{{ sa.elapsed_seconds }}s</td>
+                            <td>
+                                {% if sa.violation_total > 0 %}
+                                    <span class="lms-badge lms-badge-danger">{{ sa.violation_total }} vi phạm</span>
+                                {% else %}
+                                    <span class="lms-badge lms-badge-success">0</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <details>
+                                    <summary class="lms-btn lms-btn-sm">Xem chi tiết</summary>
+                                    <div style="margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; min-width:260px;">
+                                        {% if det.get('items') %}
+                                            <strong>Chi tiết từng câu/bước:</strong>
+                                            <ul style="margin:4px 0 8px 16px; padding:0; font-size:0.88em;">
+                                                {% for it in det.get('items') %}
+                                                    <li>
+                                                        <strong>{{ it.get('label') or it.get('id') }}:</strong>
+                                                        HS = <code>{{ it.get('student_answer', '-') }}</code>
+                                                        {% if it.get('correct_answer') is not none %} | Đáp án = <code>{{ it.get('correct_answer') }}</code>{% endif %}
+                                                        {% if it.get('is_correct') %}<span style="color:#059669;">✔</span>{% else %}<span style="color:#dc2626;">✘</span>{% endif %}
+                                                        ({{ it.get('score', 0) }}/{{ it.get('max_score', 1) }})
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% elif sa.answers %}
+                                            <strong>Dữ liệu câu trả lời (JSON):</strong>
+                                            <pre style="max-height:150px; overflow:auto; font-size:0.8em; margin:4px 0;">{{ sa.answers|tojson(indent=2) }}</pre>
+                                        {% endif %}
+
+                                        {% set logs = sa.anti_cheat_logs.all() %}
+                                        {% if logs %}
+                                            <strong>Nhật ký chống gian lận ({{ logs|length }}):</strong>
+                                            <ul style="margin:4px 0 0 16px; padding:0; font-size:0.85em; color:#991b1b;">
+                                                {% for lg in logs %}
+                                                    <li>{{ lg.created_at.strftime('%H:%M:%S') }} — <strong>{{ lg.get_event_type_display() }}</strong>: {{ lg.detail }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
+                                    </div>
+                                </details>
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>
