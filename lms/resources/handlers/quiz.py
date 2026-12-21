@@ -89,11 +89,18 @@ class QuizHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
-        # Lazily finalize any expired orphaned attempts on this CourseItem
-        finalize_expired_quiz_attempts(course_item=course_item)
+        from lms.services.preview import resolve_player_preview_state
+
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
+        staff_view = pstate['is_staff_view']
+        is_real_item = bool(getattr(course_item, 'pk', None))
+
+        if is_real_item and not preview_mode:
+            # Lazily finalize any expired orphaned attempts on this CourseItem
+            finalize_expired_quiz_attempts(course_item=course_item)
 
         profile = get_profile(request.user)
-        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
         quiz_id = (version.payload or {}).get('quiz_id') if version else cfg.get('quiz_id')
@@ -101,44 +108,55 @@ class QuizHandler(BaseResourceHandler):
 
         attempt_error = None
         client_snapshot = {'questions': [], 'total_points': '0.00'}
-        if quiz and profile and not staff_view:
-            if request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1':
-                attempt, attempt_error = get_or_create_attempt(
-                    course_item, profile, force_new=(request.GET.get('new_attempt') == '1'),
+        quiz_preview_active = False
+
+        if preview_mode:
+            attempt = None
+            past_attempts = []
+            review_attempt = None
+            pending_manual_count = 0
+            if quiz:
+                snap = build_quiz_attempt_snapshot(quiz)
+                client_snapshot = sanitize_snapshot_for_client(snap)
+                quiz_preview_active = True
+            review_policy = {'show_score': False, 'show_answers': False}
+        else:
+            if quiz and profile and not staff_view and is_real_item:
+                if request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1':
+                    attempt, attempt_error = get_or_create_attempt(
+                        course_item, profile, force_new=(request.GET.get('new_attempt') == '1'),
+                    )
+                else:
+                    attempt = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
+
+                if attempt and attempt.status == 'in_progress':
+                    if not (attempt.attempt_snapshot or {}).get('questions'):
+                        snap = build_quiz_attempt_snapshot(quiz)
+                        attempt.attempt_snapshot = snap
+                        attempt.save(update_fields=['attempt_snapshot', 'updated_at'])
+                    client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
+
+            past_attempts = (
+                list(
+                    course_item.attempts.filter(profile=profile)
+                    .exclude(status='in_progress')
+                    .select_related('quiz_submission')
+                    .order_by('-attempt_number')
                 )
-            else:
-                # Resume active attempt if one exists
-                attempt = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
-
-            if attempt and attempt.status == 'in_progress':
-                if not (attempt.attempt_snapshot or {}).get('questions'):
-                    snap = build_quiz_attempt_snapshot(quiz)
-                    attempt.attempt_snapshot = snap
-                    attempt.save(update_fields=['attempt_snapshot', 'updated_at'])
-                client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
-
-        past_attempts = (
-            list(
-                course_item.attempts.filter(profile=profile)
-                .exclude(status='in_progress')
-                .select_related('quiz_submission')
-                .order_by('-attempt_number')
+                if (profile and is_real_item) else []
             )
-            if profile else []
-        )
 
-        # Optional review of a completed attempt respecting Quiz.review_policy
-        review_attempt = None
-        review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view)
-        review_id = request.GET.get('review')
-        if review_id and review_id.isdigit() and profile:
-            cand = course_item.attempts.filter(pk=int(review_id)).select_related('quiz_submission').first()
-            if cand and (staff_view or cand.profile_id == profile.id) and cand.status != 'in_progress':
-                review_attempt = cand
+            review_attempt = None
+            review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view) if is_real_item else {'show_score': False, 'show_answers': False}
+            review_id = request.GET.get('review')
+            if review_id and review_id.isdigit() and profile and is_real_item:
+                cand = course_item.attempts.filter(pk=int(review_id)).select_related('quiz_submission').first()
+                if cand and (staff_view or cand.profile_id == profile.id) and cand.status != 'in_progress':
+                    review_attempt = cand
 
-        pending_manual_count = 0
-        if staff_view:
-            pending_manual_count = course_item.attempts.filter(quiz_submission__needs_manual_grading=True).count()
+            pending_manual_count = 0
+            if staff_view and is_real_item:
+                pending_manual_count = course_item.attempts.filter(quiz_submission__needs_manual_grading=True).count()
 
         ctx = {
             'title': course_item.display_title,
@@ -148,6 +166,7 @@ class QuizHandler(BaseResourceHandler):
             'version': version,
             'attempt': attempt,
             'attempt_error': attempt_error,
+            'quiz_preview_active': quiz_preview_active,
             'client_snapshot': client_snapshot,
             'saved_answers': (attempt.answers or {}) if attempt else {},
             'past_attempts': past_attempts,
@@ -156,12 +175,12 @@ class QuizHandler(BaseResourceHandler):
             'pending_manual_count': pending_manual_count,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
-            'is_staff_view': staff_view,
             'can_edit_quiz': bool(quiz and (request.user.is_superuser or (profile and quiz.owner_id == profile.id))),
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/quiz.html', ctx)

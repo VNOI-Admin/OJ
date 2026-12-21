@@ -17,7 +17,9 @@
                 </div>
             {% endif %}
 
-            <form action="{{ url('lms:assignment_submit', course_item.id) }}" method="post" enctype="multipart/form-data" class="lms-form">
+            <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:assignment_submit', course_item.id) }}{% endif %}"
+                  method="post" enctype="multipart/form-data" class="lms-form"
+                  {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event);"{% endif %}>
                 {% csrf_token %}
                 {% if item_config.allow_text_answer is not defined or item_config.allow_text_answer %}
                     <p>

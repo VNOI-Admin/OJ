@@ -77,11 +77,18 @@ class EmbedUrlHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.preview import resolve_player_preview_state
+
         profile = get_profile(request.user)
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
         embed_url = (version.payload or {}).get('embed_url') if version else cfg.get('embed_url', '')
-        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
+        grade_entry = (
+            GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
+            if (profile and getattr(course_item, 'pk', None) and not preview_mode) else None
+        )
 
         ctx = {
             'title': course_item.display_title,
@@ -94,11 +101,11 @@ class EmbedUrlHandler(BaseResourceHandler):
             'grade_entry': grade_entry,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
-            'is_staff_view': bool(course_item.classroom and is_class_staff(request.user, course_item.classroom)),
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/embed_url.html', ctx)

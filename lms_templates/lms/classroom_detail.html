@@ -14,6 +14,9 @@
         </div>
         {% if staff_view %}
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-warning" title="Xem lớp học đúng như học sinh nhìn thấy">
+                    <i class="fa fa-eye"></i> Xem như học sinh
+                </a>
                 <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-primary">
                     <i class="fa fa-cogs"></i> Soạn nội dung (Builder)
                 </a>
@@ -120,8 +123,9 @@
                             {{ row.handler.label if row.handler else row.item.resource.handler_code }}
                         </span>
                         <div>
+                            {% set item_play_href = url('lms:course_item_play', row.item.id) ~ ('?as_student=1' if preview_mode else '') %}
                             {% if row.unlocked %}
-                                <a href="{{ url('lms:course_item_play', row.item.id) }}"><strong>{{ row.item.display_title }}</strong></a>
+                                <a href="{{ item_play_href }}"><strong>{{ row.item.display_title }}</strong></a>
                             {% else %}
                                 <strong><i class="fa fa-lock"></i> {{ row.item.display_title }}</strong>
                                 <div class="lms-muted" style="color:var(--lms-warning);">
@@ -141,7 +145,7 @@
                             <span class="lms-badge lms-badge-danger">Vi phạm</span>
                         {% endif %}
                         {% if row.unlocked %}
-                            <a href="{{ url('lms:course_item_play', row.item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>
+                            <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>
                         {% endif %}
                     </div>
                 </li>

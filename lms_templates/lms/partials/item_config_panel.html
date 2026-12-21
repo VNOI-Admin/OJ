@@ -5,6 +5,9 @@
     </h4>
 
     <div style="margin-bottom:10px; display:flex; gap:6px; flex-wrap:wrap;">
+        <a href="{{ url('lms:preview_course_item', item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank">
+            <i class="fa fa-eye"></i> Xem như học sinh
+        </a>
         {% if item.pinned_version %}
             <span class="lms-badge">Đang khóa v{{ item.pinned_version.version_number }}</span>
         {% endif %}

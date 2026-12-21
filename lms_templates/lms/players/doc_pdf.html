@@ -17,7 +17,7 @@
     </div>
     <div style="display:flex; gap:6px;">
         {% if version %}
-            <a href="{{ url('lms:secure_doc_pdf_file', course_item.id, 'original') }}" class="lms-btn lms-btn-sm">
+            <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm">
                 <i class="fa fa-download"></i> Tải tệp gốc ({{ version.original_filename }})
             </a>
             {% if is_staff_view and version.conversion_status != 'ready' %}
@@ -63,7 +63,7 @@
 (function () {
     if (!window.pdfjsLib) return;
     pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
-    var pdfUrl = "{{ url('lms:secure_doc_pdf_file', course_item.id, 'pdf') }}";
+    var pdfUrl = "{{ pdf_file_url }}";
     var canvas = document.getElementById('lms-pdf-canvas');
     if (!canvas) return;
     var ctx = canvas.getContext('2d');

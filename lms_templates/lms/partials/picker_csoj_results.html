@@ -12,13 +12,19 @@
                     <span class="lms-badge lms-badge-warning">Ẩn trên CSOJ · Tự tạo LMS Alias</span>
                 {% endif %}
             </div>
-            <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
-                {% csrf_token %}
-                <input type="hidden" name="kind" value="problem">
-                <input type="hidden" name="code" value="{{ p.code }}">
-                <input type="hidden" name="module_id" value="{{ module_id }}">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">+ Gắn bài (Tạo Alias)</button>
-            </form>
+            <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                <a href="{{ url('lms:preview_csoj_target', 'problem', p.code) }}" target="_blank"
+                   class="lms-btn lms-btn-sm lms-btn-warning" title="Xem thử đề bài như học sinh trước khi gắn">
+                    <i class="fa fa-eye"></i> Xem thử
+                </a>
+                <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="kind" value="problem">
+                    <input type="hidden" name="code" value="{{ p.code }}">
+                    <input type="hidden" name="module_id" value="{{ module_id }}">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">+ Gắn bài (Tạo Alias)</button>
+                </form>
+            </div>
         </div>
     {% endfor %}
 {% endif %}
@@ -36,13 +42,19 @@
                     <span class="lms-badge lms-badge-warning">Private · Tự tạo LMS Alias</span>
                 {% endif %}
             </div>
-            <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
-                {% csrf_token %}
-                <input type="hidden" name="kind" value="contest">
-                <input type="hidden" name="code" value="{{ c.key }}">
-                <input type="hidden" name="module_id" value="{{ module_id }}">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">+ Gắn Contest (Tạo Alias)</button>
-            </form>
+            <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                <a href="{{ url('lms:preview_csoj_target', 'contest', c.key) }}" target="_blank"
+                   class="lms-btn lms-btn-sm lms-btn-warning" title="Xem thử kỳ thi như học sinh trước khi gắn">
+                    <i class="fa fa-eye"></i> Xem thử
+                </a>
+                <form action="{{ url('lms:item_link_csoj', course.id) }}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="kind" value="contest">
+                    <input type="hidden" name="code" value="{{ c.key }}">
+                    <input type="hidden" name="module_id" value="{{ module_id }}">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">+ Gắn Contest (Tạo Alias)</button>
+                </form>
+            </div>
         </div>
     {% endfor %}
 {% endif %}

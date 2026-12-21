@@ -16,6 +16,11 @@
         </div>
 
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            {% if can_toggle_preview and not preview_mode and preview_enter_url %}
+                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-sm lms-btn-warning" title="Chuyển sang đúng giao diện học sinh nhìn thấy">
+                    <i class="fa fa-eye"></i> Xem như học sinh
+                </a>
+            {% endif %}
             {% if attempt %}
                 <span class="lms-badge">Lần #{{ attempt.attempt_number }}</span>
                 {% if attempt.expires_at and attempt.status == 'in_progress' %}
@@ -50,7 +55,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261219b"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -59,13 +64,14 @@ document.addEventListener('DOMContentLoaded', function () {
     {% endif %}
     window.initLmsShell({
         csrfToken: document.getElementById('lms-shell-csrf').value,
-        courseItemId: {{ course_item.id }},
+        courseItemId: {{ course_item.id or 0 }},
         attemptId: {{ attempt.id if attempt else 'null' }},
         attemptToken: "{{ attempt.attempt_token if attempt else '' }}",
         maxScore: {{ course_item.max_score }},
         savedState: {{ (attempt.answers.get('saved_state')|tojson) if (attempt and attempt.answers) else 'null' }},
         isLocked: {{ 'true' if (attempt and attempt.status in ('locked', 'expired', 'graded')) else 'false' }},
         isStaffView: {{ 'true' if is_staff_view else 'false' }},
+        previewMode: {{ 'true' if preview_mode else 'false' }},
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
         antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat and (item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0)) else 'false' }},
         requireFullscreen: {{ 'true' if item_config.require_fullscreen else 'false' }},

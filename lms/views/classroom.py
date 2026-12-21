@@ -152,8 +152,11 @@ def classroom_detail(request, code):
         raise PermissionDenied('Bạn không thuộc lớp học này.')
 
     profile = get_profile(request.user)
-    staff_view = is_class_staff(request.user, classroom)
-    teacher_view = is_class_teacher(request.user, classroom)
+    real_staff_view = is_class_staff(request.user, classroom)
+    real_teacher_view = is_class_teacher(request.user, classroom)
+    preview_mode = bool(real_staff_view and request.GET.get('as_student') == '1')
+    staff_view = False if preview_mode else real_staff_view
+    teacher_view = False if preview_mode else real_teacher_view
 
     modules_qs = classroom.course.modules.prefetch_related(
         'items__resource',
@@ -164,14 +167,16 @@ def classroom_detail(request, code):
     if not staff_view:
         modules_qs = modules_qs.filter(is_visible=True)
 
-    grade_map = {
-        g.course_item_id: g
-        for g in GradeEntry.objects.filter(classroom=classroom, profile=profile)
-    }
-    reading_map = {
-        r.course_item_id: r
-        for r in ReadingLog.objects.filter(course_item__module__course=classroom.course, profile=profile)
-    }
+    grade_map = (
+        {}
+        if preview_mode
+        else {g.course_item_id: g for g in GradeEntry.objects.filter(classroom=classroom, profile=profile)}
+    )
+    reading_map = (
+        {}
+        if preview_mode
+        else {r.course_item_id: r for r in ReadingLog.objects.filter(course_item__module__course=classroom.course, profile=profile)}
+    )
 
     modules_data = []
     total_items = 0
@@ -180,9 +185,11 @@ def classroom_detail(request, code):
         items_data = []
         for item in mod.items.all():
             if not staff_view:
-                if not item.is_visible or not item.is_profile_targeted(profile):
+                if not item.is_visible:
                     continue
-            unlocked, unmet = (True, []) if staff_view else check_item_unlocked(profile, item)
+                if not preview_mode and not item.is_profile_targeted(profile):
+                    continue
+            unlocked, unmet = (True, []) if (staff_view or preview_mode) else check_item_unlocked(profile, item)
             grade = grade_map.get(item.id)
             reading = reading_map.get(item.id)
             total_items += 1
@@ -208,6 +215,11 @@ def classroom_detail(request, code):
         'classroom': classroom,
         'staff_view': staff_view,
         'teacher_view': teacher_view,
+        'preview_mode': preview_mode,
+        'can_toggle_preview': real_staff_view,
+        'preview_enter_url': f'{request.path}?as_student=1',
+        'preview_exit_url': request.path,
+        'preview_source_label': f'Xem lớp "{classroom.name}" đúng như học sinh nhìn thấy (đã ẩn bài/chương tắt hiển thị và mã tham gia)',
         'modules_data': modules_data,
         'progress_pct': progress_pct,
         'total_items': total_items,

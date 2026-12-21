@@ -13,12 +13,18 @@
                     Đang dùng ở {{ entry.usage.classroom_count }} lớp
                 </div>
             </div>
-            <form action="{{ url('lms:item_add_from_library', course.id) }}" method="post">
-                {% csrf_token %}
-                <input type="hidden" name="resource_id" value="{{ entry.resource.id }}">
-                <input type="hidden" name="module_id" value="{{ module_id }}">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+ Gắn vào khóa</button>
-            </form>
+            <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                <a href="{{ url('lms:preview_resource', entry.resource.id) }}" target="_blank"
+                   class="lms-btn lms-btn-sm lms-btn-warning" title="Xem thử giao diện học sinh trước khi gắn vào khóa">
+                    <i class="fa fa-eye"></i> Xem thử
+                </a>
+                <form action="{{ url('lms:item_add_from_library', course.id) }}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="resource_id" value="{{ entry.resource.id }}">
+                    <input type="hidden" name="module_id" value="{{ module_id }}">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+ Gắn vào khóa</button>
+                </form>
+            </div>
         </div>
     {% endfor %}
 {% else %}

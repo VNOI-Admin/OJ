@@ -103,26 +103,40 @@ class DocPdfHandler(BaseResourceHandler):
         return version
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from django.urls import reverse
+        from lms.services.preview import resolve_player_preview_state
+
         profile = get_profile(request.user)
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
         reading_log = (
             ReadingLog.objects.filter(course_item=course_item, profile=profile).first()
-            if profile else None
+            if (profile and not preview_mode and getattr(course_item, 'pk', None)) else None
         )
+        if getattr(course_item, 'pk', None):
+            pdf_file_url = reverse('lms:secure_doc_pdf_file', args=[course_item.id, 'pdf'])
+            original_file_url = reverse('lms:secure_doc_pdf_file', args=[course_item.id, 'original'])
+        else:
+            pdf_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'pdf'])
+            original_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'original'])
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
             'classroom': course_item.classroom,
             'version': version,
             'reading_log': reading_log,
+            'pdf_file_url': pdf_file_url,
+            'original_file_url': original_file_url,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
-            'is_staff_view': bool(course_item.classroom and is_class_staff(request.user, course_item.classroom)),
             'handler': self,
             'enable_postmessage': False,
-            'enable_reading_heartbeat': bool(version and version.conversion_status == 'ready'),
+            'enable_reading_heartbeat': bool(not preview_mode and version and version.conversion_status == 'ready'),
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/doc_pdf.html', ctx)

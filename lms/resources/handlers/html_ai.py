@@ -109,37 +109,54 @@ class HtmlAiHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from django.urls import reverse
+        from lms.services.preview import resolve_player_preview_state
+
         profile = get_profile(request.user)
-        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
+        entry_file = (version.payload or {}).get('entry_file', 'index.html') if version else 'index.html'
 
         attempt_error = None
-        if not attempt and profile:
-            force_new = request.GET.get('new_attempt') == '1'
-            attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
+        if preview_mode:
+            attempt = None
+            past_attempts = []
+        else:
+            if not attempt and profile:
+                force_new = request.GET.get('new_attempt') == '1'
+                attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
+            past_attempts = (
+                course_item.attempts.filter(profile=profile).order_by('-attempt_number')[:10]
+                if profile else []
+            )
 
-        past_attempts = (
-            course_item.attempts.filter(profile=profile).order_by('-attempt_number')[:10]
-            if profile else []
-        )
+        if version:
+            if getattr(course_item, 'pk', None):
+                html_entry_url = reverse('lms:secure_html_ai_asset', args=[course_item.id, entry_file])
+            else:
+                html_entry_url = reverse('lms:preview_resource_html_asset', args=[course_item.resource_id, entry_file])
+        else:
+            html_entry_url = ''
 
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
             'classroom': course_item.classroom,
             'version': version,
-            'entry_file': (version.payload or {}).get('entry_file', 'index.html') if version else 'index.html',
+            'entry_file': entry_file,
+            'html_entry_url': html_entry_url,
             'attempt': attempt,
             'attempt_error': attempt_error,
             'past_attempts': past_attempts,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
-            'is_staff_view': staff_view,
             'handler': self,
             'enable_postmessage': True,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/html_ai.html', ctx)

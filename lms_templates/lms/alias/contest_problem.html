@@ -2,19 +2,20 @@
 
 {% block shell_content %}
     {# Contest problem switcher bar #}
+    {% set q_preview = '?as_student=1' if preview_mode else '' %}
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <a href="{{ url('lms:alias_entry', alias.alias_slug) }}" class="lms-btn lms-btn-sm">
+            <a href="{{ url('lms:alias_entry', alias.alias_slug) }}{{ q_preview }}" class="lms-btn lms-btn-sm">
                 <i class="fa fa-list"></i> Danh sách bài
             </a>
             {% for col in problem_cols %}
-                <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, col['problem'].code) }}"
+                <a href="{{ url('lms:alias_contest_problem', alias.alias_slug, col['problem'].code) }}{{ q_preview }}"
                    class="lms-btn lms-btn-sm {% if col['problem'].id == problem.id %}lms-btn-primary{% endif %}">
                     {{ col['label'] }}. {{ col['problem'].name|truncate(24) }}
                 </a>
             {% endfor %}
         </div>
-        {% if alias.show_scoreboard or is_staff_view %}
+        {% if not preview_mode and (alias.show_scoreboard or is_staff_view) %}
             <a href="{{ url('lms:alias_scoreboard', alias.alias_slug) }}" class="lms-btn lms-btn-sm">
                 <i class="fa fa-list-ol"></i> Bảng xếp hạng lớp
             </a>

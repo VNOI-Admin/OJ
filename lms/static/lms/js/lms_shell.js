@@ -75,7 +75,7 @@
         }
 
         // 3. Anti-Cheat listener (visibilitychange, window.blur, fullscreen exit)
-        if (cfg.antiCheatEnabled && cfg.antiCheatUrl && !cfg.isStaffView && !isLocked) {
+        if (cfg.antiCheatEnabled && cfg.antiCheatUrl && !cfg.isStaffView && !cfg.previewMode && !isLocked) {
             var lastEventMs = 0;
             function reportCheat(eventType, detail) {
                 if (isLocked) return;
@@ -124,15 +124,16 @@
             }
         }
 
-        // 4. Standardized postMessage bridge for HTML+JS AI iframe
-        if (cfg.enablePostMessage && cfg.attemptId && cfg.attemptToken) {
+        // 4. Standardized postMessage bridge for HTML+JS AI iframe (supports local simulation in Student Preview)
+        if (cfg.enablePostMessage && ((cfg.attemptId && cfg.attemptToken) || cfg.previewMode)) {
             var iframe = document.getElementById('lms-sandbox-iframe');
+            var effectiveToken = cfg.attemptToken || 'LMS_PREVIEW_SIMULATION';
             if (iframe) {
                 iframe.addEventListener('load', function () {
                     try {
                         iframe.contentWindow.postMessage({
                             type: 'CSOJ_LMS_INIT',
-                            attemptToken: cfg.attemptToken,
+                            attemptToken: effectiveToken,
                             maxScore: cfg.maxScore,
                             savedState: cfg.savedState || null
                         }, '*');
@@ -147,6 +148,18 @@
 
                 if (msg.type === 'CSOJ_LMS_SUBMIT') {
                     if (isLocked) return;
+                    if (cfg.previewMode) {
+                        var simMax = msg.maxScore || cfg.maxScore;
+                        setStatus('[Xem thử] Học sinh nộp: ' + msg.score + '/' + simMax + ' (không lưu DB)', 'success');
+                        try {
+                            iframe.contentWindow.postMessage({
+                                type: 'CSOJ_LMS_SUBMIT_ACK',
+                                ok: true,
+                                result: { score: msg.score, max_score: simMax, preview: true }
+                            }, '*');
+                        } catch (e) {}
+                        return;
+                    }
                     setStatus('Đang nộp kết quả...', 'warning');
                     postJson(cfg.submitUrl, {
                         attemptToken: cfg.attemptToken,
@@ -168,6 +181,12 @@
                         setStatus('Lỗi kết nối khi nộp bài', 'danger');
                     });
                 } else if (msg.type === 'CSOJ_LMS_PROGRESS' || msg.type === 'CSOJ_LMS_SAVE_STATE') {
+                    if (cfg.previewMode) {
+                        if (msg.progressPct != null) {
+                            setStatus('[Xem thử] Tiến độ: ' + msg.progressPct + '%', 'warning');
+                        }
+                        return;
+                    }
                     if (isLocked || !cfg.progressUrl) return;
                     postJson(cfg.progressUrl, {
                         attemptToken: cfg.attemptToken,

@@ -9,6 +9,9 @@
         </div>
     </div>
     <div style="display:flex; gap:8px;">
+        <a href="{{ url('lms:preview_quiz', quiz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-warning" target="_blank">
+            <i class="fa fa-eye"></i> Xem như học sinh
+        </a>
         <form method="post" style="display:inline;">
             {% csrf_token %}
             <input type="hidden" name="action" value="publish_to_library">

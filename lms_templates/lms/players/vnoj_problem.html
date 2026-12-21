@@ -14,6 +14,11 @@
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if can_toggle_preview and not preview_mode and preview_enter_url %}
+                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-sm lms-btn-warning" title="Xem bài tập này đúng như học sinh nhìn thấy">
+                    <i class="fa fa-eye"></i> Xem như học sinh
+                </a>
+            {% endif %}
             {% if grade_entry and grade_entry.final_score is not none %}
                 <span class="lms-badge lms-badge-success">
                     Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
@@ -50,7 +55,7 @@
     {% include "lms/partials/alias_config_drawer.html" %}
 
     {% if problem and alias %}
-        {% set submit_action_url = url('lms:alias_submit', alias.alias_slug) %}
+        {% set submit_action_url = '#' if (preview_mode or not alias.alias_slug) else url('lms:alias_submit', alias.alias_slug) %}
         {% include "lms/partials/alias_code_editor.html" %}
 
         <hr style="margin:18px 0;">

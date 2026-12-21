@@ -169,10 +169,24 @@ def alias_contest_problem(request, alias_slug, problem_code):
     time_limit = int(cfg.get('time_limit_minutes') or 0)
     attempt = _get_active_contest_attempt(course_item, profile)
 
-    if not staff_view and time_limit > 0:
+    from lms.services.preview import resolve_player_preview_state
+    pstate = resolve_player_preview_state(request, course_item)
+    preview_mode = pstate['preview_mode']
+
+    if not pstate['real_staff_view'] and time_limit > 0:
         if not attempt or attempt.status != 'in_progress':
             messages.warning(request, 'Bạn cần bấm "Bắt đầu làm bài" để mở đề thi có tính giờ.')
             return redirect('lms:alias_entry', alias_slug=alias.alias_slug)
+
+    if preview_mode:
+        attempt = None
+        alias_subs = []
+    else:
+        alias_subs = list(
+            AliasSubmission.objects.filter(alias=alias, profile=profile, problem=problem)
+            .select_related('submission', 'submission__language', 'problem', 'profile__user')
+            .order_by('-submitted_at', '-id')[:20]
+        ) if profile else []
 
     problem_cols = get_contest_problems_with_labels(contest)
     current_label = next((c['label'] for c in problem_cols if c['problem'].id == problem.id), problem.code)
@@ -184,20 +198,15 @@ def alias_contest_problem(request, alias_slug, problem_code):
     if not default_lang_key and languages:
         default_lang_key = languages[0].key
 
-    alias_subs = list(
-        AliasSubmission.objects.filter(alias=alias, profile=profile, problem=problem)
-        .select_related('submission', 'submission__language', 'problem', 'profile__user')
-        .order_by('-submitted_at', '-id')[:20]
-    ) if profile else []
     has_pending = any(a.submission.status in ('QU', 'P', 'G') for a in alias_subs)
 
     can_submit = (
-        (alias.allow_direct_submit and alias.is_active) or staff_view
+        (alias.allow_direct_submit and alias.is_active) or staff_view or preview_mode
     ) and (
-        staff_view or not attempt or attempt.status == 'in_progress' or time_limit == 0
+        staff_view or preview_mode or not attempt or attempt.status == 'in_progress' or time_limit == 0
     )
 
-    return render(request, 'lms/alias/contest_problem.html', {
+    ctx = {
         'title': f'{current_label}. {problem.name} — {course_item.display_title}',
         'nav_tab': ['lms'],
         'alias': alias,
@@ -218,12 +227,13 @@ def alias_contest_problem(request, alias_slug, problem_code):
         'alias_subs': alias_subs,
         'has_pending': has_pending,
         'can_submit': can_submit,
-        'is_staff_view': staff_view,
         'ace_url': getattr(settings, 'ACE_URL', '/static/vnoj/ace/1.4.14'),
         'show_problem_col': False,
         'show_student_col': False,
-        'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/?problem={problem.code}',
-    })
+        'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/?problem={problem.code}' if not preview_mode else '',
+    }
+    ctx.update(pstate)
+    return render(request, 'lms/alias/contest_problem.html', ctx)
 
 
 @login_required

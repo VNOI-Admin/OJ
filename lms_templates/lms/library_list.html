@@ -76,7 +76,10 @@
                                 Đang dùng ở {{ row.usage.classroom_count }} lớp, {{ row.usage.course_count }} khóa
                             </span>
                         </td>
-                        <td>
+                        <td style="white-space:nowrap;">
+                            <a href="{{ url('lms:preview_resource', row.resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem như học sinh">
+                                <i class="fa fa-eye"></i> Xem như HS
+                            </a>
                             <a href="{{ url('lms:library_detail', row.resource.id) }}" class="lms-btn lms-btn-sm">Chi tiết</a>
                         </td>
                     </tr>

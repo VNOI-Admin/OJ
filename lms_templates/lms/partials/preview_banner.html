@@ -1,0 +1,39 @@
+{% if preview_mode %}
+<div id="lms-student-preview-banner"
+     style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+            padding:10px 14px; margin-bottom:14px; border-radius:8px;
+            background:#fef3c7; border:2px solid #f59e0b; color:#78350f;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span class="lms-badge" style="background:#f59e0b; color:#ffffff; border-color:#d97706; font-weight:700;">
+            <i class="fa fa-eye"></i> CHẾ ĐỘ XEM NHƯ HỌC SINH
+        </span>
+        <strong>{{ preview_source_label or 'Đang hiển thị đúng giao diện thật của học sinh.' }}</strong>
+        <span style="font-size:0.88em;">(Thao tác nộp bài/lưu điểm chỉ mô phỏng, không ghi vào sổ điểm hay hàng đợi chấm.)</span>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+        {% if preview_exit_url %}
+            <a href="{{ preview_exit_url }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-sign-out"></i> Thoát xem như học sinh
+            </a>
+        {% endif %}
+    </div>
+</div>
+<script>
+window.lmsPreviewBlockSubmit = function (evt, customMsg) {
+    if (evt) evt.preventDefault();
+    var msg = customMsg || 'Đang ở chế độ Xem như học sinh: thao tác nộp bài chỉ mô phỏng để kiểm tra giao diện và không lưu vào cơ sở dữ liệu.';
+    var banner = document.getElementById('lms-preview-toast');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'lms-preview-toast';
+        banner.className = 'alert alert-info';
+        banner.style.marginTop = '10px';
+        var host = document.getElementById('lms-student-preview-banner');
+        if (host && host.parentNode) host.parentNode.insertBefore(banner, host.nextSibling);
+    }
+    banner.innerHTML = '<i class="fa fa-info-circle"></i> ' + msg;
+    banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return false;
+};
+</script>
+{% endif %}

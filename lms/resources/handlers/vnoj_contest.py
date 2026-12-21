@@ -100,56 +100,67 @@ class VnojContestHandler(BaseResourceHandler):
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
         from lms.models import AliasSubmission, Attempt, GradeEntry
-        from lms.permissions import get_profile, is_class_staff
+        from lms.permissions import get_profile
         from lms.services.grading import effective_item_config
         from lms.services.judge_alias import (
             _submission_raw_score,
             can_teacher_link_contest,
             ensure_judge_alias,
             get_contest_problems_with_labels,
+            resolve_course_item_target,
         )
-        from lms.services.shortcodes import render_shortcodes
+        from lms.services.preview import PreviewJudgeAlias, resolve_player_preview_state
+        from lms.services.shortcodes import render_lms_shortcodes
 
         profile = get_profile(request.user)
-        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom)) or (
-            course_item.classroom is None and request.user.is_authenticated and (
-                request.user.is_superuser
-                or course_item.module.course.owner_id == getattr(profile, 'id', None)
-            )
-        )
-        alias = ensure_judge_alias(course_item, created_by=profile)
-        if alias and not alias.is_active and not staff_view:
-            raise PermissionDenied('Alias kỳ thi này đang tạm tắt bởi giáo viên.')
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
+        staff_view = pstate['is_staff_view']
+        is_virtual = pstate['is_virtual_preview']
 
-        contest = alias.contest if alias else None
+        if is_virtual:
+            _tt, _pr, contest = resolve_course_item_target(course_item)
+            alias = PreviewJudgeAlias(course_item, target_type='contest', contest=contest) if contest else None
+        else:
+            alias = ensure_judge_alias(course_item, created_by=profile)
+            if alias and not alias.is_active and not pstate['real_staff_view']:
+                raise PermissionDenied('Alias kỳ thi này đang tạm tắt bởi giáo viên.')
+            contest = alias.contest if alias else None
+
         cfg = effective_item_config(course_item)
         time_limit = int(cfg.get('time_limit_minutes') or 0)
         max_attempts = int(cfg.get('max_attempts') or 0)
 
-        # Resolve active / latest attempt for student
-        if attempt is None and profile:
-            active = Attempt.objects.filter(
-                course_item=course_item, profile=profile, status='in_progress',
-            ).order_by('-started_at').first()
-            if active and active.is_expired_server_side(grace_seconds=5):
-                active.status = 'expired'
-                active.submitted_at = active.expires_at
-                active.save(update_fields=['status', 'submitted_at', 'updated_at'])
-                active = None
-            attempt = active or Attempt.objects.filter(
-                course_item=course_item, profile=profile,
-            ).order_by('-started_at').first()
+        if preview_mode:
+            attempt = None
+            needs_start = False
+            can_start_new = True
+            grade_entry = None
+            alias_subs = []
+        else:
+            if attempt is None and profile and not is_virtual:
+                active = Attempt.objects.filter(
+                    course_item=course_item, profile=profile, status='in_progress',
+                ).order_by('-started_at').first()
+                if active and active.is_expired_server_side(grace_seconds=5):
+                    active.status = 'expired'
+                    active.submitted_at = active.expires_at
+                    active.save(update_fields=['status', 'submitted_at', 'updated_at'])
+                    active = None
+                attempt = active or Attempt.objects.filter(
+                    course_item=course_item, profile=profile,
+                ).order_by('-started_at').first()
 
-        attempt_count = Attempt.objects.filter(course_item=course_item, profile=profile).count() if profile else 0
-        needs_start = bool(time_limit > 0 and (not attempt or attempt.status != 'in_progress'))
-        can_start_new = (max_attempts == 0) or (attempt_count < max_attempts)
+            attempt_count = Attempt.objects.filter(course_item=course_item, profile=profile).count() if (profile and not is_virtual) else 0
+            needs_start = bool(time_limit > 0 and (not attempt or attempt.status != 'in_progress'))
+            can_start_new = (max_attempts == 0) or (attempt_count < max_attempts)
+            grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if (profile and not is_virtual) else None
+            alias_subs = list(
+                AliasSubmission.objects.filter(alias=alias, profile=profile)
+                .select_related('submission', 'submission__language', 'problem', 'profile__user')
+                .order_by('-submitted_at', '-id')[:25]
+            ) if (alias and not is_virtual and profile) else []
 
-        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
-        alias_subs = list(
-            AliasSubmission.objects.filter(alias=alias, profile=profile)
-            .select_related('submission', 'submission__language', 'problem', 'profile__user')
-            .order_by('-submitted_at', '-id')[:25]
-        ) if (alias and profile) else []
         has_pending = any(a.submission.status in ('QU', 'P', 'G') for a in alias_subs)
 
         # Build per-problem summary for this student
@@ -179,7 +190,7 @@ class VnojContestHandler(BaseResourceHandler):
                 })
 
         all_alias_languages = list(Language.objects.filter(is_disabled=False).order_by('name')) if staff_view else []
-        instructions_html = render_shortcodes(course_item.instructions, request.user) if course_item.instructions else ''
+        instructions_html = render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom) if course_item.instructions else ''
 
         ctx = {
             'title': course_item.display_title,
@@ -199,13 +210,13 @@ class VnojContestHandler(BaseResourceHandler):
             'alias_subs': alias_subs,
             'has_pending': has_pending,
             'all_alias_languages': all_alias_languages,
-            'is_staff_view': staff_view,
             'can_link_target': bool(contest and can_teacher_link_contest(request.user, contest)),
             'handler': self,
             'show_problem_col': True,
             'show_student_col': False,
-            'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/' if alias else '',
+            'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/' if (alias and alias.alias_slug and not preview_mode) else '',
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/vnoj_contest.html', ctx)

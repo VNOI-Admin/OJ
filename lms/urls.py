@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, quiz
+from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, preview, quiz
 
 app_name = 'lms'
 
@@ -53,8 +53,14 @@ urlpatterns = [
     path('library/<int:resource_id>/archive/', library.library_archive, name='library_archive'),
     path('library/<int:resource_id>/delete/', library.library_delete, name='library_delete'),
 
-    # Player
+    # Player & Unified Student Preview
     path('play/<int:item_id>/', player.course_item_play, name='course_item_play'),
+    path('preview/item/<int:item_id>/', preview.preview_course_item, name='preview_course_item'),
+    path('preview/resource/<int:resource_id>/', preview.preview_resource, name='preview_resource'),
+    path('preview/resource/<int:resource_id>/html/<path:asset_path>', preview.preview_resource_html_asset, name='preview_resource_html_asset'),
+    path('preview/resource/<int:resource_id>/doc/<str:kind>/', preview.preview_resource_doc_file, name='preview_resource_doc_file'),
+    path('preview/quiz/<int:quiz_id>/', preview.preview_quiz, name='preview_quiz'),
+    path('preview/csoj/<str:kind>/<str:code>/', preview.preview_csoj_target, name='preview_csoj_target'),
 
     # LMS Judge Alias (independent Problem/Contest access & direct submit without touching CSOJ core)
     path('a/<slug:alias_slug>/', alias.alias_entry, name='alias_entry'),

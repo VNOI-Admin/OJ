@@ -14,6 +14,9 @@
             <i class="fa fa-plus"></i> Thêm nội dung
         </button>
         {% if classroom %}
+            <a href="{{ url('lms:classroom_detail', classroom.code) }}?as_student=1" class="lms-btn lms-btn-warning" target="_blank" title="Xem lớp học đúng như học sinh nhìn thấy">
+                <i class="fa fa-eye"></i> Xem như HS
+            </a>
             <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">Xem lớp học</a>
         {% else %}
             <a href="{{ url('lms:blueprint_list') }}" class="lms-btn">Danh sách khóa mẫu</a>
@@ -92,6 +95,11 @@
                                     </div>
                                 </div>
                                 <div style="display:flex; gap:4px; flex-shrink:0;">
+                                    <a href="{{ url('lms:preview_course_item', row.item.id) }}?next={{ request.path }}"
+                                       class="lms-btn lms-btn-sm lms-btn-warning" target="_blank"
+                                       title="Xem trước bài học này với giao diện học sinh">
+                                        <i class="fa fa-graduation-cap"></i> Xem như HS
+                                    </a>
                                     <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
                                             hx-get="{{ url('lms:item_config_panel', row.item.id) }}"
                                             hx-target="#lms-slide-panel-body"

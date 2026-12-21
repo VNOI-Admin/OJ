@@ -52,7 +52,8 @@
         {% endif %}
 
         {% if can_submit %}
-            <form id="lms-alias-submit-form" action="{{ submit_action_url }}" method="post" class="lms-form">
+            <form id="lms-alias-submit-form" action="{{ '#' if preview_mode else submit_action_url }}" method="post" class="lms-form"
+                  {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem như học sinh: trình soạn code và nộp bài hoạt động bình thường, không gửi code lên máy chấm CSOJ.');"{% endif %}>
                 {% csrf_token %}
                 <input type="hidden" name="problem_code" value="{{ problem.code }}">
 

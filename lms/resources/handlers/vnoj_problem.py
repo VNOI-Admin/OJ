@@ -96,27 +96,35 @@ class VnojProblemHandler(BaseResourceHandler):
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
         from lms.models import AliasSubmission, GradeEntry
-        from lms.permissions import get_profile, is_class_staff
+        from lms.permissions import get_profile
         from lms.services.judge_alias import (
             can_teacher_link_problem,
             ensure_judge_alias,
             get_alias_languages,
             problem_has_test_data,
+            resolve_course_item_target,
         )
+        from lms.services.preview import PreviewJudgeAlias, resolve_player_preview_state
 
         profile = get_profile(request.user)
-        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom)) or (
-            course_item.classroom is None and request.user.is_authenticated and (
-                request.user.is_superuser
-                or course_item.module.course.owner_id == getattr(profile, 'id', None)
-            )
-        )
-        alias = ensure_judge_alias(course_item, created_by=profile)
-        if alias and not alias.is_active and not staff_view:
-            raise PermissionDenied('Alias bài tập này đang tạm tắt bởi giáo viên.')
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
+        staff_view = pstate['is_staff_view']
+        is_virtual = pstate['is_virtual_preview']
 
-        problem = alias.problem if alias else None
-        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
+        if is_virtual:
+            _tt, problem, _ct = resolve_course_item_target(course_item)
+            alias = PreviewJudgeAlias(course_item, target_type='problem', problem=problem) if problem else None
+        else:
+            alias = ensure_judge_alias(course_item, created_by=profile)
+            if alias and not alias.is_active and not pstate['real_staff_view']:
+                raise PermissionDenied('Alias bài tập này đang tạm tắt bởi giáo viên.')
+            problem = alias.problem if alias else None
+
+        grade_entry = (
+            GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
+            if (profile and not is_virtual and not preview_mode) else None
+        )
 
         languages = get_alias_languages(alias, problem) if (alias and problem) else []
         all_alias_languages = list(Language.objects.filter(is_disabled=False).order_by('name')) if staff_view else []
@@ -130,9 +138,9 @@ class VnojProblemHandler(BaseResourceHandler):
             AliasSubmission.objects.filter(alias=alias, profile=profile)
             .select_related('submission', 'submission__language', 'problem', 'profile__user')
             .order_by('-submitted_at', '-id')[:20]
-        ) if (alias and profile) else []
+        ) if (alias and not is_virtual and not preview_mode and profile) else []
         has_pending = any(a.submission.status in ('QU', 'P', 'G') for a in alias_subs)
-        can_submit = bool(alias and problem and ((alias.is_active and alias.allow_direct_submit) or staff_view))
+        can_submit = bool(alias and problem and ((alias.is_active and alias.allow_direct_submit) or staff_view or preview_mode))
 
         ctx = {
             'title': course_item.display_title,
@@ -149,14 +157,14 @@ class VnojProblemHandler(BaseResourceHandler):
             'alias_subs': alias_subs,
             'has_pending': has_pending,
             'can_submit': can_submit,
-            'is_staff_view': staff_view,
             'can_link_target': bool(problem and can_teacher_link_problem(request.user, problem)),
             'handler': self,
             'ace_url': getattr(settings, 'ACE_URL', '/static/vnoj/ace/1.4.14'),
             'show_problem_col': False,
             'show_student_col': False,
-            'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/' if alias else '',
+            'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/' if (alias and alias.alias_slug and not preview_mode) else '',
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/vnoj_problem.html', ctx)

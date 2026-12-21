@@ -24,14 +24,17 @@
 
     {% if attempt_error %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
-    {% elif attempt and attempt.status == 'in_progress' %}
+    {% elif (attempt and attempt.status == 'in_progress') or quiz_preview_active %}
         <!-- Active Student Quiz Form (Zero answer keys ever sent to client!) -->
         <div class="lms-muted" style="margin-bottom:10px; display:flex; justify-content:space-between;">
-            <span>Tổng điểm đề: <strong>{{ client_snapshot.total_points }}</strong> · Đáp án được tự động lưu nháp.</span>
-            <span id="quiz-autosave-status" class="lms-badge">Đã sẵn sàng</span>
+            <span>Tổng điểm đề: <strong>{{ client_snapshot.total_points }}</strong> · {% if preview_mode %}Chế độ xem thử giao diện học sinh (không lưu nháp/điểm).{% else %}Đáp án được tự động lưu nháp.{% endif %}</span>
+            <span id="quiz-autosave-status" class="lms-badge">{% if preview_mode %}Xem trước{% else %}Đã sẵn sàng{% endif %}</span>
         </div>
 
-        <form id="lms-quiz-form" action="{{ url('lms:quiz_submit', attempt.id) }}" method="post" enctype="multipart/form-data">
+        <form id="lms-quiz-form"
+              action="{% if preview_mode %}#{% else %}{{ url('lms:quiz_submit', attempt.id) }}{% endif %}"
+              method="post" enctype="multipart/form-data"
+              {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');"{% endif %}>
             {% csrf_token %}
             {% for q in client_snapshot.questions %}
                 {% set qid = q.question_id|string %}
@@ -85,7 +88,7 @@
                 </div>
             {% endfor %}
 
-            <button type="submit" class="lms-btn lms-btn-primary" onclick="return confirm('Xác nhận nộp bài kiểm tra?');">
+            <button type="submit" class="lms-btn lms-btn-primary" {% if not preview_mode %}onclick="return confirm('Xác nhận nộp bài kiểm tra?');"{% endif %}>
                 <i class="fa fa-paper-plane"></i> Nộp bài kiểm tra
             </button>
         </form>

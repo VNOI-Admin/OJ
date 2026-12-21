@@ -60,20 +60,28 @@ class AssignmentHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.preview import resolve_player_preview_state
+
         profile = get_profile(request.user)
+        pstate = resolve_player_preview_state(request, course_item)
+        preview_mode = pstate['preview_mode']
+        staff_view = pstate['is_staff_view']
+        is_real_item = bool(getattr(course_item, 'pk', None))
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
-        staff_view = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
 
         prompt_body = (version.payload or {}).get('prompt_body', '') if version else ''
         my_attempts = (
             list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
-            if profile else []
+            if (profile and is_real_item and not preview_mode) else []
         )
-        grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first() if profile else None
+        grade_entry = (
+            GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
+            if (profile and is_real_item and not preview_mode) else None
+        )
 
         all_submissions = []
-        if staff_view:
+        if staff_view and is_real_item:
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
                 .select_related('profile__user')
@@ -92,11 +100,11 @@ class AssignmentHandler(BaseResourceHandler):
             'latest_attempt': my_attempts[0] if my_attempts else None,
             'grade_entry': grade_entry,
             'all_submissions': all_submissions,
-            'is_staff_view': staff_view,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)
         return render(request, 'lms/players/assignment.html', ctx)
