@@ -9,6 +9,16 @@ from judge.utils.problem_data_storage import ProblemDataStorage, StorageManager,
 __all__ = ['ProblemDataStorage', 'StorageManager']
 
 
+DEFAULT_CPP_CHECKER_LANG = 'CPP20'
+
+
+def get_cpp_checker_languages():
+    from judge.models import Language
+
+    return list(Language.objects.filter(common_name='C++', is_disabled=False, key__regex=r'^CPP[0-9]+$')
+                .order_by('key').values_list('key', flat=True))
+
+
 class ProblemDataError(Exception):
     def __init__(self, message):
         super(ProblemDataError, self).__init__(message)
@@ -118,7 +128,7 @@ class ProblemDataCompiler(object):
                 init['interactive'] = {
                     'files': file_name,
                     'type': 'testlib',  # Assume that we only use testlib interactor
-                    'lang': 'CPP20',
+                    'lang': grader_args.get('lang', DEFAULT_CPP_CHECKER_LANG),
                 }
                 return
 
