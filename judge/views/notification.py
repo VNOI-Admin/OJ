@@ -12,6 +12,7 @@ from judge.utils.views import TitleMixin, paginate_query_context
 __all__ = ['NotificationList', 'NotificationAjax', 'NotificationMarkRead']
 
 STATUS_CHOICES = ('all', 'unread', 'read')
+DROPDOWN_SIZE = 5
 
 
 class NotificationMixin(LoginRequiredMixin):
@@ -53,18 +54,10 @@ class NotificationList(NotificationMixin, TitleMixin, ListView):
 
 
 class NotificationAjax(NotificationMixin, View):
-    """Recent notifications for the navbar dropdown."""
-
     def get(self, request, *args, **kwargs):
-        notifications = list(self.filtered_queryset()[:10])
-        data = [{
-            'id': n.id,
-            'title': n.title,
-            'body': n.body,
-            'url': n.url,
-            'read': n.read,
-            'time': n.time.isoformat(),
-        } for n in notifications]
+        data = list(self.filtered_queryset().values('id', 'title', 'body', 'url', 'read', 'time')[:DROPDOWN_SIZE])
+        for n in data:
+            n['time'] = n['time'].isoformat()
         return JsonResponse({
             'notifications': data,
             'unread_count': request.profile.unread_notification_count,
@@ -79,6 +72,12 @@ class NotificationMarkRead(LoginRequiredMixin, View):
         queryset = Notification.objects.filter(recipient=profile)
         if request.POST.get('all') == '1':
             queryset.filter(read=False).update(read=True)
+        elif 'ids' in request.POST:
+            try:
+                ids = [int(i) for i in request.POST.getlist('ids')]
+            except ValueError:
+                return JsonResponse({'error': 'invalid id'}, status=400)
+            queryset.filter(id__in=ids, read=False).update(read=True)
         else:
             try:
                 notification_id = int(request.POST.get('id'))

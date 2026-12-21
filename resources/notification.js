@@ -54,6 +54,9 @@ $(function () {
                 $item.remove();
                 setBadge(data.unread_count);
                 cfg.clearCache();
+                if ($items.children().length === 0) {
+                    $empty.removeClass('hidden');
+                }
             });
         });
         return $item;
@@ -62,14 +65,10 @@ $(function () {
     function renderPanel(data) {
         setBadge(data.unread_count);
         $items.empty();
-        if (data.notifications.length === 0) {
-            $empty.removeClass('hidden');
-        } else {
-            $empty.addClass('hidden');
-            data.notifications.forEach(function (n) {
-                $items.append(renderItem(n));
-            });
-        }
+        data.notifications.forEach(function (n) {
+            $items.append(renderItem(n));
+        });
+        $empty.toggleClass('hidden', data.notifications.length > 0);
     }
 
     function loadPanel() {
@@ -84,12 +83,14 @@ $(function () {
         });
     }
 
-    function markAllRead() {
-        $.post(cfg.markReadUrl, {all: '1'}, function (data) {
-            setBadge(data.unread_count);
-            $items.empty();
-            $empty.removeClass('hidden');
+    function markShownRead() {
+        var ids = $items.children().map(function () {
+            return $(this).attr('data-id');
+        }).get();
+        if (ids.length === 0) return;
+        $.post(cfg.markReadUrl, $.param({ids: ids}, true), function () {
             cfg.clearCache();
+            loadPanel();
         });
     }
 
@@ -117,7 +118,7 @@ $(function () {
     $nav.find('.notification-mark-all').on('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        markAllRead();
+        markShownRead();
     });
 
     $(document).on('click', '.banner-open-notifications', function (e) {
