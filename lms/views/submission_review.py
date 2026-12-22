@@ -234,8 +234,9 @@ def assignment_grade_split(request, attempt_id):
                 return redirect('lms:assignment_grade_split', attempt_id=target_next.id)
         return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
 
-    peer_cfg = PeerReviewConfig.objects.filter(course_item=course_item).select_related('rubric').first()
-    rubric_matrix = build_rubric_matrix(peer_cfg.rubric) if (peer_cfg and peer_cfg.rubric_id) else None
+    from lms.resources.handlers.english_speaking import resolve_speaking_rubric
+    attached_rubric = resolve_speaking_rubric(course_item=course_item, resource=course_item.resource)
+    rubric_matrix = build_rubric_matrix(attached_rubric) if attached_rubric else None
     peer_reviews = list(
         PeerReviewAssignment.objects.filter(submission_attempt=attempt, status='completed')
         .select_related('reviewer__user')

@@ -178,8 +178,39 @@
             <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> Nộp bài</button>
         </form>
 
-    {# === 6. ENGLISH SPEAKING (QR OPEN ACCESS: MIC/GAIN/NOISE + FULLSCREEN + DRAW + OUTLINE + RECORD + ANTI-DOWNLOAD) === #}
+    {# === 6. ENGLISH SPEAKING (QR OPEN ACCESS: 4 MODES + OUTLINE + INSTANT PLAYBACK) === #}
     {% elif handler_code == 'english_speaking' %}
+        {% if speaking_mode == 'external_upload' %}
+            <div class="lms-card">
+                <h4 style="margin-top:0;"><i class="fa fa-upload" style="color:#e11d48;"></i> Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)</h4>
+                {% if prompts %}
+                    {% if prompts|length > 1 %}
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                            {% for p in prompts %}
+                                {% set pcode = p.get('code') or ('DE%02d'|format(loop.index)) %}
+                                <button type="button" class="lms-btn lms-btn-sm {% if loop.first %}lms-btn-primary{% endif %} js-oext-btn"
+                                        onclick="var h=document.getElementById('oext-code'); if(h) h.value='{{ pcode|e }}'; document.querySelectorAll('.js-oext-btn').forEach(function(b){b.classList.remove('lms-btn-primary');}); this.classList.add('lms-btn-primary'); document.querySelectorAll('.js-oext-card').forEach(function(c){c.style.display=(c.getAttribute('data-idx')==='{{ loop.index0 }}')?'block':'none';});">
+                                    <code>{{ pcode }}</code> · {{ p.title }}
+                                </button>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% for p in prompts %}
+                        <div class="lms-spk-prompt-card js-oext-card" data-idx="{{ loop.index0 }}" style="{% if not loop.first %}display:none;{% endif %} padding:14px;">
+                            <h4 style="margin:0 0 6px 0;">{{ p.title }}</h4>
+                            <div style="white-space:pre-line;">{{ p.body }}</div>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+                <form action="{{ open_speaking_external_url }}" method="post" enctype="multipart/form-data" class="lms-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="prompt_code" id="oext-code" value="{{ (prompts[0].get('code') or 'DE01') if prompts else 'DE01' }}">
+                    <p><label>Dàn ý (Outline — tùy chọn):</label><textarea name="outline_text" rows="3" placeholder="Ghi nhanh dàn ý bài nói..."></textarea></p>
+                    <p><label>Chọn tệp ghi âm (.mp3, .m4a, .wav, .ogg, .webm):</label><input type="file" name="audio_file" accept=".mp3,.m4a,.wav,.ogg,.webm,.aac,audio/*" required></p>
+                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-paper-plane"></i> Nộp tệp ghi âm</button>
+                </form>
+            </div>
+        {% else %}
         <div id="lms-spk-stage" class="lms-spk-stage" oncontextmenu="return false;">
             <div class="lms-spk-inner">
                 <div id="spk-step-setup">
@@ -220,14 +251,15 @@
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled><i class="fa fa-circle"></i> Ghi âm thử</button>
                                 <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;"><i class="fa fa-play"></i> Nghe lại bản thử</button>
+                                <button type="button" id="spk-btn-test-stop" class="lms-btn lms-btn-sm" style="display:none;"><i class="fa fa-stop"></i> Dừng</button>
                             </div>
                             <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
-                            <audio id="spk-test-audio" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
+                            <audio id="spk-test-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
                         </div>
                     </div>
                     <div style="margin-top:14px; text-align:center;">
                         <button type="button" id="spk-btn-start-exam" class="lms-btn lms-btn-danger" disabled style="font-size:1.1em; padding:11px 26px !important;">
-                            <i class="fa fa-play-circle"></i> Bắt đầu thi Nói (Toàn màn hình)
+                            <i class="fa fa-play-circle"></i> {% if speaking_mode == 'choose_code' %}Vào Chọn Mã đề (Toàn màn hình){% else %}Vào Bốc thăm / Thi Nói (Toàn màn hình){% endif %}
                         </button>
                     </div>
                 </div>
@@ -237,6 +269,22 @@
                     <div id="spk-draw-spinner" style="font-size:1.3em; font-weight:700; margin:14px 0; color:#38bdf8;">Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...</div>
                     <button type="button" id="spk-btn-draw" class="lms-btn lms-btn-primary" style="font-size:1.2em; padding:14px 32px !important;">
                         <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY
+                    </button>
+                </div>
+
+                <div id="spk-step-choose" style="display:none; text-align:center; padding:20px 10px;">
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Chọn Mã đề thi Nói</span>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; max-width:720px; margin:14px auto;">
+                        {% for ac in available_codes %}
+                            <button type="button" class="lms-btn js-ospk-code-card" data-code="{{ ac['code'] }}"
+                                    style="padding:16px 10px !important; font-size:1.1em; font-weight:800; border:2px solid #475569; background:#1e293b; color:#f8fafc; border-radius:10px;">
+                                {{ ac['code'] }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                    <div id="ospk-choose-msg" style="min-height:22px; color:#fbbf24; font-weight:600; margin-bottom:10px;"></div>
+                    <button type="button" id="ospk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.12em; padding:12px 28px !important;">
+                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ
                     </button>
                 </div>
 
@@ -277,6 +325,7 @@
                         <audio id="spk-final-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
                         <div style="display:flex; align-items:center; gap:10px;">
                             <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Nghe lại</button>
+                            <button type="button" id="spk-btn-final-stop" class="lms-btn lms-btn-sm"><i class="fa fa-stop"></i> Dừng</button>
                             <div style="flex:1; height:10px; background:#334155; border-radius:999px; overflow:hidden;"><div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8;"></div></div>
                             <span id="spk-final-time" style="font-family:monospace;">00:00 / 00:00</span>
                         </div>
@@ -287,6 +336,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
 
     {# === 7. ENGLISH MULTI-PART LISTENING (QR OPEN ACCESS) === #}
     {% elif handler_code == 'english_listening' %}
@@ -441,36 +491,30 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('pdf-zoom-out').addEventListener('click', function () { scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum); });
 })();
 </script>
-{% elif handler_code == 'english_speaking' %}
-<script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222h"></script>
+{% elif handler_code == 'english_speaking' and speaking_mode != 'external_upload' %}
+<script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222i"></script>
 <script type="application/json" id="open-speaking-cfg">{{ open_speaking_cfg_json|safe }}</script>
 <script>
 (function () {
     var cfg = JSON.parse((document.getElementById('open-speaking-cfg') || {}).textContent || '{}');
     var csrf = document.getElementById('lms-shell-csrf').value;
     var stage = document.getElementById('lms-spk-stage');
+    if (!stage || !window.CsojAudioEngine) return;
     var engine = new window.CsojAudioEngine();
-    var testBlobUrl = '', lastBlob = null, lastDur = 0, countdownTimer = null;
+    var testBlobUrl = '', lastBlob = null, lastDur = 0, countdownTimer = null, selCode = '';
     var currentPrompt = cfg.drawn_prompt || null;
     var outlineInp = document.getElementById('spk-outline-input');
     var outlineWc = document.getElementById('spk-outline-wc');
 
     if (outlineInp) {
         if (cfg.outline_text) outlineInp.value = cfg.outline_text;
-        var updWc = function () {
-            var t = (outlineInp.value || '').trim();
-            if (outlineWc) outlineWc.textContent = (t ? t.split(/\s+/).length : 0) + ' từ';
-        };
-        outlineInp.addEventListener('input', updWc);
-        updWc();
+        var updWc = function () { var t = (outlineInp.value || '').trim(); if (outlineWc) outlineWc.textContent = (t ? t.split(/\s+/).length : 0) + ' từ'; };
+        outlineInp.addEventListener('input', updWc); updWc();
     }
     var env = engine.checkEnvironment();
-    if (!env.ok) {
-        var w = document.getElementById('spk-env-warn');
-        if (w) { w.textContent = env.reasons.join(' '); w.style.display = 'block'; }
-    }
+    if (!env.ok) { var w = document.getElementById('spk-env-warn'); if (w) { w.textContent = env.reasons.join(' '); w.style.display = 'block'; } }
     function showStep(id) {
-        ['spk-step-setup', 'spk-step-draw', 'spk-step-active', 'spk-step-review'].forEach(function (k) {
+        ['spk-step-setup', 'spk-step-draw', 'spk-step-choose', 'spk-step-active', 'spk-step-review'].forEach(function (k) {
             var el = document.getElementById(k); if (el) el.style.display = (k === id) ? 'block' : 'none';
         });
     }
@@ -496,38 +540,58 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('spk-btn-mic').addEventListener('click', function () { initMic(micSel ? micSel.value : ''); });
     if (micSel) micSel.addEventListener('change', function () { initMic(micSel.value); });
 
-    var tRec = document.getElementById('spk-btn-test-rec'), tPlay = document.getElementById('spk-btn-test-play'), tAu = document.getElementById('spk-test-audio'), tTm = null;
+    var tRec = document.getElementById('spk-btn-test-rec'), tPlay = document.getElementById('spk-btn-test-play'), tStop = document.getElementById('spk-btn-test-stop'), tAu = document.getElementById('spk-test-audio'), tTm = null;
+    function stopTestAu() { tAu.pause(); try { tAu.currentTime = 0; } catch (e) {} tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; }
     tRec.addEventListener('click', function () {
-        engine.resumeAudioContext();
+        stopTestAu(); engine.resumeAudioContext();
         if (engine.isRecording()) { clearTimeout(tTm); engine.stopRecording(); return; }
         engine.startRecording(function (res) {
             clearTimeout(tTm); if (testBlobUrl) URL.revokeObjectURL(testBlobUrl); testBlobUrl = URL.createObjectURL(res.blob);
-            tAu.src = testBlobUrl; tRec.innerHTML = '<i class="fa fa-circle"></i> Ghi thử lại'; tPlay.style.display = 'inline-flex'; tPlay.disabled = false;
-            document.getElementById('spk-test-status').textContent = 'Đã ghi thử (' + res.durationSec + 's).';
+            window.csojPrepareAudioPlayback(tAu, testBlobUrl, res.durationSec, function () {
+                tRec.innerHTML = '<i class="fa fa-circle"></i> Ghi thử lại'; tPlay.style.display = 'inline-flex'; tPlay.disabled = false; tStop.style.display = 'inline-flex';
+                document.getElementById('spk-test-status').textContent = 'Đã ghi thử (' + res.durationSec + 's).';
+            });
         });
         tRec.innerHTML = '<i class="fa fa-stop"></i> Dừng';
         tTm = setTimeout(function () { if (engine.isRecording()) engine.stopRecording(); }, 10000);
     });
-    tPlay.addEventListener('click', function () { if (tAu.paused) { tAu.play(); tPlay.textContent = 'Tạm dừng'; } else { tAu.pause(); tPlay.textContent = 'Nghe lại bản thử'; } });
+    tPlay.addEventListener('click', function () { if (tAu.paused) { tAu.play().catch(function () {}); tPlay.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { tAu.pause(); tPlay.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } });
+    tStop.addEventListener('click', stopTestAu);
+    tAu.addEventListener('ended', function () { tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; });
+
+    function callOpenDraw(codeVal) {
+        fetch(cfg.draw_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ code: codeVal || '' }) })
+            .then(function (r) { return r.json(); }).then(function (d) {
+                if (!d.ok) { alert(d.error || 'Lỗi chọn đề'); return; }
+                currentPrompt = d.drawn_prompt;
+                beginPrep(d.drawn_prompt, d.prep_seconds, d.speak_seconds);
+            });
+    }
 
     document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
-        engine.resumeAudioContext();
+        stopTestAu(); engine.resumeAudioContext();
         if (stage.requestFullscreen) stage.requestFullscreen().catch(function () {});
         else if (stage.webkitRequestFullscreen) { try { stage.webkitRequestFullscreen(); } catch (e) {} }
         stage.classList.add('is-fs');
-        if (currentPrompt && cfg.has_audio) { showStep('spk-step-review'); setupPlayback(cfg.audio_url); return; }
+        if (currentPrompt && cfg.has_audio) { showStep('spk-step-review'); setupPlayback(cfg.audio_url, cfg.duration_sec); return; }
         if (currentPrompt) beginPrep(currentPrompt, cfg.prep_seconds, cfg.speak_seconds);
+        else if (cfg.speaking_mode === 'choose_code') showStep('spk-step-choose');
+        else if (cfg.speaking_mode === 'fixed') callOpenDraw('');
         else showStep('spk-step-draw');
     });
 
-    document.getElementById('spk-btn-draw').addEventListener('click', function () {
-        engine.resumeAudioContext(); this.disabled = true;
-        fetch(cfg.draw_url, { method: 'POST', headers: { 'X-CSRFToken': csrf } }).then(function (r) { return r.json(); }).then(function (d) {
-            if (!d.ok) { alert(d.error || 'Lỗi bốc thăm'); return; }
-            currentPrompt = d.drawn_prompt;
-            beginPrep(d.drawn_prompt, d.prep_seconds, d.speak_seconds);
+    document.getElementById('spk-btn-draw').addEventListener('click', function () { this.disabled = true; callOpenDraw(''); });
+    var cfBtn = document.getElementById('ospk-btn-confirm-code'), cmEl = document.getElementById('ospk-choose-msg');
+    document.querySelectorAll('.js-ospk-code-card').forEach(function (c) {
+        c.addEventListener('click', function () {
+            document.querySelectorAll('.js-ospk-code-card').forEach(function (o) { o.style.borderColor = '#475569'; o.style.background = '#1e293b'; });
+            c.style.borderColor = '#38bdf8'; c.style.background = '#0369a1';
+            selCode = c.getAttribute('data-code') || '';
+            if (cmEl) cmEl.textContent = 'Đã chọn Mã đề: ' + selCode;
+            if (cfBtn) cfBtn.disabled = false;
         });
     });
+    if (cfBtn) cfBtn.addEventListener('click', function () { if (selCode) { this.disabled = true; callOpenDraw(selCode); } });
 
     function runCd(sec, warn, done) {
         clearInterval(countdownTimer);
@@ -542,7 +606,7 @@ document.addEventListener('DOMContentLoaded', function () {
         upd(); countdownTimer = setInterval(upd, 200);
     }
     function beginPrep(p, prepS, spkS) {
-        document.getElementById('spk-prompt-title').textContent = p.title || '';
+        document.getElementById('spk-prompt-title').textContent = (p.code ? '[' + p.code + '] ' : '') + (p.title || '');
         document.getElementById('spk-prompt-body').textContent = p.body || '';
         var ul = document.getElementById('spk-prompt-cues'); ul.innerHTML = '';
         (p.cue_points || []).forEach(function (c) { var li = document.createElement('li'); li.textContent = c; ul.appendChild(li); });
@@ -566,15 +630,18 @@ document.addEventListener('DOMContentLoaded', function () {
         stopBtn.onclick = endRec;
         runCd(spkS, Math.min(cfg.warn_seconds || 15, spkS), endRec);
     }
-    function setupPlayback(url) {
+    function setupPlayback(url, knownDur) {
         document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#4ade80;">✓ Đã lưu bản ghi âm!</span>';
         document.getElementById('spk-btn-submit-final').disabled = false;
         if (!cfg.allow_playback) return;
         document.getElementById('spk-playback-box').style.display = 'block';
-        var au = document.getElementById('spk-final-audio'), pb = document.getElementById('spk-btn-final-play'), pr = document.getElementById('spk-final-prog'), tm = document.getElementById('spk-final-time');
-        au.src = url;
-        au.ontimeupdate = function () { var d = isFinite(au.duration) ? au.duration : lastDur; if (d > 0) pr.style.width = ((au.currentTime / d) * 100).toFixed(1) + '%'; tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(d); };
-        pb.onclick = function () { if (au.paused) { au.play(); pb.textContent = 'Tạm dừng'; } else { au.pause(); pb.textContent = 'Nghe lại'; } };
+        var au = document.getElementById('spk-final-audio'), pb = document.getElementById('spk-btn-final-play'), sb = document.getElementById('spk-btn-final-stop'), pr = document.getElementById('spk-final-prog'), tm = document.getElementById('spk-final-time');
+        var kd = knownDur || lastDur || 0;
+        au.ontimeupdate = function () { var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : kd; if (d > 0) pr.style.width = ((au.currentTime / d) * 100).toFixed(1) + '%'; tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(d); };
+        au.onended = function () { pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+        window.csojPrepareAudioPlayback(au, url, kd, function (d) { if (d > 0) kd = d; tm.textContent = '00:00 / ' + fmtTime(kd); });
+        pb.onclick = function () { if (au.paused) { au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } };
+        sb.onclick = function () { au.pause(); try { au.currentTime = 0; } catch (e) {} pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
     }
     function doUpload(blob, dur) {
         showStep('spk-step-review');
@@ -587,7 +654,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fd.append('dsp_gain', String(engine.gainValue));
         fd.append('dsp_noise_filter', engine.noiseFilterOn ? '1' : '0');
         fetch(cfg.upload_url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: fd }).then(function (r) { return r.json(); }).then(function (d) {
-            if (d.ok) setupPlayback(d.audio_url);
+            if (d.ok) setupPlayback(URL.createObjectURL(blob), dur);
             else { document.getElementById('spk-upload-msg').textContent = 'Lỗi: ' + (d.error || ''); document.getElementById('spk-retry-wrap').style.display = 'block'; }
         }).catch(function () { document.getElementById('spk-upload-msg').textContent = 'Lỗi mạng — bấm Thử tải lại.'; document.getElementById('spk-retry-wrap').style.display = 'block'; });
     }

@@ -92,52 +92,90 @@
                     {% endfor %}
                 </div>
             </div>
-            <audio id="rv-spk-audio-{{ pv['attempt_id'] }}" src="{{ pv['audio_url'] }}" preload="metadata" controlsList="nodownload" style="display:none;"></audio>
-            <div style="display:flex; align-items:center; gap:10px;">
+            <audio id="rv-spk-audio-{{ pv['attempt_id'] }}" preload="auto" controlsList="nodownload" style="display:none;"></audio>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="lms-btn lms-btn-primary" id="rv-spk-play-{{ pv['attempt_id'] }}"
-                        onclick="lmsToggleReviewAudio('{{ pv['attempt_id'] }}')">
-                    <i class="fa fa-play"></i> Nghe bài nói
+                        onclick="lmsToggleReviewAudio('{{ pv['attempt_id'] }}')" disabled>
+                    <i class="fa fa-spinner fa-spin"></i> Đang nạp âm thanh...
                 </button>
-                <input type="range" id="rv-spk-seek-{{ pv['attempt_id'] }}" min="0" max="100" value="0" step="0.1" style="flex:1; cursor:pointer;">
+                <button type="button" class="lms-btn lms-btn-sm" id="rv-spk-stop-{{ pv['attempt_id'] }}"
+                        onclick="lmsStopReviewAudio('{{ pv['attempt_id'] }}')" title="Dừng và tua về đầu">
+                    <i class="fa fa-stop"></i> Dừng
+                </button>
+                <input type="range" id="rv-spk-seek-{{ pv['attempt_id'] }}" min="0" max="100" value="0" step="0.1" style="flex:1; min-width:130px; cursor:pointer;">
                 <span id="rv-spk-time-{{ pv['attempt_id'] }}" style="font-family:monospace; font-size:0.9em; white-space:nowrap;">00:00 / 00:00</span>
             </div>
         </div>
+        <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222i"></script>
         <script>
         (function () {
             var id = "{{ pv['attempt_id'] }}";
+            var audioUrl = "{{ pv['audio_url'] }}";
+            var knownDur = parseInt("{{ pv['speaking_duration_sec'] or 0 }}", 10) || 0;
             var au = document.getElementById('rv-spk-audio-' + id);
             var btn = document.getElementById('rv-spk-play-' + id);
             var seek = document.getElementById('rv-spk-seek-' + id);
             var tm = document.getElementById('rv-spk-time-' + id);
             if (!au) return;
+            var realDur = knownDur;
+
             function fmt(s) {
                 s = Math.max(0, Math.floor(s || 0));
                 return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
             }
-            au.addEventListener('timeupdate', function () {
-                var dur = isFinite(au.duration) ? au.duration : 0;
-                if (dur > 0 && seek) seek.value = ((au.currentTime / dur) * 100).toFixed(1);
-                if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(dur);
-            });
-            au.addEventListener('loadedmetadata', function () {
-                if (tm) tm.textContent = '00:00 / ' + fmt(isFinite(au.duration) ? au.duration : 0);
-            });
+            function syncUi() {
+                var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : realDur;
+                if (d > 0 && seek) seek.value = Math.min(100, (au.currentTime / d) * 100).toFixed(1);
+                if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(d);
+            }
+            au.addEventListener('timeupdate', syncUi);
             au.addEventListener('ended', function () {
                 if (btn) btn.innerHTML = '<i class="fa fa-play"></i> Nghe lại';
+                syncUi();
             });
             if (seek) {
                 seek.addEventListener('input', function () {
-                    if (isFinite(au.duration) && au.duration > 0) {
-                        au.currentTime = (parseFloat(seek.value) / 100) * au.duration;
-                    }
+                    var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : realDur;
+                    if (d > 0) au.currentTime = (parseFloat(seek.value) / 100) * d;
                 });
             }
+
+            // Pre-fetch blob + fix Chrome WebM Infinity duration so 1st click plays IMMEDIATELY!
+            if (window.csojPrepareAudioPlayback) {
+                window.csojPrepareAudioPlayback(au, audioUrl, knownDur, function (resolvedDur) {
+                    if (resolvedDur > 0) realDur = resolvedDur;
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói';
+                    }
+                    syncUi();
+                });
+            } else {
+                au.src = audioUrl;
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói'; }
+            }
+
             window.lmsToggleReviewAudio = function (aid) {
                 var a = document.getElementById('rv-spk-audio-' + aid);
                 var b = document.getElementById('rv-spk-play-' + aid);
                 if (!a) return;
-                if (a.paused) { a.play(); if (b) b.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }
-                else { a.pause(); if (b) b.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; }
+                if (a.paused) {
+                    var p = a.play();
+                    if (b) b.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                    if (p && p.catch) p.catch(function () { if (b) b.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói'; });
+                } else {
+                    a.pause();
+                    if (b) b.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
+                }
+            };
+            window.lmsStopReviewAudio = function (aid) {
+                var a = document.getElementById('rv-spk-audio-' + aid);
+                var b = document.getElementById('rv-spk-play-' + aid);
+                if (!a) return;
+                a.pause();
+                try { a.currentTime = 0; } catch (e) {}
+                if (b) b.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói';
+                syncUi();
             };
             window.lmsSetReviewAudioSpeed = function (aid, rate, el) {
                 var a = document.getElementById('rv-spk-audio-' + aid);

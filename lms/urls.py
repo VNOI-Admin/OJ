@@ -96,6 +96,9 @@ urlpatterns = [
 
     # English Speaking & Multi-Part Listening APIs & Secure Audio Streams
     path('api/speaking/<int:item_id>/draw/', english_skills.api_speaking_draw, name='api_speaking_draw'),
+    path('api/speaking/<int:item_id>/external-submit/', english_skills.api_speaking_external_submit, name='api_speaking_external_submit'),
+    path('api/speaking/<int:item_id>/set-rubric/', english_skills.speaking_set_item_rubric, name='speaking_set_item_rubric'),
+    path('api/speaking/quick-rubric/', english_skills.api_speaking_quick_rubric, name='api_speaking_quick_rubric'),
     path('api/speaking/attempt/<int:attempt_id>/upload/', english_skills.api_speaking_upload, name='api_speaking_upload'),
     path('api/speaking/attempt/<int:attempt_id>/submit/', english_skills.api_speaking_submit, name='api_speaking_submit'),
     path('api/speaking/attempt/<int:attempt_id>/audio/', english_skills.secure_speaking_audio, name='secure_speaking_audio'),
@@ -163,6 +166,7 @@ urlpatterns = [
     path('open/<str:code>/api/speaking/draw/', open_access.open_api_speaking_draw, name='open_api_speaking_draw'),
     path('open/<str:code>/api/speaking/upload/', open_access.open_api_speaking_upload, name='open_api_speaking_upload'),
     path('open/<str:code>/api/speaking/submit/', open_access.open_api_speaking_submit, name='open_api_speaking_submit'),
+    path('open/<str:code>/api/speaking/external-submit/', open_access.open_api_speaking_external_submit, name='open_api_speaking_external_submit'),
     path('open/<str:code>/speaking-audio/<int:sub_id>/', open_access.open_speaking_audio, name='open_speaking_audio'),
     path('open/<str:code>/api/listening/play-tick/', open_access.open_api_listening_play_tick, name='open_api_listening_play_tick'),
     path('open/<str:code>/listening-audio/<str:part_id>/', open_access.open_listening_audio, name='open_listening_audio'),

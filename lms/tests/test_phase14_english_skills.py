@@ -58,7 +58,8 @@ class LmsEnglishSkillsTestCase(TestCase):
         c_gv.force_login(self.teacher)
         r_spk = c_gv.get(reverse('lms:library_create_handler', args=['english_speaking']))
         self.assertEqual(r_spk.status_code, 200)
-        self.assertContains(r_spk, 'Ngân hàng Phiếu đề bốc thăm Speaking')
+        self.assertContains(r_spk, 'Hình thức tổ chức thi / nộp bài Nói')
+        self.assertContains(r_spk, 'Tạo nhanh Rubric Nói CT 2018')
 
         r_lst = c_gv.get(reverse('lms:library_create_handler', args=['english_listening']))
         self.assertEqual(r_lst.status_code, 200)
@@ -386,10 +387,226 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(g_lst.post(tick_u, data=json.dumps({'part_id': 'p1'}), content_type='application/json').status_code, 200)
         self.assertEqual(g_lst.post(tick_u, data=json.dumps({'part_id': 'p1'}), content_type='application/json').status_code, 400)
 
-        r_lsub = g_lst.post(
+        r_lsub = c_stu_open_sub = g_lst.post(
             reverse('lms:open_api_submit', args=[share_lst.access_code]),
             data=json.dumps({'responses': {'q1': '204'}}),
             content_type='application/json',
         )
         self.assertEqual(r_lsub.status_code, 200)
         self.assertEqual(r_lsub.json()['score'], '10.00')
+
+    def test_speaking_choose_code_mode_locked_server_side_classroom_and_qr(self):
+        from lms.models import OpenAccessShare, OpenSubmission
+
+        prompts_raw = (
+            '[MA101] Topic Alpha: Space Travel\n'
+            'SECRET_BODY_ALPHA_HIDDEN_UNTIL_CHOSEN\n'
+            '- Point A1\n'
+            '---\n'
+            '[MA202] Topic Beta: Ocean Life\n'
+            'SECRET_BODY_BETA_HIDDEN_UNTIL_CHOSEN\n'
+            '- Point B1'
+        )
+        res = Resource.objects.create(title='Speaking Choose Code', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {
+                'speaking_mode': 'choose_code',
+                'prep_seconds': 30,
+                'speak_seconds': 60,
+                'warn_seconds': 10,
+                'allow_playback': True,
+                'allow_early_start': True,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': prompts_raw,
+            },
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        # 1. Classroom player renders sealed codes (MA101, MA202) and does NOT leak prompt bodies before pick
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'MA101')
+        self.assertContains(r_play, 'MA202')
+        self.assertNotContains(r_play, 'SECRET_BODY_ALPHA_HIDDEN_UNTIL_CHOSEN')
+        self.assertNotContains(r_play, 'SECRET_BODY_BETA_HIDDEN_UNTIL_CHOSEN')
+
+        # Missing code -> 400
+        draw_url = reverse('lms:api_speaking_draw', args=[ci.id])
+        self.assertEqual(c_stu.post(draw_url, data=json.dumps({}), content_type='application/json').status_code, 400)
+
+        # Pick MA202 -> locked server-side; trying to pick MA101 afterwards still returns MA202!
+        r_pick1 = c_stu.post(draw_url, data=json.dumps({'code': 'MA202'}), content_type='application/json')
+        self.assertEqual(r_pick1.status_code, 200)
+        self.assertEqual(r_pick1.json()['drawn_prompt']['code'], 'MA202')
+        self.assertIn('SECRET_BODY_BETA_HIDDEN_UNTIL_CHOSEN', r_pick1.json()['drawn_prompt']['body'])
+
+        r_pick2 = c_stu.post(draw_url, data=json.dumps({'code': 'MA101'}), content_type='application/json')
+        self.assertEqual(r_pick2.status_code, 200)
+        self.assertEqual(r_pick2.json()['drawn_prompt']['code'], 'MA202')
+        self.assertEqual(r_pick2.json()['attempt_id'], r_pick1.json()['attempt_id'])
+
+        # 2. Open Access QR choose_code mode
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        self.assertEqual(c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res.id}).status_code, 302)
+        share = OpenAccessShare.objects.get(resource=res)
+
+        g = Client()
+        g.post(reverse('lms:open_share_checkin', args=[share.access_code]), {'full_name': 'Lê An', 'class_name': '11A3'})
+        r_qplay = g.get(reverse('lms:open_share_play', args=[share.access_code]))
+        self.assertEqual(r_qplay.status_code, 200)
+        self.assertContains(r_qplay, 'MA101')
+        self.assertContains(r_qplay, 'MA202')
+        self.assertNotContains(r_qplay, 'SECRET_BODY_ALPHA_HIDDEN_UNTIL_CHOSEN')
+
+        q_draw = reverse('lms:open_api_speaking_draw', args=[share.access_code])
+        self.assertEqual(g.post(q_draw, data=json.dumps({}), content_type='application/json').status_code, 400)
+        r_qp1 = g.post(q_draw, data=json.dumps({'code': 'MA101'}), content_type='application/json')
+        self.assertEqual(r_qp1.status_code, 200)
+        self.assertEqual(r_qp1.json()['drawn_prompt']['code'], 'MA101')
+
+        # Re-requesting MA202 still returns locked MA101
+        r_qp2 = g.post(q_draw, data=json.dumps({'code': 'MA202'}), content_type='application/json')
+        self.assertEqual(r_qp2.status_code, 200)
+        self.assertEqual(r_qp2.json()['drawn_prompt']['code'], 'MA101')
+        self.assertEqual(OpenSubmission.objects.get(share=share).attempt_snapshot['drawn_prompt']['code'], 'MA101')
+
+    def test_speaking_external_upload_mode_classroom_and_qr(self):
+        from lms.models import OpenAccessShare, OpenSubmission
+
+        res = Resource.objects.create(title='Speaking External Upload', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {
+                'speaking_mode': 'external_upload',
+                'prep_seconds': 0,
+                'speak_seconds': 120,
+                'warn_seconds': 15,
+                'allow_playback': True,
+                'allow_early_start': True,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': '[EXT01] My Favorite Book\nRecord a 2-minute summary at home.',
+            },
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        # 1. Classroom student sees external upload form & submits external .mp3 + outline
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)')
+        self.assertContains(r_play, 'EXT01')
+
+        ext_mp3 = SimpleUploadedFile('homework_talk.mp3', b'ID3' + b'\x02' * 256, content_type='audio/mpeg')
+        r_ext = c_stu.post(
+            reverse('lms:api_speaking_external_submit', args=[ci.id]),
+            {'audio_file': ext_mp3, 'prompt_code': 'EXT01', 'outline_text': 'Book: Atomic Habits'},
+        )
+        self.assertEqual(r_ext.status_code, 302)
+
+        att = Attempt.objects.get(course_item=ci, profile=self.prof_s1)
+        self.assertEqual(att.status, 'submitted')
+        self.assertEqual(att.answers['upload_source'], 'external_file')
+        self.assertEqual(att.answers['outline_text'], 'Book: Atomic Habits')
+        self.assertTrue(GradeEntry.objects.filter(course_item=ci, profile=self.prof_s1).exists())
+
+        # 2. Open Access QR external upload mode
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        self.assertEqual(c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res.id}).status_code, 302)
+        share = OpenAccessShare.objects.get(resource=res)
+
+        g = Client()
+        g.post(reverse('lms:open_share_checkin', args=[share.access_code]), {'full_name': 'Phạm Hoa', 'class_name': '11A4'})
+        r_qplay = g.get(reverse('lms:open_share_play', args=[share.access_code]))
+        self.assertEqual(r_qplay.status_code, 200)
+        self.assertContains(r_qplay, 'Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)')
+
+        ext_m4a = SimpleUploadedFile('phone_voice.m4a', b'\x00\x00\x00\x20ftypM4A ' + b'\x03' * 256, content_type='audio/mp4')
+        r_qext = g.post(
+            reverse('lms:open_api_speaking_external_submit', args=[share.access_code]),
+            {'audio_file': ext_m4a, 'prompt_code': 'EXT01', 'outline_text': 'Phone recording outline'},
+        )
+        self.assertEqual(r_qext.status_code, 302)
+        sub = OpenSubmission.objects.get(share=share)
+        self.assertEqual(sub.status, 'submitted')
+        self.assertTrue(sub.needs_manual_grading)
+        self.assertEqual(sub.answers['upload_source'], 'external_file')
+        self.assertEqual(sub.answers['outline_text'], 'Phone recording outline')
+
+    def test_speaking_quick_rubric_direct_attach_split_grader_and_qr_rubric_modal(self):
+        from lms.models import OpenAccessShare, OpenSubmission, Rubric
+
+        # 1. Student blocked from creating quick rubric (403); teacher creates standard 4x4 CT 2018 rubric
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        self.assertEqual(c_stu.post(reverse('lms:api_speaking_quick_rubric')).status_code, 403)
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        r_qr1 = c_gv.post(reverse('lms:api_speaking_quick_rubric'))
+        self.assertEqual(r_qr1.status_code, 200)
+        d_qr1 = r_qr1.json()
+        self.assertTrue(d_qr1['ok'])
+        self.assertTrue(d_qr1['created'])
+        rubric = Rubric.objects.get(pk=d_qr1['id'])
+        self.assertEqual(rubric.criteria.count(), 4)
+        self.assertEqual(rubric.total_max_points(), Decimal('10.00'))
+
+        # Idempotent 2nd call reuses existing rubric
+        r_qr2 = c_gv.post(reverse('lms:api_speaking_quick_rubric'))
+        self.assertEqual(r_qr2.json()['id'], rubric.id)
+        self.assertFalse(r_qr2.json()['created'])
+
+        # 2. Create Speaking Resource with rubric attached directly (NO PeerReviewConfig!)
+        res = Resource.objects.create(title='Speaking With Rubric', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {
+                'speaking_mode': 'external_upload',
+                'rubric': rubric,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': '[R01] Healthy Lifestyle\nDiscuss daily exercise.',
+            },
+            user=self.teacher,
+        )
+        self.assertEqual(res.config.get('rubric_id'), rubric.id)
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        # Student submits audio -> Teacher Split-Screen Grader automatically shows the 2D Speaking Rubric + instant audio loader
+        ext_mp3 = SimpleUploadedFile('talk.mp3', b'ID3' + b'\x05' * 256, content_type='audio/mpeg')
+        c_stu.post(reverse('lms:api_speaking_external_submit', args=[ci.id]), {'audio_file': ext_mp3, 'prompt_code': 'R01'})
+        att = Attempt.objects.get(course_item=ci, profile=self.prof_s1)
+
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertEqual(r_split.status_code, 200)
+        self.assertContains(r_split, 'Pronunciation &amp; Intonation')
+        self.assertContains(r_split, 'csojPrepareAudioPlayback')
+
+        # 3. Direct CourseItem Rubric switch (student blocked 403, teacher allowed 302)
+        set_rubric_url = reverse('lms:speaking_set_item_rubric', args=[ci.id])
+        self.assertEqual(c_stu.post(set_rubric_url, {'rubric_id': rubric.id}).status_code, 403)
+        self.assertEqual(c_gv.post(set_rubric_url, {'rubric_id': rubric.id}).status_code, 302)
+
+        # 4. Open Access QR Gradebook renders Rubric Quick-Grader modal + instant-play audio button
+        c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res.id})
+        share = OpenAccessShare.objects.get(resource=res)
+        g = Client()
+        g.post(reverse('lms:open_share_checkin', args=[share.access_code]), {'full_name': 'Ngô Nam', 'class_name': '11A5'})
+        g.post(
+            reverse('lms:open_api_speaking_external_submit', args=[share.access_code]),
+            {'audio_file': SimpleUploadedFile('qr.mp3', b'ID3' + b'\x06' * 256, content_type='audio/mpeg'), 'prompt_code': 'R01'},
+        )
+        self.assertTrue(OpenSubmission.objects.filter(share=share).exists())
+
+        r_det = c_gv.get(reverse('lms:open_share_detail', args=[share.id]))
+        self.assertEqual(r_det.status_code, 200)
+        self.assertContains(r_det, 'Chấm Rubric')
+        self.assertContains(r_det, 'lmsOpenSharePlayAudio')
+        self.assertContains(r_det, 'Pronunciation &amp; Intonation')

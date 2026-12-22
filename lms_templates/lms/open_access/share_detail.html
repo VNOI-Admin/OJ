@@ -293,7 +293,7 @@
                                             {% set dp = (s.attempt_snapshot or {}).get('drawn_prompt') %}
                                             {% if dp %}
                                                 <div style="margin-bottom:6px; font-size:0.86em;">
-                                                    <strong><i class="fa fa-ticket"></i> Phiếu đề:</strong> {{ dp.get('title') }}
+                                                    <strong><i class="fa fa-ticket"></i> Phiếu đề:</strong> {% if dp.get('code') %}<code>{{ dp.get('code') }}</code> · {% endif %}{{ dp.get('title') }}
                                                 </div>
                                             {% endif %}
                                             {% if s.answers.get('outline_text') %}
@@ -304,7 +304,19 @@
                                             {% endif %}
                                             <div style="margin-bottom:8px;">
                                                 <strong><i class="fa fa-volume-up"></i> Bài ghi âm ({{ s.answers.get('duration_sec', 0) }}s):</strong>
-                                                <audio controls controlsList="nodownload" preload="none" src="{{ url('lms:open_speaking_audio', share.access_code, s.id) }}" style="width:100%; height:34px; margin-top:4px;"></audio>
+                                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+                                                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                                                            data-audio-url="{{ url('lms:open_speaking_audio', share.access_code, s.id) }}"
+                                                            data-known-dur="{{ s.answers.get('duration_sec', 0) }}"
+                                                            onclick="lmsOpenSharePlayAudio({{ s.id }}, this)">
+                                                        <i class="fa fa-play"></i> Nghe ngay
+                                                    </button>
+                                                    <button type="button" class="lms-btn lms-btn-sm" onclick="lmsOpenShareStopAudio({{ s.id }})">
+                                                        <i class="fa fa-stop"></i> Dừng
+                                                    </button>
+                                                    <span id="open-au-tm-{{ s.id }}" style="font-family:monospace; font-size:0.84em;">00:00</span>
+                                                </div>
+                                                <audio id="open-au-{{ s.id }}" preload="auto" controlsList="nodownload" style="display:none;"></audio>
                                             </div>
                                         {% elif det.get('items') %}
                                             <strong>Chi tiết từng câu:</strong>
@@ -333,8 +345,13 @@
 
                                         <form action="{{ url('lms:open_submission_manual_grade', share.id, s.id) }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
                                             {% csrf_token %}
-                                            <input type="number" step="0.01" min="0" max="{{ share.max_score }}" name="score" value="{{ s.score if s.score is not none else '' }}" placeholder="Điểm" required style="width:76px; padding:4px 6px;">
-                                            <input type="text" name="feedback" value="{{ det.get('teacher_feedback', '') }}" placeholder="Nhận xét..." style="flex:1; min-width:120px; padding:4px 6px;">
+                                            <input type="number" step="0.01" min="0" max="{{ share.max_score }}" name="score" id="open-sub-score-{{ s.id }}" value="{{ s.score if s.score is not none else '' }}" placeholder="Điểm" required style="width:76px; padding:4px 6px;">
+                                            <input type="text" name="feedback" id="open-sub-fb-{{ s.id }}" value="{{ det.get('teacher_feedback', '') }}" placeholder="Nhận xét..." style="flex:1; min-width:120px; padding:4px 6px;">
+                                            {% if rubric_matrix and rubric_matrix['rows'] %}
+                                                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsOpenQrRubricModal({{ s.id }}, '{{ s.full_name|e }}')">
+                                                    <i class="fa fa-th"></i> Chấm Rubric
+                                                </button>
+                                            {% endif %}
                                             <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu điểm</button>
                                         </form>
 
@@ -365,4 +382,141 @@
         <p class="lms-muted">Chưa có học sinh nào tham gia phiên Học liệu mở này.</p>
     {% endif %}
 </div>
+
+{% if rubric_matrix and rubric_matrix['rows'] %}
+<div id="lms-qr-rubric-backdrop" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(15,23,42,0.55); align-items:center; justify-content:center; padding:16px;">
+    <div style="background:var(--lms-bg); border-radius:10px; max-width:940px; width:100%; max-height:90vh; overflow-y:auto; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4 style="margin:0;"><i class="fa fa-th"></i> Chấm bài theo Ma trận Rubric — <span id="lms-qrr-stu"></span></h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-qr-rubric-backdrop').style.display='none';">Đóng ✕</button>
+        </div>
+        <div class="lms-rubric-matrix-wrap">
+            <table class="lms-rubric-matrix lms-rm-responsive" id="lms-qrr-table">
+                <thead>
+                    <tr>
+                        <th class="lms-rm-crit-col">Tiêu chí</th>
+                        {% for col in rubric_matrix['columns'] %}
+                            <th>{{ col.label }}<br><span class="lms-rm-col-pct">{{ col.pct }}%</span></th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rubric_matrix['rows'] %}
+                        {% set c = row['criterion'] %}
+                        <tr class="lms-qrr-row" data-crit-title="{{ c.title|e }}">
+                            <td class="lms-rm-crit-cell"><strong>{{ loop.index }}. {{ c.title }}</strong><div class="lms-muted">Tối đa {{ c.max_points }}đ</div></td>
+                            {% for lv in row['levels'] %}
+                                <td class="lms-rm-cell selectable" data-points="{{ lv.points }}" data-label="{{ lv.label|e }}">
+                                    <div class="lms-rm-cell-head">
+                                        <span class="lms-rm-mobile-lbl">{{ lv.label }}</span>
+                                        <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                        <i class="fa fa-check-circle lms-rm-check"></i>
+                                    </div>
+                                    <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="lms-rm-summary-bar">
+            <div>Tổng điểm Rubric: <span class="lms-rm-score-big" id="lms-qrr-total">0.00</span> / {{ rubric_matrix['total_max'] }}đ</div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-qr-rubric-backdrop').style.display='none';">Hủy</button>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="lmsApplyQrRubric()"><i class="fa fa-check"></i> Áp dụng điểm &amp; nhận xét</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222i"></script>
+<script>
+(function () {
+    function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+    window.lmsOpenSharePlayAudio = function (subId, btn) {
+        var au = document.getElementById('open-au-' + subId);
+        var tm = document.getElementById('open-au-tm-' + subId);
+        if (!au) return;
+        if (!au.paused) { au.pause(); btn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; return; }
+        if (au.dataset.loaded === '1') {
+            au.play().catch(function () {});
+            btn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+            return;
+        }
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang tải...';
+        var url = btn.getAttribute('data-audio-url');
+        var knownDur = parseInt(btn.getAttribute('data-known-dur') || '0', 10) || 0;
+        au.ontimeupdate = function () {
+            var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : knownDur;
+            if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(d);
+        };
+        au.onended = function () { btn.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+        window.csojPrepareAudioPlayback(au, url, knownDur, function (d) {
+            au.dataset.loaded = '1';
+            btn.disabled = false;
+            if (d > 0) knownDur = d;
+            au.play().then(function () {
+                btn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+            }).catch(function () {
+                btn.innerHTML = '<i class="fa fa-play"></i> Nghe ngay';
+            });
+        });
+    };
+    window.lmsOpenShareStopAudio = function (subId) {
+        var au = document.getElementById('open-au-' + subId);
+        if (!au) return;
+        au.pause();
+        try { au.currentTime = 0; } catch (e) {}
+    };
+
+    var qrrTbl = document.getElementById('lms-qrr-table');
+    if (!qrrTbl) return;
+    var activeSub = null;
+    var rMax = parseFloat('{{ rubric_matrix["total_max"] if rubric_matrix else 0 }}') || 0;
+    var sMax = parseFloat('{{ share.max_score }}') || 10;
+    function calcQrr() {
+        var sum = 0;
+        qrrTbl.querySelectorAll('tr.lms-qrr-row').forEach(function (r) {
+            var sel = r.querySelector('td.lms-rm-cell.selected');
+            if (sel) sum += parseFloat(sel.getAttribute('data-points') || '0') || 0;
+        });
+        var el = document.getElementById('lms-qrr-total');
+        if (el) el.textContent = sum.toFixed(2);
+        return sum;
+    }
+    qrrTbl.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (cell) {
+        cell.addEventListener('click', function () {
+            var row = cell.closest('tr.lms-qrr-row');
+            row.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+            cell.classList.add('selected');
+            calcQrr();
+        });
+    });
+    window.lmsOpenQrRubricModal = function (subId, name) {
+        activeSub = subId;
+        document.getElementById('lms-qrr-stu').textContent = name;
+        qrrTbl.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+        calcQrr();
+        document.getElementById('lms-qr-rubric-backdrop').style.display = 'flex';
+    };
+    window.lmsApplyQrRubric = function () {
+        if (!activeSub) return;
+        var sum = calcQrr();
+        var finalV = (rMax > 0 && rMax !== sMax) ? Math.min(sMax, sum * sMax / rMax) : Math.min(sMax, sum);
+        var parts = [];
+        qrrTbl.querySelectorAll('tr.lms-qrr-row').forEach(function (r) {
+            var sel = r.querySelector('td.lms-rm-cell.selected');
+            if (sel) parts.push(r.getAttribute('data-crit-title') + ': ' + sel.getAttribute('data-label') + ' (' + sel.getAttribute('data-points') + 'đ)');
+        });
+        var sc = document.getElementById('open-sub-score-' + activeSub);
+        var fb = document.getElementById('open-sub-fb-' + activeSub);
+        if (sc) sc.value = finalV.toFixed(2);
+        if (fb && parts.length) fb.value = parts.join('; ');
+        document.getElementById('lms-qr-rubric-backdrop').style.display = 'none';
+    };
+})();
+</script>
 {% endblock %}

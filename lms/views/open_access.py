@@ -378,12 +378,22 @@ def open_share_play(request, code):
         ctx['allow_text_answer'] = cfg.get('allow_text_answer', True)
         ctx['allow_link_url'] = cfg.get('allow_link_url', True)
     elif handler_code == 'english_speaking':
+        from lms.resources.handlers.english_speaking import resolve_speaking_mode
         prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+        speaking_mode = resolve_speaking_mode(cfg)
+        available_codes = [
+            {'id': p.get('id') or f'p{i}', 'code': p.get('code') or f'DE{i:02d}'}
+            for i, p in enumerate(prompts, start=1)
+        ]
         snap = sub.attempt_snapshot or {}
         ans = sub.answers or {}
         ctx['prompts'] = prompts
+        ctx['speaking_mode'] = speaking_mode
+        ctx['available_codes'] = available_codes
         ctx['item_config'] = cfg
+        ctx['open_speaking_external_url'] = reverse('lms:open_api_speaking_external_submit', args=[share.access_code])
         ctx['open_speaking_cfg_json'] = json.dumps({
+            'speaking_mode': speaking_mode,
             'draw_url': reverse('lms:open_api_speaking_draw', args=[share.access_code]),
             'upload_url': reverse('lms:open_api_speaking_upload', args=[share.access_code]),
             'submit_url': reverse('lms:open_api_speaking_submit', args=[share.access_code]),
@@ -395,6 +405,7 @@ def open_share_play(request, code):
             'allow_playback': bool(cfg.get('allow_playback', True)),
             'allow_early_start': bool(cfg.get('allow_early_start', True)),
             'prompt_count': len(prompts),
+            'available_codes': available_codes,
             'drawn_prompt': snap.get('drawn_prompt'),
             'outline_text': ans.get('outline_text', ''),
             'has_audio': bool(ans.get('audio_path')),
@@ -995,11 +1006,17 @@ def open_share_detail(request, share_id):
     qr_svg = generate_qr_svg(public_url)
     effective_policy = resolve_open_share_policy(share)
 
+    from lms.resources.handlers.english_speaking import resolve_speaking_rubric
+    from lms.services.rubric_matrix import build_rubric_matrix
+    attached_rubric = resolve_speaking_rubric(resource=share.resource) if share.resource_id else None
+    rubric_matrix = build_rubric_matrix(attached_rubric) if attached_rubric else None
+
     return render(request, 'lms/open_access/share_detail.html', {
         'title': f'Học liệu mở [{share.access_code}] — {share.display_title}',
         'nav_tab': ['lms'],
         'share': share,
         'effective_policy': effective_policy,
+        'rubric_matrix': rubric_matrix,
         'public_url': public_url,
         'qr_svg': qr_svg,
         'submissions': sub_pagination['items'],
@@ -1149,8 +1166,36 @@ def open_api_speaking_draw(request, code):
     snap = dict(sub.attempt_snapshot or {})
     cfg = dict((share.resource.config or {}) if share.resource_id else {})
     if not snap.get('drawn_prompt'):
-        draw_mode = cfg.get('draw_mode', 'random')
-        chosen = prompts[0] if (draw_mode == 'fixed' or len(prompts) == 1) else random.choice(prompts)
+        from lms.resources.handlers.english_speaking import resolve_speaking_mode
+        speaking_mode = resolve_speaking_mode(cfg)
+        selected_code = ''
+        if request.content_type and 'application/json' in request.content_type:
+            body = _parse_json_body(request) or {}
+            selected_code = str(body.get('code') or body.get('prompt_id') or '').strip()
+        else:
+            selected_code = str(request.POST.get('code') or request.POST.get('prompt_id') or '').strip()
+
+        chosen = None
+        if speaking_mode == 'choose_code':
+            if not selected_code:
+                return JsonResponse({'ok': False, 'error': 'Vui lòng chọn 1 Mã đề trước khi xác nhận.'}, status=400)
+            for idx, p in enumerate(prompts, start=1):
+                pcode = (p.get('code') or f'DE{idx:02d}').upper()
+                pid = str(p.get('id') or f'p{idx}')
+                if selected_code.upper() == pcode or selected_code == pid:
+                    chosen = dict(p)
+                    chosen.setdefault('code', pcode)
+                    break
+            if chosen is None:
+                return JsonResponse({'ok': False, 'error': f'Không tìm thấy mã đề "{selected_code}".'}, status=404)
+        elif speaking_mode == 'fixed' or len(prompts) == 1:
+            chosen = dict(prompts[0])
+            chosen.setdefault('code', chosen.get('code') or 'DE01')
+        else:
+            c_idx = random.randrange(len(prompts))
+            chosen = dict(prompts[c_idx])
+            chosen.setdefault('code', chosen.get('code') or f'DE{c_idx + 1:02d}')
+
         snap['drawn_prompt'] = chosen
         snap['drawn_at'] = timezone.now().isoformat()
         sub.attempt_snapshot = snap
@@ -1357,6 +1402,73 @@ def open_listening_audio(request, code, part_id):
     if not os.path.isfile(abs_path):
         raise Http404('Không tìm thấy tệp nghe.')
     return stream_private_audio_response(request, abs_path)
+
+
+@require_POST
+def open_api_speaking_external_submit(request, code):
+    """External audio file upload submit for QR Open Access Speaking (`external_upload` mode)."""
+    from lms.resources.handlers.english_speaking import resolve_speaking_mode
+    from lms.services.storage import AUDIO_ALLOWED_EXTS, MAX_AUDIO_UPLOAD_BYTES, save_uploaded_private_file
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return redirect('lms:open_share_checkin', code=share.access_code)
+
+    cfg = dict((share.resource.config or {}) if share.resource_id else {})
+    if resolve_speaking_mode(cfg) != 'external_upload':
+        messages.error(request, 'Phiên thi Nói này yêu cầu ghi âm trực tiếp.')
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    audio_file = request.FILES.get('audio_file')
+    if not audio_file or getattr(audio_file, 'size', 0) < 64:
+        messages.error(request, 'Vui lòng chọn tệp ghi âm hợp lệ (.mp3, .m4a, .wav, .ogg, .webm).')
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    try:
+        rel_path, orig_name = save_uploaded_private_file(
+            audio_file,
+            subdir=os.path.join('speaking_open', f'share_{share.id}'),
+            allowed_exts=AUDIO_ALLOWED_EXTS,
+            max_bytes=MAX_AUDIO_UPLOAD_BYTES,
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    ver = sub.resource_version or share.effective_version
+    prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+    sel_code = (request.POST.get('prompt_code') or '').strip().upper()
+    chosen = prompts[0] if prompts else {'code': 'DE01', 'title': share.display_title, 'body': ''}
+    for idx, p in enumerate(prompts, start=1):
+        pcode = (p.get('code') or f'DE{idx:02d}').upper()
+        if sel_code and (sel_code == pcode or sel_code == str(p.get('id') or '').upper()):
+            chosen = dict(p)
+            chosen.setdefault('code', pcode)
+            break
+
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime_by_ext = {'.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.aac': 'audio/aac'}
+    now = timezone.now()
+    snap = dict(sub.attempt_snapshot or {})
+    snap['drawn_prompt'] = chosen
+    sub.attempt_snapshot = snap
+    sub.answers = {
+        'audio_path': rel_path,
+        'original_filename': orig_name,
+        'audio_mime': mime_by_ext.get(ext, 'audio/mpeg'),
+        'duration_sec': 0,
+        'outline_text': (request.POST.get('outline_text') or '').strip()[:8000],
+        'upload_source': 'external_file',
+    }
+    sub.status = 'submitted'
+    sub.submitted_at = now
+    sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
+    sub.progress_pct = Decimal('100.00')
+    sub.needs_manual_grading = True
+    sub.result_detail = {'summary': f'Nộp file nói ({orig_name}) — chờ GV chấm'}
+    sub.save()
+    return redirect('lms:open_share_receipt', code=share.access_code, sub_id=sub.id)
 
 
 @login_required
@@ -1505,8 +1617,36 @@ def open_api_speaking_draw(request, code):
     snap = dict(sub.attempt_snapshot or {})
     cfg = dict((share.resource.config or {}) if share.resource_id else {})
     if not snap.get('drawn_prompt'):
-        draw_mode = cfg.get('draw_mode', 'random')
-        chosen = prompts[0] if (draw_mode == 'fixed' or len(prompts) == 1) else random.choice(prompts)
+        from lms.resources.handlers.english_speaking import resolve_speaking_mode
+        speaking_mode = resolve_speaking_mode(cfg)
+        selected_code = ''
+        if request.content_type and 'application/json' in request.content_type:
+            body = _parse_json_body(request) or {}
+            selected_code = str(body.get('code') or body.get('prompt_id') or '').strip()
+        else:
+            selected_code = str(request.POST.get('code') or request.POST.get('prompt_id') or '').strip()
+
+        chosen = None
+        if speaking_mode == 'choose_code':
+            if not selected_code:
+                return JsonResponse({'ok': False, 'error': 'Vui lòng chọn 1 Mã đề trước khi xác nhận.'}, status=400)
+            for idx, p in enumerate(prompts, start=1):
+                pcode = (p.get('code') or f'DE{idx:02d}').upper()
+                pid = str(p.get('id') or f'p{idx}')
+                if selected_code.upper() == pcode or selected_code == pid:
+                    chosen = dict(p)
+                    chosen.setdefault('code', pcode)
+                    break
+            if chosen is None:
+                return JsonResponse({'ok': False, 'error': f'Không tìm thấy mã đề "{selected_code}".'}, status=404)
+        elif speaking_mode == 'fixed' or len(prompts) == 1:
+            chosen = dict(prompts[0])
+            chosen.setdefault('code', chosen.get('code') or 'DE01')
+        else:
+            c_idx = random.randrange(len(prompts))
+            chosen = dict(prompts[c_idx])
+            chosen.setdefault('code', chosen.get('code') or f'DE{c_idx + 1:02d}')
+
         snap['drawn_prompt'] = chosen
         snap['drawn_at'] = timezone.now().isoformat()
         sub.attempt_snapshot = snap
@@ -1713,3 +1853,70 @@ def open_listening_audio(request, code, part_id):
     if not os.path.isfile(abs_path):
         raise Http404('Không tìm thấy tệp nghe.')
     return stream_private_audio_response(request, abs_path)
+
+
+@require_POST
+def open_api_speaking_external_submit(request, code):
+    """External audio file upload submit for QR Open Access Speaking (`external_upload` mode)."""
+    from lms.resources.handlers.english_speaking import resolve_speaking_mode
+    from lms.services.storage import AUDIO_ALLOWED_EXTS, MAX_AUDIO_UPLOAD_BYTES, save_uploaded_private_file
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return redirect('lms:open_share_checkin', code=share.access_code)
+
+    cfg = dict((share.resource.config or {}) if share.resource_id else {})
+    if resolve_speaking_mode(cfg) != 'external_upload':
+        messages.error(request, 'Phiên thi Nói này yêu cầu ghi âm trực tiếp.')
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    audio_file = request.FILES.get('audio_file')
+    if not audio_file or getattr(audio_file, 'size', 0) < 64:
+        messages.error(request, 'Vui lòng chọn tệp ghi âm hợp lệ (.mp3, .m4a, .wav, .ogg, .webm).')
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    try:
+        rel_path, orig_name = save_uploaded_private_file(
+            audio_file,
+            subdir=os.path.join('speaking_open', f'share_{share.id}'),
+            allowed_exts=AUDIO_ALLOWED_EXTS,
+            max_bytes=MAX_AUDIO_UPLOAD_BYTES,
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+        return redirect('lms:open_share_play', code=share.access_code)
+
+    ver = sub.resource_version or share.effective_version
+    prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+    sel_code = (request.POST.get('prompt_code') or '').strip().upper()
+    chosen = prompts[0] if prompts else {'code': 'DE01', 'title': share.display_title, 'body': ''}
+    for idx, p in enumerate(prompts, start=1):
+        pcode = (p.get('code') or f'DE{idx:02d}').upper()
+        if sel_code and (sel_code == pcode or sel_code == str(p.get('id') or '').upper()):
+            chosen = dict(p)
+            chosen.setdefault('code', pcode)
+            break
+
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime_by_ext = {'.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.aac': 'audio/aac'}
+    now = timezone.now()
+    snap = dict(sub.attempt_snapshot or {})
+    snap['drawn_prompt'] = chosen
+    sub.attempt_snapshot = snap
+    sub.answers = {
+        'audio_path': rel_path,
+        'original_filename': orig_name,
+        'audio_mime': mime_by_ext.get(ext, 'audio/mpeg'),
+        'duration_sec': 0,
+        'outline_text': (request.POST.get('outline_text') or '').strip()[:8000],
+        'upload_source': 'external_file',
+    }
+    sub.status = 'submitted'
+    sub.submitted_at = now
+    sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
+    sub.progress_pct = Decimal('100.00')
+    sub.needs_manual_grading = True
+    sub.result_detail = {'summary': f'Nộp file nói ({orig_name}) — chờ GV chấm'}
+    sub.save()
+    return redirect('lms:open_share_receipt', code=share.access_code, sub_id=sub.id)

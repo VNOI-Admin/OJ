@@ -5,28 +5,32 @@ import json
 import os
 import random
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import Http404, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from lms.models import Attempt, CourseItem, Resource
+from lms.models import Attempt, CourseItem, PeerReviewConfig, Resource, Rubric, RubricCriterion
 from lms.permissions import (
     can_edit_resource,
     check_course_item_entry,
     get_profile,
     is_class_staff,
+    is_lms_teacher,
     visible_resources_queryset,
 )
+from lms.resources.handlers.english_speaking import resolve_speaking_mode, visible_rubrics_for_user
 from lms.services.english_skills import (
     grade_listening_submission,
     sanitize_listening_parts_for_student,
     stream_private_audio_response,
 )
+from lms.services.rubric_matrix import build_default_levels_for_criterion
 from lms.services.grading import effective_item_config, sync_attempts_to_grade_entry
 from lms.services.storage import (
     AUDIO_ALLOWED_EXTS,
@@ -76,8 +80,38 @@ def api_speaking_draw(request, item_id):
         if max_attempts > 0 and done_cnt >= max_attempts:
             return JsonResponse({'ok': False, 'error': f'Bạn đã hết số lượt làm bài ({max_attempts} lượt).'}, status=400)
 
-        draw_mode = cfg.get('draw_mode', 'random')
-        chosen = prompts[0] if (draw_mode == 'fixed' or len(prompts) == 1) else random.choice(prompts)
+        speaking_mode = resolve_speaking_mode(cfg)
+        selected_code = ''
+        if request.content_type and 'application/json' in request.content_type:
+            try:
+                body = json.loads(request.body.decode('utf-8') or '{}')
+                selected_code = str(body.get('code') or body.get('prompt_id') or '').strip()
+            except Exception:
+                selected_code = ''
+        else:
+            selected_code = str(request.POST.get('code') or request.POST.get('prompt_id') or '').strip()
+
+        chosen = None
+        if speaking_mode == 'choose_code':
+            if not selected_code:
+                return JsonResponse({'ok': False, 'error': 'Vui lòng chọn 1 Mã đề trước khi xác nhận.'}, status=400)
+            for idx, p in enumerate(prompts, start=1):
+                pcode = (p.get('code') or f'DE{idx:02d}').upper()
+                pid = str(p.get('id') or f'p{idx}')
+                if selected_code.upper() == pcode or selected_code == pid:
+                    chosen = dict(p)
+                    chosen.setdefault('code', pcode)
+                    break
+            if chosen is None:
+                return JsonResponse({'ok': False, 'error': f'Không tìm thấy mã đề "{selected_code}".'}, status=404)
+        elif speaking_mode == 'fixed' or len(prompts) == 1:
+            chosen = dict(prompts[0])
+            chosen.setdefault('code', chosen.get('code') or 'DE01')
+        else:
+            chosen_idx = random.randrange(len(prompts))
+            chosen = dict(prompts[chosen_idx])
+            chosen.setdefault('code', chosen.get('code') or f'DE{chosen_idx + 1:02d}')
+
         now = timezone.now()
         att = Attempt.objects.create(
             course_item=course_item,
@@ -90,6 +124,7 @@ def api_speaking_draw(request, item_id):
             attempt_snapshot={
                 'drawn_prompt': chosen,
                 'drawn_at': now.isoformat(),
+                'speaking_mode': speaking_mode,
                 'prep_seconds': int(cfg.get('prep_seconds', 60)),
                 'speak_seconds': int(cfg.get('speak_seconds', 120)),
                 'warn_seconds': int(cfg.get('warn_seconds', 15)),
@@ -270,6 +305,183 @@ def secure_speaking_audio(request, attempt_id):
         abs_path,
         mime_override=(attempt.answers or {}).get('audio_mime') or '',
     )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def api_speaking_external_submit(request, item_id):
+    """Submit an externally recorded audio file directly (for `external_upload` speaking mode)."""
+    course_item = get_object_or_404(
+        CourseItem.objects.select_related('module__course__classroom', 'resource', 'pinned_version'),
+        pk=item_id,
+    )
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
+    if course_item.resource.handler_code != 'english_speaking':
+        raise PermissionDenied('Học liệu này không phải bài thi Nói.')
+
+    cfg = effective_item_config(course_item)
+    if resolve_speaking_mode(cfg) != 'external_upload':
+        messages.error(request, 'Bài thi Nói này yêu cầu ghi âm trực tiếp trên hệ thống.')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    profile = get_profile(request.user)
+    max_attempts = int(cfg.get('max_attempts') or 0)
+    done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
+    if max_attempts > 0 and done_cnt >= max_attempts:
+        messages.error(request, f'Bạn đã hết số lượt nộp bài ({max_attempts} lượt).')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    audio_file = request.FILES.get('audio_file')
+    if not audio_file or getattr(audio_file, 'size', 0) < 64:
+        messages.error(request, 'Vui lòng chọn tệp ghi âm hợp lệ (.mp3, .m4a, .wav, .ogg, .webm).')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    try:
+        rel_path, orig_name = save_uploaded_private_file(
+            audio_file,
+            subdir=os.path.join('speaking', f'item_{course_item.id}', f'u_{profile.id}'),
+            allowed_exts=AUDIO_ALLOWED_EXTS,
+            max_bytes=MAX_AUDIO_UPLOAD_BYTES,
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    version = course_item.effective_version
+    prompts = ((version.payload or {}).get('prompts') or []) if version else []
+    sel_code = (request.POST.get('prompt_code') or '').strip().upper()
+    chosen = prompts[0] if prompts else {'code': 'DE01', 'title': course_item.display_title, 'body': ''}
+    for idx, p in enumerate(prompts, start=1):
+        pcode = (p.get('code') or f'DE{idx:02d}').upper()
+        if sel_code and (sel_code == pcode or sel_code == str(p.get('id') or '').upper()):
+            chosen = dict(p)
+            chosen.setdefault('code', pcode)
+            break
+
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime_by_ext = {'.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.aac': 'audio/aac'}
+    outline_text = (request.POST.get('outline_text') or '').strip()[:8000]
+    now = timezone.now()
+
+    Attempt.objects.create(
+        course_item=course_item,
+        profile=profile,
+        resource_version=version,
+        attempt_number=done_cnt + 1,
+        status='submitted',
+        started_at=now,
+        submitted_at=now,
+        max_score=course_item.max_score,
+        is_late=bool(course_item.due_at and now > course_item.due_at),
+        attempt_snapshot={
+            'drawn_prompt': chosen,
+            'speaking_mode': 'external_upload',
+        },
+        answers={
+            'audio_path': rel_path,
+            'original_filename': orig_name,
+            'audio_mime': mime_by_ext.get(ext, 'audio/mpeg'),
+            'duration_sec': 0,
+            'outline_text': outline_text,
+            'upload_source': 'external_file',
+        },
+    )
+    sync_attempts_to_grade_entry(course_item, profile)
+    messages.success(request, f'Đã nộp tệp ghi âm "{orig_name}" thành công! Giáo viên sẽ nghe và chấm điểm cho bạn.')
+    return redirect('lms:course_item_play', item_id=course_item.id)
+
+
+@login_required
+@require_POST
+def api_speaking_quick_rubric(request):
+    """One-click create a standard 4x4 CT 2018 / CEFR English Speaking 2D Rubric for teachers."""
+    if not is_lms_teacher(request.user):
+        return JsonResponse({'ok': False, 'error': 'Chỉ giáo viên mới được tạo Rubric.'}, status=403)
+    profile = get_profile(request.user)
+    title = 'Rubric Chấm Nói Tiếng Anh (CT 2018 — 4 tiêu chí)'
+    existing = Rubric.objects.filter(owner=profile, title=title).first()
+    if existing:
+        return JsonResponse({'ok': True, 'id': existing.id, 'title': existing.title, 'created': False})
+
+    rubric = Rubric.objects.create(
+        title=title,
+        description='Ma trận 2 chiều chuẩn chấm Speaking Tiếng Anh (4 tiêu chí × 4 mức quy đổi điểm, tổng 10 điểm).',
+        owner=profile,
+        share_scope='department',
+    )
+    specs = [
+        ('Pronunciation & Intonation (Phát âm & Ngữ điệu)', Decimal('2.50'), [
+            ('L4', 'Xuất sắc', 100, 'Phát âm chuẩn xác, rõ âm cuối, trọng âm và ngữ điệu tự nhiên dễ nghe.'),
+            ('L3', 'Khá', 75, 'Phát âm khá rõ, còn vài lỗi nhẹ ở từ khó nhưng không ảnh hưởng hiểu nghĩa.'),
+            ('L2', 'Đạt', 50, 'Còn mắc nhiều lỗi phát âm âm cuối/trọng âm, người nghe đôi lúc phải đoán.'),
+            ('L1', 'Chưa đạt', 25, 'Phát âm sai nhiều, rất khó hiểu nội dung trình bày.'),
+        ]),
+        ('Fluency & Coherence (Độ lưu loát & Mạch lạc)', Decimal('2.50'), [
+            ('L4', 'Xuất sắc', 100, 'Nói trôi chảy, liên kết ý mượt mà bằng từ nối, trình bày đủ ý theo dàn ý.'),
+            ('L3', 'Khá', 75, 'Nói tương đối lưu loát, có ngập ngừng nhẹ khi tìm ý nhưng vẫn mạch lạc.'),
+            ('L2', 'Đạt', 50, 'Ngập ngừng nhiều, lặp từ, liên kết giữa các ý còn rời rạc.'),
+            ('L1', 'Chưa đạt', 25, 'Ngắt quãng liên tục, không triển khai được câu hoàn chỉnh.'),
+        ]),
+        ('Vocabulary & Expression (Từ vựng & Diễn đạt)', Decimal('2.50'), [
+            ('L4', 'Xuất sắc', 100, 'Từ vựng phong phú, đúng chủ đề, dùng tốt cụm từ/collocations tự nhiên.'),
+            ('L3', 'Khá', 75, 'Đủ từ vựng diễn đạt rõ ý chủ đề, đôi chỗ diễn đạt còn đơn giản.'),
+            ('L2', 'Đạt', 50, 'Từ vựng cơ bản, lặp từ nhiều, còn dùng sai ngữ cảnh một số từ.'),
+            ('L1', 'Chưa đạt', 25, 'Vốn từ quá hạn chế, không đủ từ để trả lời yêu cầu đề.'),
+        ]),
+        ('Grammar & Task Fulfillment (Ngữ pháp & Hoàn thành yêu cầu)', Decimal('2.50'), [
+            ('L4', 'Xuất sắc', 100, 'Sử dụng đa dạng cấu trúc câu, chính xác ngữ pháp, trả lời trọn vẹn mọi ý đề.'),
+            ('L3', 'Khá', 75, 'Cấu trúc câu tương đối đúng, còn ít lỗi thì/mạo từ, hoàn thành các ý chính.'),
+            ('L2', 'Đạt', 50, 'Chủ yếu dùng câu đơn, còn nhiều lỗi ngữ pháp cơ bản, thiếu một số ý đề.'),
+            ('L1', 'Chưa đạt', 25, 'Sai ngữ pháp nghiêm trọng, lạc đề hoặc không hoàn thành yêu cầu.'),
+        ]),
+    ]
+    for order, (ctitle, mp, lv_defs) in enumerate(specs):
+        lvs = [
+            {
+                'key': k,
+                'label': lbl,
+                'pct': pct,
+                'points': str((mp * Decimal(pct) / Decimal('100')).quantize(Decimal('0.01'))),
+                'desc': desc,
+            }
+            for k, lbl, pct, desc in lv_defs
+        ]
+        RubricCriterion.objects.create(
+            rubric=rubric,
+            title=ctitle,
+            description=lv_defs[0][3],
+            max_points=mp,
+            levels=lvs,
+            order=order,
+        )
+    return JsonResponse({'ok': True, 'id': rubric.id, 'title': rubric.title, 'created': True})
+
+
+@login_required
+@require_POST
+def speaking_set_item_rubric(request, item_id):
+    """Attach or switch a Speaking Rubric directly on a CourseItem without leaving the Speaking page."""
+    course_item = get_object_or_404(CourseItem.objects.select_related('module__course__classroom', 'resource'), pk=item_id)
+    classroom = course_item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên lớp mới được gắn Rubric chấm điểm.')
+    rubric_id = (request.POST.get('rubric_id') or '').strip()
+    cfg, _ = PeerReviewConfig.objects.get_or_create(course_item=course_item)
+    if rubric_id and rubric_id.isdigit():
+        chosen = visible_rubrics_for_user(request.user).filter(pk=int(rubric_id)).first()
+        if not chosen:
+            raise PermissionDenied('Bạn không có quyền dùng Rubric này.')
+        cfg.rubric = chosen
+        cfg.save(update_fields=['rubric'])
+        messages.success(request, f'Đã gắn Rubric "{chosen.title}" để chấm bài Nói (hiển thị ngay trong Chấm 2 khung).')
+    else:
+        cfg.rubric = None
+        cfg.save(update_fields=['rubric'])
+        messages.info(request, 'Đã gỡ Rubric riêng khỏi bài Nói này.')
+    return redirect('lms:course_item_play', item_id=course_item.id)
 
 
 # ==============================================================================

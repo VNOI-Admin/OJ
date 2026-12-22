@@ -1,11 +1,12 @@
 /**
- * CSOJ LMS Cross-Browser Speaking Audio Engine
+ * CSOJ LMS Cross-Browser Speaking Audio Engine (v2)
+ * Key fixes & features:
  * - Hardware/Browser DSP: echoCancellation, noiseSuppression, autoGainControl
- * - Web Audio DSP Pipeline: High-Pass Filter (95Hz hum/fan cut) -> Voice Clarity Boost (3kHz)
- *   -> Adjustable GainNode (1.0x - 4.0x / 0dB to +12dB) -> DynamicsCompressorNode (anti-clipping)
- *   -> AnalyserNode (post-DSP VU meter) -> MediaStreamDestination
- * - Full browser compatibility: Chrome, Edge, Firefox, Safari macOS, Safari iOS/iPadOS, Android
- * - Automatic 16-bit Mono WAV PCM fallback if MediaRecorder is unavailable or produces 0 bytes
+ * - Web Audio DSP Pipeline: High-Pass Filter (95Hz hum/fan cut) -> Speech Presence (3kHz)
+ *   -> Adjustable GainNode (1.0x - 4.0x) -> DynamicsCompressorNode (anti-clipping)
+ * - CRITICAL FIX: Uses a FRESH AudioContext starting at t=0.000s for every recording session
+ *   so WebM/MP4 timestamps always begin at 0s (prevents silent first playback on Chrome/Edge!).
+ * - No timeslice chunk fragmentation on short recordings + safe 16-bit Mono WAV PCM fallback.
  */
 (function (global) {
     'use strict';
@@ -24,8 +25,8 @@
         writeStr(8, 'WAVE');
         writeStr(12, 'fmt ');
         view.setUint32(16, 16, true);
-        view.setUint16(20, 1, true); // PCM
-        view.setUint16(22, 1, true); // Mono
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
         view.setUint32(24, sampleRate, true);
         view.setUint32(28, sampleRate * 2, true);
         view.setUint16(32, 2, true);
@@ -55,7 +56,6 @@
     function pickBestMimeType() {
         if (!global.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
         var plat = detectPlatform();
-        // Safari/iOS strongly prefers audio/mp4 (AAC); Chrome/Edge/Firefox prefer WebM Opus
         var candidates = (plat.isSafari || plat.isIOS)
             ? ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm']
             : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
@@ -67,24 +67,141 @@
         return '';
     }
 
+    /**
+     * Build a fresh DSP chain on a brand-new AudioContext (starts cleanly at t = 0.000s).
+     */
+    function buildFreshDspPipeline(rawStream, gainValue, noiseFilterOn) {
+        var AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx || !rawStream) return null;
+        try {
+            var ctx = new AudioCtx();
+            if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+
+            var source = ctx.createMediaStreamSource(rawStream);
+
+            var highPass = ctx.createBiquadFilter();
+            highPass.type = 'highpass';
+            highPass.frequency.value = noiseFilterOn ? 95 : 20;
+            highPass.Q.value = 0.707;
+
+            var clarity = ctx.createBiquadFilter();
+            clarity.type = 'peaking';
+            clarity.frequency.value = 3000;
+            clarity.Q.value = 1.0;
+            clarity.gain.value = noiseFilterOn ? 2.5 : 0;
+
+            var gain = ctx.createGain();
+            gain.gain.value = Math.max(0.5, Math.min(4.0, gainValue));
+
+            var compressor = ctx.createDynamicsCompressor();
+            compressor.threshold.value = -16;
+            compressor.knee.value = 18;
+            compressor.ratio.value = 4;
+            compressor.attack.value = 0.005;
+            compressor.release.value = 0.12;
+
+            var analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+
+            source.connect(highPass);
+            highPass.connect(clarity);
+            clarity.connect(gain);
+            gain.connect(compressor);
+            compressor.connect(analyser);
+
+            var dest = (typeof ctx.createMediaStreamDestination === 'function')
+                ? ctx.createMediaStreamDestination()
+                : null;
+            if (dest) compressor.connect(dest);
+
+            return {
+                ctx: ctx,
+                source: source,
+                highPass: highPass,
+                clarity: clarity,
+                gain: gain,
+                compressor: compressor,
+                analyser: analyser,
+                dest: dest,
+                stream: dest ? dest.stream : rawStream
+            };
+        } catch (err) {
+            return null;
+        }
+    }
+
+    /**
+     * Shared reliable audio player helper that fixes Chrome WebM Infinity duration & first-play silence.
+     * Pre-fetches the audio URL into a local Blob URL when needed and resolves duration cleanly.
+     */
+    function prepareAudioElementForPlayback(audioEl, url, knownDurationSec, onReady) {
+        if (!audioEl || !url) return;
+        audioEl.pause();
+        audioEl.currentTime = 0;
+
+        function finalize(srcUrl) {
+            audioEl.preload = 'auto';
+            audioEl.src = srcUrl;
+            audioEl.load();
+
+            var settled = false;
+            function done() {
+                if (settled) return;
+                settled = true;
+                var dur = (isFinite(audioEl.duration) && audioEl.duration > 0) ? audioEl.duration : (knownDurationSec || 0);
+                if (typeof onReady === 'function') onReady(dur);
+            }
+
+            audioEl.addEventListener('loadedmetadata', function onMeta() {
+                audioEl.removeEventListener('loadedmetadata', onMeta);
+                if (audioEl.duration === Infinity || isNaN(audioEl.duration)) {
+                    // Classic Chrome WebM duration fix: seek far, let browser compute real duration, then reset to 0
+                    var onSeekBack = function () {
+                        audioEl.removeEventListener('timeupdate', onSeekBack);
+                        try { audioEl.currentTime = 0; } catch (e) {}
+                        done();
+                    };
+                    audioEl.addEventListener('timeupdate', onSeekBack);
+                    try { audioEl.currentTime = 1e7; } catch (e) { done(); }
+                    setTimeout(done, 450);
+                } else {
+                    done();
+                }
+            });
+            setTimeout(done, 700);
+        }
+
+        // If it's a remote/server URL (not blob:), pre-fetch full bytes into a Blob URL so seeking & play #1 are instant!
+        if (url.indexOf('blob:') !== 0 && typeof fetch === 'function') {
+            fetch(url, { credentials: 'same-origin' })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.blob();
+                })
+                .then(function (blob) {
+                    if (audioEl._csojBlobUrl) {
+                        try { URL.revokeObjectURL(audioEl._csojBlobUrl); } catch (e) {}
+                    }
+                    audioEl._csojBlobUrl = URL.createObjectURL(blob);
+                    finalize(audioEl._csojBlobUrl);
+                })
+                .catch(function () {
+                    finalize(url);
+                });
+        } else {
+            finalize(url);
+        }
+    }
+
     function CsojAudioEngine() {
         this.rawStream = null;
-        this.processedStream = null;
-        this.audioCtx = null;
-        this.sourceNode = null;
-        this.highPassNode = null;
-        this.clarityNode = null;
-        this.gainNode = null;
-        this.compressorNode = null;
-        this.analyserNode = null;
-        this.destNode = null;
+        this.monitorPipe = null;   // Used for live VU meter during Step 1 mic check
+        this.recPipe = null;       // Fresh t=0.000s pipeline created for each recording!
 
-        // DSP settings
-        this.gainValue = 1.5;          // Default slight boost (1.5x = +3.5dB) for classroom headsets
-        this.noiseFilterOn = true;     // Hardware noiseSuppression + WebAudio 95Hz high-pass + compressor
+        this.gainValue = 1.5;
+        this.noiseFilterOn = true;
         this.selectedDeviceId = '';
 
-        // Active recording state
         this._recorder = null;
         this._chunks = [];
         this._wavProc = null;
@@ -92,6 +209,8 @@
         this._wavMode = false;
         this._recStartMs = 0;
         this._vuRaf = null;
+        this._vuBarEl = null;
+        this._vuClipEl = null;
     }
 
     CsojAudioEngine.prototype.checkEnvironment = function () {
@@ -120,6 +239,12 @@
         }).catch(function () { return []; });
     };
 
+    CsojAudioEngine.prototype._closePipe = function (pipe) {
+        if (!pipe) return;
+        try { if (pipe.source) pipe.source.disconnect(); } catch (e) {}
+        try { if (pipe.ctx && pipe.ctx.state !== 'closed') pipe.ctx.close().catch(function () {}); } catch (e) {}
+    };
+
     CsojAudioEngine.prototype.initMic = function (opts) {
         opts = opts || {};
         if (typeof opts.deviceId === 'string') this.selectedDeviceId = opts.deviceId;
@@ -140,104 +265,36 @@
 
         var self = this;
         return navigator.mediaDevices.getUserMedia({ audio: audioConstraints }).catch(function () {
-            // Ultra-compatible fallback if browser rejects advanced constraints object
             return navigator.mediaDevices.getUserMedia({ audio: true });
         }).then(function (stream) {
             self.rawStream = stream;
-            self._buildDspGraph();
+            self.monitorPipe = buildFreshDspPipeline(stream, self.gainValue, self.noiseFilterOn);
             return {
-                stream: self.processedStream || self.rawStream,
-                trackLabel: (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label) || 'Micro mặc định',
-                trackSettings: (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].getSettings) ? stream.getAudioTracks()[0].getSettings() : {}
+                stream: (self.monitorPipe && self.monitorPipe.stream) || self.rawStream,
+                trackLabel: (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label) || 'Micro mặc định'
             };
         });
     };
 
-    CsojAudioEngine.prototype._buildDspGraph = function () {
-        var AudioCtx = global.AudioContext || global.webkitAudioContext;
-        if (!AudioCtx || !this.rawStream) {
-            this.processedStream = this.rawStream;
-            return;
-        }
-        try {
-            if (!this.audioCtx || this.audioCtx.state === 'closed') {
-                this.audioCtx = new AudioCtx();
-            }
-            if (this.audioCtx.state === 'suspended') {
-                this.audioCtx.resume().catch(function () {});
-            }
-            if (this.sourceNode) {
-                try { this.sourceNode.disconnect(); } catch (e) {}
-            }
-
-            this.sourceNode = this.audioCtx.createMediaStreamSource(this.rawStream);
-
-            // 1. High-pass filter: cuts low-frequency fan/AC/desk rumble (< 95Hz)
-            this.highPassNode = this.audioCtx.createBiquadFilter();
-            this.highPassNode.type = 'highpass';
-            this.highPassNode.frequency.value = this.noiseFilterOn ? 95 : 20;
-            this.highPassNode.Q.value = 0.707;
-
-            // 2. Subtle speech presence boost (~3kHz) for clearer English consonants
-            this.clarityNode = this.audioCtx.createBiquadFilter();
-            this.clarityNode.type = 'peaking';
-            this.clarityNode.frequency.value = 3000;
-            this.clarityNode.Q.value = 1.0;
-            this.clarityNode.gain.value = this.noiseFilterOn ? 2.5 : 0;
-
-            // 3. Adjustable GainNode (1.0x - 4.0x)
-            this.gainNode = this.audioCtx.createGain();
-            this.gainNode.gain.value = Math.max(0.5, Math.min(4.0, this.gainValue));
-
-            // 4. Dynamics Compressor (prevents distortion/clipping when Gain is turned up!)
-            this.compressorNode = this.audioCtx.createDynamicsCompressor();
-            this.compressorNode.threshold.value = -16;
-            this.compressorNode.knee.value = 18;
-            this.compressorNode.ratio.value = 4;
-            this.compressorNode.attack.value = 0.005;
-            this.compressorNode.release.value = 0.12;
-
-            // 5. Post-DSP Analyser for accurate live VU meter
-            this.analyserNode = this.audioCtx.createAnalyser();
-            this.analyserNode.fftSize = 256;
-
-            // Connect chain
-            this.sourceNode.connect(this.highPassNode);
-            this.highPassNode.connect(this.clarityNode);
-            this.clarityNode.connect(this.gainNode);
-            this.gainNode.connect(this.compressorNode);
-            this.compressorNode.connect(this.analyserNode);
-
-            // 6. MediaStreamDestination feeds processed audio into MediaRecorder
-            if (typeof this.audioCtx.createMediaStreamDestination === 'function') {
-                this.destNode = this.audioCtx.createMediaStreamDestination();
-                this.compressorNode.connect(this.destNode);
-                this.processedStream = this.destNode.stream;
-            } else {
-                this.processedStream = this.rawStream;
-            }
-        } catch (err) {
-            // Graceful fallback to raw stream if Web Audio DSP fails on an unusual browser
-            this.processedStream = this.rawStream;
-        }
-    };
-
     CsojAudioEngine.prototype.setGain = function (val) {
         this.gainValue = Math.max(0.5, Math.min(4.0, parseFloat(val) || 1.0));
-        if (this.gainNode && this.audioCtx) {
-            this.gainNode.gain.setTargetAtTime(this.gainValue, this.audioCtx.currentTime, 0.02);
-        }
+        [this.monitorPipe, this.recPipe].forEach(function (pipe) {
+            if (pipe && pipe.gain && pipe.ctx) {
+                pipe.gain.gain.setTargetAtTime(this.gainValue, pipe.ctx.currentTime, 0.02);
+            }
+        }, this);
     };
 
     CsojAudioEngine.prototype.setNoiseFilter = function (enabled) {
         this.noiseFilterOn = !!enabled;
-        if (this.highPassNode && this.audioCtx) {
-            this.highPassNode.frequency.setTargetAtTime(this.noiseFilterOn ? 95 : 20, this.audioCtx.currentTime, 0.02);
-        }
-        if (this.clarityNode && this.audioCtx) {
-            this.clarityNode.gain.setTargetAtTime(this.noiseFilterOn ? 2.5 : 0, this.audioCtx.currentTime, 0.02);
-        }
-        // Also apply live constraints to the raw microphone track where supported
+        [this.monitorPipe, this.recPipe].forEach(function (pipe) {
+            if (pipe && pipe.highPass && pipe.ctx) {
+                pipe.highPass.frequency.setTargetAtTime(this.noiseFilterOn ? 95 : 20, pipe.ctx.currentTime, 0.02);
+            }
+            if (pipe && pipe.clarity && pipe.ctx) {
+                pipe.clarity.gain.setTargetAtTime(this.noiseFilterOn ? 2.5 : 0, pipe.ctx.currentTime, 0.02);
+            }
+        }, this);
         if (this.rawStream) {
             var track = this.rawStream.getAudioTracks()[0];
             if (track && typeof track.applyConstraints === 'function') {
@@ -251,16 +308,23 @@
     };
 
     CsojAudioEngine.prototype.resumeAudioContext = function () {
-        if (this.audioCtx && this.audioCtx.state === 'suspended') {
-            return this.audioCtx.resume().catch(function () {});
-        }
-        return Promise.resolve();
+        var ps = [];
+        [this.monitorPipe, this.recPipe].forEach(function (pipe) {
+            if (pipe && pipe.ctx && pipe.ctx.state === 'suspended') {
+                ps.push(pipe.ctx.resume().catch(function () {}));
+            }
+        });
+        return Promise.all(ps);
     };
 
     CsojAudioEngine.prototype.startVuMeter = function (barElement, clipElement) {
         this.stopVuMeter();
-        if (!this.analyserNode || !barElement) return;
-        var analyser = this.analyserNode;
+        this._vuBarEl = barElement;
+        this._vuClipEl = clipElement;
+        var pipe = this.recPipe || this.monitorPipe;
+        if (!pipe || !pipe.analyser || !barElement) return;
+
+        var analyser = pipe.analyser;
         var data = new Uint8Array(analyser.frequencyBinCount);
         var self = this;
 
@@ -275,9 +339,7 @@
             var rms = Math.sqrt(sum / data.length);
             var pct = Math.min(100, Math.round(rms * 310));
             barElement.style.width = pct + '%';
-            if (clipElement) {
-                clipElement.style.display = peak > 0.94 ? 'inline' : 'none';
-            }
+            if (clipElement) clipElement.style.display = peak > 0.94 ? 'inline' : 'none';
             self._vuRaf = requestAnimationFrame(tick);
         }
         tick();
@@ -296,28 +358,30 @@
     };
 
     CsojAudioEngine.prototype.startRecording = function (onStopped) {
-        this.resumeAudioContext();
+        if (!this.rawStream) throw new Error('Micro chưa được kích hoạt.');
+        if (this.isRecording()) this.stopRecording();
+
+        // Create a BRAND-NEW AudioContext at t = 0.000s so MediaRecorder timestamps ALWAYS start at 0s!
+        this._closePipe(this.recPipe);
+        this.recPipe = buildFreshDspPipeline(this.rawStream, this.gainValue, this.noiseFilterOn);
+        var streamToRecord = (this.recPipe && this.recPipe.stream) || this.rawStream;
+
+        if (this._vuBarEl) {
+            this.startVuMeter(this._vuBarEl, this._vuClipEl);
+        }
+
         this._recStartMs = Date.now();
         this._chunks = [];
         this._wavChunks = [];
         this._wavMode = false;
 
-        var streamToRecord = this.processedStream || this.rawStream;
-        if (!streamToRecord) {
-            throw new Error('Micro chưa được kích hoạt.');
-        }
-
         var self = this;
-        var plat = detectPlatform();
         var mime = pickBestMimeType();
 
-        // Try native MediaRecorder first
         if (global.MediaRecorder) {
             try {
-                var options = {};
+                var options = { audioBitsPerSecond: 64000 };
                 if (mime) options.mimeType = mime;
-                // Reasonable speech bitrate (64 kbps Opus/AAC -> crisp voice & small upload ~1MB/2min)
-                options.audioBitsPerSecond = 64000;
                 try {
                     this._recorder = new MediaRecorder(streamToRecord, options);
                 } catch (e1) {
@@ -331,33 +395,31 @@
                     var dur = Math.max(1, Math.round((Date.now() - self._recStartMs) / 1000));
                     var finalMime = (self._recorder && self._recorder.mimeType) || mime || 'audio/webm';
                     var blob = new Blob(self._chunks, { type: finalMime });
+                    self._closePipe(self.recPipe);
+                    self.recPipe = null;
+                    if (self._vuBarEl) self.startVuMeter(self._vuBarEl, self._vuClipEl);
                     if (typeof onStopped === 'function') {
                         onStopped({ blob: blob, durationSec: dur, mimeType: finalMime });
                     }
                 };
-                // IMPORTANT Safari/iOS compatibility: avoid timeslice parameter on Safari to prevent corrupted MP4 headers!
-                if (plat.isSafari || plat.isIOS) {
-                    this._recorder.start();
-                } else {
-                    this._recorder.start(1000);
-                }
+                // Start without timeslice -> produces a single clean contiguous media container with accurate timestamps!
+                this._recorder.start();
                 return;
             } catch (err) {
-                // Fall through to pure Web Audio WAV PCM recorder below
+                // Fall through to pure Web Audio WAV PCM recorder
             }
         }
 
-        // Pure Web Audio 16-bit Mono WAV PCM fallback (works even without MediaRecorder!)
-        if (this.audioCtx && this.compressorNode && typeof this.audioCtx.createScriptProcessor === 'function') {
+        // Pure Web Audio 16-bit Mono WAV PCM fallback
+        if (this.recPipe && this.recPipe.ctx && this.recPipe.compressor && typeof this.recPipe.ctx.createScriptProcessor === 'function') {
             this._wavMode = true;
             this._wavOnStopped = onStopped;
-            this._wavProc = this.audioCtx.createScriptProcessor(4096, 1, 1);
+            this._wavProc = this.recPipe.ctx.createScriptProcessor(4096, 1, 1);
             this._wavProc.onaudioprocess = function (ev) {
-                var inp = ev.inputBuffer.getChannelData(0);
-                self._wavChunks.push(new Float32Array(inp));
+                self._wavChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
             };
-            this.compressorNode.connect(this._wavProc);
-            this._wavProc.connect(this.audioCtx.destination);
+            this.recPipe.compressor.connect(this._wavProc);
+            this._wavProc.connect(this.recPipe.ctx.destination);
             return;
         }
         throw new Error('Trình duyệt không hỗ trợ ghi âm.');
@@ -365,41 +427,46 @@
 
     CsojAudioEngine.prototype.stopRecording = function () {
         if (this._wavMode && this._wavProc) {
-            try { this.compressorNode.disconnect(this._wavProc); } catch (e) {}
+            try { if (this.recPipe && this.recPipe.compressor) this.recPipe.compressor.disconnect(this._wavProc); } catch (e) {}
             try { this._wavProc.disconnect(); } catch (e) {}
             this._wavProc = null;
             var dur = Math.max(1, Math.round((Date.now() - this._recStartMs) / 1000));
-            var sr = (this.audioCtx && this.audioCtx.sampleRate) || 44100;
+            var sr = (this.recPipe && this.recPipe.ctx && this.recPipe.ctx.sampleRate) || 44100;
             var wavBlob = encodeWavMono16(this._wavChunks, sr);
             this._wavChunks = [];
             this._wavMode = false;
+            this._closePipe(this.recPipe);
+            this.recPipe = null;
+            if (this._vuBarEl) this.startVuMeter(this._vuBarEl, this._vuClipEl);
             if (typeof this._wavOnStopped === 'function') {
                 this._wavOnStopped({ blob: wavBlob, durationSec: dur, mimeType: 'audio/wav' });
             }
             return;
         }
         if (this._recorder && this._recorder.state === 'recording') {
-            try { this._recorder.requestData && this._recorder.requestData(); } catch (e) {}
             this._recorder.stop();
         }
     };
 
     CsojAudioEngine.prototype.releaseMicOnly = function () {
         this.stopVuMeter();
+        this._closePipe(this.recPipe);
+        this.recPipe = null;
+        this._closePipe(this.monitorPipe);
+        this.monitorPipe = null;
         if (this.rawStream) {
             this.rawStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
             this.rawStream = null;
         }
-        this.processedStream = null;
     };
 
     CsojAudioEngine.prototype.destroy = function () {
-        this.releaseMicOnly();
-        if (this.audioCtx && this.audioCtx.state !== 'closed') {
-            this.audioCtx.close().catch(function () {});
+        if (this.isRecording()) {
+            try { this.stopRecording(); } catch (e) {}
         }
-        this.audioCtx = null;
+        this.releaseMicOnly();
     };
 
     global.CsojAudioEngine = CsojAudioEngine;
+    global.csojPrepareAudioPlayback = prepareAudioElementForPlayback;
 })(window);
