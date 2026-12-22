@@ -205,9 +205,6 @@
                                 <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;">
                                     <i class="fa fa-play"></i> Nghe lại bản thử
                                 </button>
-                                <button type="button" id="spk-btn-test-stop" class="lms-btn lms-btn-sm" style="display:none;">
-                                    <i class="fa fa-stop"></i> Dừng phát
-                                </button>
                             </div>
                             <div id="spk-test-prog-wrap" style="display:none; margin-top:8px;">
                                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -345,9 +342,6 @@
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary">
                                 <i class="fa fa-play"></i> Nghe lại bài ghi âm
-                            </button>
-                            <button type="button" id="spk-btn-final-stop" class="lms-btn lms-btn-sm">
-                                <i class="fa fa-stop"></i> Dừng
                             </button>
                             <div style="flex:1; min-width:120px; height:10px; background:#334155; border-radius:999px; overflow:hidden;">
                                 <div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8; transition:width 0.1s linear;"></div>
@@ -530,7 +524,6 @@
             // 2. Test Recording & Reliable Playback (Clean Stop / Pause / Re-record state machine)
             var testRecBtn = document.getElementById('spk-btn-test-rec');
             var testPlayBtn = document.getElementById('spk-btn-test-play');
-            var testStopBtn = document.getElementById('spk-btn-test-stop');
             var testAudio = document.getElementById('spk-test-audio');
             var testProgWrap = document.getElementById('spk-test-prog-wrap');
             var testProg = document.getElementById('spk-test-prog');
@@ -572,7 +565,6 @@
                             testPlayBtn.style.display = 'inline-flex';
                             testPlayBtn.disabled = false;
                             testPlayBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử';
-                            testStopBtn.style.display = 'inline-flex';
                             testProgWrap.style.display = 'block';
                             testTime.textContent = '00:00 / ' + fmtTime(testKnownDur);
                             var kb = Math.max(1, Math.round(res.blob.size / 1024));
@@ -589,6 +581,7 @@
             });
             testPlayBtn.addEventListener('click', function () {
                 if (testAudio.paused) {
+                    if (testAudio.ended) { try { testAudio.currentTime = 0; } catch (e) {} }
                     testAudio.play().then(function () {
                         testPlayBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
                     }).catch(function () {});
@@ -597,7 +590,6 @@
                     testPlayBtn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
                 }
             });
-            testStopBtn.addEventListener('click', stopTestAudio);
             var testVol = document.getElementById('spk-test-vol');
             if (testVol) {
                 testVol.addEventListener('input', function () { testAudio.volume = Math.max(0, Math.min(1, parseFloat(testVol.value) || 0)); });
@@ -824,7 +816,6 @@
                 var box = document.getElementById('spk-playback-box');
                 var au = document.getElementById('spk-final-audio');
                 var playBtn = document.getElementById('spk-btn-final-play');
-                var stopBtn = document.getElementById('spk-btn-final-stop');
                 var prog = document.getElementById('spk-final-prog');
                 var tm = document.getElementById('spk-final-time');
                 box.style.display = 'block';
@@ -849,17 +840,12 @@
 
                 playBtn.onclick = function () {
                     if (au.paused) {
+                        if (au.ended) { try { au.currentTime = 0; } catch (e) {} }
                         au.play().then(function () { playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }).catch(function () {});
                     } else {
                         au.pause();
                         playBtn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
                     }
-                };
-                stopBtn.onclick = function () {
-                    au.pause();
-                    try { au.currentTime = 0; } catch (e) {}
-                    playBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại bài ghi âm';
-                    syncFinalUi();
                 };
                 var finalVol = document.getElementById('spk-final-vol');
                 if (finalVol) {

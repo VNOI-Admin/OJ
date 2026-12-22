@@ -251,7 +251,6 @@
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled><i class="fa fa-circle"></i> Ghi âm thử</button>
                                 <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;"><i class="fa fa-play"></i> Nghe lại bản thử</button>
-                                <button type="button" id="spk-btn-test-stop" class="lms-btn lms-btn-sm" style="display:none;"><i class="fa fa-stop"></i> Dừng</button>
                             </div>
                             <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
                             <audio id="spk-test-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
@@ -333,7 +332,6 @@
                         <audio id="spk-final-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Nghe lại</button>
-                            <button type="button" id="spk-btn-final-stop" class="lms-btn lms-btn-sm"><i class="fa fa-stop"></i> Dừng</button>
                             <div style="flex:1; min-width:100px; height:10px; background:#334155; border-radius:999px; overflow:hidden;"><div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8;"></div></div>
                             <span id="spk-final-time" style="font-family:monospace;">00:00 / 00:00</span>
                             <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.84em; color:#cbd5e1;" title="Âm lượng phát lại">
@@ -561,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('spk-btn-mic').addEventListener('click', function () { initMic(micSel ? micSel.value : ''); });
     if (micSel) micSel.addEventListener('change', function () { initMic(micSel.value); });
 
-    var tRec = document.getElementById('spk-btn-test-rec'), tPlay = document.getElementById('spk-btn-test-play'), tStop = document.getElementById('spk-btn-test-stop'), tAu = document.getElementById('spk-test-audio'), tTm = null;
+    var tRec = document.getElementById('spk-btn-test-rec'), tPlay = document.getElementById('spk-btn-test-play'), tAu = document.getElementById('spk-test-audio'), tTm = null;
     function stopTestAu() { tAu.pause(); try { tAu.currentTime = 0; } catch (e) {} tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; }
     tRec.addEventListener('click', function () {
         stopTestAu(); engine.resumeAudioContext();
@@ -569,15 +567,14 @@ document.addEventListener('DOMContentLoaded', function () {
         engine.startRecording(function (res) {
             clearTimeout(tTm); if (testBlobUrl) URL.revokeObjectURL(testBlobUrl); testBlobUrl = URL.createObjectURL(res.blob);
             window.csojPrepareAudioPlayback(tAu, testBlobUrl, res.durationSec, function () {
-                tRec.innerHTML = '<i class="fa fa-circle"></i> Ghi thử lại'; tPlay.style.display = 'inline-flex'; tPlay.disabled = false; tStop.style.display = 'inline-flex';
+                tRec.innerHTML = '<i class="fa fa-circle"></i> Ghi thử lại'; tPlay.style.display = 'inline-flex'; tPlay.disabled = false;
                 document.getElementById('spk-test-status').textContent = 'Đã ghi thử (' + res.durationSec + 's).';
             });
         });
         tRec.innerHTML = '<i class="fa fa-stop"></i> Dừng';
         tTm = setTimeout(function () { if (engine.isRecording()) engine.stopRecording(); }, 10000);
     });
-    tPlay.addEventListener('click', function () { if (tAu.paused) { tAu.play().catch(function () {}); tPlay.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { tAu.pause(); tPlay.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } });
-    tStop.addEventListener('click', stopTestAu);
+    tPlay.addEventListener('click', function () { if (tAu.paused) { if (tAu.ended) { try { tAu.currentTime = 0; } catch (e) {} } tAu.play().catch(function () {}); tPlay.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { tAu.pause(); tPlay.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } });
     tAu.addEventListener('ended', function () { tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; });
 
     function callOpenDraw(codeVal) {
@@ -661,13 +658,12 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('spk-btn-submit-final').disabled = false;
         if (!cfg.allow_playback) return;
         document.getElementById('spk-playback-box').style.display = 'block';
-        var au = document.getElementById('spk-final-audio'), pb = document.getElementById('spk-btn-final-play'), sb = document.getElementById('spk-btn-final-stop'), pr = document.getElementById('spk-final-prog'), tm = document.getElementById('spk-final-time');
+        var au = document.getElementById('spk-final-audio'), pb = document.getElementById('spk-btn-final-play'), pr = document.getElementById('spk-final-prog'), tm = document.getElementById('spk-final-time');
         var kd = knownDur || lastDur || 0;
         au.ontimeupdate = function () { var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : kd; if (d > 0) pr.style.width = ((au.currentTime / d) * 100).toFixed(1) + '%'; tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(d); };
         au.onended = function () { pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
         window.csojPrepareAudioPlayback(au, url, kd, function (d) { if (d > 0) kd = d; tm.textContent = '00:00 / ' + fmtTime(kd); });
-        pb.onclick = function () { if (au.paused) { au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } };
-        sb.onclick = function () { au.pause(); try { au.currentTime = 0; } catch (e) {} pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+        pb.onclick = function () { if (au.paused) { if (au.ended) { try { au.currentTime = 0; } catch (e) {} } au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } };
         var fv = document.getElementById('spk-final-vol');
         if (fv) { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 1)); fv.oninput = function () { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 0)); }; }
     }

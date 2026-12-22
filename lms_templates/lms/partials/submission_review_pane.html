@@ -98,10 +98,6 @@
                         onclick="lmsToggleReviewAudio('{{ pv['attempt_id'] }}')" disabled>
                     <i class="fa fa-spinner fa-spin"></i> Đang nạp âm thanh...
                 </button>
-                <button type="button" class="lms-btn lms-btn-sm" id="rv-spk-stop-{{ pv['attempt_id'] }}"
-                        onclick="lmsStopReviewAudio('{{ pv['attempt_id'] }}')" title="Dừng và tua về đầu">
-                    <i class="fa fa-stop"></i> Dừng
-                </button>
                 <input type="range" id="rv-spk-seek-{{ pv['attempt_id'] }}" min="0" max="100" value="0" step="0.1" style="flex:1; min-width:130px; cursor:pointer;">
                 <span id="rv-spk-time-{{ pv['attempt_id'] }}" style="font-family:monospace; font-size:0.9em; white-space:nowrap;">00:00 / 00:00</span>
                 <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.86em;" title="Âm lượng phát lại">
@@ -168,6 +164,7 @@
                 var b = document.getElementById('rv-spk-play-' + aid);
                 if (!a) return;
                 if (a.paused) {
+                    if (a.ended) { try { a.currentTime = 0; } catch (e) {} }
                     var p = a.play();
                     if (b) b.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
                     if (p && p.catch) p.catch(function () { if (b) b.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói'; });
@@ -175,15 +172,6 @@
                     a.pause();
                     if (b) b.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
                 }
-            };
-            window.lmsStopReviewAudio = function (aid) {
-                var a = document.getElementById('rv-spk-audio-' + aid);
-                var b = document.getElementById('rv-spk-play-' + aid);
-                if (!a) return;
-                a.pause();
-                try { a.currentTime = 0; } catch (e) {}
-                if (b) b.innerHTML = '<i class="fa fa-play"></i> Nghe bài nói';
-                syncUi();
             };
             window.lmsSetReviewAudioSpeed = function (aid, rate, el) {
                 var a = document.getElementById('rv-spk-audio-' + aid);

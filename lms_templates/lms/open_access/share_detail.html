@@ -311,9 +311,6 @@
                                                             onclick="lmsOpenSharePlayAudio({{ s.id }}, this)">
                                                         <i class="fa fa-play"></i> Nghe ngay
                                                     </button>
-                                                    <button type="button" class="lms-btn lms-btn-sm" onclick="lmsOpenShareStopAudio({{ s.id }})">
-                                                        <i class="fa fa-stop"></i> Dừng
-                                                    </button>
                                                     <span id="open-au-tm-{{ s.id }}" style="font-family:monospace; font-size:0.84em;">00:00</span>
                                                 </div>
                                                 <audio id="open-au-{{ s.id }}" preload="auto" controlsList="nodownload" style="display:none;"></audio>
@@ -441,6 +438,7 @@
         if (!au) return;
         if (!au.paused) { au.pause(); btn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; return; }
         if (au.dataset.loaded === '1') {
+            if (au.ended) { try { au.currentTime = 0; } catch (e) {} }
             au.play().catch(function () {});
             btn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
             return;
@@ -464,12 +462,6 @@
                 btn.innerHTML = '<i class="fa fa-play"></i> Nghe ngay';
             });
         });
-    };
-    window.lmsOpenShareStopAudio = function (subId) {
-        var au = document.getElementById('open-au-' + subId);
-        if (!au) return;
-        au.pause();
-        try { au.currentTime = 0; } catch (e) {}
     };
 
     var qrrTbl = document.getElementById('lms-qrr-table');
