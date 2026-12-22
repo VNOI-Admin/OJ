@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
 
 app_name = 'lms'
 
@@ -231,6 +231,10 @@ urlpatterns = [
     path('polls/<int:poll_id>/live-results/', teaching.quick_poll_live_results, name='quick_poll_live_results'),
     path('polls/<int:poll_id>/toggle/', teaching.quick_poll_toggle, name='quick_poll_toggle'),
     path('poll/<str:code>/', teaching.quick_poll_vote, name='quick_poll_vote'),
+
+    # Universal Monaco IDE Runner API & Standalone Practice Playground
+    path('ide/', ide.ide_playground, name='ide_playground'),
+    path('api/ide/run/', ide.api_ide_run, name='api_ide_run'),
 
     # Super Admin AI Prompt Manager
     path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),

@@ -152,6 +152,10 @@ class VnojProblemHandler(BaseResourceHandler):
         has_pending = any(a.submission.status in ('QU', 'P', 'G') for a in alias_subs)
         can_submit = bool(alias and problem and ((alias.is_active and alias.allow_direct_submit) or staff_view or preview_mode))
 
+        from lms.services.code_runner import extract_problem_samples
+        import json as _json
+        ide_samples, ide_io = extract_problem_samples(problem) if problem else ([], {'io_mode': 'stdio', 'input_file': '', 'output_file': ''})
+
         ctx = {
             'title': course_item.display_title,
             'nav_tab': ['lms'],
@@ -159,6 +163,8 @@ class VnojProblemHandler(BaseResourceHandler):
             'classroom': course_item.classroom,
             'alias': alias,
             'problem': problem,
+            'ide_samples_json': _json.dumps(ide_samples, ensure_ascii=False),
+            'ide_io': ide_io,
             'grade_entry': grade_entry,
             'languages': languages,
             'all_alias_languages': all_alias_languages,

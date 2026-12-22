@@ -273,8 +273,11 @@
             readOnly: ds.monacoReadonly === '1' || ds.monacoReadonly === 'true' || el.hasAttribute('readonly') || el.tagName !== 'TEXTAREA',
             showLangPicker: ds.monacoLangPicker === '1' || ds.monacoLangPicker === 'true',
             langSelect: ds.monacoLangSelect || '',
+            embedLangSelect: ds.monacoEmbedLangSelect === '1',
             storageKey: ds.monacoStorageKey || '',
             filename: ds.monacoFilename || '',
+            presets: ds.monacoPresets || '360,480,640,max',
+            starter: ds.monacoStarter === '1',
             minimap: ds.monacoMinimap === '1',
             compact: ds.monacoCompact === '1'
         }, customOpts || {});
@@ -301,10 +304,14 @@
         var rightGroup = document.createElement('div');
         rightGroup.className = 'lms-monaco-tb-group';
 
-        // Language picker OR language badge
+        // Language picker OR embedded external <select> OR language badge
         var builtInLangSel = null;
         var langBadge = null;
-        if (opts.showLangPicker && !externalLangSel && !opts.readOnly) {
+        if (externalLangSel && opts.embedLangSelect && !opts.readOnly) {
+            externalLangSel.classList.add('lms-monaco-select');
+            externalLangSel.style.display = '';
+            leftGroup.appendChild(externalLangSel);
+        } else if (opts.showLangPicker && !externalLangSel && !opts.readOnly) {
             builtInLangSel = document.createElement('select');
             builtInLangSel.className = 'lms-monaco-select';
             builtInLangSel.title = 'Ngôn ngữ lập trình';
@@ -371,11 +378,12 @@
             return b;
         }
 
-        var btnWrap = makeToolBtn('fa-align-left', 'Bật/Tắt tự xuống dòng (Word Wrap)');
+        var btnWrap = makeToolBtn('fa-quote-right', 'Bật/Tắt tự xuống dòng (Word Wrap)');
         if (prefs.wordWrap) btnWrap.classList.add('active');
         var btnMinimap = makeToolBtn('fa-map-o', 'Bật/Tắt bản đồ code (Minimap)');
         if (prefs.minimap) btnMinimap.classList.add('active');
         var btnFormat = !opts.readOnly ? makeToolBtn('fa-indent', 'Định dạng đẹp mã nguồn (Shift+Alt+F)') : null;
+        var btnStarter = (opts.starter && !opts.readOnly) ? makeToolBtn('fa-file-code-o', 'Chèn khung code mẫu (Boilerplate)', 'Mẫu code') : null;
         var btnCopy = makeToolBtn('fa-copy', 'Sao chép toàn bộ mã nguồn');
         var btnDownload = makeToolBtn('fa-download', 'Tải mã nguồn về máy');
         var btnExpand = makeToolBtn('fa-expand', 'Phóng to / Thu nhỏ khung IDE');
@@ -385,6 +393,7 @@
         if (btnFormat) leftGroup.appendChild(btnFormat);
         leftGroup.appendChild(btnCopy);
         leftGroup.appendChild(btnDownload);
+        if (btnStarter) leftGroup.appendChild(btnStarter);
         rightGroup.appendChild(btnExpand);
 
         // Draft indicator (when storageKey is enabled)
@@ -403,16 +412,18 @@
         stage.style.height = opts.height + 'px';
         stage.innerHTML = '<div class="lms-monaco-loading"><i class="fa fa-spinner fa-spin"></i> Đang khởi tạo Monaco IDE...</div>';
 
-        // Bottom resize bar (Drag handle + height presets matching user's screenshot!)
+        // Bottom centered pill resize bar (matches screenshot: ≡ Kéo để chỉnh chiều cao | 480px | 580px | 720px | Tối đa)
+        var presetTokens = String(opts.presets || '480,580,720,max').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        var presetBtnsHtml = presetTokens.map(function (tok) {
+            if (tok === 'max') return '<button type="button" data-h="max">Tối đa</button>';
+            return '<button type="button" data-h="' + tok + '">' + tok + 'px</button>';
+        }).join('');
         var resizer = document.createElement('div');
         resizer.className = 'lms-monaco-resizer';
         resizer.innerHTML =
-            '<span class="lms-monaco-drag-grip" title="Kéo lên/xuống để thay đổi chiều cao IDE"><i class="fa fa-bars"></i> Kéo để chỉnh chiều cao</span>' +
-            '<div class="lms-monaco-height-presets">' +
-                '<button type="button" data-h="360">360px</button>' +
-                '<button type="button" data-h="480">480px</button>' +
-                '<button type="button" data-h="640">640px</button>' +
-                '<button type="button" data-h="max">Tối đa</button>' +
+            '<div class="lms-monaco-resizer-pill">' +
+                '<span class="lms-monaco-drag-grip" title="Kéo lên/xuống để thay đổi chiều cao IDE"><i class="fa fa-bars"></i> Kéo để chỉnh chiều cao</span>' +
+                '<div class="lms-monaco-height-presets">' + presetBtnsHtml + '</div>' +
             '</div>';
 
         shell.appendChild(toolbar);
@@ -561,6 +572,31 @@
                 });
             }
 
+            if (btnStarter) {
+                var STARTER_MAP = {
+                    cpp: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n',
+                    c: '#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}\n',
+                    python: 'import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n\nif __name__ == "__main__":\n    solve()\n',
+                    javascript: 'const fs = require("fs");\nconst input = fs.readFileSync(0, "utf8").trim().split(/\\s+/);\n\n',
+                    pascal: 'program Main;\nbegin\n    \nend.\n',
+                    java: 'import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    }\n}\n'
+                };
+                btnStarter.addEventListener('click', function () {
+                    var tpl = STARTER_MAP[currentLang] || STARTER_MAP.cpp;
+                    if (editor.getValue().trim() && !confirm('Thay thế nội dung hiện tại bằng khung code mẫu cho ' + currentLang.toUpperCase() + '?')) return;
+                    editor.setValue(tpl);
+                    syncToBacking();
+                    editor.focus();
+                });
+            }
+
+            // F9 shortcut inside Monaco fires custom 'lms-monaco:run' event so any IDE Runner executes active test!
+            if (!opts.readOnly && monaco.KeyCode) {
+                editor.addCommand(monaco.KeyCode.F9, function () {
+                    el.dispatchEvent(new CustomEvent('lms-monaco:run', { bubbles: true }));
+                });
+            }
+
             btnCopy.addEventListener('click', function () {
                 var val = editor.getValue();
                 if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -652,6 +688,7 @@
                 element: el,
                 shell: shell,
                 editor: editor,
+                getLanguage: function () { return currentLang; },
                 getValue: function () { return editor.getValue(); },
                 setValue: function (v) { editor.setValue(String(v == null ? '' : v)); syncToBacking(); },
                 setLanguage: applyLanguage,
@@ -715,12 +752,331 @@
         ensureLoaded: ensureMonacoLoaded
     };
 
-    function boot() { mountAll(document); }
+    // =========================================================================
+    // UNIVERSAL RUNNABLE IDE CONTROLLER (Sample Tabs + Standard/File IO + F9 Run)
+    // =========================================================================
+    function initIdeRunner(root) {
+        if (!root || root.dataset.ideBound === '1') return;
+        root.dataset.ideBound = '1';
+
+        var runUrl = root.getAttribute('data-run-url') || '/lms/api/ide/run/';
+        var taId = root.getAttribute('data-textarea-id');
+        var ta = taId ? document.getElementById(taId) : root.querySelector('textarea[data-lms-monaco="1"]');
+        var langSelSelector = root.getAttribute('data-lang-select') || '';
+        var defaultLang = root.getAttribute('data-default-lang') || 'cpp';
+        var submitFormSel = root.getAttribute('data-submit-form') || '';
+        var timeLimit = parseFloat(root.getAttribute('data-time-limit') || '2') || 2;
+        var memLimit = parseInt(root.getAttribute('data-memory-limit') || '256', 10) || 256;
+
+        var tabsEl = root.querySelector('.js-ide-tabs');
+        var addBtn = root.querySelector('.js-ide-add-test');
+        var runOneBtn = root.querySelector('.js-ide-run-one');
+        var runAllBtn = root.querySelector('.js-ide-run-all');
+        var submitBtn = root.querySelector('.js-ide-submit');
+        var ioBtns = root.querySelectorAll('.js-ide-io-btn');
+        var ioFilesBox = root.querySelector('.js-ide-io-files');
+        var inFileEl = root.querySelector('.js-ide-in-file');
+        var outFileEl = root.querySelector('.js-ide-out-file');
+        var inTa = root.querySelector('.js-ide-input');
+        var expWrap = root.querySelector('.js-ide-expected-wrap');
+        var expTa = root.querySelector('.js-ide-expected');
+        var toggleExpBtn = root.querySelector('.js-ide-toggle-expected');
+        var copyInBtn = root.querySelector('.js-ide-copy-in');
+        var statusPill = root.querySelector('.js-ide-status');
+        var outBox = root.querySelector('.js-ide-output');
+        var errBox = root.querySelector('.js-ide-stderr');
+
+        var samplesScript = root.querySelector('.js-ide-samples');
+        var cases = [];
+        try {
+            var parsed = JSON.parse((samplesScript && samplesScript.textContent) || '[]');
+            if (Array.isArray(parsed)) cases = parsed;
+        } catch (e) { cases = []; }
+        if (!cases.length) {
+            cases = [{ name: 'Sample 1', input: '', expected: '', is_sample: true }];
+        }
+        cases.forEach(function (c, i) {
+            if (!c.name) c.name = 'Sample ' + (i + 1);
+            c.input = c.input || '';
+            c.expected = c.expected || '';
+            c.result = null;
+        });
+
+        var activeIdx = 0;
+        var ioMode = (root.getAttribute('data-io-mode') === 'file') ? 'file' : 'stdio';
+        var showExpected = cases.some(function (c) { return !!(c.expected && c.expected.trim()); });
+        var isRunning = false;
+
+        function getCsrf() {
+            var c = document.querySelector('input[name="csrfmiddlewaretoken"]');
+            if (c && c.value) return c.value;
+            var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+            return m ? decodeURIComponent(m[1]) : '';
+        }
+
+        function getSourceAndLang() {
+            var ctrl = ta && global.LmsMonaco ? global.LmsMonaco.get(ta) : null;
+            var src = ctrl ? ctrl.getValue() : (ta ? ta.value : '');
+            var lang = defaultLang;
+            if (ctrl && typeof ctrl.getLanguage === 'function') {
+                lang = ctrl.getLanguage();
+            } else if (langSelSelector) {
+                var extSel = document.querySelector(langSelSelector);
+                if (extSel && extSel.selectedIndex >= 0) {
+                    var opt = extSel.options[extSel.selectedIndex];
+                    lang = (opt && (opt.getAttribute('data-monaco') || opt.getAttribute('data-ace') || opt.value)) || defaultLang;
+                }
+            }
+            return { source: src, language: lang };
+        }
+
+        function setIoMode(mode) {
+            ioMode = (mode === 'file') ? 'file' : 'stdio';
+            ioBtns.forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-io') === ioMode);
+            });
+            if (ioFilesBox) ioFilesBox.style.display = (ioMode === 'file') ? 'inline-flex' : 'none';
+        }
+
+        function renderTabs() {
+            if (!tabsEl) return;
+            tabsEl.innerHTML = '';
+            cases.forEach(function (c, idx) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'lms-ide-tab' + (idx === activeIdx ? ' active' : '');
+                var dot = '';
+                if (c.result) {
+                    if (c.result.status === 'AC' || c.result.status === 'OK') dot = ' <span style="color:#16a34a;">✓</span>';
+                    else dot = ' <span style="color:#dc2626;">✗</span>';
+                }
+                btn.innerHTML = '<span>' + c.name.replace(/</g, '&lt;') + dot + '</span>';
+                if (!c.is_sample && cases.length > 1) {
+                    var del = document.createElement('span');
+                    del.className = 'lms-ide-tab-del';
+                    del.title = 'Xóa test này';
+                    del.textContent = '×';
+                    del.addEventListener('click', function (ev) {
+                        ev.stopPropagation();
+                        cases.splice(idx, 1);
+                        if (activeIdx >= cases.length) activeIdx = cases.length - 1;
+                        renderTabs();
+                        renderActiveCase();
+                    });
+                    btn.appendChild(del);
+                }
+                btn.addEventListener('click', function () {
+                    saveActiveInputs();
+                    activeIdx = idx;
+                    renderTabs();
+                    renderActiveCase();
+                });
+                tabsEl.appendChild(btn);
+            });
+        }
+
+        function saveActiveInputs() {
+            var cur = cases[activeIdx];
+            if (!cur) return;
+            if (inTa) cur.input = inTa.value;
+            if (expTa) cur.expected = expTa.value;
+        }
+
+        function setStatusPill(text, cls) {
+            if (!statusPill) return;
+            statusPill.textContent = text;
+            statusPill.className = 'lms-ide-status-pill js-ide-status' + (cls ? (' ' + cls) : '');
+        }
+
+        function renderActiveCase() {
+            var cur = cases[activeIdx];
+            if (!cur) return;
+            if (inTa) inTa.value = cur.input || '';
+            if (expTa) expTa.value = cur.expected || '';
+            if (expWrap) expWrap.style.display = showExpected ? 'block' : 'none';
+
+            var r = cur.result;
+            if (!r) {
+                setStatusPill('Chưa chạy', '');
+                if (outBox) outBox.textContent = '(Chưa có output)';
+                if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+                return;
+            }
+            var cls = (r.status === 'AC' || r.status === 'OK') ? 'ok' : (r.status === 'WA' ? 'warn' : 'err');
+            setStatusPill(r.label || r.status, cls);
+
+            var outText = r.output || '';
+            if (r.file_note) outText = '[' + r.file_note + ']\n' + outText;
+            if (!outText && r.status !== 'CE') outText = '(Output rỗng)';
+            if (outBox) outBox.textContent = outText;
+
+            var errParts = [];
+            if (r.compile_error) errParts.push('Lỗi biên dịch:\n' + r.compile_error);
+            if (r.stderr) errParts.push('Stderr:\n' + r.stderr);
+            if (r.status === 'WA' && r.expected) errParts.push('Đáp án mẫu (Expected):\n' + r.expected);
+            if (errBox) {
+                if (errParts.length) {
+                    errBox.textContent = errParts.join('\n\n');
+                    errBox.style.display = 'block';
+                } else {
+                    errBox.style.display = 'none';
+                    errBox.textContent = '';
+                }
+            }
+        }
+
+        function executeCases(indices) {
+            if (isRunning) return;
+            saveActiveInputs();
+            var info = getSourceAndLang();
+            if (!info.source.trim()) {
+                setStatusPill('Chưa có mã nguồn', 'err');
+                if (outBox) outBox.textContent = 'Vui lòng nhập mã nguồn trước khi chạy thử.';
+                return;
+            }
+            isRunning = true;
+            if (runOneBtn) runOneBtn.disabled = true;
+            if (runAllBtn) runAllBtn.disabled = true;
+            setStatusPill('Đang biên dịch & chạy...', 'running');
+            if (outBox) outBox.textContent = 'Đang chạy trên máy chủ...';
+            if (errBox) errBox.style.display = 'none';
+
+            var payloadCases = indices.map(function (i) {
+                return { name: cases[i].name, input: cases[i].input, expected: cases[i].expected };
+            });
+
+            fetch(runUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+                body: JSON.stringify({
+                    source: info.source,
+                    language: info.language,
+                    io_mode: ioMode,
+                    input_file: inFileEl ? inFileEl.value : '',
+                    output_file: outFileEl ? outFileEl.value : '',
+                    time_limit: timeLimit,
+                    memory_limit: memLimit,
+                    cases: payloadCases
+                })
+            }).then(function (r) {
+                return r.json().then(function (data) { return { status: r.status, data: data }; });
+            }).then(function (resp) {
+                isRunning = false;
+                if (runOneBtn) runOneBtn.disabled = false;
+                if (runAllBtn) runAllBtn.disabled = false;
+                var d = resp.data || {};
+                if (!d.ok) {
+                    setStatusPill('Không thể chạy', 'err');
+                    if (outBox) outBox.textContent = d.error || 'Lỗi chạy thử mã nguồn.';
+                    return;
+                }
+                if (d.compiled === false) {
+                    indices.forEach(function (idx) {
+                        cases[idx].result = {
+                            status: 'CE',
+                            label: 'Lỗi biên dịch (CE)',
+                            output: '',
+                            compile_error: d.compile_error || 'Lỗi biên dịch.'
+                        };
+                    });
+                } else {
+                    (d.results || []).forEach(function (res, j) {
+                        var targetIdx = indices[j];
+                        if (cases[targetIdx]) cases[targetIdx].result = res;
+                    });
+                }
+                renderTabs();
+                renderActiveCase();
+            }).catch(function () {
+                isRunning = false;
+                if (runOneBtn) runOneBtn.disabled = false;
+                if (runAllBtn) runAllBtn.disabled = false;
+                setStatusPill('Lỗi kết nối', 'err');
+                if (outBox) outBox.textContent = 'Không thể kết nối tới máy chủ chạy thử.';
+            });
+        }
+
+        ioBtns.forEach(function (b) {
+            b.addEventListener('click', function () { setIoMode(b.getAttribute('data-io')); });
+        });
+        if (inTa) inTa.addEventListener('input', saveActiveInputs);
+        if (expTa) expTa.addEventListener('input', saveActiveInputs);
+
+        if (addBtn) {
+            addBtn.addEventListener('click', function () {
+                saveActiveInputs();
+                var customNum = cases.length + 1;
+                cases.push({ name: 'Test ' + customNum, input: '', expected: '', is_sample: false, result: null });
+                activeIdx = cases.length - 1;
+                renderTabs();
+                renderActiveCase();
+                if (inTa) inTa.focus();
+            });
+        }
+        if (toggleExpBtn) {
+            toggleExpBtn.addEventListener('click', function () {
+                showExpected = !showExpected;
+                if (expWrap) expWrap.style.display = showExpected ? 'block' : 'none';
+            });
+        }
+        if (copyInBtn && inTa) {
+            copyInBtn.addEventListener('click', function () {
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inTa.value);
+                copyInBtn.textContent = 'Đã sao chép!';
+                setTimeout(function () { copyInBtn.textContent = 'Sao chép'; }, 1200);
+            });
+        }
+        if (runOneBtn) {
+            runOneBtn.addEventListener('click', function () { executeCases([activeIdx]); });
+        }
+        if (runAllBtn) {
+            runAllBtn.addEventListener('click', function () {
+                var all = cases.map(function (_, i) { return i; });
+                executeCases(all);
+            });
+        }
+        if (submitBtn && submitFormSel) {
+            submitBtn.addEventListener('click', function () {
+                var f = document.querySelector(submitFormSel);
+                if (!f) return;
+                var ctrl = ta && global.LmsMonaco ? global.LmsMonaco.get(ta) : null;
+                if (ctrl && ta) ta.value = ctrl.getValue();
+                if (typeof f.requestSubmit === 'function') f.requestSubmit();
+                else f.submit();
+            });
+        }
+
+        // Listen for F9 fired inside Monaco Editor or anywhere inside the IDE runner
+        root.addEventListener('lms-monaco:run', function () { executeCases([activeIdx]); });
+        root.addEventListener('keydown', function (ev) {
+            if (ev.key === 'F9') {
+                ev.preventDefault();
+                executeCases([activeIdx]);
+            }
+        });
+
+        setIoMode(ioMode);
+        renderTabs();
+        renderActiveCase();
+    }
+
+    function mountIdeRunners(root) {
+        var scope = root || document;
+        scope.querySelectorAll('[data-lms-ide-runner="1"]').forEach(initIdeRunner);
+    }
+
+    global.LmsIdeRunner = {
+        init: initIdeRunner,
+        mountAll: mountIdeRunners
+    };
+
+    function boot() { mountAll(document); mountIdeRunners(document); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
     if (document.body) {
         document.body.addEventListener('htmx:afterSwap', function (ev) {
             mountAll(ev.target || document);
+            mountIdeRunners(ev.target || document);
         });
     }
 })(window);

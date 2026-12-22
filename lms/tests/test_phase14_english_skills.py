@@ -1009,3 +1009,136 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertContains(r_split, 'data-lms-monaco="1"')
         self.assertContains(r_split, 'data-monaco-readonly="1"')
         self.assertContains(r_split, 'data-monaco-lang="sol.py"')
+
+    def test_monaco_ide_code_runner_stdio_fileio_samples_and_playground(self):
+        from types import SimpleNamespace
+        from lms.services.code_runner import extract_problem_samples
+
+        run_url = reverse('lms:api_ide_run')
+
+        # 1. Anonymous user blocked (redirected to login)
+        c_anon = Client()
+        r_anon = c_anon.post(run_url, data='{}', content_type='application/json')
+        self.assertEqual(r_anon.status_code, 302)
+
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 2. Python 3 Standard IO batch run: 1 AC + 1 WA
+        py_src = 'a, b = map(int, input().split())\nprint(a + b)\n'
+        r_py = c_stu.post(
+            run_url,
+            data=json.dumps({
+                'language': 'python',
+                'source': py_src,
+                'io_mode': 'stdio',
+                'cases': [
+                    {'name': 'Sample 1', 'input': '3 4\n', 'expected': '7'},
+                    {'name': 'Sample 2', 'input': '10 20\n', 'expected': '999'},
+                ],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_py.status_code, 200)
+        py_data = r_py.json()
+        self.assertTrue(py_data['ok'])
+        self.assertTrue(py_data['compiled'])
+        self.assertEqual(len(py_data['results']), 2)
+        self.assertEqual(py_data['results'][0]['status'], 'AC')
+        self.assertEqual(py_data['results'][0]['output'].strip(), '7')
+        self.assertEqual(py_data['results'][1]['status'], 'WA')
+        self.assertEqual(py_data['results'][1]['output'].strip(), '30')
+
+        # 3. C++ File IO (BAI.INP -> BAI.OUT)
+        cpp_file_src = (
+            '#include <iostream>\n'
+            '#include <cstdio>\n'
+            'using namespace std;\n'
+            'int main() {\n'
+            '    freopen("BAI.INP", "r", stdin);\n'
+            '    freopen("BAI.OUT", "w", stdout);\n'
+            '    long long a, b;\n'
+            '    if (cin >> a >> b) cout << a * b << "\\n";\n'
+            '    return 0;\n'
+            '}\n'
+        )
+        r_cpp_file = c_stu.post(
+            run_url,
+            data=json.dumps({
+                'language': 'cpp',
+                'source': cpp_file_src,
+                'io_mode': 'file',
+                'input_file': 'BAI.INP',
+                'output_file': 'BAI.OUT',
+                'cases': [{'name': 'Sample 1', 'input': '6 7\n', 'expected': '42'}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_cpp_file.status_code, 200)
+        file_data = r_cpp_file.json()
+        self.assertTrue(file_data['ok'])
+        self.assertTrue(file_data['compiled'])
+        self.assertEqual(file_data['io_mode'], 'file')
+        self.assertEqual(file_data['results'][0]['status'], 'AC')
+        self.assertEqual(file_data['results'][0]['output'].strip(), '42')
+
+        # 4. C++ Compile Error -> compiled=False, status='CE'
+        r_ce = c_stu.post(
+            run_url,
+            data=json.dumps({
+                'language': 'cpp',
+                'source': 'int main() { undeclared_var = 1; }',
+                'cases': [{'name': 'Sample 1', 'input': ''}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_ce.status_code, 200)
+        ce_data = r_ce.json()
+        self.assertTrue(ce_data['ok'])
+        self.assertFalse(ce_data['compiled'])
+        self.assertEqual(ce_data['status'], 'CE')
+        self.assertTrue(bool(ce_data['compile_error']))
+
+        # 5. Dangerous code rejected by static safety guard (400)
+        r_bad = c_stu.post(
+            run_url,
+            data=json.dumps({
+                'language': 'python',
+                'source': 'import subprocess\nsubprocess.run(["id"])',
+                'cases': [{'name': 'Sample 1', 'input': ''}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertFalse(r_bad.json()['ok'])
+
+        # 6. Auto-extract Sample Input/Output & File IO metadata from CSOJ Problem
+        fake_problem = SimpleNamespace(
+            description=(
+                '### Đề bài\nTính tổng.\n\n'
+                '### Ví dụ\n'
+                '```text\n5 5\n2 4 1 3 5\n```\n'
+                '```text\n15\n```\n'
+                '```text\n3 1\n1 2 3\n```\n'
+                '```text\n6\n```\n'
+            ),
+            data_files=SimpleNamespace(input_file='SUM.INP', output_file='SUM.OUT'),
+        )
+        samples, io_info = extract_problem_samples(fake_problem)
+        self.assertEqual(len(samples), 2)
+        self.assertEqual(samples[0]['input'], '5 5\n2 4 1 3 5')
+        self.assertEqual(samples[0]['expected'], '15')
+        self.assertEqual(io_info['io_mode'], 'file')
+        self.assertEqual(io_info['input_file'], 'SUM.INP')
+        self.assertEqual(io_info['output_file'], 'SUM.OUT')
+
+        # 7. Standalone reusable IDE Playground view renders full screenshot-matched runner dock
+        r_pg = c_stu.get(reverse('lms:ide_playground'))
+        self.assertEqual(r_pg.status_code, 200)
+        self.assertContains(r_pg, 'data-lms-ide-runner="1"')
+        self.assertContains(r_pg, 'Chạy thử (F9)')
+        self.assertContains(r_pg, 'Chạy tất cả test mẫu')
+        self.assertContains(r_pg, 'Standard IO')
+        self.assertContains(r_pg, 'File IO')
+        self.assertContains(r_pg, 'data-monaco-presets="480,580,720,max"')
+        self.assertContains(r_pg, 'data-monaco-starter="1"')

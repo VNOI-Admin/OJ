@@ -57,38 +57,38 @@
                 {% csrf_token %}
                 <input type="hidden" name="problem_code" value="{{ problem.code }}">
 
-                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
-                    <label for="lms-alias-lang" style="margin:0; font-weight:600;">Ngôn ngữ lập trình:</label>
-                    <select id="lms-alias-lang" name="language" style="min-width:240px;">
-                        {% for lang in languages %}
-                            <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}" data-monaco="{{ lang.ace or lang.key }}"
-                                    {% if lang.key == default_lang_key %}selected{% endif %}>
-                                {{ lang.name }}
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
+                {# Embedded directly into Monaco's top toolbar by LmsMonaco (stays inside form for submission!) #}
+                <select id="lms-alias-lang" name="language" style="display:none;">
+                    {% for lang in languages %}
+                        <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}" data-monaco="{{ lang.ace or lang.key }}"
+                                {% if lang.key == default_lang_key %}selected{% endif %}>
+                            {{ lang.name }}
+                        </option>
+                    {% endfor %}
+                </select>
 
                 {% with
-                    monaco_id="lms-source-textarea",
-                    monaco_name="source",
-                    monaco_lang=default_lang_key|default('cpp'),
-                    monaco_height=480,
-                    monaco_lang_select="#lms-alias-lang",
-                    monaco_storage_key=("alias_" ~ (alias.alias_slug or "preview") ~ "_" ~ problem.code),
-                    monaco_filename=(problem.code ~ ".cpp"),
-                    monaco_placeholder="Dán hoặc nhập mã nguồn tại đây..."
+                    ide_id=("alias-" ~ problem.code),
+                    ide_source_name="source",
+                    ide_lang=default_lang_key|default('cpp'),
+                    ide_lang_select="#lms-alias-lang",
+                    ide_height=480,
+                    ide_storage_key=("alias_" ~ (alias.alias_slug or "preview") ~ "_" ~ problem.code),
+                    ide_filename=(problem.code ~ ".cpp"),
+                    ide_samples_json=(ide_samples_json if ide_samples_json is defined else '[]'),
+                    ide_io_mode=(ide_io['io_mode'] if (ide_io is defined and ide_io) else 'stdio'),
+                    ide_input_file=(ide_io['input_file'] if (ide_io is defined and ide_io) else ''),
+                    ide_output_file=(ide_io['output_file'] if (ide_io is defined and ide_io) else ''),
+                    ide_time_limit=(problem.time_limit or 1),
+                    ide_memory_limit_mb=((problem.memory_limit / 1024)|round|int if problem.memory_limit else 256),
+                    ide_submit_form_selector="#lms-alias-submit-form",
+                    ide_submit_label="Nộp bài"
                 %}
-                    {% include "lms/partials/monaco_editor.html" %}
+                    {% include "lms/partials/monaco_ide_runner.html" %}
                 {% endwith %}
 
-                <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <span class="lms-muted" style="font-size:0.88em;">
-                        Bài nộp được gửi thẳng vào hàng đợi chấm CSOJ và tự động đồng bộ điểm về Sổ điểm lớp.
-                    </span>
-                    <button type="submit" class="lms-btn lms-btn-success">
-                        <i class="fa fa-send"></i> Nộp bài chấm ngay
-                    </button>
+                <div class="lms-muted" style="font-size:0.84em; margin-top:8px;">
+                    <i class="fa fa-info-circle"></i> Bấm <strong>Chạy thử (F9)</strong> để kiểm tra nhanh với test mẫu hoặc nhập tay; bấm <strong>Nộp bài</strong> để gửi vào máy chấm CSOJ và đồng bộ điểm vào Sổ điểm lớp.
                 </div>
             </form>
         {% else %}

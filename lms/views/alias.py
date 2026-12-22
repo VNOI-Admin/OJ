@@ -206,6 +206,10 @@ def alias_contest_problem(request, alias_slug, problem_code):
         staff_view or preview_mode or not attempt or attempt.status == 'in_progress' or time_limit == 0
     )
 
+    from lms.services.code_runner import extract_problem_samples
+    import json as _json
+    ide_samples, ide_io = extract_problem_samples(problem)
+
     ctx = {
         'title': f'{current_label}. {problem.name} — {course_item.display_title}',
         'nav_tab': ['lms'],
@@ -216,6 +220,8 @@ def alias_contest_problem(request, alias_slug, problem_code):
         'contest_problem': cp,
         'current_label': current_label,
         'problem': problem,
+        'ide_samples_json': _json.dumps(ide_samples, ensure_ascii=False),
+        'ide_io': ide_io,
         'problem_cols': problem_cols,
         'attempt': attempt,
         'item_config': cfg,

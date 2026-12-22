@@ -1,0 +1,122 @@
+{# Reusable Full-Featured Runnable Monaco IDE Partial (Editor + Sample Tabs + Standard/File IO + Run F9 + Run All + Submit)
+   Drop into ANY view with 1 {% include %}:
+     - ide_id (default: "lms-ide-main")
+     - ide_source_name (default: "source")
+     - ide_lang (default: "cpp")
+     - ide_lang_select (optional CSS selector of an external <select> to embed into IDE toolbar & sync with)
+     - ide_show_lang_picker (default: false — set true when no external <select> is provided)
+     - ide_height (default: 480)
+     - ide_storage_key (optional localStorage key for auto-saving code draft)
+     - ide_filename (default: "solution.cpp")
+     - ide_samples_json (JSON string of [{name, input, expected, is_sample}])
+     - ide_io_mode (default: "stdio" or "file")
+     - ide_input_file (default: "")
+     - ide_output_file (default: "")
+     - ide_time_limit (default: 2.0)
+     - ide_memory_limit_mb (default: 256)
+     - ide_submit_form_selector (optional CSS selector of <form> triggered by the orange "Nộp bài" button)
+     - ide_submit_label (default: "Nộp bài")
+     - ide_initial_value (default: "")
+#}
+{% set _ide_id = ide_id|default('lms-ide-main') %}
+<div class="lms-ide-runner"
+     id="{{ _ide_id }}-runner"
+     data-lms-ide-runner="1"
+     data-run-url="{{ url('lms:api_ide_run') }}"
+     data-textarea-id="{{ _ide_id }}-source"
+     data-lang-select="{{ ide_lang_select|default('') }}"
+     data-default-lang="{{ ide_lang|default('cpp') }}"
+     data-io-mode="{{ ide_io_mode|default('stdio') }}"
+     data-input-file="{{ ide_input_file|default('') }}"
+     data-output-file="{{ ide_output_file|default('') }}"
+     data-time-limit="{{ ide_time_limit|default(2) }}"
+     data-memory-limit="{{ ide_memory_limit_mb|default(256) }}"
+     data-submit-form="{{ ide_submit_form_selector|default('') }}">
+
+    <script type="application/json" class="js-ide-samples">{{ (ide_samples_json or '[]')|safe }}</script>
+
+    {# Monaco Editor Host (automatically mounts toolbar + Monaco + centered pill resizer) #}
+    <textarea id="{{ _ide_id }}-source"
+              name="{{ ide_source_name|default('source') }}"
+              rows="16"
+              placeholder="Nhập hoặc dán mã nguồn tại đây..."
+              data-lms-monaco="1"
+              data-monaco-lang="{{ ide_lang|default('cpp') }}"
+              data-monaco-height="{{ ide_height|default(480) }}"
+              data-monaco-presets="480,580,720,max"
+              data-monaco-starter="1"
+              {% if ide_show_lang_picker %}data-monaco-lang-picker="1"{% endif %}
+              {% if ide_lang_select %}data-monaco-lang-select="{{ ide_lang_select }}" data-monaco-embed-lang-select="1"{% endif %}
+              {% if ide_storage_key %}data-monaco-storage-key="{{ ide_storage_key }}"{% endif %}
+              {% if ide_filename %}data-monaco-filename="{{ ide_filename }}"{% endif %}
+              style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid var(--lms-border); border-radius:6px;"
+    >{{ ide_initial_value|default('') }}</textarea>
+
+    {# Bottom Test Runner Dock (Matches screenshot: Sample tabs + Limits + Run F9 / Run All / Submit + Standard/File IO + 2-col Input/Output) #}
+    <div class="lms-ide-dock">
+        <div class="lms-ide-dock-top">
+            <div class="lms-ide-tabs-wrap">
+                <div class="lms-ide-tabs js-ide-tabs"></div>
+                <button type="button" class="lms-ide-add-tab js-ide-add-test" title="Thêm bộ dữ liệu chạy thử tùy chọn">
+                    <i class="fa fa-plus"></i> Thêm test
+                </button>
+            </div>
+            <div class="lms-ide-actions">
+                <span class="lms-ide-limits" title="Giới hạn thời gian và bộ nhớ">
+                    <i class="fa fa-clock-o"></i> {{ ide_time_limit|default(1) }}s · {{ ide_memory_limit_mb|default(256) }}MB
+                </span>
+                <button type="button" class="lms-ide-btn lms-ide-btn-run js-ide-run-one" title="Chạy thử test đang chọn (phím tắt F9)">
+                    <i class="fa fa-play"></i> Chạy thử (F9)
+                </button>
+                <button type="button" class="lms-ide-btn lms-ide-btn-runall js-ide-run-all" title="Chạy toàn bộ các test mẫu / test tùy chọn">
+                    <i class="fa fa-play"></i> Chạy tất cả test mẫu
+                </button>
+                {% if ide_submit_form_selector %}
+                    <button type="button" class="lms-ide-btn lms-ide-btn-submit js-ide-submit" title="{{ ide_submit_title|default('Nộp bài chấm ngay lên máy chấm CSOJ') }}">
+                        <i class="fa fa-cloud-upload"></i> {{ ide_submit_label|default('Nộp bài') }}
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="lms-ide-io-bar">
+            <span class="lms-ide-io-lbl"><i class="fa fa-file-text-o"></i> I/O chạy thử:</span>
+            <div class="lms-ide-io-seg">
+                <button type="button" class="js-ide-io-btn" data-io="stdio">Standard IO</button>
+                <button type="button" class="js-ide-io-btn" data-io="file">File IO</button>
+            </div>
+            <div class="lms-ide-io-files js-ide-io-files" style="display:none;">
+                <label>Input: <input type="text" class="js-ide-in-file" value="{{ ide_input_file|default('input.txt') }}" placeholder="BAI.INP"></label>
+                <label>Output: <input type="text" class="js-ide-out-file" value="{{ ide_output_file|default('output.txt') }}" placeholder="BAI.OUT"></label>
+            </div>
+        </div>
+
+        <div class="lms-ide-io-grid">
+            <div class="lms-ide-io-pane">
+                <div class="lms-ide-pane-head">
+                    <strong>Dữ liệu vào (Input)</strong>
+                    <button type="button" class="lms-ide-link-btn js-ide-copy-in">Sao chép</button>
+                </div>
+                <textarea class="lms-ide-io-box js-ide-input" rows="5" placeholder="Nhập dữ liệu đầu vào (Input)..."></textarea>
+                <div class="js-ide-expected-wrap" style="display:none; margin-top:6px;">
+                    <div class="lms-ide-pane-head" style="margin-bottom:3px;">
+                        <span class="lms-muted" style="font-size:0.84em;"><strong>Đáp án mẫu (Expected Output):</strong></span>
+                    </div>
+                    <textarea class="lms-ide-io-box js-ide-expected" rows="3" placeholder="(Tùy chọn) Dán output mong muốn để tự so sánh AC/WA..."></textarea>
+                </div>
+            </div>
+
+            <div class="lms-ide-io-pane">
+                <div class="lms-ide-pane-head">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <strong>Kết quả chạy</strong>
+                        <span class="lms-ide-status-pill js-ide-status">Chưa chạy</span>
+                    </div>
+                    <button type="button" class="lms-ide-link-btn js-ide-toggle-expected" title="Hiện/Ẩn ô đáp án mẫu để so sánh AC/WA">So sánh mẫu</button>
+                </div>
+                <pre class="lms-ide-out-box js-ide-output">(Chưa có output)</pre>
+                <pre class="lms-ide-err-box js-ide-stderr" style="display:none;"></pre>
+            </div>
+        </div>
+    </div>
+</div>
