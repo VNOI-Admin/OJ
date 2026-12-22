@@ -51,8 +51,20 @@
                             <tr>
                                 <td>#{{ att.attempt_number }}</td>
                                 <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
-                                <td>{{ (att.result_detail or {}).get('correct_count', 0) }} / {{ (att.result_detail or {}).get('total_questions', 0) }}</td>
-                                <td><strong>{{ att.score }} / {{ att.max_score }}</strong></td>
+                                <td>
+                                    {% if course_item.scores_published %}
+                                        {{ (att.result_detail or {}).get('correct_count', 0) }} / {{ (att.result_detail or {}).get('total_questions', 0) }}
+                                    {% else %}
+                                        <span class="lms-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if course_item.scores_published %}
+                                        <strong>{{ att.score }} / {{ att.max_score }}</strong>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -276,6 +288,12 @@
                     if (!data.ok) { alert(data.error || 'Lỗi nộp bài.'); btn.disabled = false; return; }
                     document.getElementById('lms-lst-workspace').style.display = 'none';
                     var resBox = document.getElementById('lms-lst-result');
+                    if (data.scores_published === false) {
+                        resBox.innerHTML = '<h3 style="margin-top:0; color:#0284c7;"><i class="fa fa-lock"></i> ' +
+                            esc(data.message || 'Đã nộp bài nghe thành công! Điểm sẽ hiển thị khi giáo viên công bố.') + '</h3>';
+                        resBox.style.display = 'block';
+                        return;
+                    }
                     var html = '<h3 style="margin-top:0; color:#059669;"><i class="fa fa-check-circle"></i> Kết quả bài Nghe: ' +
                         esc(data.score) + ' / ' + esc(data.max_score) + ' điểm (' + esc(data.correct_count) + '/' + esc(data.total_questions) + ' câu đúng — ' + esc(data.accuracy_pct) + '%)</h3>';
                     if (data.items && data.items.length) {

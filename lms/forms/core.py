@@ -142,6 +142,7 @@ class CourseItemConfigForm(forms.ModelForm):
         label='Khung thời gian tính bài nộp VNOJ',
     )
     allow_virtual = forms.BooleanField(required=False, label='Chấp nhận thi ảo (Virtual Contest)')
+    scores_published = forms.BooleanField(required=False, initial=True, label='Công bố điểm bài này cho học sinh trong lớp')
 
     class Meta:
         model = CourseItem
@@ -185,6 +186,7 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['min_pages_pct'].initial = cfg.get('min_pages_pct', 80)
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
         self.fields['allow_virtual'].initial = cfg.get('allow_virtual', False)
+        self.fields['scores_published'].initial = bool((self.instance.config or {}).get('scores_published', True)) if (self.instance and self.instance.pk) else True
 
     def save(self, commit=True):
         obj = super().save(commit=False)
@@ -206,6 +208,7 @@ class CourseItemConfigForm(forms.ModelForm):
             cfg['submission_window_mode'] = self.cleaned_data.get('submission_window_mode') or 'any_time'
         if obj.resource.handler_code == 'vnoj_contest':
             cfg['allow_virtual'] = bool(self.cleaned_data.get('allow_virtual'))
+        cfg['scores_published'] = bool(self.cleaned_data.get('scores_published', True))
         obj.config = cfg
         if commit:
             obj.save()

@@ -12,9 +12,19 @@
                 Loại: <strong>{{ share.effective_handler_code }}</strong> ·
                 Trạng thái:
                 {% if share.is_active %}<span class="lms-badge lms-badge-success">Đang mở</span>{% else %}<span class="lms-badge lms-badge-danger">Tạm đóng</span>{% endif %}
+                · Điểm:
+                {% if share.scores_published %}<span class="lms-badge lms-badge-success"><i class="fa fa-unlock"></i> Đang công bố</span>{% else %}<span class="lms-badge lms-badge-warning"><i class="fa fa-lock"></i> Đang khóa công bố</span>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <form action="{{ url('lms:open_share_toggle_publish_scores', share.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                <button type="submit" class="lms-btn {% if share.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                        title="Công bố hoặc khóa công bố điểm riêng cho phiên QR này (không ảnh hưởng học liệu gốc)">
+                    {% if share.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
+                </button>
+            </form>
             <a href="{{ url('lms:open_share_projector', share.id) }}" class="lms-btn lms-btn-success" target="_blank">
                 <i class="fa fa-television"></i> Chiếu QR toàn màn hình
             </a>

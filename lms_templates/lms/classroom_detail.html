@@ -172,10 +172,19 @@
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                        {% if staff_view and not row.item.scores_published %}
+                            <span class="lms-badge lms-badge-warning" title="Điểm bài này đang khóa công bố đối với học sinh"><i class="fa fa-lock"></i> Khóa điểm</span>
+                        {% endif %}
                         {% if row.grade and row.grade.final_score is not none %}
-                            <span class="lms-badge lms-badge-success">{{ row.grade.final_score }} / {{ row.item.max_score }}</span>
+                            {% if staff_view or row.item.scores_published %}
+                                <span class="lms-badge lms-badge-success">{{ row.grade.final_score }} / {{ row.item.max_score }}</span>
+                            {% else %}
+                                <span class="lms-badge lms-badge-info" title="Giáo viên đang tạm khóa công bố điểm bài này"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                            {% endif %}
                         {% elif row.grade and row.grade.status == 'disqualified' %}
                             <span class="lms-badge lms-badge-danger">Vi phạm</span>
+                        {% elif row.grade and row.grade.status == 'submitted' %}
+                            <span class="lms-badge">Đã nộp</span>
                         {% endif %}
                         {% if row.unlocked %}
                             <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>

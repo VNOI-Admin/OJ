@@ -34,7 +34,10 @@
             <strong>Tóm tắt kết quả:</strong> {{ sub.result_detail.get('summary') }}
         </div>
     {% elif not share.show_result_after_submit %}
-        <div class="alert alert-info">Bài làm đã được gửi tới giáo viên. Điểm chi tiết đang được ẩn theo cài đặt của giáo viên.</div>
+        <div class="alert alert-info">
+            <i class="fa fa-lock"></i> <strong>Giáo viên đang tạm khóa công bố điểm</strong> cho phiên học liệu mở <code>{{ share.access_code }}</code>.
+            Hãy lưu lại đường dẫn hoặc Mã biên nhận <code>{{ sub.receipt_code }}</code> để xem điểm ngay khi giáo viên công bố.
+        </div>
     {% endif %}
 
     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">

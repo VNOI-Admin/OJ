@@ -572,8 +572,20 @@ def open_api_submit(request, code):
             }
             sub.save()
         det = sub.result_detail or {}
+        if not share.show_result_after_submit:
+            return JsonResponse({
+                'ok': True,
+                'scores_published': False,
+                'score': None,
+                'max_score': str(sub.max_score),
+                'items': [],
+                'transcripts': [],
+                'message': 'Đã nộp bài thành công! Điểm sẽ hiển thị khi giáo viên công bố.',
+                'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+            })
         return JsonResponse({
             'ok': True,
+            'scores_published': True,
             'score': str(sub.score),
             'max_score': str(sub.max_score),
             'correct_count': det.get('correct_count', 0),
@@ -613,8 +625,18 @@ def open_api_submit(request, code):
         )
         if not ok:
             return JsonResponse({'ok': False, 'error': msg, 'status': sub.status}, status=400)
+        if not share.show_result_after_submit:
+            return JsonResponse({
+                'ok': True,
+                'scores_published': False,
+                'message': 'Đã ghi nhận bài làm! Điểm sẽ hiển thị khi giáo viên công bố.',
+                'score': None,
+                'max_score': str(sub.max_score),
+                'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+            })
         return JsonResponse({
             'ok': True,
+            'scores_published': True,
             'message': msg,
             'score': str(sub.score),
             'max_score': str(sub.max_score),
@@ -1124,6 +1146,36 @@ def open_share_sync_source_policy(request, share_id):
 
 @login_required
 @require_POST
+def open_share_toggle_publish_scores(request, share_id):
+    """Toggle score publication for THIS specific OpenAccessShare (QR session) only — never affects root Resource."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+
+    explicit = (request.POST.get('publish') or '').strip()
+    if explicit in ('1', 'true', 'on'):
+        new_state = True
+    elif explicit in ('0', 'false', 'off'):
+        new_state = False
+    else:
+        new_state = not share.show_result_after_submit
+
+    share.show_result_after_submit = new_state
+    share.save(update_fields=['show_result_after_submit', 'updated_at'])
+    if new_state:
+        messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
+    else:
+        messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
+
+    nxt = (request.POST.get('next') or '').strip()
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(nxt)
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
 def open_submission_unlock(request, share_id, sub_id):
     """Allow teacher to unlock a locked OpenSubmission (converting it to expired so the student may retry)."""
     share = get_object_or_404(OpenAccessShare, pk=share_id)
@@ -1570,6 +1622,36 @@ def open_share_sync_source_policy(request, share_id):
     share.max_tab_switches = defaults['max_tab_switches']
     share.save(update_fields=['time_limit_minutes', 'require_fullscreen', 'lockdown_anti_inspect', 'max_tab_switches', 'updated_at'])
     messages.success(request, 'Đã đồng bộ đầy đủ cấu hình chống gian lận & thời gian từ học liệu gốc.')
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_share_toggle_publish_scores(request, share_id):
+    """Toggle score publication for THIS specific OpenAccessShare (QR session) only — never affects root Resource."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+
+    explicit = (request.POST.get('publish') or '').strip()
+    if explicit in ('1', 'true', 'on'):
+        new_state = True
+    elif explicit in ('0', 'false', 'off'):
+        new_state = False
+    else:
+        new_state = not share.show_result_after_submit
+
+    share.show_result_after_submit = new_state
+    share.save(update_fields=['show_result_after_submit', 'updated_at'])
+    if new_state:
+        messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
+    else:
+        messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
+
+    nxt = (request.POST.get('next') or '').strip()
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(nxt)
     return redirect('lms:open_share_detail', share_id=share.id)
 
 

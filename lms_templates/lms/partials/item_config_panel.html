@@ -62,6 +62,7 @@
             <p><label>Chế độ tính điểm:</label>{{ form.scoring_mode }}</p>
         </div>
         <p><label>{{ form.is_visible }} Hiển thị cho học sinh</label></p>
+        <p><label>{{ form.scores_published }} Công bố điểm bài này cho học sinh trong lớp</label></p>
 
         {# Dynamic capability-driven sections #}
         {% if handler and (handler.supports_timer or handler.supports_attempts) %}

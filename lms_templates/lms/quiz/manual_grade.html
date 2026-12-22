@@ -11,7 +11,14 @@
             <h3>Chấm bài kiểm tra: {{ course_item.display_title }}</h3>
             <div class="lms-muted">Lớp: {{ classroom.name }} · Tổng bài nộp: {{ submissions|length }}</div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                <button type="submit" class="lms-btn {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                    {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
+                </button>
+            </form>
             <form method="post" onsubmit="return confirm('Cập nhật đáp án mới nhất từ Ngân hàng câu hỏi và chấm lại toàn lớp?');">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="regrade_all">

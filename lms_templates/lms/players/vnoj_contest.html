@@ -11,10 +11,14 @@
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             {% if grade_entry and grade_entry.final_score is not none %}
-                <span class="lms-badge lms-badge-success">
-                    Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
-                    (Thô: {{ grade_entry.raw_score }}/{{ grade_entry.max_score }})
-                </span>
+                {% if is_staff_view or course_item.scores_published %}
+                    <span class="lms-badge lms-badge-success">
+                        Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
+                        (Thô: {{ grade_entry.raw_score }}/{{ grade_entry.max_score }})
+                    </span>
+                {% else %}
+                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ GV công bố điểm</span>
+                {% endif %}
             {% endif %}
             {% if alias and alias.alias_slug and not preview_mode and (alias.show_scoreboard or is_staff_view) %}
                 <a href="{{ url('lms:alias_scoreboard', alias.alias_slug) }}" class="lms-btn lms-btn-sm lms-btn-primary">

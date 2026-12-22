@@ -442,9 +442,11 @@ def regrade_course_item_quiz(course_item):
 
 
 def evaluate_review_visibility(course_item, quiz, *, is_staff=False):
-    """Determine what a student can see after submission based on Quiz.review_policy."""
+    """Determine what a student can see after submission based on CourseItem.scores_published & Quiz.review_policy."""
     if is_staff:
         return {'show_score': True, 'show_answers': True}
+    if course_item is not None and not course_item.scores_published:
+        return {'show_score': False, 'show_answers': False, 'locked_by_teacher': True}
     policy = quiz.review_policy if quiz else 'after_submit'
     if policy == 'never':
         return {'show_score': False, 'show_answers': False}

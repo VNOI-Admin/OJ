@@ -39,6 +39,14 @@
             <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsSetSplitRatio('ratio-50', this)">50 / 50</button>
             <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-40', this)">40 / 60</button>
         </div>
+        <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+            <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                    title="Công bố hoặc khóa công bố điểm bài này riêng cho lớp {{ classroom.name }}">
+                {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm{% else %}<i class="fa fa-lock"></i> Đang khóa điểm{% endif %}
+            </button>
+        </form>
         <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
             <i class="fa fa-list"></i> Danh sách nộp
         </a>

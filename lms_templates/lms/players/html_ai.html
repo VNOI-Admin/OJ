@@ -48,8 +48,16 @@
                                     {{ att.get_status_display() }}
                                 </span>
                             </td>
-                            <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}-{% endif %}</td>
-                            <td>{{ att.result_detail.get('summary', '-') if att.result_detail else '-' }}</td>
+                            <td>
+                                {% if not is_staff_view and not course_item.scores_published %}
+                                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                {% elif att.score is not none %}
+                                    <strong>{{ att.score }} / {{ att.max_score }}</strong>
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td>{% if (is_staff_view or course_item.scores_published) and att.result_detail %}{{ att.result_detail.get('summary', '-') }}{% else %}-{% endif %}</td>
                             <td>{{ att.elapsed_seconds }}s</td>
                             <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                         </tr>

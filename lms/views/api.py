@@ -87,10 +87,12 @@ def api_attempt_submit(request, attempt_id):
     if not ok:
         return JsonResponse({'ok': False, 'error': msg, 'status': attempt.status}, status=400)
 
+    published = attempt.course_item.scores_published
     return JsonResponse({
         'ok': True,
-        'message': msg,
-        'score': str(attempt.score),
+        'scores_published': published,
+        'message': msg if published else 'Đã nộp bài thành công! Điểm sẽ hiển thị khi giáo viên công bố.',
+        'score': str(attempt.score) if published else None,
         'max_score': str(attempt.max_score),
         'status': attempt.status,
         'cheat_flag': attempt.cheat_flag,

@@ -20,9 +20,13 @@
                 </a>
             {% endif %}
             {% if grade_entry and grade_entry.final_score is not none %}
-                <span class="lms-badge lms-badge-success">
-                    Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
-                </span>
+                {% if is_staff_view or course_item.scores_published %}
+                    <span class="lms-badge lms-badge-success">
+                        Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
+                    </span>
+                {% else %}
+                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ GV công bố điểm</span>
+                {% endif %}
             {% endif %}
             {% if is_staff_view %}
                 <form action="{{ url('lms:item_resync_vnoj', course_item.id) }}" method="post" style="display:inline;">

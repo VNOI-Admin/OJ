@@ -119,6 +119,11 @@ class OpenAccessShare(models.Model):
         return f'Học liệu mở {self.access_code}'
 
     @property
+    def scores_published(self):
+        """Per-QR-share score publication status (independent of root Resource & other QR shares)."""
+        return bool(self.show_result_after_submit)
+
+    @property
     def effective_handler_code(self):
         if self.resource_id:
             return self.resource.handler_code

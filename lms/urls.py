@@ -179,6 +179,7 @@ urlpatterns = [
     path('open-manage/<int:share_id>/live-stats/', open_access.open_share_live_stats_partial, name='open_share_live_stats'),
     path('open-manage/<int:share_id>/qr.png', open_access.open_share_qr_png, name='open_share_qr_png'),
     path('open-manage/<int:share_id>/toggle/', open_access.open_share_toggle, name='open_share_toggle'),
+    path('open-manage/<int:share_id>/toggle-publish-scores/', open_access.open_share_toggle_publish_scores, name='open_share_toggle_publish_scores'),
     path('open-manage/<int:share_id>/regen-code/', open_access.open_share_regen_code, name='open_share_regen_code'),
     path('open-manage/<int:share_id>/sync-policy/', open_access.open_share_sync_source_policy, name='open_share_sync_source_policy'),
     path('open-manage/<int:share_id>/export.xlsx', open_access.open_share_export_xlsx, name='open_share_export_xlsx'),
@@ -195,6 +196,8 @@ urlpatterns = [
     path('peer-review/evaluate/<int:assignment_id>/', peer_review.peer_review_evaluate, name='peer_review_evaluate'),
     path('classes/<slug:code>/gradebook/', gradebook.classroom_gradebook, name='classroom_gradebook'),
     path('classes/<slug:code>/gradebook/override/', gradebook.gradebook_override, name='gradebook_override'),
+    path('classes/<slug:code>/toggle-publish-scores/', gradebook.classroom_toggle_publish_scores, name='classroom_toggle_publish_scores'),
+    path('items/<int:item_id>/toggle-publish-scores/', gradebook.item_toggle_publish_scores, name='item_toggle_publish_scores'),
     path('classes/<slug:code>/gradebook/export.xlsx', gradebook.gradebook_export_xlsx, name='gradebook_export_xlsx'),
     path('classes/<slug:code>/gradebook/export.<str:fmt>', gradebook.gradebook_export_format, name='gradebook_export_format'),
 

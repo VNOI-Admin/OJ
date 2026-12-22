@@ -8,7 +8,11 @@
             </a>
             {% if allow_self_complete and not is_staff_view %}
                 {% if grade_entry and grade_entry.status == 'graded' %}
-                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hoàn thành ({{ grade_entry.final_score }}/{{ course_item.max_score }})</span>
+                    {% if course_item.scores_published %}
+                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hoàn thành ({{ grade_entry.final_score }}/{{ course_item.max_score }})</span>
+                    {% else %}
+                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Đã hoàn thành · Chờ công bố điểm</span>
+                    {% endif %}
                 {% else %}
                     <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:api_embed_self_complete', course_item.id) }}{% endif %}"
                           method="post" style="display:inline;"

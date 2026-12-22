@@ -5,9 +5,11 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from judge.models import Profile
@@ -43,16 +45,77 @@ def classroom_gradebook(request, code):
             absent_count=row['absent_count'],
         )
 
+    all_items = matrix['items']
+    published_count = sum(1 for it in all_items if it.scores_published)
+
     return render(request, 'lms/gradebook.html', {
         'title': f'Sổ điểm tổng hợp: {classroom.name}',
         'nav_tab': ['lms'],
         'classroom': classroom,
         'matrix': matrix,
+        'published_count': published_count,
+        'total_items_count': len(all_items),
         'groups': classroom.groups.all(),
         'modules': classroom.course.modules.all(),
         'category_choices': CourseItem.GRADE_CATEGORY_CHOICES,
         'filters': {'group': group_id, 'module': module_id, 'category': category},
     })
+
+
+def _safe_next_url(request, fallback_url):
+    nxt = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return fallback_url
+
+
+@login_required
+@require_POST
+def item_toggle_publish_scores(request, item_id):
+    """Toggle or set score publication status for a single CourseItem (classroom-scoped, NEVER touches root Resource)."""
+    item = get_object_or_404(CourseItem.objects.select_related('module__course__classroom', 'resource'), pk=item_id)
+    classroom = item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được công bố hoặc khóa công bố điểm.')
+
+    explicit = (request.POST.get('publish') or '').strip()
+    if explicit in ('1', 'true', 'on'):
+        new_state = True
+    elif explicit in ('0', 'false', 'off'):
+        new_state = False
+    else:
+        new_state = not item.scores_published
+
+    item.set_scores_published(new_state, by_user=request.user)
+    if new_state:
+        messages.success(request, f'Đã CÔNG BỐ điểm bài "{item.display_title}" cho học sinh lớp {classroom.name}.')
+    else:
+        messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm bài "{item.display_title}" trong lớp {classroom.name} (học sinh tạm thời không thấy điểm).')
+
+    return redirect(_safe_next_url(request, request.META.get('HTTP_REFERER') or f'/lms/classes/{classroom.code}/gradebook/'))
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def classroom_toggle_publish_scores(request, code):
+    """Bulk publish or lock score visibility for ALL CourseItems in a Classroom (isolated to this classroom only)."""
+    classroom = get_object_or_404(Classroom.objects.select_related('course'), code=code)
+    if not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được công bố hoặc khóa công bố điểm lớp.')
+
+    action = (request.POST.get('action') or '').strip()
+    publish = (action == 'publish_all')
+    items = list(CourseItem.objects.filter(module__course=classroom.course))
+    for it in items:
+        it.set_scores_published(publish, by_user=request.user)
+
+    if publish:
+        messages.success(request, f'Đã CÔNG BỐ toàn bộ {len(items)} cột điểm cho học sinh lớp {classroom.name}.')
+    else:
+        messages.warning(request, f'Đã KHÓA CÔNG BỐ toàn bộ {len(items)} cột điểm trong lớp {classroom.name} (học sinh tạm ẩn toàn bộ điểm).')
+
+    return redirect(_safe_next_url(request, f'/lms/classes/{classroom.code}/gradebook/'))
 
 
 @login_required

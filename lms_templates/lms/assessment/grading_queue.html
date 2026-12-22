@@ -4,8 +4,8 @@
 <div class="lms-card">
     <div class="lms-page-header">
         <div>
-            <h3><i class="fa fa-inbox"></i> Hàng đợi chấm bài tập trung ({{ pagination['total_count'] }} bài chờ chấm)</h3>
-            <div class="lms-muted">Gom toàn bộ bài tự luận Quiz, bài nộp sản phẩm lớp học và bài mở QR cần giáo viên chấm tay vào một nơi.</div>
+            <h3><i class="fa fa-inbox"></i> Chấm bài &amp; Công bố điểm ({{ pagination['total_count'] }} bài chờ chấm)</h3>
+            <div class="lms-muted">Gom toàn bộ bài tự luận Quiz, bài Nói/Bài tập lớp học và Học liệu mở QR vào một nơi — kèm nút <strong>Công bố / Khóa công bố điểm</strong> độc lập theo từng lớp hoặc từng mã QR (không ảnh hưởng học liệu gốc).</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="{{ url('lms:feedback_bank') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary"><i class="fa fa-commenting-o"></i> Quản lý Nhận xét TT 22</a>
@@ -18,7 +18,7 @@
         <select name="source" class="lms-filter-field">
             <option value="">Tất cả nguồn bài nộp</option>
             <option value="quiz" {% if filters['source'] == 'quiz' %}selected{% endif %}>Tự luận trong Quiz</option>
-            <option value="assignment" {% if filters['source'] == 'assignment' %}selected{% endif %}>Bài tập nộp sản phẩm (Lớp)</option>
+            <option value="assignment" {% if filters['source'] == 'assignment' %}selected{% endif %}>Bài tập / Bài Nói (Lớp)</option>
             <option value="open" {% if filters['source'] == 'open' %}selected{% endif %}>Học liệu mở (QR / Link)</option>
         </select>
         <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
@@ -31,7 +31,7 @@
                 <div class="lms-table-wrap">
                     <table class="lms-table">
                         <thead>
-                            <tr><th>Nguồn</th><th>Học sinh</th><th>Bài tập / Ngữ cảnh</th><th>Điểm tạm</th><th>Nộp lúc</th><th>Thao tác</th></tr>
+                            <tr><th>Nguồn</th><th>Học sinh</th><th>Bài tập / Ngữ cảnh</th><th>Điểm tạm</th><th>Công bố điểm</th><th>Thao tác</th></tr>
                         </thead>
                         <tbody>
                             {% for it in queue_items %}
@@ -43,10 +43,19 @@
                                     </td>
                                     <td>
                                         <strong>{{ it['item_title'] }}</strong>
-                                        <div class="lms-muted">{{ it['context_label'] }}</div>
+                                        <div class="lms-muted">{{ it['context_label'] }} · {{ it['submitted_at'].strftime('%d/%m %H:%M') if it['submitted_at'] else '—' }}</div>
                                     </td>
                                     <td>{{ it['current_score'] }}</td>
-                                    <td class="lms-muted">{{ it['submitted_at'].strftime('%d/%m %H:%M') if it['submitted_at'] else '—' }}</td>
+                                    <td>
+                                        <form action="{{ it['toggle_publish_url'] }}" method="post" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                            <button type="submit" class="lms-btn lms-btn-sm {% if it['scores_published'] %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                                                    title="Bấm để {{ 'khóa công bố điểm' if it['scores_published'] else 'công bố điểm' }} riêng cho bài/phiên QR này">
+                                                {% if it['scores_published'] %}<i class="fa fa-unlock"></i> Đang công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                                            </button>
+                                        </form>
+                                    </td>
                                     <td>
                                         <a href="{{ it['grade_url'] }}" class="lms-btn lms-btn-sm lms-btn-primary">
                                             <i class="fa fa-pencil-square-o"></i> Chấm bài
@@ -78,6 +87,114 @@
                 {% endfor %}
             </div>
         </div>
+    </div>
+</div>
+
+{# === QUẢN LÝ CHẤM BÀI & CÔNG BỐ ĐIỂM HỌC LIỆU MỞ QR NGAY TRONG MỤC CHẤM ĐIỂM === #}
+<div class="lms-grid-2" style="margin-top:16px;">
+    <div class="lms-card" style="margin:0;">
+        <div class="lms-card-header">
+            <h4><i class="fa fa-qrcode" style="color:#2563eb;"></i> Học liệu mở QR — Chấm bài &amp; Công bố điểm ({{ qr_shares_summary|length }})</h4>
+            <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-btn lms-btn-sm">Quản lý tất cả QR</a>
+        </div>
+        <div class="lms-muted" style="font-size:0.85em; margin-bottom:10px;">
+            Mỗi phiên QR có công tắc công bố / khóa điểm <strong>độc lập hoàn toàn</strong> (không ảnh hưởng học liệu gốc hay các mã QR khác).
+        </div>
+        {% if qr_shares_summary %}
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead><tr><th>Mã QR / Tên phiên</th><th>Bài nộp</th><th>Công bố điểm</th><th>Chấm điểm</th></tr></thead>
+                    <tbody>
+                        {% for sh in qr_shares_summary %}
+                            <tr>
+                                <td>
+                                    <code>{{ sh.access_code }}</code> · <strong>{{ sh.display_title }}</strong>
+                                    <div class="lms-muted" style="font-size:0.82em;">{{ sh.effective_handler_code }}{% if not sh.is_active %} · <span style="color:#dc2626;">Đang đóng</span>{% endif %}</div>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    <strong>{{ sh.total_subs }}</strong> bài
+                                    {% if sh.pending_subs %}<span class="lms-badge lms-badge-warning">{{ sh.pending_subs }} chờ chấm</span>{% endif %}
+                                </td>
+                                <td>
+                                    <form action="{{ url('lms:open_share_toggle_publish_scores', sh.id) }}" method="post" style="display:inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                        <button type="submit" class="lms-btn lms-btn-sm {% if sh.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                                            {% if sh.scores_published %}<i class="fa fa-unlock"></i> Đã công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                                        </button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <a href="{{ url('lms:open_share_detail', sh.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                        <i class="fa fa-list-alt"></i> Chấm &amp; Điểm
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="lms-muted">Bạn chưa tạo phiên Học liệu mở QR nào.</p>
+        {% endif %}
+    </div>
+
+    <div class="lms-card" style="margin:0;">
+        <div class="lms-card-header">
+            <h4><i class="fa fa-graduation-cap" style="color:#059669;"></i> Công bố / Khóa điểm theo Lớp học ({{ classrooms_publish_summary|length }})</h4>
+            <a href="{{ url('lms:classroom_list') }}" class="lms-btn lms-btn-sm">Danh sách lớp</a>
+        </div>
+        <div class="lms-muted" style="font-size:0.85em; margin-bottom:10px;">
+            Bật/tắt công bố điểm nhanh cho từng lớp (hoặc vào <strong>Sổ điểm</strong> để bật/tắt riêng từng cột bài tập trong lớp).
+        </div>
+        {% if classrooms_publish_summary %}
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead><tr><th>Lớp học</th><th>Trạng thái công bố</th><th>Thao tác nhanh</th></tr></thead>
+                    <tbody>
+                        {% for row in classrooms_publish_summary %}
+                            {% set cls = row['classroom'] %}
+                            <tr>
+                                <td>
+                                    <strong>{{ cls.name }}</strong>
+                                    <div class="lms-muted" style="font-size:0.82em;">{{ cls.academic_year }}</div>
+                                </td>
+                                <td>
+                                    {% if row['total_items'] == 0 %}
+                                        <span class="lms-muted">Chưa có bài</span>
+                                    {% elif row['locked_count'] == 0 %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-unlock"></i> Công bố {{ row['published_count'] }}/{{ row['total_items'] }}</span>
+                                    {% elif row['published_count'] == 0 %}
+                                        <span class="lms-badge lms-badge-warning"><i class="fa fa-lock"></i> Khóa cả {{ row['total_items'] }} cột</span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-info">Công bố {{ row['published_count'] }}/{{ row['total_items'] }} ({{ row['locked_count'] }} khóa)</span>
+                                    {% endif %}
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                        <form action="{{ url('lms:classroom_toggle_publish_scores', cls.code) }}" method="post" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="publish_all">
+                                            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Công bố tất cả cột điểm của lớp này"><i class="fa fa-unlock"></i> Công bố</button>
+                                        </form>
+                                        <form action="{{ url('lms:classroom_toggle_publish_scores', cls.code) }}" method="post" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="lock_all">
+                                            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Khóa công bố tất cả cột điểm của lớp này"><i class="fa fa-lock"></i> Khóa</button>
+                                        </form>
+                                        <a href="{{ url('lms:classroom_gradebook', cls.code) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">Sổ điểm</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="lms-muted">Bạn chưa quản lý lớp học nào.</p>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

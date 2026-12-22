@@ -117,7 +117,11 @@
                     </div>
                     <div>
                         {% if entry.grade and entry.grade.status == 'graded' %}
-                            <span class="lms-badge lms-badge-success">{{ entry.grade.final_score }} / {{ entry.item.max_score }}</span>
+                            {% if entry.item.scores_published %}
+                                <span class="lms-badge lms-badge-success">{{ entry.grade.final_score }} / {{ entry.item.max_score }}</span>
+                            {% else %}
+                                <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                            {% endif %}
                         {% elif entry.is_overdue %}
                             <span class="lms-badge lms-badge-danger">Quá hạn</span>
                         {% else %}

@@ -840,3 +840,123 @@ class LmsEnglishSkillsTestCase(TestCase):
         c_stu.post(reverse('lms:assignment_submit', args=[ci_asg.id]), {'text_answer': 'Second answer blocked'})
         self.assertEqual(Attempt.objects.filter(course_item=ci_asg, profile=self.prof_s1).count(), 1)
         self.assertContains(c_stu.get(reverse('lms:course_item_play', args=[ci_asg.id])), 'lượt nộp bài cho phép')
+
+    def test_score_publish_lock_scoped_per_classroom_and_per_qr_not_root_resource(self):
+        from lms.models import OpenAccessShare, OpenSubmission
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+
+        # Shared root Resource used across 2 separate Classrooms & 2 separate QR shares
+        res = Resource.objects.create(title='Shared Speaking Exam', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {'speaking_mode': 'external_upload', 'default_max_score': Decimal('10.00'), 'prompts_raw': '[P1] Topic\nSpeak.'},
+            user=self.teacher,
+        )
+        ci_a = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        course_b = Course.objects.create(title='Tiếng Anh 11A2', owner=self.prof_gv, subject=self.subj, grade_level=11)
+        cls_b = Classroom.objects.create(name='Tiếng Anh 11A2', course=course_b, created_by=self.prof_gv, academic_year='2026-2027')
+        ClassEnrollment.objects.create(classroom=cls_b, profile=self.prof_gv, role='teacher', status='active')
+        mod_b = Module.objects.create(course=course_b, title='Unit 1')
+        ci_b = CourseItem.objects.create(module=mod_b, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        # Create graded attempt + GradeEntry in Classroom A
+        att = Attempt.objects.create(
+            course_item=ci_a, profile=self.prof_s1, resource_version=res.current_version,
+            status='graded', score=Decimal('8.75'), max_score=Decimal('10.00'),
+            result_detail={'teacher_feedback': 'SECRET_SPEAKING_FEEDBACK_HIDDEN_WHEN_LOCKED'},
+            answers={'audio_path': 'speaking/fake.wav', 'duration_sec': 30},
+        )
+        GradeEntry.objects.create(
+            classroom=self.classroom, course_item=ci_a, profile=self.prof_s1,
+            source_type='english_speaking', raw_score=Decimal('8.75'), max_score=Decimal('10.00'),
+            normalized_score=Decimal('8.75'), status='graded',
+        )
+
+        # 1. RBAC: Student & outsider cannot toggle score publishing (403)
+        toggle_item_url = reverse('lms:item_toggle_publish_scores', args=[ci_a.id])
+        toggle_cls_url = reverse('lms:classroom_toggle_publish_scores', args=[self.classroom.code])
+        self.assertEqual(c_stu.post(toggle_item_url).status_code, 403)
+        self.assertEqual(c_stu.post(toggle_cls_url, {'action': 'lock_all'}).status_code, 403)
+        self.assertEqual(c_out.post(toggle_item_url).status_code, 403)
+
+        # 2. Teacher locks ci_a -> ci_b & root Resource stay untouched; student sees locked badge, NOT 8.75 / feedback!
+        self.assertEqual(c_gv.post(toggle_item_url, {'publish': '0'}).status_code, 302)
+        ci_a.refresh_from_db()
+        ci_b.refresh_from_db()
+        res.refresh_from_db()
+        self.assertFalse(ci_a.scores_published)
+        self.assertTrue(ci_b.scores_published)
+        self.assertNotIn('scores_published', res.config or {})
+
+        r_cls_stu = c_stu.get(reverse('lms:classroom_detail', args=[self.classroom.code]))
+        self.assertNotContains(r_cls_stu, '8.75')
+        self.assertContains(r_cls_stu, 'Chờ công bố điểm')
+
+        r_play_stu = c_stu.get(reverse('lms:course_item_play', args=[ci_a.id]))
+        self.assertNotContains(r_play_stu, '8.75')
+        self.assertNotContains(r_play_stu, 'SECRET_SPEAKING_FEEDBACK_HIDDEN_WHEN_LOCKED')
+        self.assertContains(r_play_stu, 'Chờ công bố điểm')
+
+        # Teacher STILL sees 8.75 in gradebook & split grader + toggle button
+        r_gb = c_gv.get(reverse('lms:classroom_gradebook', args=[self.classroom.code]))
+        self.assertContains(r_gb, '8.75')
+        self.assertContains(r_gb, 'Đang khóa')
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertContains(r_split, 'Đang khóa điểm')
+
+        # 3. Teacher bulk-publishes Classroom A -> Student immediately sees 8.75 & feedback!
+        self.assertEqual(c_gv.post(toggle_cls_url, {'action': 'publish_all'}).status_code, 302)
+        ci_a.refresh_from_db()
+        self.assertTrue(ci_a.scores_published)
+        r_play_after = c_stu.get(reverse('lms:course_item_play', args=[ci_a.id]))
+        self.assertContains(r_play_after, '8.75')
+        self.assertContains(r_play_after, 'SECRET_SPEAKING_FEEDBACK_HIDDEN_WHEN_LOCKED')
+
+        # 4. Per-QR isolation (2 QR shares from SAME root Resource) + QR controls right inside Grading Queue!
+        sh1 = OpenAccessShare.objects.create(resource=res, owner=self.prof_gv, title='QR Lớp 11A1', show_result_after_submit=True)
+        sh2 = OpenAccessShare.objects.create(resource=res, owner=self.prof_gv, title='QR Lớp 11A2', show_result_after_submit=True)
+
+        # Guest submits on sh1 and gets graded 9.25
+        g = Client()
+        g.post(reverse('lms:open_share_checkin', args=[sh1.access_code]), {'full_name': 'Bùi Khang', 'class_name': '11A1'})
+        sub1 = OpenSubmission.objects.get(share=sh1)
+        sub1.status = 'graded'
+        sub1.score = Decimal('9.25')
+        sub1.max_score = Decimal('10.00')
+        sub1.result_detail = {'summary': 'QR_SECRET_SUMMARY_925'}
+        sub1.save()
+
+        # Outsider blocked from toggling sh1 (403); teacher locks sh1 -> sh2 remains published!
+        toggle_qr1 = reverse('lms:open_share_toggle_publish_scores', args=[sh1.id])
+        self.assertEqual(c_out.post(toggle_qr1).status_code, 403)
+        self.assertEqual(c_gv.post(toggle_qr1, {'publish': '0'}).status_code, 302)
+        sh1.refresh_from_db()
+        sh2.refresh_from_db()
+        self.assertFalse(sh1.scores_published)
+        self.assertTrue(sh2.scores_published)
+
+        # Receipt hides 9.25 & summary while locked, reveals after teacher publishes sh1!
+        rcpt_url = reverse('lms:open_share_receipt', args=[sh1.access_code, sub1.id])
+        r_rcpt_locked = g.get(rcpt_url)
+        self.assertNotContains(r_rcpt_locked, '9.25')
+        self.assertNotContains(r_rcpt_locked, 'QR_SECRET_SUMMARY_925')
+        self.assertContains(r_rcpt_locked, 'tạm khóa công bố điểm')
+
+        # Grading Queue shows QR shares & Classroom publish controls right inside Grading workspace!
+        r_gq = c_gv.get(reverse('lms:grading_queue'))
+        self.assertEqual(r_gq.status_code, 200)
+        self.assertContains(r_gq, 'Học liệu mở QR — Chấm bài &amp; Công bố điểm')
+        self.assertContains(r_gq, sh1.access_code)
+        self.assertContains(r_gq, self.classroom.name)
+
+        self.assertEqual(c_gv.post(toggle_qr1, {'publish': '1'}).status_code, 302)
+        r_rcpt_pub = g.get(rcpt_url)
+        self.assertContains(r_rcpt_pub, '9.25')
+        self.assertContains(r_rcpt_pub, 'QR_SECRET_SUMMARY_925')

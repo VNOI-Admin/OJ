@@ -8,6 +8,25 @@
             <div class="lms-muted">Tổng hợp điểm từ VNOI Contest/Problem, HTML AI, Quiz/Tự luận, Đọc tài liệu PDF và Đánh giá chéo.</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <span class="lms-badge {% if published_count == total_items_count %}lms-badge-success{% else %}lms-badge-warning{% endif %}">
+                Công bố: {{ published_count }}/{{ total_items_count }} cột
+            </span>
+            <form action="{{ url('lms:classroom_toggle_publish_scores', classroom.code) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="publish_all">
+                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Công bố toàn bộ cột điểm cho học sinh lớp này">
+                    <i class="fa fa-unlock"></i> Công bố cả lớp
+                </button>
+            </form>
+            <form action="{{ url('lms:classroom_toggle_publish_scores', classroom.code) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="lock_all">
+                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Khóa công bố toàn bộ cột điểm của lớp này">
+                    <i class="fa fa-lock"></i> Khóa cả lớp
+                </button>
+            </form>
             {% set _gb_qs = 'group=' ~ filters.group ~ '&module=' ~ filters.module ~ '&category=' ~ filters.category %}
             <a href="{{ url('lms:gradebook_export_xlsx', classroom.code) }}?{{ _gb_qs }}" class="lms-btn lms-btn-sm lms-btn-success">
                 <i class="fa fa-file-excel-o"></i> Excel
@@ -51,11 +70,20 @@
                     <th>STT</th>
                     <th>Học sinh</th>
                     {% for it in matrix['items'] %}
-                        <th style="min-width:120px;">
+                        <th style="min-width:130px;">
                             <div>{{ it.display_title }}</div>
                             <div class="lms-muted" style="font-weight:normal; font-size:0.8em;">
                                 {{ it.get_grade_category_display() }} · ×{{ it.weight }} · /{{ it.max_score }}
                             </div>
+                            <form action="{{ url('lms:item_toggle_publish_scores', it.id) }}" method="post" style="margin-top:4px;">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                <button type="submit" class="lms-btn lms-btn-sm {% if it.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                                        style="padding:1px 6px !important; font-size:0.74em !important;"
+                                        title="Bấm để {{ 'khóa công bố' if it.scores_published else 'công bố' }} cột điểm này trong lớp">
+                                    {% if it.scores_published %}<i class="fa fa-unlock"></i> Đã công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                                </button>
+                            </form>
                         </th>
                     {% endfor %}
                     <th>ĐTB TX</th>

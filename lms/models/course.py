@@ -4,6 +4,7 @@ import string
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 from django.utils.text import slugify
 
 from lms.models.library import Resource, ResourceVersion
@@ -353,6 +354,24 @@ class CourseItem(models.Model):
     @property
     def classroom(self):
         return getattr(self.module.course, 'classroom', None)
+
+    @property
+    def scores_published(self):
+        """Per-CourseItem (classroom-scoped) score visibility flag. Never stored on root Resource."""
+        return bool((self.config or {}).get('scores_published', True))
+
+    @property
+    def scores_published_at(self):
+        return (self.config or {}).get('scores_published_at', '')
+
+    def set_scores_published(self, published, by_user=None):
+        cfg = dict(self.config or {})
+        cfg['scores_published'] = bool(published)
+        cfg['scores_published_at'] = timezone.now().isoformat() if published else ''
+        if by_user is not None:
+            cfg['scores_published_by'] = getattr(by_user, 'username', str(by_user))
+        self.config = cfg
+        self.save(update_fields=['config', 'updated_at'])
 
     def get_target_profiles(self):
         """Return QuerySet of active student profiles targeted by this CourseItem."""

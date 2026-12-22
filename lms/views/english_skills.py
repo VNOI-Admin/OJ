@@ -644,11 +644,28 @@ def api_listening_submit(request, attempt_id):
         sync_attempts_to_grade_entry(attempt.course_item, profile)
 
     detail = attempt.result_detail or {}
+    published = attempt.course_item.scores_published
+    if not published:
+        return JsonResponse({
+            'ok': True,
+            'scores_published': False,
+            'attempt_id': attempt.id,
+            'score': None,
+            'max_score': str(attempt.max_score),
+            'total_questions': detail.get('total_questions', 0),
+            'correct_count': None,
+            'accuracy_pct': None,
+            'items': [],
+            'transcripts': [],
+            'message': 'Đã nộp bài nghe thành công! Điểm và đáp án sẽ hiển thị khi giáo viên công bố.',
+        })
+
     show_answers = bool(cfg.get('show_answers_after', True))
     show_transcript = bool(cfg.get('show_transcript_after', True))
 
     return JsonResponse({
         'ok': True,
+        'scores_published': True,
         'attempt_id': attempt.id,
         'score': str(attempt.score),
         'max_score': str(attempt.max_score),

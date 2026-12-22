@@ -103,8 +103,10 @@ def assessment_hub(request):
 
 @login_required
 def grading_queue_view(request):
-    """Unified manual grading queue across Classroom Quiz Essays, Assignments, and Open QR Essays."""
+    """Unified manual grading queue + per-Classroom & per-QR score publish/lock controls."""
     _require_teacher(request.user)
+    from lms.models import CourseItem
+
     source = (request.GET.get('source') or '').strip()
     q = (request.GET.get('q') or '').strip()
 
@@ -112,12 +114,43 @@ def grading_queue_view(request):
     pagination = paginate_queryset(request, queue, default_per_page=20)
     feedback_templates = list(visible_feedback_templates(request.user)[:20])
 
+    # Per-QR Open Access Shares for direct grading & score publish/lock right inside Grading Queue
+    profile = get_profile(request.user)
+    shares_qs = (
+        OpenAccessShare.objects.all() if request.user.is_superuser
+        else OpenAccessShare.objects.filter(owner=profile)
+    ).select_related('resource', 'quiz').annotate(
+        total_subs=Count('submissions', distinct=True),
+        pending_subs=Count('submissions', filter=Q(submissions__needs_manual_grading=True), distinct=True),
+    ).order_by('-created_at')[:30]
+    qr_shares_summary = list(shares_qs)
+
+    # Per-Classroom score publication summary (strictly per-Classroom/CourseItem, never root Resource)
+    managed_cls = list(teacher_managed_classrooms_qs(request.user).select_related('course').order_by('-created_at')[:30])
+    classrooms_publish_summary = []
+    if managed_cls:
+        cids = [c.course_id for c in managed_cls]
+        items_by_course = {}
+        for it in CourseItem.objects.filter(module__course_id__in=cids).select_related('module'):
+            items_by_course.setdefault(it.module.course_id, []).append(it)
+        for cls in managed_cls:
+            c_items = items_by_course.get(cls.course_id, [])
+            pub_cnt = sum(1 for it in c_items if it.scores_published)
+            classrooms_publish_summary.append({
+                'classroom': cls,
+                'total_items': len(c_items),
+                'published_count': pub_cnt,
+                'locked_count': len(c_items) - pub_cnt,
+            })
+
     return render(request, 'lms/assessment/grading_queue.html', {
-        'title': 'Hàng đợi chấm bài tập trung',
+        'title': 'Hàng đợi chấm bài & Công bố điểm',
         'nav_tab': ['lms'],
         'queue_items': pagination['items'],
         'pagination': pagination,
         'feedback_templates': feedback_templates,
+        'qr_shares_summary': qr_shares_summary,
+        'classrooms_publish_summary': classrooms_publish_summary,
         'filters': {'source': source, 'q': q},
     })
 

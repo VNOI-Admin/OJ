@@ -948,8 +948,16 @@
                                         {{ (att.answers or {}).get('duration_sec', 0) }} giây
                                     {% endif %}
                                 </td>
-                                <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ GV chấm</span>{% endif %}</td>
-                                <td>{{ att.result_detail.teacher_feedback if att.result_detail else '' }}</td>
+                                <td>
+                                    {% if not course_item.scores_published %}
+                                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                    {% elif att.score is not none %}
+                                        <strong>{{ att.score }} / {{ att.max_score }}</strong>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-warning">Chờ GV chấm</span>
+                                    {% endif %}
+                                </td>
+                                <td>{% if course_item.scores_published and att.result_detail %}{{ att.result_detail.teacher_feedback }}{% else %}<span class="lms-muted">—</span>{% endif %}</td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -1017,7 +1025,16 @@
         };
         </script>
 
-        <h4>Danh sách bài nộp Nói của học sinh ({{ all_submissions|length }})</h4>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:14px 0 8px 0;">
+            <h4 style="margin:0;">Danh sách bài nộp Nói của học sinh ({{ all_submissions|length }})</h4>
+            <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                    {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
+                </button>
+            </form>
+        </div>
         {% if all_submissions %}
             <table class="lms-table">
                 <thead><tr><th>Học sinh</th><th>Mã đề / Chủ đề</th><th>Hình thức / Thời lượng</th><th>Điểm</th><th>Chấm điểm</th></tr></thead>

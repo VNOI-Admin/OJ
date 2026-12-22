@@ -130,6 +130,8 @@ def collect_grading_queue(user, *, source_filter='', q=''):
                 'submitted_at': att.submitted_at or qs.created_at,
                 'current_score': f'{qs.auto_score}đ (tự động)',
                 'grade_url': reverse('lms:quiz_manual_grade', args=[att.course_item_id]),
+                'scores_published': att.course_item.scores_published,
+                'toggle_publish_url': reverse('lms:item_toggle_publish_scores', args=[att.course_item_id]),
             })
 
     # 2. Classroom Assignment & Speaking Attempts (status='submitted')
@@ -161,6 +163,8 @@ def collect_grading_queue(user, *, source_filter='', q=''):
                 'submitted_at': att.submitted_at or att.started_at,
                 'current_score': f'Chờ chấm / {att.max_score}đ',
                 'grade_url': reverse('lms:assignment_grade_split', args=[att.id]),
+                'scores_published': att.course_item.scores_published,
+                'toggle_publish_url': reverse('lms:item_toggle_publish_scores', args=[att.course_item_id]),
             })
 
     # 3. Open Access QR/Link Submissions needing manual grading
@@ -186,6 +190,8 @@ def collect_grading_queue(user, *, source_filter='', q=''):
                 'submitted_at': osb.submitted_at or osb.started_at,
                 'current_score': f'{osb.score or 0} / {osb.max_score}đ',
                 'grade_url': reverse('lms:open_share_detail', args=[osb.share_id]),
+                'scores_published': osb.share.scores_published,
+                'toggle_publish_url': reverse('lms:open_share_toggle_publish_scores', args=[osb.share_id]),
             })
 
     queue.sort(key=lambda x: x['submitted_at'] or timezone.now())

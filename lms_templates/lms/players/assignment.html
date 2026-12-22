@@ -95,9 +95,15 @@
                 {% endif %}
             </div>
             {% if grade_entry and grade_entry.final_score is not none %}
-                <div class="lms-alert lms-alert-success" style="margin-bottom:12px;">
-                    Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
-                </div>
+                {% if course_item.scores_published %}
+                    <div class="lms-alert lms-alert-success" style="margin-bottom:12px;">
+                        Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
+                    </div>
+                {% else %}
+                    <div class="lms-alert lms-alert-info" style="margin-bottom:12px;">
+                        <i class="fa fa-lock"></i> Bài làm đã được chấm/ghi nhận. Giáo viên đang tạm khóa công bố điểm cho bài này.
+                    </div>
+                {% endif %}
             {% endif %}
 
             {% if not can_submit_new %}
@@ -159,8 +165,16 @@
                                     </div>
                                 {% endif %}
                             </td>
-                            <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}Chờ chấm{% endif %}</td>
-                            <td>{{ att.result_detail.teacher_feedback if att.result_detail else '' }}</td>
+                            <td>
+                                {% if not course_item.scores_published %}
+                                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                {% elif att.score is not none %}
+                                    <strong>{{ att.score }} / {{ att.max_score }}</strong>
+                                {% else %}
+                                    Chờ chấm
+                                {% endif %}
+                            </td>
+                            <td>{% if course_item.scores_published and att.result_detail %}{{ att.result_detail.teacher_feedback }}{% else %}<span class="lms-muted">—</span>{% endif %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
