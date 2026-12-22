@@ -653,12 +653,69 @@ button.lms-tab-btn.active {
     border-color: var(--lms-primary);
     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
 }
+/* Global LMS Checkbox & Radio Fix: overrides CSOJ style.css appearance:none + width:auto collapse on Safari/Chrome */
+#content input[type="checkbox"],
 .lms-form input[type="checkbox"],
-.lms-form input[type="radio"] {
-    width: auto;
-    min-height: auto;
+.lms-modal-backdrop input[type="checkbox"],
+.lms-drawer input[type="checkbox"] {
+    -webkit-appearance: checkbox !important;
+    -moz-appearance: checkbox !important;
+    appearance: auto !important;
+    width: 17px !important;
+    height: 17px !important;
+    min-width: 17px !important;
+    min-height: 17px !important;
+    max-width: 17px !important;
+    max-height: 17px !important;
+    padding: 0 !important;
+    margin: 0 6px 0 0;
+    vertical-align: middle;
+    flex-shrink: 0;
     accent-color: var(--lms-primary);
-    margin-right: 4px;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+#content input[type="radio"],
+.lms-form input[type="radio"],
+.lms-modal-backdrop input[type="radio"],
+.lms-drawer input[type="radio"] {
+    -webkit-appearance: radio !important;
+    -moz-appearance: radio !important;
+    appearance: auto !important;
+    width: 17px !important;
+    height: 17px !important;
+    min-width: 17px !important;
+    min-height: 17px !important;
+    max-width: 17px !important;
+    max-height: 17px !important;
+    padding: 0 !important;
+    margin: 0 6px 0 0;
+    vertical-align: middle;
+    flex-shrink: 0;
+    accent-color: var(--lms-primary);
+    cursor: pointer;
+    box-sizing: border-box;
+}
+#content input[type="checkbox"]:focus-visible,
+#content input[type="radio"]:focus-visible {
+    outline: 2px solid var(--lms-primary);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+/* Align Django form.as_p() boolean checkbox fields cleanly on one row */
+.lms-form p:has(> input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.lms-form p:has(> input[type="checkbox"]) > label {
+    margin-bottom: 0;
+    cursor: pointer;
+}
+body[data-theme="dark"] #content input[type="checkbox"],
+body[data-theme="dark"] #content input[type="radio"] {
+    color-scheme: dark;
 }
 .lms-form-grid-2 {
     display: grid;
