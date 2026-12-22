@@ -1,0 +1,441 @@
+"""Central AI Prompt Template registry, safe {{var}} renderer, seeding & Super Admin reset service."""
+
+import re
+
+from django.db import OperationalError, ProgrammingError
+
+_PLACEHOLDER_RE = re.compile(r'\{\{\s*([a-zA-Z0-9_]+)\s*\}\}')
+
+DEFAULT_HTML_AI_TEMPLATE = """Hãy tạo cho tôi một bài tập / mô phỏng tương tác hoàn chỉnh bằng HTML + CSS + JavaScript thuần (KHÔNG dùng CDN bên ngoài, chạy offline tốt trên mạng LAN) theo đúng thông số sau:
+- Môn học: {{subject}}
+- Đối tượng: {{grade}}
+{{topic_line}}
+- Tên bài học: {{title}}
+{{desc_line}}
+- Thang điểm tối đa: {{max_score}} điểm
+- Thời gian dự kiến: {{duration_text}}
+{{extra_note_line}}
+
+=== 1. ĐÓNG GÓI & HÌNH ẢNH ===
+- Xuất ra 1 tệp `index.html` hoàn chỉnh (hoặc gói `.zip` chứa `index.html` và thư mục `images/` nếu có ảnh rời).
+- Nếu có ảnh minh họa cục bộ, dùng đường dẫn tương đối như `images/hinh1.png` (khi nén `.zip` tải lên CSOJ LMS, hệ thống sẽ tự động lưu ảnh lên server và tự chèn lại đường dẫn mới vào HTML/CSS/JS).
+- Nhúng metadata trong thẻ <head>:
+  <script type="application/json" id="csoj-manifest">
+  {{manifest_json}}
+  </script>
+
+=== 2. GIAO DIỆN LINH HOẠT: VỪA LÀM TỐT TRÊN MÁY TÍNH (PC) VÀ ĐIỆN THOẠI (MOBILE) ===
+- Bắt buộc khai báo `<meta name="viewport" content="width=device-width, initial-scale=1.0">` và `box-sizing: border-box;`.
+- Trên Máy tính (PC / Laptop{{fullscreen_note}}): bố cục rộng thoáng (2 cột nếu phù hợp), tận dụng tốt không gian ngang, hỗ trợ cả chuột và bàn phím.
+- Trên Điện thoại & Máy tính bảng (màn hình 360px–768px, xoay dọc và ngang): tự động chuyển sang bố cục 1 cột linh hoạt, TUYỆT ĐỐI KHÔNG cuộn ngang (`overflow-x: hidden`), chữ dễ đọc (tối thiểu 15px–16px), các nút bấm/ô chọn có vùng chạm tối thiểu `44×44px` với khoảng cách thoáng để bấm chính xác bằng ngón tay.
+- Nếu có thao tác kéo-thả (drag & drop): phải hỗ trợ cảm ứng trên điện thoại (dùng Pointer Events hoặc cung cấp thêm chế độ Chạm để chọn → Chạm để đặt thay thế kéo-thả).
+
+=== 3. SANDBOX & BẢO MẬT ĐÁP ÁN ===
+- KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi thông báo trực tiếp trên giao diện.
+- Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.
+{{security_rule}}
+
+=== 4. GIAO THỨC LẤY ĐIỂM & CHI TIẾT BÀI LÀM VỀ CSOJ LMS (BẮT BUỘC) ===
+Lắng nghe 3 sự kiện từ LMS Shell:
+window.addEventListener("message", function (e) {
+  var d = e.data || {};
+  if (d.type === "CSOJ_LMS_INIT") {
+    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có
+  }
+  if (d.type === "CSOJ_LMS_FORCE_SUBMIT") {
+    // Hết giờ máy chủ -> tự động tính điểm phần đã làm và gửi CSOJ_LMS_SUBMIT (auto_submitted: true)
+  }
+  if (d.type === "CSOJ_LMS_SUBMIT_ACK" && d.ok) {
+    // Khóa nút nộp bài và hiển thị "Đã lưu điểm thành công vào Sổ điểm LMS"
+  }
+});
+
+Khi học sinh bấm "Nộp bài" (hoặc nhận `CSOJ_LMS_FORCE_SUBMIT`), gửi đầy đủ dữ liệu chi tiết:
+window.parent.postMessage({
+  type: "CSOJ_LMS_SUBMIT",
+  score: earnedScore,          // số thực trong [0, {{max_score}}]
+  maxScore: {{max_score}},
+  answers: userAnswersMap,     // câu trả lời của học sinh theo từng câu/bước
+  detail: {
+    summary: "Đúng X/Y câu",
+    total_questions: Y,
+    correct_count: X,
+    wrong_count: Y - X,
+    accuracy_pct: Math.round((X / Y) * 100),
+    hints_used: hintsCount,
+    time_spent_sec: elapsedSeconds,
+    auto_submitted: false,
+    items: [
+      { id: "q1", label: "Câu 1", student_answer: "...", correct_answer: "...", is_correct: true, score: 1, max_score: 1, time_sec: 12 }
+    ]
+  }
+}, "*");"""
+
+_QBANK_COMMON_RULES = """NGỮ CẢNH MÔN HỌC:
+- Môn học: {{subject_label}}
+- Khối lớp: {{grade_label}}
+- Các dạng câu hỏi được phép: {{allowed_types}}
+- Danh sách mã chủ đề (topic_code) hợp lệ trong hệ thống (ưu tiên gắn đúng mã):
+{{topic_lines}}
+{{extra_instructions_line}}
+
+QUY TẮC ĐỊNH DẠNG BẮT BUỘC:
+1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8), bọc trong ```json ... ``` và KHÔNG thêm lời giải thích ngoài JSON.
+2. Công thức Toán học dùng LaTeX chuẩn: inline `$...$`, block `$$...$$`. Lưu ý escape dấu gạch chéo ngược thành `\\\\` trong chuỗi JSON (ví dụ: `"$\\\\frac{1}{2}$"`, `"$x^2 + 1$"`).
+3. Mức độ nhận thức `cognitive_level` CHỈ nhận một trong 3 giá trị: `"NB"` (Nhận biết), `"TH"` (Thông hiểu), `"VD"` (Vận dụng).
+4. Cấu trúc từng dạng câu hỏi (`question_type`):
+   - `"mcq"` (Dạng 1 - 4 lựa chọn): `choices` gồm đúng 4 phần tử key `"A"`, `"B"`, `"C"`, `"D"`; `correct` là 1 chữ cái `"A"|"B"|"C"|"D"`.
+   - `"true_false"` (Dạng 2 - Đúng/Sai 4 ý): `statements` gồm đúng 4 phần tử key `"a"`, `"b"`, `"c"`, `"d"`, mỗi phần tử có `"text"` và `"is_true"` (`true`/`false` dạng boolean).
+   - `"short_answer"` (Dạng 3 - Trả lời ngắn): `accepted_answers` là mảng chuỗi các đáp án chấp nhận (vd `["12.5", "12,5"]`), tùy chọn `numeric_tolerance` (số, vd `0.01` hoặc `null`).
+   - `"essay"` (Tự luận): `model_answer` (đáp án mẫu), `grading_guide` (hướng dẫn chấm), `allow_attachment` (`true`/`false`).
+
+MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
+```json
+{
+  "schema_version": "{{schema_version}}",
+  "questions": [
+    {
+      "question_type": "mcq",
+      "cognitive_level": "NB",
+      "topic_code": "{{sample_topic_code}}",
+      "points": 0.25,
+      "stem": "Kết quả của biểu thức `7 // 2` trong Python là bao nhiêu?",
+      "choices": [
+        {"key": "A", "text": "3"},
+        {"key": "B", "text": "3.5"},
+        {"key": "C", "text": "4"},
+        {"key": "D", "text": "1"}
+      ],
+      "correct": "A",
+      "explanation": "Phép toán `//` là chia lấy phần nguyên nên `7 // 2 = 3`.",
+      "tags": ["Python", "CT2018"]
+    },
+    {
+      "question_type": "true_false",
+      "cognitive_level": "TH",
+      "topic_code": "{{sample_topic_code}}",
+      "points": 1.0,
+      "stem": "Cho đoạn chương trình Python tính tổng các số chẵn từ 1 đến $n$. Xét tính đúng/sai của các phát biểu sau:",
+      "statements": [
+        {"key": "a", "text": "Vòng lặp `for i in range(1, n+1)` duyệt đủ các số từ $1$ đến $n$.", "is_true": true},
+        {"key": "b", "text": "Điều kiện kiểm tra số chẵn là `i % 2 == 1`.", "is_true": false},
+        {"key": "c", "text": "Với $n = 6$, kết quả tổng bằng $12$.", "is_true": true},
+        {"key": "d", "text": "Độ phức tạp thời gian của thuật toán là $O(n^2)$.", "is_true": false}
+      ],
+      "explanation": "Các số chẵn từ 1 đến 6 là 2, 4, 6 (tổng 12); độ phức tạp là $O(n)$.",
+      "tags": ["Vòng lặp"]
+    },
+    {
+      "question_type": "short_answer",
+      "cognitive_level": "VD",
+      "topic_code": "{{sample_topic_code}}",
+      "points": 0.5,
+      "stem": "Giá trị thập phân của số nhị phân $10110_2$ là bao nhiêu?",
+      "accepted_answers": ["22"],
+      "numeric_tolerance": null,
+      "explanation": "$16 + 4 + 2 = 22$.",
+      "tags": ["Hệ nhị phân"]
+    },
+    {
+      "question_type": "essay",
+      "cognitive_level": "VD",
+      "topic_code": "{{sample_topic_code}}",
+      "points": 2.0,
+      "stem": "Viết hàm kiểm tra số nguyên tố trong Python và phân tích độ phức tạp.",
+      "model_answer": "Duyệt ước từ 2 đến $\\\\lfloor\\\\sqrt{n}\\\\rfloor$.",
+      "grading_guide": "Đúng thuật toán: 1.5đ; Phân tích đúng $O(\\\\sqrt{n})$: 0.5đ.",
+      "allow_attachment": true,
+      "tags": ["Số nguyên tố"]
+    }
+  ]
+}
+```"""
+
+DEFAULT_QBANK_CONVERT_TEMPLATE = (
+    "Bạn là chuyên gia biên soạn đề thi chuẩn Chương trình GDPT 2018 và kỹ sư dữ liệu JSON cho hệ thống CSOJ LMS.\n\n"
+    "NHIỆM VỤ: Hãy BÓC TÁCH VÀ SỐ HÓA toàn bộ câu hỏi từ tài liệu / đề thi / ảnh chụp tôi gửi kèm "
+    "thành dữ liệu JSON có cấu trúc chuẩn xác (giữ nguyên nội dung, công thức toán học và mã nguồn).\n\n"
+    + _QBANK_COMMON_RULES
+)
+
+DEFAULT_QBANK_GENERATE_TEMPLATE = (
+    "Bạn là chuyên gia biên soạn đề thi chuẩn Chương trình GDPT 2018 và kỹ sư dữ liệu JSON cho hệ thống CSOJ LMS.\n\n"
+    "NHIỆM VỤ: Hãy SOẠN MỚI bộ câu hỏi kiểm tra chuẩn Chương trình GDPT 2018 (Việt Nam) "
+    "đúng theo ma trận dưới đây:\n{{matrix_lines}}\n\n"
+    + _QBANK_COMMON_RULES
+)
+
+DEFAULT_DATA_EXCHANGE_MASTER_TEMPLATE = """Bạn là chuyên gia dữ liệu giáo dục cho hệ thống CSOJ LMS (Chương trình GDPT 2018).
+Hãy tạo chính xác {{count}} bản ghi cho danh mục: "{{spec_label}}".
+{{user_note_line}}
+{{extra_context_line}}
+{{hint_line}}
+
+QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC):
+1. Chỉ trả về DUY NHẤT một mảng JSON hợp lệ (UTF-8), KHÔNG giải thích thêm bên ngoài khối JSON.
+2. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:
+{{schema_lines}}
+
+VÍ DỤ CẤU TRÚC JSON CHUẨN:
+```json
+{{example_json}}
+```"""
+
+
+CORE_SYSTEM_PROMPTS = [
+    {
+        'code': 'html_ai_resource',
+        'title': 'Prompt tạo Học liệu tương tác HTML+JS (AI)',
+        'category': 'html_ai',
+        'description': (
+            'Hiển thị ở Bước 3 khi giáo viên tạo mới Học liệu tương tác HTML+JS (Kho học liệu & Course Builder). '
+            'Tự động đồng bộ realtime với môn học, khối, chủ đề, điểm tối đa và thời gian làm bài.'
+        ),
+        'template_body': DEFAULT_HTML_AI_TEMPLATE,
+        'variables_help': [
+            {'key': 'subject', 'desc': 'Tên môn học được chọn ở Bước 1'},
+            {'key': 'grade', 'desc': 'Khối lớp (VD: Khối 10 / Mọi khối)'},
+            {'key': 'topic_line', 'desc': 'Dòng "- Chủ đề kiến thức: ..." (tự ẩn nếu trống)'},
+            {'key': 'title', 'desc': 'Tên bài học tương tác'},
+            {'key': 'desc_line', 'desc': 'Dòng "- Mô tả / Yêu cầu nội dung: ..." (tự ẩn nếu trống)'},
+            {'key': 'max_score', 'desc': 'Thang điểm tối đa (VD: 10)'},
+            {'key': 'duration_text', 'desc': 'Thời gian dự kiến (VD: 15 phút hoặc Không giới hạn)'},
+            {'key': 'extra_note_line', 'desc': 'Dòng yêu cầu bổ sung GV gõ vào khung Prompt'},
+            {'key': 'manifest_json', 'desc': 'Khối JSON csoj-manifest tự sinh'},
+            {'key': 'fullscreen_note', 'desc': 'Ghi chú toàn màn hình 100vh nếu GV bật bắt buộc Fullscreen'},
+            {'key': 'security_rule', 'desc': 'Quy định bảo mật đáp án (băm hash / ẩn đáp án trước khi nộp)'},
+        ],
+        'sample_context': {
+            'subject': 'Tin học (TIN)',
+            'grade': 'Khối 10',
+            'topic_line': '- Chủ đề kiến thức: Hệ nhị phân',
+            'title': 'Thực hành đổi số nhị phân tương tác',
+            'desc_line': '- Mô tả / Yêu cầu nội dung: Cho phép kéo thả bit 0/1 và tính giá trị thập phân',
+            'max_score': '10',
+            'duration_text': '15 phút',
+            'extra_note_line': '- Yêu cầu bổ sung: 5 thử thách tăng dần',
+            'manifest_json': '{"title":"Thực hành đổi số nhị phân","max_score":10,"suggested_minutes":15,"grade":10,"tags":["CT2018"]}',
+            'fullscreen_note': ' & chế độ Toàn màn hình 100vh',
+            'security_rule': '- KHÔNG ghi đáp án dạng chuỗi rõ dễ đọc trong JS; chấm điểm động và ẩn đáp án trước khi nộp.',
+        },
+    },
+    {
+        'code': 'qbank_convert_json',
+        'title': 'Prompt Số hóa đề có sẵn → Ngân hàng câu hỏi (CT 2018)',
+        'category': 'question_bank',
+        'description': (
+            'Sử dụng trong chức năng "Nhập câu hỏi thông minh bằng Prompt AI → JSON" ở chế độ 1 '
+            '(Số hóa đề từ file Word/PDF/Ảnh sang JSON chuẩn csoj_qbank_v1).'
+        ),
+        'template_body': DEFAULT_QBANK_CONVERT_TEMPLATE,
+        'variables_help': [
+            {'key': 'subject_label', 'desc': 'Tên & mã môn học (VD: Tin học (TIN))'},
+            {'key': 'grade_label', 'desc': 'Khối lớp (VD: Khối 10)'},
+            {'key': 'allowed_types', 'desc': 'Các dạng câu hỏi được phép (mcq, true_false, short_answer, essay)'},
+            {'key': 'topic_lines', 'desc': 'Danh sách mã & tên chủ đề đang có trong CSDL'},
+            {'key': 'extra_instructions_line', 'desc': 'Ghi chú bổ sung của giáo viên'},
+            {'key': 'schema_version', 'desc': 'Phiên bản schema (csoj_qbank_v1)'},
+            {'key': 'sample_topic_code', 'desc': 'Mã chủ đề ví dụ đầu tiên trong JSON mẫu'},
+        ],
+        'sample_context': {
+            'subject_label': 'Tin học (TIN)',
+            'grade_label': 'Khối 10',
+            'allowed_types': 'mcq, true_false, short_answer, essay',
+            'topic_lines': '  - "A1": Biểu diễn dữ liệu\n  - "F1": Lập trình Python cơ bản',
+            'extra_instructions_line': '- Ghi chú bổ sung của giáo viên: Giữ nguyên các đoạn code Python',
+            'schema_version': 'csoj_qbank_v1',
+            'sample_topic_code': 'A1',
+        },
+    },
+    {
+        'code': 'qbank_generate_matrix',
+        'title': 'Prompt Soạn câu hỏi mới theo Ma trận → Ngân hàng câu hỏi',
+        'category': 'question_bank',
+        'description': (
+            'Sử dụng trong chức năng "Nhập câu hỏi thông minh bằng Prompt AI → JSON" ở chế độ 2 '
+            '(Nhờ AI soạn câu hỏi mới theo ma trận Chủ đề × Mức độ NB/TH/VD × Dạng câu hỏi).'
+        ),
+        'template_body': DEFAULT_QBANK_GENERATE_TEMPLATE,
+        'variables_help': [
+            {'key': 'matrix_lines', 'desc': 'Các dòng ma trận câu hỏi giáo viên đã chọn'},
+            {'key': 'subject_label', 'desc': 'Tên & mã môn học'},
+            {'key': 'grade_label', 'desc': 'Khối lớp'},
+            {'key': 'allowed_types', 'desc': 'Các dạng câu hỏi được phép'},
+            {'key': 'topic_lines', 'desc': 'Danh sách mã chủ đề hợp lệ'},
+            {'key': 'extra_instructions_line', 'desc': 'Ghi chú bổ sung của giáo viên'},
+            {'key': 'schema_version', 'desc': 'Phiên bản schema (csoj_qbank_v1)'},
+            {'key': 'sample_topic_code', 'desc': 'Mã chủ đề ví dụ trong JSON mẫu'},
+        ],
+        'sample_context': {
+            'matrix_lines': '  - Chủ đề: A1 | Mức độ: NB | Dạng: mcq | Số câu: 4 | Điểm/câu: 0.5\n  - Chủ đề: F1 | Mức độ: TH | Dạng: true_false | Số câu: 2 | Điểm/câu: 1.0',
+            'subject_label': 'Tin học (TIN)',
+            'grade_label': 'Khối 10',
+            'allowed_types': 'mcq, true_false, short_answer, essay',
+            'topic_lines': '  - "A1": Biểu diễn dữ liệu\n  - "F1": Lập trình Python cơ bản',
+            'extra_instructions_line': '',
+            'schema_version': 'csoj_qbank_v1',
+            'sample_topic_code': 'A1',
+        },
+    },
+    {
+        'code': 'data_exchange_master',
+        'title': 'Khuôn mẫu Prompt tổng quát — Nhập dữ liệu chung (Data Exchange)',
+        'category': 'data_exchange',
+        'description': (
+            'Khuôn mẫu khung chung để sinh Prompt AI cho tất cả các mục Nhập dữ liệu trong Trung tâm Nhập / Xuất '
+            '(Môn học, Tổ chuyên môn, Chủ đề, Thẻ, Rubric, Câu hỏi, Học liệu, Đề kiểm tra...).'
+        ),
+        'template_body': DEFAULT_DATA_EXCHANGE_MASTER_TEMPLATE,
+        'variables_help': [
+            {'key': 'spec_label', 'desc': 'Tên danh mục đang nhập (VD: Danh mục Rubric)'},
+            {'key': 'count', 'desc': 'Số bản ghi cần AI tạo'},
+            {'key': 'user_note_line', 'desc': 'Dòng yêu cầu nội dung cụ thể của giáo viên'},
+            {'key': 'extra_context_line', 'desc': 'Ngữ cảnh mã/tên hiện có trên hệ thống'},
+            {'key': 'hint_line', 'desc': 'Lưu ý nghiệp vụ riêng của từng danh mục (tự lấy từ prompt gợi ý)'},
+            {'key': 'schema_lines', 'desc': 'Danh sách các trường JSON và kiểu dữ liệu bắt buộc'},
+            {'key': 'example_json', 'desc': 'Mảng JSON ví dụ chuẩn cho danh mục'},
+        ],
+        'sample_context': {
+            'spec_label': 'Danh mục Chủ đề (Topic CT 2018)',
+            'count': '5',
+            'user_note_line': 'Yêu cầu nội dung cụ thể: Các chủ đề Tin học 10 học kì 1',
+            'extra_context_line': 'Ngữ cảnh hiện có trên hệ thống: Môn TIN',
+            'hint_line': 'Lưu ý nghiệp vụ: subject_code phải khớp mã môn có sẵn (VD: TIN, TOAN).',
+            'schema_lines': '  - "subject_code" (str, BẮT BUỘC): Mã môn học\n  - "code" (str, BẮT BUỘC): Mã chủ đề\n  - "name" (str, BẮT BUỘC): Tên chủ đề',
+            'example_json': '[{"subject_code": "TIN", "code": "A", "name": "Máy tính và xã hội tri thức"}]',
+        },
+    },
+]
+
+
+def _get_all_default_prompt_defs():
+    """Return core system prompts + per-spec Data Exchange business hint prompts."""
+    defs = list(CORE_SYSTEM_PROMPTS)
+    try:
+        from lms.services.data_exchange import list_exchange_specs
+        for spec in list_exchange_specs():
+            if not getattr(spec, 'supports_import', False):
+                continue
+            hint = (getattr(spec, 'ai_prompt_hint', '') or '').strip()
+            defs.append({
+                'code': f'data_exchange_hint_{spec.slug}',
+                'title': f'Gợi ý nghiệp vụ AI — {spec.label}',
+                'category': 'data_exchange',
+                'description': (
+                    f'Đoạn lưu ý nghiệp vụ riêng được tự động ghép vào {{hint_line}} khi sinh Prompt AI '
+                    f'cho danh mục "{spec.label}" (slug: {spec.slug}).'
+                ),
+                'template_body': hint,
+                'variables_help': [],
+                'sample_context': {},
+            })
+    except Exception:
+        pass
+    return defs
+
+
+def get_default_prompt_def(code):
+    """Look up the canonical code-level default definition for a system prompt code."""
+    for d in _get_all_default_prompt_defs():
+        if d['code'] == code:
+            return d
+    return None
+
+
+def ensure_default_ai_prompts():
+    """Idempotently seed all system AI prompts into DB without overwriting customized records."""
+    from lms.models import AiPromptTemplate
+
+    created = 0
+    for d in _get_all_default_prompt_defs():
+        _, was_created = AiPromptTemplate.objects.get_or_create(
+            code=d['code'],
+            defaults={
+                'title': d['title'],
+                'category': d['category'],
+                'description': d['description'],
+                'template_body': d['template_body'],
+                'variables_help': d.get('variables_help') or [],
+                'is_active': True,
+                'is_system': True,
+                'version': 1,
+            },
+        )
+        if was_created:
+            created += 1
+    return created
+
+
+def substitute_prompt_vars(template_text, context=None):
+    """Safely replace `{{key}}` placeholders without touching JSON `{...}` braces."""
+    ctx = context or {}
+
+    def _repl(match):
+        key = match.group(1)
+        if key in ctx:
+            val = ctx[key]
+            return '' if val is None else str(val)
+        return match.group(0)
+
+    rendered = _PLACEHOLDER_RE.sub(_repl, str(template_text or ''))
+    # Collapse 3+ consecutive newlines caused by empty optional lines
+    rendered = re.sub(r'\n{3,}', '\n\n', rendered)
+    return rendered.strip()
+
+
+def get_prompt_template_body(code, *, fallback=None):
+    """Fetch active customized prompt template from DB, safely falling back to code default."""
+    default_def = get_default_prompt_def(code)
+    default_body = fallback if fallback is not None else (default_def['template_body'] if default_def else '')
+    try:
+        from lms.models import AiPromptTemplate
+        obj = AiPromptTemplate.objects.filter(code=code).only('template_body', 'is_active').first()
+        if obj is not None:
+            if obj.is_active:
+                return obj.template_body
+            return default_body
+    except (OperationalError, ProgrammingError, Exception):
+        return default_body
+    return default_body
+
+
+def render_ai_prompt(code, context=None, *, fallback=None):
+    """Resolve template by `code` (DB override if active, else code default) and substitute `{{vars}}`."""
+    tpl = get_prompt_template_body(code, fallback=fallback)
+    return substitute_prompt_vars(tpl, context or {})
+
+
+def reset_prompt_to_default(prompt_obj, *, updated_by=None):
+    """Restore a system AiPromptTemplate back to its canonical code default."""
+    d = get_default_prompt_def(prompt_obj.code)
+    if not d:
+        return False
+    prompt_obj.title = d['title']
+    prompt_obj.category = d['category']
+    prompt_obj.description = d['description']
+    prompt_obj.template_body = d['template_body']
+    prompt_obj.variables_help = d.get('variables_help') or []
+    prompt_obj.is_active = True
+    prompt_obj.version = (prompt_obj.version or 1) + 1
+    if updated_by is not None:
+        prompt_obj.updated_by = updated_by
+    prompt_obj.save()
+    return True
+
+
+def is_prompt_customized(prompt_obj):
+    """Return True if a system prompt's body differs from its code default."""
+    d = get_default_prompt_def(prompt_obj.code)
+    if not d:
+        return True
+    return (prompt_obj.template_body or '').strip() != (d['template_body'] or '').strip()
+
+
+def build_prompt_preview(prompt_obj):
+    """Render a realistic preview string for Super Admin editor using sample context."""
+    d = get_default_prompt_def(prompt_obj.code)
+    sample_ctx = dict(d.get('sample_context') or {}) if d else {}
+    for v in (prompt_obj.variables_help or []):
+        if isinstance(v, dict) and v.get('key') and v['key'] not in sample_ctx:
+            sample_ctx[v['key']] = f'<{v["key"]}>'
+    return substitute_prompt_vars(prompt_obj.template_body, sample_ctx)

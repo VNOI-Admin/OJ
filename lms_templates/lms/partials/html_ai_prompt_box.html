@@ -1,12 +1,20 @@
 {% if handler and handler.code == 'html_ai' %}
 <div class="lms-html-ai-prompt-box" style="margin:14px 0; padding:14px 16px; border:1px solid #c4b5fd; border-radius:8px; background:#f5f3ff;">
+    <script type="application/json" class="js-html-ai-prompt-tpl">{{ lms_html_ai_prompt_template_json() }}</script>
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
         <div style="font-weight:700; color:#5b21b6; font-size:1.02em;">
             <i class="fa fa-magic"></i> Bước 3: Prompt chuẩn dán vào AI (ChatGPT / Gemini / Claude)
         </div>
-        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyHtmlAiPrompt(this)">
-            <i class="fa fa-copy"></i> Sao chép Prompt cho AI
-        </button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            {% if request.user.is_superuser %}
+                <a href="{{ url('lms:ai_prompt_edit', 'html_ai_resource') }}" class="lms-btn lms-btn-sm" title="Chỉnh sửa mẫu Prompt AI này (chỉ Super Admin)">
+                    <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                </a>
+            {% endif %}
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyHtmlAiPrompt(this)">
+                <i class="fa fa-copy"></i> Sao chép Prompt cho AI
+            </button>
+        </div>
     </div>
 
     <div class="lms-prompt-sync-bar"
@@ -44,6 +52,13 @@
         return (opt.textContent || opt.innerText || '').trim();
     }
 
+    function renderPromptTemplate(tpl, ctx) {
+        var rendered = String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+            return Object.prototype.hasOwnProperty.call(ctx, k) ? (ctx[k] == null ? '' : String(ctx[k])) : m;
+        });
+        return rendered.replace(/\n{3,}/g, '\n\n').trim();
+    }
+
     function initPromptBox(box) {
         if (!box || box.dataset.promptBound === '1') return;
         box.dataset.promptBound = '1';
@@ -53,6 +68,11 @@
         var out = box.querySelector('.js-html-ai-prompt-out');
         var syncSummary = box.querySelector('.js-sync-summary');
         var extraInput = box.querySelector('.js-html-ai-extra');
+        var tplEl = box.querySelector('.js-html-ai-prompt-tpl');
+        var baseTemplate = '';
+        if (tplEl) {
+            try { baseTemplate = JSON.parse(tplEl.textContent || '""'); } catch (e) { baseTemplate = ''; }
+        }
 
         function rebuild() {
             var subjSel = form.querySelector('select[name="subject"]');
@@ -83,7 +103,6 @@
             var isAnti = !antiChk || antiChk.checked;
             var extraNote = (extraInput && extraInput.value.trim()) || '';
 
-            // Update live sync summary chips
             if (syncSummary) {
                 var parts = [
                     'Môn: ' + subjectText,
@@ -105,82 +124,30 @@
                 tags: tagsArr
             };
 
-            var promptLines = [
-                'Hãy tạo cho tôi một bài tập / mô phỏng tương tác hoàn chỉnh bằng HTML + CSS + JavaScript thuần (KHÔNG dùng CDN bên ngoài, chạy offline tốt trên mạng LAN) theo đúng thông số sau:',
-                '- Môn học: ' + subjectText,
-                '- Đối tượng: ' + gradeText,
-                topicText ? ('- Chủ đề kiến thức: ' + topicText) : null,
-                '- Tên bài học: ' + titleText,
-                descText ? ('- Mô tả / Yêu cầu nội dung: ' + descText) : null,
-                '- Thang điểm tối đa: ' + maxScore + ' điểm',
-                '- Thời gian dự kiến: ' + (minsNum > 0 ? (minsNum + ' phút') : 'Không giới hạn'),
-                extraNote ? ('- Yêu cầu bổ sung: ' + extraNote) : null,
-                '',
-                '=== 1. ĐÓNG GÓI & HÌNH ẢNH ===',
-                '- Xuất ra 1 tệp `index.html` hoàn chỉnh (hoặc gói `.zip` chứa `index.html` và thư mục `images/` nếu có ảnh rời).',
-                '- Nếu có ảnh minh họa cục bộ, dùng đường dẫn tương đối như `images/hinh1.png` (khi nén `.zip` tải lên CSOJ LMS, hệ thống sẽ tự động lưu ảnh lên server và tự chèn lại đường dẫn mới vào HTML/CSS/JS).',
-                '- Nhúng metadata trong thẻ <head>:',
-                '  <script type="application/json" id="csoj-manifest">',
-                '  ' + JSON.stringify(manifestObj),
-                '  <\/script>',
-                '',
-                '=== 2. GIAO DIỆN LINH HOẠT: VỪA LÀM TỐT TRÊN MÁY TÍNH (PC) VÀ ĐIỆN THOẠI (MOBILE) ===',
-                '- Bắt buộc khai báo `<meta name="viewport" content="width=device-width, initial-scale=1.0">` và `box-sizing: border-box;`.',
-                '- Trên Máy tính (PC / Laptop' + (isFs ? ' & chế độ Toàn màn hình 100vh' : '') + '): bố cục rộng thoáng (2 cột nếu phù hợp), tận dụng tốt không gian ngang, hỗ trợ cả chuột và bàn phím.',
-                '- Trên Điện thoại & Máy tính bảng (màn hình 360px–768px, xoay dọc và ngang): tự động chuyển sang bố cục 1 cột linh hoạt, TUYỆT ĐỐI KHÔNG cuộn ngang (`overflow-x: hidden`), chữ dễ đọc (tối thiểu 15px–16px), các nút bấm/ô chọn có vùng chạm tối thiểu `44×44px` với khoảng cách thoáng để bấm chính xác bằng ngón tay.',
-                '- Nếu có thao tác kéo-thả (drag & drop): phải hỗ trợ cảm ứng trên điện thoại (dùng Pointer Events hoặc cung cấp thêm chế độ Chạm để chọn → Chạm để đặt thay thế kéo-thả).',
-                '',
-                '=== 3. SANDBOX & BẢO MẬT ĐÁP ÁN ===',
-                '- KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi thông báo trực tiếp trên giao diện.',
-                '- Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.',
-                isAnti ? '- KHÔNG ghi đáp án dạng chuỗi rõ dễ đọc trong JS; chấm điểm bằng công thức tính động hoặc so khớp mã băm (hash), và không hiển thị đáp án đúng trước khi học sinh nộp bài.' : '- Không hiển thị đáp án đúng trước khi học sinh bấm nộp bài.',
-                '',
-                '=== 4. GIAO THỨC LẤY ĐIỂM & CHI TIẾT BÀI LÀM VỀ CSOJ LMS (BẮT BUỘC) ===',
-                'Lắng nghe 3 sự kiện từ LMS Shell:',
-                'window.addEventListener("message", function (e) {',
-                '  var d = e.data || {};',
-                '  if (d.type === "CSOJ_LMS_INIT") {',
-                '    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có',
-                '  }',
-                '  if (d.type === "CSOJ_LMS_FORCE_SUBMIT") {',
-                '    // Hết giờ máy chủ -> tự động tính điểm phần đã làm và gửi CSOJ_LMS_SUBMIT (auto_submitted: true)',
-                '  }',
-                '  if (d.type === "CSOJ_LMS_SUBMIT_ACK" && d.ok) {',
-                '    // Khóa nút nộp bài và hiển thị "Đã lưu điểm thành công vào Sổ điểm LMS"',
-                '  }',
-                '});',
-                '',
-                'Khi học sinh bấm "Nộp bài" (hoặc nhận `CSOJ_LMS_FORCE_SUBMIT`), gửi đầy đủ dữ liệu chi tiết:',
-                'window.parent.postMessage({',
-                '  type: "CSOJ_LMS_SUBMIT",',
-                '  score: earnedScore,          // số thực trong [0, ' + maxScore + ']',
-                '  maxScore: ' + maxScore + ',',
-                '  answers: userAnswersMap,     // câu trả lời của học sinh theo từng câu/bước',
-                '  detail: {',
-                '    summary: "Đúng X/Y câu",',
-                '    total_questions: Y,',
-                '    correct_count: X,',
-                '    wrong_count: Y - X,',
-                '    accuracy_pct: Math.round((X / Y) * 100),',
-                '    hints_used: hintsCount,',
-                '    time_spent_sec: elapsedSeconds,',
-                '    auto_submitted: false,',
-                '    items: [',
-                '      { id: "q1", label: "Câu 1", student_answer: "...", correct_answer: "...", is_correct: true, score: 1, max_score: 1, time_sec: 12 }',
-                '    ]',
-                '  }',
-                '}, "*");'
-            ].filter(function (line) { return line !== null; });
+            var ctx = {
+                subject: subjectText,
+                grade: gradeText,
+                topic_line: topicText ? ('- Chủ đề kiến thức: ' + topicText) : '',
+                title: titleText,
+                desc_line: descText ? ('- Mô tả / Yêu cầu nội dung: ' + descText) : '',
+                max_score: maxScore,
+                duration_text: minsNum > 0 ? (minsNum + ' phút') : 'Không giới hạn',
+                extra_note_line: extraNote ? ('- Yêu cầu bổ sung: ' + extraNote) : '',
+                manifest_json: JSON.stringify(manifestObj),
+                fullscreen_note: isFs ? ' & chế độ Toàn màn hình 100vh' : '',
+                security_rule: isAnti
+                    ? '- KHÔNG ghi đáp án dạng chuỗi rõ dễ đọc trong JS; chấm điểm bằng công thức tính động hoặc so khớp mã băm (hash), và không hiển thị đáp án đúng trước khi học sinh nộp bài.'
+                    : '- Không hiển thị đáp án đúng trước khi học sinh bấm nộp bài.'
+            };
 
-            if (out) out.value = promptLines.join('\n');
+            if (out) {
+                out.value = renderPromptTemplate(baseTemplate, ctx);
+            }
         }
 
-        // Bind live sync to every field in the parent form
         form.addEventListener('input', rebuild);
         form.addEventListener('change', rebuild);
-        // Also observe MutationObserver on topic/subject selects in case quick-add/custom select updates options
-        var watchNames = ['subject', 'grade_level', 'topic'];
-        watchNames.forEach(function (nm) {
+        ['subject', 'grade_level', 'topic'].forEach(function (nm) {
             var el = form.querySelector('[name="' + nm + '"]');
             if (el && window.MutationObserver) {
                 new MutationObserver(rebuild).observe(el, { childList: true, attributes: true });

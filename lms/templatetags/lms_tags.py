@@ -1,7 +1,10 @@
 """Django/Jinja2 template helpers exposing canonical LMS RBAC checks and smart site-wide breadcrumbs."""
 
+import json
+
 from django import template
 from django.urls import reverse
+from django.utils.safestring import mark_safe
 from django_jinja import library
 
 from lms.permissions import is_lms_admin, is_lms_teacher
@@ -17,6 +20,21 @@ def lms_is_teacher(user):
 @library.global_function
 def lms_is_admin(user):
     return is_lms_admin(user)
+
+
+@library.global_function
+def lms_html_ai_prompt_template():
+    from lms.services.ai_prompts import get_prompt_template_body
+    return get_prompt_template_body('html_ai_resource')
+
+
+@library.global_function
+def lms_html_ai_prompt_template_json():
+    """Return HTML-safe JSON string literal for embedding the DB-managed HTML+JS AI prompt into <script>."""
+    from lms.services.ai_prompts import get_prompt_template_body
+    raw = json.dumps(get_prompt_template_body('html_ai_resource'), ensure_ascii=False)
+    safe = raw.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+    return mark_safe(safe)
 
 
 @library.global_function
@@ -176,6 +194,12 @@ def lms_breadcrumbs(
             crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
             crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
         crumbs.append({'label': title or 'Khảo sát nhanh', 'url': None})
+    elif path.startswith('/lms/ai-prompts/'):
+        if path == '/lms/ai-prompts/':
+            crumbs.append({'label': 'Quản lý Prompt AI', 'url': None})
+        else:
+            crumbs.append({'label': 'Quản lý Prompt AI', 'url': reverse('lms:ai_prompt_list')})
+            crumbs.append({'label': title or 'Chỉnh sửa Prompt AI', 'url': None})
     elif path.startswith('/lms/preview/'):
         crumbs.append({'label': title or 'Xem như học sinh', 'url': None})
     else:

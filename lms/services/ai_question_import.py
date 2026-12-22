@@ -42,101 +42,27 @@ def build_ai_question_prompt(
                 f'  - Chủ đề: {r.get("topic_code") or "tự chọn"} | Mức độ: {r.get("cognitive_level", "NB")} '
                 f'| Dạng: {r.get("question_type", "mcq")} | Số câu: {r.get("count", 1)} | Điểm/câu: {r.get("points", 1)}'
             )
-        task_block = (
-            'NHIỆM VỤ: Hãy SOẠN MỚI bộ câu hỏi kiểm tra chuẩn Chương trình GDPT 2018 (Việt Nam) '
-            'đúng theo ma trận dưới đây:\n'
-            + ('\n'.join(matrix_lines) if matrix_lines else '  - 4 câu mcq (NB/TH), 2 câu true_false (TH/VD), 2 câu short_answer (VD)')
-        )
+        matrix_text = '\n'.join(matrix_lines) if matrix_lines else '  - 4 câu mcq (NB/TH), 2 câu true_false (TH/VD), 2 câu short_answer (VD)'
+        prompt_code = 'qbank_generate_matrix'
     else:
-        task_block = (
-            'NHIỆM VỤ: Hãy BÓC TÁCH VÀ SỐ HÓA toàn bộ câu hỏi từ tài liệu / đề thi / ảnh chụp tôi gửi kèm '
-            'thành dữ liệu JSON có cấu trúc chuẩn xác (giữ nguyên nội dung, công thức toán học và mã nguồn).'
-        )
+        matrix_text = ''
+        prompt_code = 'qbank_convert_json'
 
-    prompt = f"""Bạn là chuyên gia biên soạn đề thi chuẩn Chương trình GDPT 2018 và kỹ sư dữ liệu JSON cho hệ thống CSOJ LMS.
+    from lms.services.ai_prompts import render_ai_prompt
 
-{task_block}
-
-NGỮ CẢNH MÔN HỌC:
-- Môn học: {subject_label}
-- Khối lớp: {grade_label}
-- Các dạng câu hỏi được phép: {", ".join(allowed_types)}
-- Danh sách mã chủ đề (topic_code) hợp lệ trong hệ thống (ưu tiên gắn đúng mã):
-{topic_lines}
-{("- Ghi chú bổ sung của giáo viên: " + extra_instructions) if extra_instructions else ""}
-
-QUY TẮC ĐỊNH DẠNG BẮT BUỘC:
-1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8), bọc trong ```json ... ``` và KHÔNG thêm lời giải thích ngoài JSON.
-2. Công thức Toán học dùng LaTeX chuẩn: inline `$...$`, block `$$...$$`. Lưu ý escape dấu gạch chéo ngược thành `\\\\` trong chuỗi JSON (ví dụ: `"$\\\\frac{{1}}{{2}}$"`, `"$x^2 + 1$"`).
-3. Mức độ nhận thức `cognitive_level` CHỈ nhận một trong 3 giá trị: `"NB"` (Nhận biết), `"TH"` (Thông hiểu), `"VD"` (Vận dụng).
-4. Cấu trúc từng dạng câu hỏi (`question_type`):
-   - `"mcq"` (Dạng 1 - 4 lựa chọn): `choices` gồm đúng 4 phần tử key `"A"`, `"B"`, `"C"`, `"D"`; `correct` là 1 chữ cái `"A"|"B"|"C"|"D"`.
-   - `"true_false"` (Dạng 2 - Đúng/Sai 4 ý): `statements` gồm đúng 4 phần tử key `"a"`, `"b"`, `"c"`, `"d"`, mỗi phần tử có `"text"` và `"is_true"` (`true`/`false` dạng boolean).
-   - `"short_answer"` (Dạng 3 - Trả lời ngắn): `accepted_answers` là mảng chuỗi các đáp án chấp nhận (vd `["12.5", "12,5"]`), tùy chọn `numeric_tolerance` (số, vd `0.01` hoặc `null`).
-   - `"essay"` (Tự luận): `model_answer` (đáp án mẫu), `grading_guide` (hướng dẫn chấm), `allow_attachment` (`true`/`false`).
-
-MẪU SCHEMA JSON BẮT BUỘC (`{SCHEMA_VERSION}`):
-```json
-{{
-  "schema_version": "{SCHEMA_VERSION}",
-  "questions": [
-    {{
-      "question_type": "mcq",
-      "cognitive_level": "NB",
-      "topic_code": "{topics[0].code if topics else ''}",
-      "points": 0.25,
-      "stem": "Kết quả của biểu thức `7 // 2` trong Python là bao nhiêu?",
-      "choices": [
-        {{"key": "A", "text": "3"}},
-        {{"key": "B", "text": "3.5"}},
-        {{"key": "C", "text": "4"}},
-        {{"key": "D", "text": "1"}}
-      ],
-      "correct": "A",
-      "explanation": "Phép toán `//` là chia lấy phần nguyên nên `7 // 2 = 3`.",
-      "tags": ["Python", "CT2018"]
-    }},
-    {{
-      "question_type": "true_false",
-      "cognitive_level": "TH",
-      "topic_code": "{topics[0].code if topics else ''}",
-      "points": 1.0,
-      "stem": "Cho đoạn chương trình Python tính tổng các số chẵn từ 1 đến $n$. Xét tính đúng/sai của các phát biểu sau:",
-      "statements": [
-        {{"key": "a", "text": "Vòng lặp `for i in range(1, n+1)` duyệt đủ các số từ $1$ đến $n$.", "is_true": true}},
-        {{"key": "b", "text": "Điều kiện kiểm tra số chẵn là `i % 2 == 1`.", "is_true": false}},
-        {{"key": "c", "text": "Với $n = 6$, kết quả tổng bằng $12$.", "is_true": true}},
-        {{"key": "d", "text": "Độ phức tạp thời gian của thuật toán là $O(n^2)$.", "is_true": false}}
-      ],
-      "explanation": "Các số chẵn từ 1 đến 6 là 2, 4, 6 (tổng 12); độ phức tạp là $O(n)$.",
-      "tags": ["Vòng lặp"]
-    }},
-    {{
-      "question_type": "short_answer",
-      "cognitive_level": "VD",
-      "topic_code": "{topics[0].code if topics else ''}",
-      "points": 0.5,
-      "stem": "Giá trị thập phân của số nhị phân $10110_2$ là bao nhiêu?",
-      "accepted_answers": ["22"],
-      "numeric_tolerance": null,
-      "explanation": "$16 + 4 + 2 = 22$.",
-      "tags": ["Hệ nhị phân"]
-    }},
-    {{
-      "question_type": "essay",
-      "cognitive_level": "VD",
-      "topic_code": "{topics[0].code if topics else ''}",
-      "points": 2.0,
-      "stem": "Viết hàm kiểm tra số nguyên tố trong Python và phân tích độ phức tạp.",
-      "model_answer": "Duyệt ước từ 2 đến $\\\\lfloor\\\\sqrt{{n}}\\\\rfloor$.",
-      "grading_guide": "Đúng thuật toán: 1.5đ; Phân tích đúng $O(\\\\sqrt{{n}})$: 0.5đ.",
-      "allow_attachment": true,
-      "tags": ["Số nguyên tố"]
-    }}
-  ]
-}}
-```"""
-    return prompt
+    return render_ai_prompt(
+        prompt_code,
+        {
+            'matrix_lines': matrix_text,
+            'subject_label': subject_label,
+            'grade_label': grade_label,
+            'allowed_types': ', '.join(allowed_types),
+            'topic_lines': topic_lines,
+            'extra_instructions_line': f'- Ghi chú bổ sung của giáo viên: {extra_instructions}' if extra_instructions else '',
+            'schema_version': SCHEMA_VERSION,
+            'sample_topic_code': topics[0].code if topics else '',
+        },
+    )
 
 
 def _extract_json_text(raw_text):

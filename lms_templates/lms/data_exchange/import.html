@@ -72,11 +72,21 @@
                     <button type="submit" class="lms-btn lms-btn-sm">Cập nhật Prompt</button>
                 </form>
 
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                     <label style="font-weight:600;">Prompt chuẩn (dán vào ChatGPT / Gemini / Claude):</label>
-                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyAiPrompt()">
-                        <i class="fa fa-copy"></i> <span id="copy-prompt-lbl">Sao chép Prompt</span>
-                    </button>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        {% if request.user.is_superuser %}
+                            <a href="{{ url('lms:ai_prompt_edit', 'data_exchange_hint_' ~ spec.slug) }}" class="lms-btn lms-btn-sm" title="Sửa gợi ý nghiệp vụ riêng cho danh mục này (Super Admin)">
+                                <i class="fa fa-pencil"></i> Sửa gợi ý
+                            </a>
+                            <a href="{{ url('lms:ai_prompt_edit', 'data_exchange_master') }}" class="lms-btn lms-btn-sm" title="Sửa khuôn mẫu Prompt tổng quát (Super Admin)">
+                                <i class="fa fa-cog"></i> Sửa khung chung
+                            </a>
+                        {% endif %}
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyAiPrompt()">
+                            <i class="fa fa-copy"></i> <span id="copy-prompt-lbl">Sao chép Prompt</span>
+                        </button>
+                    </div>
                 </div>
                 <textarea id="lms-ai-prompt-text" rows="12" readonly style="width:100%; font-family:monospace; font-size:0.84em; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; padding:10px; box-sizing:border-box;">{{ ai_prompt }}</textarea>
             </div>

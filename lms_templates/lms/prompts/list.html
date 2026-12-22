@@ -1,0 +1,118 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-magic" style="color:var(--lms-primary);"></i> Quản lý Mẫu Prompt AI của Hệ thống LMS</h3>
+            <div class="lms-muted">
+                Chỉ <strong>Super Admin</strong> được chỉnh sửa. Mọi thay đổi sẽ áp dụng ngay cho toàn bộ giáo viên khi tạo Học liệu HTML+JS, nhập Ngân hàng câu hỏi CT 2018 và nhập Danh mục bằng AI.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <form method="post" action="{{ url('lms:ai_prompt_sync') }}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="lms-btn lms-btn-sm" title="Kiểm tra và đồng bộ thêm các Prompt hệ thống mới">
+                    <i class="fa fa-refresh"></i> Đồng bộ Prompt hệ thống
+                </button>
+            </form>
+            <a href="{{ url('lms:ai_prompt_create') }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-plus"></i> Tạo Prompt tùy biến mới
+            </a>
+        </div>
+    </div>
+
+    {# Category pill tabs #}
+    <div class="lms-cat-tabs">
+        <a href="{{ url('lms:ai_prompt_list') }}" class="lms-cat-tab {% if not filters['category'] %}active{% endif %}">
+            Tất cả ({{ total_count }})
+        </a>
+        {% for ckey, clabel in categories %}
+            <a href="{{ url('lms:ai_prompt_list') }}?category={{ ckey }}" class="lms-cat-tab {% if filters['category'] == ckey %}active{% endif %}">
+                {{ clabel }} ({{ category_counts.get(ckey, 0) }})
+            </a>
+        {% endfor %}
+    </div>
+
+    {# Filter bar #}
+    <form method="get" class="lms-filter-bar">
+        {% if filters['category'] %}<input type="hidden" name="category" value="{{ filters['category'] }}">{% endif %}
+        <input type="search" name="q" value="{{ filters['q'] }}" placeholder="Tìm theo mã, tên hoặc nội dung Prompt..." class="lms-filter-grow">
+        <select name="status" class="lms-filter-field">
+            <option value="">-- Mọi trạng thái --</option>
+            <option value="customized" {% if filters['status'] == 'customized' %}selected{% endif %}>Đã tùy chỉnh so với mặc định</option>
+            <option value="active" {% if filters['status'] == 'active' %}selected{% endif %}>Đang áp dụng</option>
+            <option value="inactive" {% if filters['status'] == 'inactive' %}selected{% endif %}>Tạm tắt (dùng mặc định gốc)</option>
+        </select>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-search"></i> Lọc</button>
+        {% if filters['q'] or filters['category'] or filters['status'] %}
+            <a href="{{ url('lms:ai_prompt_list') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+        {% endif %}
+    </form>
+
+    <div style="overflow-x:auto;">
+        <table class="lms-table">
+            <thead>
+                <tr>
+                    <th>Mã / Tên Prompt</th>
+                    <th>Nhóm</th>
+                    <th>Trạng thái</th>
+                    <th>Cập nhật cuối</th>
+                    <th style="width:120px;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in prompt_rows %}
+                    {% set p = row['prompt'] %}
+                    <tr>
+                        <td>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <strong><a href="{{ url('lms:ai_prompt_edit', p.code) }}">{{ p.title }}</a></strong>
+                                <code>{{ p.code }}</code>
+                                {% if p.is_system %}
+                                    <span class="lms-badge lms-badge-info">Hệ thống</span>
+                                {% else %}
+                                    <span class="lms-badge">Tùy biến</span>
+                                {% endif %}
+                            </div>
+                            {% if p.description %}
+                                <div class="lms-muted" style="font-size:0.86em; margin-top:3px;">{{ p.description }}</div>
+                            {% endif %}
+                        </td>
+                        <td style="white-space:nowrap;">{{ p.get_category_display() }}</td>
+                        <td style="white-space:nowrap;">
+                            {% if p.is_active %}
+                                <span class="lms-badge lms-badge-success">Đang áp dụng</span>
+                            {% else %}
+                                <span class="lms-badge lms-badge-warning">Tạm tắt (dùng gốc)</span>
+                            {% endif %}
+                            <div style="margin-top:4px; font-size:0.82em;">
+                                {% if row['is_customized'] %}
+                                    <span class="lms-badge lms-badge-primary">Đã tùy chỉnh · v{{ p.version }}</span>
+                                {% else %}
+                                    <span class="lms-muted">Mặc định gốc · v{{ p.version }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td style="white-space:nowrap; font-size:0.86em;">
+                            {{ p.updated_at.strftime('%d/%m/%Y %H:%M') if p.updated_at else '-' }}
+                            {% if p.updated_by %}
+                                <div class="lms-muted">{{ p.updated_by.user.username }}</div>
+                            {% endif %}
+                        </td>
+                        <td style="white-space:nowrap;">
+                            <a href="{{ url('lms:ai_prompt_edit', p.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                <i class="fa fa-pencil"></i> Chỉnh sửa
+                            </a>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="lms-muted" style="text-align:center; padding:18px;">Không tìm thấy mẫu Prompt AI nào khớp bộ lọc.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% include "lms/partials/pagination.html" %}
+</div>
+{% endblock %}

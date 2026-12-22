@@ -59,11 +59,19 @@
     </form>
 
     <div class="lms-card" style="background:var(--lms-surface);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
             <strong>Bước 1: Sao chép Prompt chuẩn (đã nhúng sẵn mã chủ đề từ DB)</strong>
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyAiPrompt()">
-                <i class="fa fa-copy"></i> Sao chép Prompt
-            </button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if request.user.is_superuser %}
+                    <a href="{{ url('lms:ai_prompt_edit', 'qbank_generate_matrix' if prompt_mode == 'generate' else 'qbank_convert_json') }}"
+                       class="lms-btn lms-btn-sm" title="Chỉnh sửa mẫu Prompt AI này (chỉ Super Admin)">
+                        <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                    </a>
+                {% endif %}
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyAiPrompt()">
+                    <i class="fa fa-copy"></i> Sao chép Prompt
+                </button>
+            </div>
         </div>
         <textarea id="lms-ai-prompt-box" rows="10" readonly style="width:100%; font-family:monospace; font-size:0.86em;">{{ generated_prompt }}</textarea>
     </div>

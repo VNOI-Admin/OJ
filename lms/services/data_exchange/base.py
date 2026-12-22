@@ -151,6 +151,8 @@ class BaseDataExchangeSpec:
     # --- Built-in Reusable AI Prompt Generator ---
 
     def build_ai_prompt(self, *, user_note='', count=10, extra_context=''):
+        from lms.services.ai_prompts import get_prompt_template_body, render_ai_prompt
+
         imp_fields = self.import_fields
         schema_lines = []
         example_obj = {}
@@ -162,29 +164,23 @@ class BaseDataExchangeSpec:
             example_obj[f.name] = f.example if f.example != '' else f.default
 
         example_json = json.dumps([example_obj], ensure_ascii=False, indent=2)
-        lines = [
-            f'Bạn là chuyên gia dữ liệu giáo dục cho hệ thống CSOJ LMS (Chương trình GDPT 2018).',
-            f'Hãy tạo chính xác {count} bản ghi cho danh mục: "{self.label}".',
-        ]
-        if user_note:
-            lines.append(f'Yêu cầu nội dung cụ thể: {user_note}')
-        if extra_context:
-            lines.append(f'Ngữ cảnh hiện có trên hệ thống (ưu tiên dùng đúng mã/tên nếu khớp): {extra_context}')
-        if self.ai_prompt_hint:
-            lines.append(f'Lưu ý nghiệp vụ: {self.ai_prompt_hint}')
-        lines.extend([
-            '',
-            'QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC):',
-            '1. Chỉ trả về DUY NHẤT một mảng JSON hợp lệ (UTF-8), KHÔNG giải thích thêm bên ngoài khối JSON.',
-            '2. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:',
-            *schema_lines,
-            '',
-            'VÍ DỤ CẤU TRÚC JSON CHUẨN:',
-            '```json',
-            example_json,
-            '```',
-        ])
-        return '\n'.join(lines)
+        effective_hint = get_prompt_template_body(
+            f'data_exchange_hint_{self.slug}',
+            fallback=self.ai_prompt_hint or '',
+        ).strip()
+
+        return render_ai_prompt(
+            'data_exchange_master',
+            {
+                'spec_label': self.label,
+                'count': count,
+                'user_note_line': f'Yêu cầu nội dung cụ thể: {user_note}' if user_note else '',
+                'extra_context_line': f'Ngữ cảnh hiện có trên hệ thống (ưu tiên dùng đúng mã/tên nếu khớp): {extra_context}' if extra_context else '',
+                'hint_line': f'Lưu ý nghiệp vụ: {effective_hint}' if effective_hint else '',
+                'schema_lines': '\n'.join(schema_lines),
+                'example_json': example_json,
+            },
+        )
 
     # --- Built-in Reusable Template Generators (.xlsx & .json) ---
 

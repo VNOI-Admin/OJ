@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, teaching
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, teaching
 
 app_name = 'lms'
 
@@ -201,4 +201,11 @@ urlpatterns = [
     path('polls/<int:poll_id>/live-results/', teaching.quick_poll_live_results, name='quick_poll_live_results'),
     path('polls/<int:poll_id>/toggle/', teaching.quick_poll_toggle, name='quick_poll_toggle'),
     path('poll/<str:code>/', teaching.quick_poll_vote, name='quick_poll_vote'),
+
+    # Super Admin AI Prompt Manager
+    path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),
+    path('ai-prompts/sync/', ai_prompts.ai_prompt_sync, name='ai_prompt_sync'),
+    path('ai-prompts/create/', ai_prompts.ai_prompt_create, name='ai_prompt_create'),
+    path('ai-prompts/preview/', ai_prompts.ai_prompt_preview_api, name='ai_prompt_preview_api'),
+    path('ai-prompts/<slug:code>/', ai_prompts.ai_prompt_edit, name='ai_prompt_edit'),
 ]

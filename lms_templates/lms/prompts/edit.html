@@ -1,0 +1,197 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3>
+                <i class="fa fa-magic" style="color:var(--lms-primary);"></i>
+                {% if is_create %}Tạo mới Mẫu Prompt AI{% else %}Chỉnh sửa Prompt AI: {{ prompt_obj.title }}{% endif %}
+            </h3>
+            {% if not is_create %}
+                <div class="lms-muted">
+                    Mã: <code>{{ prompt_obj.code }}</code>
+                    · Phiên bản: <strong>v{{ prompt_obj.version }}</strong>
+                    · {% if prompt_obj.is_system %}<span class="lms-badge lms-badge-info">Prompt hệ thống</span>{% else %}<span class="lms-badge">Tùy biến</span>{% endif %}
+                    {% if is_customized %}<span class="lms-badge lms-badge-primary">Đã tùy chỉnh</span>{% else %}<span class="lms-badge">Bản mặc định gốc</span>{% endif %}
+                    {% if not prompt_obj.is_active %}<span class="lms-badge lms-badge-warning">Đang tạm tắt (hệ thống dùng bản gốc)</span>{% endif %}
+                </div>
+            {% endif %}
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if not is_create and default_def %}
+                <form method="post" style="display:inline;" onsubmit="return confirm('Khôi phục Prompt này về nguyên bản mặc định gốc của hệ thống? Mọi sửa đổi hiện tại sẽ bị ghi đè.');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">
+                        <i class="fa fa-undo"></i> Khôi phục mặc định gốc
+                    </button>
+                </form>
+            {% endif %}
+            {% if not is_create and not prompt_obj.is_system %}
+                <form method="post" style="display:inline;" onsubmit="return confirm('Xóa vĩnh viễn mẫu Prompt tùy biến này?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">
+                        <i class="fa fa-trash"></i> Xóa
+                    </button>
+                </form>
+            {% endif %}
+            <a href="{{ url('lms:ai_prompt_list') }}" class="lms-btn lms-btn-sm"><i class="fa fa-arrow-left"></i> Danh sách Prompt AI</a>
+        </div>
+    </div>
+
+    <form method="post" class="lms-form" id="lms-prompt-edit-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+
+        <div class="lms-grid-2">
+            {% if is_create %}
+                <p>
+                    <label>Mã Prompt (*) — chữ thường, số, dấu <code>_</code> hoặc <code>-</code>:</label>
+                    <input type="text" name="code" required pattern="[a-z0-9_-]{2,80}" placeholder="VD: tin10_lap_trinh_python">
+                </p>
+            {% else %}
+                <p>
+                    <label>Mã Prompt (cố định):</label>
+                    <input type="text" value="{{ prompt_obj.code }}" readonly style="background:var(--lms-surface); font-family:monospace;">
+                </p>
+            {% endif %}
+
+            <p>
+                <label>Nhóm chức năng:</label>
+                <select name="category" {% if not is_create and prompt_obj.is_system %}disabled{% endif %}>
+                    {% for ckey, clabel in categories %}
+                        <option value="{{ ckey }}" {% if prompt_obj and prompt_obj.category == ckey %}selected{% endif %}>{{ clabel }}</option>
+                    {% endfor %}
+                </select>
+                {% if not is_create and prompt_obj.is_system %}
+                    <input type="hidden" name="category" value="{{ prompt_obj.category }}">
+                {% endif %}
+            </p>
+        </div>
+
+        <p>
+            <label>Tên hiển thị Prompt (*):</label>
+            <input type="text" name="title" value="{{ prompt_obj.title if prompt_obj else '' }}" required placeholder="VD: Prompt tạo Học liệu tương tác HTML+JS">
+        </p>
+
+        <p>
+            <label>Mô tả vị trí &amp; mục đích sử dụng:</label>
+            <textarea name="description" rows="2" placeholder="Ghi chú nơi Prompt được dùng để các quản trị viên khác dễ nắm...">{{ prompt_obj.description if prompt_obj else '' }}</textarea>
+        </p>
+
+        {% if prompt_obj and prompt_obj.variables_help %}
+            <div class="lms-card lms-card-subtle" style="margin-bottom:12px;">
+                <div style="font-weight:700; margin-bottom:6px; font-size:0.92em;">
+                    <i class="fa fa-code"></i> Các biến động hỗ trợ (nhấp vào thẻ để chèn nhanh vào đúng vị trí con trỏ):
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                    {% for v in prompt_obj.variables_help %}
+                        <button type="button" class="lms-btn lms-btn-sm"
+                                onclick="lmsInsertPromptVar('{{ '{{' ~ v.key ~ '}}' }}')"
+                                title="{{ v.desc }}"
+                                style="font-family:monospace; font-size:0.84em;">
+                            + {{ '{{' ~ v.key ~ '}}' }}
+                        </button>
+                    {% endfor %}
+                </div>
+                <ul style="margin:8px 0 0 18px; padding:0; font-size:0.84em;" class="lms-muted">
+                    {% for v in prompt_obj.variables_help %}
+                        <li><code>{{ '{{' ~ v.key ~ '}}' }}</code>: {{ v.desc }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        <p>
+            <label style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <span><strong>Nội dung khuôn mẫu Prompt (*):</strong> <span class="lms-muted" style="font-weight:400;">(Dùng cú pháp <code>&#123;&#123;ten_bien&#125;&#125;</code>; các dấu <code>{ }</code> của JSON/JS được giữ nguyên an toàn)</span></span>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="lmsRefreshPromptPreview()">
+                    <i class="fa fa-eye"></i> Xem trước với dữ liệu mẫu
+                </button>
+            </label>
+            <textarea name="template_body" id="lms-prompt-body-input" rows="20"
+                      style="font-family:monospace; font-size:13px; line-height:1.5;"
+                      {% if is_create or not prompt_obj.code.startswith('data_exchange_hint_') %}required{% endif %}>{{ prompt_obj.template_body if prompt_obj else '' }}</textarea>
+        </p>
+
+        {% if not is_create %}
+            <p>
+                <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
+                    <input type="checkbox" name="is_active" {% if prompt_obj.is_active %}checked{% endif %}>
+                    Áp dụng mẫu Prompt này cho toàn hệ thống LMS (bỏ chọn để tạm quay về bản mặc định gốc mà vẫn giữ nội dung đã sửa)
+                </label>
+            </p>
+        {% endif %}
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <button type="submit" class="lms-btn lms-btn-primary">
+                <i class="fa fa-save"></i> {% if is_create %}Tạo mẫu Prompt AI{% else %}Lưu thay đổi (áp dụng ngay){% endif %}
+            </button>
+            <a href="{{ url('lms:ai_prompt_list') }}" class="lms-btn">Hủy</a>
+        </div>
+    </form>
+
+    {# Live Preview Box #}
+    <div class="lms-card lms-card-subtle" style="margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h4 style="margin:0;"><i class="fa fa-eye"></i> Xem trước kết quả Prompt sinh ra (với dữ liệu mẫu)</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsRefreshPromptPreview()">
+                <i class="fa fa-refresh"></i> Cập nhật xem trước
+            </button>
+        </div>
+        <textarea id="lms-prompt-preview-out" rows="12" readonly
+                  style="width:100%; font-family:monospace; font-size:12px; line-height:1.45; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; padding:10px; box-sizing:border-box;">{{ preview_text }}</textarea>
+    </div>
+
+    {% if default_def %}
+        <details style="margin-top:14px;">
+            <summary class="lms-btn lms-btn-sm"><i class="fa fa-history"></i> Xem bản mặc định gốc trong mã nguồn để đối chiếu</summary>
+            <textarea rows="12" readonly
+                      style="width:100%; margin-top:8px; font-family:monospace; font-size:12px; line-height:1.45; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; padding:10px; box-sizing:border-box;">{{ default_def['template_body'] }}</textarea>
+        </details>
+    {% endif %}
+</div>
+
+<script>
+(function () {
+    var bodyEl = document.getElementById('lms-prompt-body-input');
+    var previewEl = document.getElementById('lms-prompt-preview-out');
+    var promptCode = '{{ prompt_obj.code if prompt_obj else "" }}';
+
+    window.lmsInsertPromptVar = function (token) {
+        if (!bodyEl) return;
+        var start = bodyEl.selectionStart || 0;
+        var end = bodyEl.selectionEnd || 0;
+        var val = bodyEl.value;
+        bodyEl.value = val.slice(0, start) + token + val.slice(end);
+        bodyEl.focus();
+        var pos = start + token.length;
+        bodyEl.setSelectionRange(pos, pos);
+    };
+
+    window.lmsRefreshPromptPreview = function () {
+        if (!bodyEl || !previewEl) return;
+        var csrf = document.querySelector('#lms-prompt-edit-form input[name="csrfmiddlewaretoken"]');
+        fetch('{{ url("lms:ai_prompt_preview_api") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf ? csrf.value : ''
+            },
+            body: JSON.stringify({
+                code: promptCode,
+                template_body: bodyEl.value
+            })
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (data && data.ok) {
+                previewEl.value = data.preview || '';
+            }
+        });
+    };
+})();
+</script>
+{% endblock %}

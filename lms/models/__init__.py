@@ -1,5 +1,6 @@
 from lms.models.alias import AliasSubmission, JudgeAlias
 from lms.models.open_access import OpenAccessShare, OpenSubmission
+from lms.models.prompts import AI_PROMPT_CATEGORY_CHOICES, AiPromptTemplate
 from lms.models.teaching import (
     ClassroomParticipationLog,
     ExamMatrixTemplate,
@@ -87,6 +88,8 @@ __all__ = [
     'AliasSubmission',
     'OpenAccessShare',
     'OpenSubmission',
+    'AI_PROMPT_CATEGORY_CHOICES',
+    'AiPromptTemplate',
     'ExamMatrixTemplate',
     'FeedbackCommentTemplate',
     'ClassroomParticipationLog',

@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from lms.models import (
+    AiPromptTemplate,
     AliasSubmission,
     AntiCheatLog,
     Attempt,
@@ -317,3 +318,31 @@ class QuickPollAdmin(admin.ModelAdmin):
 class QuickPollVoteAdmin(admin.ModelAdmin):
     list_display = ('poll', 'voter_name', 'selected_key', 'text_response', 'created_at')
     raw_id_fields = ('poll', 'profile')
+
+
+@admin.register(AiPromptTemplate)
+class AiPromptTemplateAdmin(admin.ModelAdmin):
+    list_display = ('code', 'title', 'category', 'is_active', 'is_system', 'version', 'updated_by', 'updated_at')
+    list_filter = ('category', 'is_active', 'is_system')
+    search_fields = ('code', 'title', 'description', 'template_body')
+    readonly_fields = ('version', 'created_at', 'updated_at')
+    raw_id_fields = ('updated_by',)
+
+    def has_module_permission(self, request):
+        return bool(request.user and request.user.is_superuser)
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user and request.user.is_superuser)
+
+    def has_add_permission(self, request):
+        return bool(request.user and request.user.is_superuser)
+
+    def has_change_permission(self, request, obj=None):
+        return bool(request.user and request.user.is_superuser)
+
+    def has_delete_permission(self, request, obj=None):
+        if not (request.user and request.user.is_superuser):
+            return False
+        if obj and obj.is_system:
+            return False
+        return True
