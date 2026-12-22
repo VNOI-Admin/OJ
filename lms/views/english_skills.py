@@ -127,18 +127,34 @@ def api_speaking_upload(request, attempt_id):
     audio_file = request.FILES.get('audio')
     if not audio_file:
         return JsonResponse({'ok': False, 'error': 'Không nhận được tệp ghi âm.'}, status=400)
+    if getattr(audio_file, 'size', 0) < 64:
+        return JsonResponse({'ok': False, 'error': 'Bản ghi âm bị rỗng (0 byte). Vui lòng kiểm tra lại Micro và thử lại.'}, status=400)
 
-    # Ensure safe extension (browsers sometimes send blob without extension)
+    raw_ctype = (getattr(audio_file, 'content_type', '') or '').lower().split(';', 1)[0].strip()
+    # Ensure safe extension matching MIME (browsers sometimes send blob without extension)
     if not os.path.splitext(audio_file.name or '')[1]:
-        ctype = (getattr(audio_file, 'content_type', '') or '').lower()
-        if 'mp4' in ctype or 'm4a' in ctype:
+        if 'mp4' in raw_ctype or 'm4a' in raw_ctype or 'aac' in raw_ctype:
             audio_file.name = f'speaking_{attempt.id}.m4a'
-        elif 'ogg' in ctype:
+        elif 'ogg' in raw_ctype:
             audio_file.name = f'speaking_{attempt.id}.ogg'
-        elif 'wav' in ctype:
+        elif 'wav' in raw_ctype:
             audio_file.name = f'speaking_{attempt.id}.wav'
+        elif 'mpeg' in raw_ctype or 'mp3' in raw_ctype:
+            audio_file.name = f'speaking_{attempt.id}.mp3'
         else:
             audio_file.name = f'speaking_{attempt.id}.webm'
+
+    ext_final = os.path.splitext(audio_file.name)[1].lower()
+    mime_by_ext = {
+        '.webm': 'audio/webm',
+        '.m4a': 'audio/mp4',
+        '.mp4': 'audio/mp4',
+        '.ogg': 'audio/ogg',
+        '.wav': 'audio/wav',
+        '.mp3': 'audio/mpeg',
+        '.aac': 'audio/aac',
+    }
+    clean_mime = mime_by_ext.get(ext_final) or (raw_ctype if raw_ctype.startswith('audio/') else 'audio/webm')
 
     try:
         rel_path, orig_name = save_uploaded_private_file(
@@ -159,8 +175,13 @@ def api_speaking_upload(request, attempt_id):
     ans.update({
         'audio_path': rel_path,
         'original_filename': orig_name,
-        'audio_mime': getattr(audio_file, 'content_type', '') or 'audio/webm',
+        'audio_mime': clean_mime,
         'duration_sec': duration_sec,
+        'file_size_bytes': int(getattr(audio_file, 'size', 0) or 0),
+        'audio_dsp': {
+            'gain': request.POST.get('dsp_gain') or '1.5',
+            'noise_filter': request.POST.get('dsp_noise_filter') != '0',
+        },
     })
     attempt.answers = ans
     attempt.save(update_fields=['answers', 'updated_at'])

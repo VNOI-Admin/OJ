@@ -94,6 +94,9 @@ class LmsEnglishSkillsTestCase(TestCase):
         r_play = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
         self.assertEqual(r_play.status_code, 200)
         self.assertContains(r_play, 'Bước 1: Chuẩn bị máy')
+        self.assertContains(r_play, 'lms_audio_recorder.js')
+        self.assertContains(r_play, 'spk-gain-slider')
+        self.assertContains(r_play, 'spk-noise-chk')
         self.assertContains(r_play, 'controlsList="nodownload noplaybackrate"')
 
         # 1. Draw topic -> locked server-side; second call (F5 reload) MUST return exact same prompt & attempt!
@@ -109,12 +112,25 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(d2['attempt_id'], att_id)
         self.assertEqual(d2['drawn_prompt']['title'], d1['drawn_prompt']['title'])
 
-        # 2. Upload recorded audio blob
-        fake_webm = SimpleUploadedFile('rec.webm', b'\x1a\x45\xdf\xa3' + b'0' * 128, content_type='audio/webm')
-        r_up = c_stu.post(reverse('lms:api_speaking_upload', args=[att_id]), {'audio': fake_webm, 'duration_sec': '72'})
+        # 2. Reject 0-byte audio upload; accept Safari/Chrome/WAV audio with DSP metadata
+        empty_blob = SimpleUploadedFile('empty.webm', b'', content_type='audio/webm')
+        self.assertEqual(
+            c_stu.post(reverse('lms:api_speaking_upload', args=[att_id]), {'audio': empty_blob}).status_code,
+            400,
+        )
+
+        fake_webm = SimpleUploadedFile('rec.webm', b'\x1a\x45\xdf\xa3' + b'0' * 128, content_type='audio/webm;codecs=opus')
+        r_up = c_stu.post(
+            reverse('lms:api_speaking_upload', args=[att_id]),
+            {'audio': fake_webm, 'duration_sec': '72', 'dsp_gain': '2.5', 'dsp_noise_filter': '1'},
+        )
         self.assertEqual(r_up.status_code, 200)
         up_data = r_up.json()
         self.assertTrue(up_data['ok'])
+        att_mid = Attempt.objects.get(pk=att_id)
+        self.assertEqual(att_mid.answers['audio_mime'], 'audio/webm')
+        self.assertEqual(att_mid.answers['audio_dsp']['gain'], '2.5')
+        self.assertTrue(att_mid.answers['audio_dsp']['noise_filter'])
 
         # 3. Anti-download inline stream + Range 206 support
         audio_url = up_data['audio_url']

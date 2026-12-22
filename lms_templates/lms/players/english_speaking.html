@@ -43,10 +43,10 @@
         {# === MAIN FULLSCREEN-CAPABLE SPEAKING EXAM STAGE === #}
         <div id="lms-spk-stage" class="lms-spk-stage" oncontextmenu="return false;">
             <div class="lms-spk-inner">
-                {# STEP 1: DEVICE SETUP, MIC CHECK & TEST RECORDING #}
+                {# STEP 1: DEVICE SETUP, MIC CHECK, GAIN, NOISE SUPPRESSION & TEST RECORDING #}
                 <div id="spk-step-setup">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                        <h3 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> Bước 1: Chuẩn bị máy &amp; Kiểm tra Micro</h3>
+                        <h3 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> Bước 1: Chuẩn bị máy, Khuếch đại &amp; Khử nhiễu Micro</h3>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
                             <span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> Chuẩn bị: {{ item_config.prep_seconds or 60 }}s</span>
                             <span class="lms-badge lms-badge-danger"><i class="fa fa-circle"></i> Ghi âm nói: {{ item_config.speak_seconds or 120 }}s</span>
@@ -54,20 +54,52 @@
                         </div>
                     </div>
 
+                    <div id="spk-env-warn" class="lms-alert lms-alert-danger" style="display:none; margin-bottom:12px;"></div>
+
                     <div class="lms-grid-2">
                         <div class="lms-card lms-card-subtle" style="margin:0;">
-                            <h4 style="margin-top:0;">1. Kiểm tra Micro &amp; Mức âm lượng</h4>
-                            <p class="lms-muted" style="font-size:0.88em;">Nhấn nút dưới để cấp quyền micro, sau đó nói thử 1 câu tiếng Anh và kiểm tra thanh âm lượng nhảy xanh.</p>
-                            <button type="button" id="spk-btn-mic" class="lms-btn lms-btn-primary">
-                                <i class="fa fa-microphone"></i> Bật Micro &amp; Kiểm tra
-                            </button>
-                            <div id="spk-mic-status" class="lms-muted" style="margin-top:8px; font-size:0.88em;">Chưa kết nối Micro.</div>
+                            <h4 style="margin-top:0;">1. Micro, Khuếch đại (Gain) &amp; Khử nhiễu</h4>
+                            <p class="lms-muted" style="font-size:0.86em; margin-top:0;">
+                                Bật micro, chỉnh thanh <strong>Khuếch đại</strong> nếu mic nhỏ, và bật <strong>Khử nhiễu</strong> để lọc tiếng quạt/ồn phòng máy.
+                            </p>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+                                <button type="button" id="spk-btn-mic" class="lms-btn lms-btn-primary">
+                                    <i class="fa fa-microphone"></i> Bật Micro &amp; Kiểm tra
+                                </button>
+                                <select id="spk-mic-select" style="display:none; flex:1; min-width:160px; padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); font-size:0.86em;"></select>
+                            </div>
+                            <div id="spk-mic-status" class="lms-muted" style="margin-bottom:6px; font-size:0.86em;">Chưa kết nối Micro.</div>
+
                             <div class="lms-spk-vu-track"><div id="spk-vu-setup" class="lms-spk-vu-fill"></div></div>
+                            <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:10px;">
+                                <span class="lms-muted">Mức âm lượng thu (sau khuếch đại &amp; lọc ồn)</span>
+                                <span id="spk-clip-warn" style="display:none; color:#dc2626; font-weight:700;">⚠ Hơi lớn, nên giảm nhẹ Gain</span>
+                            </div>
+
+                            {# Audio DSP Controls: Gain Slider + Noise Suppression Toggle #}
+                            <div style="padding:10px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">
+                                <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.86em; margin-bottom:4px;">
+                                    <label for="spk-gain-slider" style="font-weight:700; margin:0;">
+                                        <i class="fa fa-volume-up"></i> Khuếch đại âm lượng (Gain):
+                                    </label>
+                                    <span id="spk-gain-label" class="lms-badge lms-badge-info">1.5x (+3.5 dB)</span>
+                                </div>
+                                <input type="range" id="spk-gain-slider" min="1.0" max="4.0" step="0.1" value="1.5" style="width:100%; cursor:pointer;">
+                                <div style="display:flex; justify-content:space-between; font-size:0.76em; color:var(--lms-muted); margin-bottom:8px;">
+                                    <span>1.0x (Gốc)</span><span>2.0x (+6dB)</span><span>3.0x (+9.5dB)</span><span>4.0x (Rất to)</span>
+                                </div>
+                                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.86em; cursor:pointer; margin:0;">
+                                    <input type="checkbox" id="spk-noise-chk" checked>
+                                    <span><strong>Khử nhiễu &amp; Chống vang + Lọc tiếng ù quạt (&lt;95Hz)</strong> + chống rè tự động</span>
+                                </label>
+                            </div>
                         </div>
 
                         <div class="lms-card lms-card-subtle" style="margin:0;">
                             <h4 style="margin-top:0;">2. Ghi âm thử &amp; Nghe lại (tối đa 10s)</h4>
-                            <p class="lms-muted" style="font-size:0.88em;">Thử ghi âm ngắn và nghe lại để chắc chắn âm thanh rõ ràng trước khi vào thi Toàn màn hình.</p>
+                            <p class="lms-muted" style="font-size:0.86em; margin-top:0;">
+                                Bản ghi thử đã áp dụng đúng mức <strong>Gain &amp; Khử nhiễu</strong> bên cạnh — hãy nghe lại để đảm bảo giọng to, rõ, không rè.
+                            </p>
                             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                                 <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled>
                                     <i class="fa fa-circle"></i> Ghi âm thử
@@ -78,6 +110,10 @@
                             </div>
                             <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
                             <audio id="spk-test-audio" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
+
+                            <div class="lms-muted" style="margin-top:14px; padding-top:10px; border-top:1px dashed var(--lms-border); font-size:0.82em;">
+                                <i class="fa fa-check-circle" style="color:#059669;"></i> Tương thích Chrome, Edge, Firefox, Safari (macOS/iOS/iPadOS) &amp; Android (tự động chọn Opus/AAC hoặc WAV PCM).
+                            </div>
                         </div>
                     </div>
 
@@ -143,6 +179,11 @@
                 <div id="spk-step-review" style="display:none; text-align:center;">
                     <span class="lms-spk-phase-pill lms-spk-phase-rev"><i class="fa fa-headphones"></i> Hoàn tất ghi âm — Nghe lại &amp; Nộp bài</span>
                     <div id="spk-upload-msg" style="margin-bottom:14px; font-weight:600; font-size:1.05em;">Đang lưu bản ghi âm an toàn lên máy chủ...</div>
+                    <div id="spk-retry-wrap" style="display:none; margin-bottom:14px;">
+                        <button type="button" id="spk-btn-retry-upload" class="lms-btn lms-btn-warning">
+                            <i class="fa fa-refresh"></i> Thử tải bản ghi lên máy chủ lại
+                        </button>
+                    </div>
 
                     <div id="spk-playback-box" style="display:none; max-width:680px; margin:0 auto 18px auto; padding:18px; border-radius:12px; border:1px solid #334155; background:#1e293b; color:#f8fafc;" oncontextmenu="return false;">
                         <div style="margin-bottom:10px; font-size:0.95em; color:#94a3b8;">
@@ -199,21 +240,32 @@
             </div>
         {% endif %}
 
+        <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222h"></script>
         <script type="application/json" id="lms-speaking-cfg">{{ speaking_cfg_json|safe }}</script>
         <script>
         (function () {
             var cfgEl = document.getElementById('lms-speaking-cfg');
-            if (!cfgEl) return;
+            if (!cfgEl || !window.CsojAudioEngine) return;
             var cfg = JSON.parse(cfgEl.textContent || '{}');
             var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
             var stage = document.getElementById('lms-spk-stage');
+            var engine = new window.CsojAudioEngine();
 
-            var mediaStream = null, audioCtx = null, analyser = null, vuRaf = null;
-            var testRecorder = null, testChunks = [], testBlobUrl = '';
-            var mainRecorder = null, mainChunks = [], recStartMs = 0, recDurationSec = 0;
+            var testBlobUrl = '';
+            var lastRecordedBlob = null, lastRecordedDur = 0;
             var currentAttemptId = cfg.existing_attempt ? cfg.existing_attempt.id : null;
             var currentPrompt = cfg.existing_attempt ? cfg.existing_attempt.drawn_prompt : null;
             var countdownTimer = null;
+
+            // Early environment compatibility check (HTTPS / getUserMedia)
+            var env = engine.checkEnvironment();
+            if (!env.ok) {
+                var w = document.getElementById('spk-env-warn');
+                if (w) {
+                    w.innerHTML = '<strong><i class="fa fa-exclamation-triangle"></i> Cảnh báo trình duyệt / kết nối:</strong> ' + env.reasons.join(' ');
+                    w.style.display = 'block';
+                }
+            }
 
             function showStep(id) {
                 ['spk-step-setup', 'spk-step-draw', 'spk-step-active', 'spk-step-review', 'spk-step-done'].forEach(function (k) {
@@ -227,7 +279,8 @@
             }
             function beep(freq, ms) {
                 try {
-                    var c = new (window.AudioContext || window.webkitAudioContext)();
+                    var Ctx = window.AudioContext || window.webkitAudioContext;
+                    var c = new Ctx();
                     var o = c.createOscillator(), g = c.createGain();
                     o.type = 'sine'; o.frequency.value = freq || 880;
                     g.gain.value = 0.08;
@@ -236,86 +289,120 @@
                     setTimeout(function () { o.stop(); c.close(); }, ms || 140);
                 } catch (e) {}
             }
-            function pickMimeType() {
-                if (!window.MediaRecorder) return '';
-                var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-                for (var i = 0; i < cands.length; i++) {
-                    if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+            function enterFullscreen() {
+                if (stage) {
+                    if (stage.requestFullscreen) stage.requestFullscreen().catch(function () {});
+                    else if (stage.webkitRequestFullscreen) { try { stage.webkitRequestFullscreen(); } catch (e) {} }
+                    stage.classList.add('is-fs');
                 }
-                return '';
+                document.body.classList.add('lms-lockdown-scroll');
             }
-            function startVuMeter(targetId) {
-                if (!mediaStream) return;
-                try {
-                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    if (audioCtx.state === 'suspended') audioCtx.resume();
-                    var src = audioCtx.createMediaStreamSource(mediaStream);
-                    analyser = audioCtx.createAnalyser();
-                    analyser.fftSize = 256;
-                    src.connect(analyser);
-                    var data = new Uint8Array(analyser.frequencyBinCount);
-                    if (vuRaf) cancelAnimationFrame(vuRaf);
-                    function tick() {
-                        analyser.getByteTimeDomainData(data);
-                        var sum = 0;
-                        for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
-                        var pct = Math.min(100, Math.round(Math.sqrt(sum / data.length) * 320));
-                        var bar = document.getElementById(targetId);
-                        if (bar) bar.style.width = pct + '%';
-                        vuRaf = requestAnimationFrame(tick);
-                    }
-                    tick();
-                } catch (e) {}
+            function exitFullscreen() {
+                if (stage) stage.classList.remove('is-fs');
+                document.body.classList.remove('lms-lockdown-scroll');
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    document.exitFullscreen().catch(function () {});
+                } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+                    try { document.webkitExitFullscreen(); } catch (e) {}
+                }
             }
 
-            // 1. Enable Mic
-            document.getElementById('spk-btn-mic').addEventListener('click', function () {
+            // DSP Controls: Gain slider + Noise Filter checkbox
+            var gainSlider = document.getElementById('spk-gain-slider');
+            var gainLabel = document.getElementById('spk-gain-label');
+            var noiseChk = document.getElementById('spk-noise-chk');
+            var micSelect = document.getElementById('spk-mic-select');
+
+            function updateGainBadge(val) {
+                var db = (20 * Math.log10(Math.max(0.5, val))).toFixed(1);
+                if (gainLabel) gainLabel.textContent = val.toFixed(1) + 'x (' + (db >= 0 ? '+' : '') + db + ' dB)';
+            }
+            if (gainSlider) {
+                gainSlider.addEventListener('input', function () {
+                    var v = parseFloat(gainSlider.value) || 1.5;
+                    engine.setGain(v);
+                    updateGainBadge(v);
+                });
+                updateGainBadge(parseFloat(gainSlider.value) || 1.5);
+            }
+            if (noiseChk) {
+                noiseChk.addEventListener('change', function () {
+                    engine.setNoiseFilter(!!noiseChk.checked);
+                });
+            }
+
+            function activateMic(deviceId) {
                 var st = document.getElementById('spk-mic-status');
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    st.innerHTML = '<span style="color:#dc2626;">Trình duyệt không hỗ trợ ghi âm (hoặc cần kết nối HTTPS).</span>';
-                    return;
-                }
-                navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-                    mediaStream = stream;
-                    st.innerHTML = '<span style="color:#059669; font-weight:700;"><i class="fa fa-check-circle"></i> Micro đã sẵn sàng! Hãy nói thử để kiểm tra thanh âm lượng.</span>';
+                st.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang khởi tạo Micro &amp; bộ lọc âm thanh...';
+                engine.initMic({
+                    deviceId: deviceId || '',
+                    noiseFilterOn: noiseChk ? !!noiseChk.checked : true,
+                    gainValue: gainSlider ? (parseFloat(gainSlider.value) || 1.5) : 1.5
+                }).then(function (info) {
+                    st.innerHTML = '<span style="color:#059669; font-weight:700;"><i class="fa fa-check-circle"></i> Đã kết nối: ' +
+                        info.trackLabel + '</span>';
                     document.getElementById('spk-btn-test-rec').disabled = false;
                     document.getElementById('spk-btn-start-exam').disabled = false;
-                    startVuMeter('spk-vu-setup');
-                }).catch(function (err) {
-                    st.innerHTML = '<span style="color:#dc2626;">Không thể mở Micro: ' + err.message + '. Hãy cấp quyền Micro trên trình duyệt.</span>';
-                });
-            });
+                    engine.startVuMeter(document.getElementById('spk-vu-setup'), document.getElementById('spk-clip-warn'));
 
-            // 2. Test Recording (max 10s, playback without download)
+                    engine.listMicrophones().then(function (mics) {
+                        if (mics.length > 1 && micSelect) {
+                            micSelect.innerHTML = '';
+                            mics.forEach(function (m, idx) {
+                                var opt = document.createElement('option');
+                                opt.value = m.deviceId;
+                                opt.textContent = m.label || ('Micro #' + (idx + 1));
+                                if (deviceId && m.deviceId === deviceId) opt.selected = true;
+                                micSelect.appendChild(opt);
+                            });
+                            micSelect.style.display = 'inline-block';
+                        }
+                    });
+                }).catch(function (err) {
+                    st.innerHTML = '<span style="color:#dc2626;">Không thể mở Micro: ' + (err && err.message ? err.message : err) + '. Hãy cấp quyền Micro trong thanh địa chỉ trình duyệt.</span>';
+                });
+            }
+
+            document.getElementById('spk-btn-mic').addEventListener('click', function () {
+                activateMic(micSelect ? micSelect.value : '');
+            });
+            if (micSelect) {
+                micSelect.addEventListener('change', function () {
+                    activateMic(micSelect.value);
+                });
+            }
+
+            // 2. Test Recording (uses full Gain + Noise Suppression DSP!)
             var testRecBtn = document.getElementById('spk-btn-test-rec');
             var testPlayBtn = document.getElementById('spk-btn-test-play');
             var testAudio = document.getElementById('spk-test-audio');
             var testTimer = null;
             testRecBtn.addEventListener('click', function () {
-                if (testRecorder && testRecorder.state === 'recording') {
-                    testRecorder.stop();
+                engine.resumeAudioContext();
+                if (engine.isRecording()) {
+                    clearTimeout(testTimer);
+                    engine.stopRecording();
                     return;
                 }
-                if (!mediaStream) return;
-                testChunks = [];
-                var mt = pickMimeType();
-                testRecorder = mt ? new MediaRecorder(mediaStream, { mimeType: mt }) : new MediaRecorder(mediaStream);
-                testRecorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) testChunks.push(e.data); };
-                testRecorder.onstop = function () {
-                    clearTimeout(testTimer);
-                    var blob = new Blob(testChunks, { type: testRecorder.mimeType || 'audio/webm' });
-                    if (testBlobUrl) URL.revokeObjectURL(testBlobUrl);
-                    testBlobUrl = URL.createObjectURL(blob);
-                    testAudio.src = testBlobUrl;
-                    testRecBtn.innerHTML = '<i class="fa fa-circle"></i> Ghi âm thử lại';
-                    testPlayBtn.style.display = 'inline-flex';
-                    testPlayBtn.disabled = false;
-                    document.getElementById('spk-test-status').textContent = 'Đã ghi thử xong! Bấm "Nghe lại bản thử" để kiểm tra loa & micro.';
-                };
-                testRecorder.start();
-                testRecBtn.innerHTML = '<i class="fa fa-stop"></i> Dừng ghi thử';
-                document.getElementById('spk-test-status').textContent = 'Đang ghi âm thử (tự dừng sau 10 giây)...';
-                testTimer = setTimeout(function () { if (testRecorder && testRecorder.state === 'recording') testRecorder.stop(); }, 10000);
+                try {
+                    engine.startRecording(function (res) {
+                        clearTimeout(testTimer);
+                        if (testBlobUrl) URL.revokeObjectURL(testBlobUrl);
+                        testBlobUrl = URL.createObjectURL(res.blob);
+                        testAudio.src = testBlobUrl;
+                        testRecBtn.innerHTML = '<i class="fa fa-circle"></i> Ghi âm thử lại';
+                        testPlayBtn.style.display = 'inline-flex';
+                        testPlayBtn.disabled = false;
+                        var kb = Math.max(1, Math.round(res.blob.size / 1024));
+                        document.getElementById('spk-test-status').textContent =
+                            'Đã ghi thử xong (' + res.durationSec + 's · ' + kb + ' KB · đã áp dụng Gain & Khử nhiễu)! Bấm "Nghe lại bản thử".';
+                    });
+                    testRecBtn.innerHTML = '<i class="fa fa-stop"></i> Dừng ghi thử';
+                    document.getElementById('spk-test-status').textContent = 'Đang ghi âm thử (tự dừng sau 10 giây)...';
+                    testTimer = setTimeout(function () { if (engine.isRecording()) engine.stopRecording(); }, 10000);
+                } catch (e) {
+                    document.getElementById('spk-test-status').textContent = 'Lỗi ghi âm thử: ' + e.message;
+                }
             });
             testPlayBtn.addEventListener('click', function () {
                 if (testAudio.paused) { testAudio.play(); testPlayBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }
@@ -325,13 +412,11 @@
 
             // 3. Enter Fullscreen & Begin Exam
             document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
+                engine.resumeAudioContext();
+                if (engine.isRecording()) engine.stopRecording();
                 if (testBlobUrl) { URL.revokeObjectURL(testBlobUrl); testBlobUrl = ''; }
-                if (stage && stage.requestFullscreen) {
-                    stage.requestFullscreen().catch(function () {});
-                }
-                stage.classList.add('is-fs');
+                enterFullscreen();
                 if (currentPrompt && cfg.existing_attempt && cfg.existing_attempt.has_audio) {
-                    // Resume directly at playback/submit step if audio already uploaded
                     showStep('spk-step-review');
                     setupFinalPlayback('/lms/api/speaking/attempt/' + currentAttemptId + '/audio/');
                     return;
@@ -345,6 +430,7 @@
 
             // 4. Draw Topic Card (Server-locked)
             document.getElementById('spk-btn-draw').addEventListener('click', function () {
+                engine.resumeAudioContext();
                 var btn = this;
                 btn.disabled = true;
                 var sp = document.getElementById('spk-draw-spinner');
@@ -452,6 +538,7 @@
                 var earlyBtn = document.getElementById('spk-btn-start-rec-now');
                 earlyBtn.style.display = cfg.allow_early_start ? 'inline-flex' : 'none';
                 earlyBtn.onclick = function () {
+                    engine.resumeAudioContext();
                     clearInterval(countdownTimer);
                     beginRecordingPhase(speakSec);
                 };
@@ -469,25 +556,19 @@
                 document.getElementById('spk-live-rec-bar').style.display = 'block';
                 var stopBtn = document.getElementById('spk-btn-stop-rec');
                 stopBtn.style.display = 'inline-flex';
-                startVuMeter('spk-vu-live');
+                engine.startVuMeter(document.getElementById('spk-vu-live'), null);
 
-                mainChunks = [];
-                recStartMs = Date.now();
-                var mt = pickMimeType();
-                mainRecorder = mt ? new MediaRecorder(mediaStream, { mimeType: mt }) : new MediaRecorder(mediaStream);
-                mainRecorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) mainChunks.push(e.data); };
-                mainRecorder.onstop = function () {
-                    recDurationSec = Math.max(1, Math.round((Date.now() - recStartMs) / 1000));
-                    var blob = new Blob(mainChunks, { type: mainRecorder.mimeType || 'audio/webm' });
-                    handleRecordingFinished(blob, recDurationSec);
-                };
-                mainRecorder.start(1000);
+                engine.startRecording(function (res) {
+                    lastRecordedBlob = res.blob;
+                    lastRecordedDur = res.durationSec;
+                    uploadRecordedBlob(res.blob, res.durationSec);
+                });
 
                 function finishRec() {
                     clearInterval(countdownTimer);
                     stopBtn.disabled = true;
                     beep(520, 260);
-                    if (mainRecorder && mainRecorder.state === 'recording') mainRecorder.stop();
+                    if (engine.isRecording()) engine.stopRecording();
                 }
                 stopBtn.disabled = false;
                 stopBtn.onclick = finishRec;
@@ -498,7 +579,8 @@
             function setupFinalPlayback(audioSrc) {
                 var upMsg = document.getElementById('spk-upload-msg');
                 var submitBtn = document.getElementById('spk-btn-submit-final');
-                upMsg.innerHTML = '<span style="color:#4ade80;"><i class="fa fa-check-circle"></i> Đã lưu bản ghi âm an toàn!</span>';
+                document.getElementById('spk-retry-wrap').style.display = 'none';
+                upMsg.innerHTML = '<span style="color:#4ade80;"><i class="fa fa-check-circle"></i> Đã lưu bản ghi âm an toàn lên máy chủ!</span>';
                 submitBtn.disabled = false;
 
                 if (!cfg.allow_playback) return;
@@ -511,7 +593,7 @@
                 au.src = audioSrc;
 
                 au.ontimeupdate = function () {
-                    var dur = isFinite(au.duration) ? au.duration : recDurationSec;
+                    var dur = isFinite(au.duration) ? au.duration : lastRecordedDur;
                     if (dur > 0) prog.style.width = Math.min(100, (au.currentTime / dur) * 100).toFixed(1) + '%';
                     tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(dur);
                 };
@@ -522,17 +604,29 @@
                 };
             }
 
-            function handleRecordingFinished(blob, durSec) {
+            function uploadRecordedBlob(blob, durSec) {
                 showStep('spk-step-review');
-                if (cfg.preview_mode || !currentAttemptId) {
-                    var tmpUrl = URL.createObjectURL(blob);
-                    setupFinalPlayback(tmpUrl);
+                var upMsg = document.getElementById('spk-upload-msg');
+                var retryWrap = document.getElementById('spk-retry-wrap');
+                if (!blob || blob.size < 64) {
+                    upMsg.innerHTML = '<span style="color:#f87171;">Lỗi: Không thu được dữ liệu âm thanh (0 byte). Vui lòng kiểm tra lại Micro.</span>';
                     return;
                 }
+                if (cfg.preview_mode || !currentAttemptId) {
+                    setupFinalPlayback(URL.createObjectURL(blob));
+                    return;
+                }
+                upMsg.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang tải bản ghi âm (' + Math.max(1, Math.round(blob.size / 1024)) + ' KB) lên máy chủ...';
+                retryWrap.style.display = 'none';
+
                 var fd = new FormData();
-                var ext = (blob.type || '').indexOf('mp4') >= 0 ? 'm4a' : ((blob.type || '').indexOf('ogg') >= 0 ? 'ogg' : 'webm');
+                var bt = (blob.type || '').toLowerCase();
+                var ext = bt.indexOf('wav') >= 0 ? 'wav' : (bt.indexOf('mp4') >= 0 ? 'm4a' : (bt.indexOf('ogg') >= 0 ? 'ogg' : 'webm'));
                 fd.append('audio', blob, 'speaking_' + currentAttemptId + '.' + ext);
                 fd.append('duration_sec', String(durSec));
+                fd.append('dsp_gain', String(engine.gainValue));
+                fd.append('dsp_noise_filter', engine.noiseFilterOn ? '1' : '0');
+
                 fetch('/lms/api/speaking/attempt/' + currentAttemptId + '/upload/', {
                     method: 'POST',
                     headers: { 'X-CSRFToken': csrf },
@@ -541,12 +635,18 @@
                     if (data.ok) {
                         setupFinalPlayback(data.audio_url);
                     } else {
-                        document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#f87171;">Lỗi tải ghi âm: ' + (data.error || '') + '</span>';
+                        upMsg.innerHTML = '<span style="color:#f87171;">Lỗi lưu ghi âm: ' + (data.error || '') + '</span>';
+                        retryWrap.style.display = 'block';
                     }
                 }).catch(function () {
-                    document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#f87171;">Lỗi mạng khi lưu bản ghi âm.</span>';
+                    upMsg.innerHTML = '<span style="color:#f87171;">Mất kết nối mạng tạm thời — bản ghi âm vẫn được giữ an toàn trên máy bạn. Bấm nút bên dưới để thử tải lại!</span>';
+                    retryWrap.style.display = 'block';
                 });
             }
+
+            document.getElementById('spk-btn-retry-upload').addEventListener('click', function () {
+                if (lastRecordedBlob) uploadRecordedBlob(lastRecordedBlob, lastRecordedDur);
+            });
 
             // 6. Final Submit & Exit Fullscreen
             document.getElementById('spk-btn-submit-final').addEventListener('click', function () {
@@ -554,13 +654,10 @@
                 btn.disabled = true;
                 var au = document.getElementById('spk-final-audio');
                 if (au) { au.pause(); au.removeAttribute('src'); }
-                if (mediaStream) mediaStream.getTracks().forEach(function (t) { t.stop(); });
+                engine.destroy();
 
                 function finishUi(msg) {
-                    stage.classList.remove('is-fs');
-                    if (document.fullscreenElement && document.exitFullscreen) {
-                        document.exitFullscreen().catch(function () {});
-                    }
+                    exitFullscreen();
                     if (msg) document.getElementById('spk-done-msg').textContent = msg;
                     showStep('spk-step-done');
                 }
