@@ -1,0 +1,50 @@
+{# Zero-Touch Core Override for CSOJ Submission Source Viewer using Read-Only Monaco IDE #}
+{% extends "submission/info-base.html" %}
+{% block media %}
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222k">
+{% endblock %}
+
+{% block js_media %}
+    <script>
+        window.LMS_MONACO_VS_URL = "{{ static('lms/vendor/monaco/vs') }}";
+    </script>
+    <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222d"></script>
+    {% block content_js_media %}{% endblock %}
+{% endblock %}
+
+{% block body %}
+    <br>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+        <a href="{{ url('submission_status', submission.id) }}" class="lms-btn lms-btn-sm">
+            <i class="fa fa-list-alt"></i> {{ _('View status') }}
+        </a>
+        <a href="{{ url('submission_source_raw', submission.id) }}" class="lms-btn lms-btn-sm">
+            <i class="fa fa-file-text-o"></i> {{ _('View raw source') }}
+        </a>
+        {% if (request.user == submission.user.user or perms.judge.resubmit_other) and not submission.language.file_only %}
+            <a href="{{ url('problem_submit', submission.problem.code, submission.id) }}" class="lms-btn lms-btn-primary lms-btn-sm">
+                <i class="fa fa-pencil"></i> {{ _('Resubmit') }}
+            </a>
+        {% endif %}
+        {% set can_edit = submission.problem.is_editable_by(request.user) %}
+        {% if perms.judge.rejudge_submission and can_edit and not submission.is_locked %}
+            <form action="{{ url('submission_rejudge') }}" method="post" style="display:inline; margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="id" value="{{ submission.id }}">
+                <input type="hidden" name="path" value="{{ url('submission_status', submission.id) }}">
+                <button type="submit" class="lms-btn lms-btn-warning lms-btn-sm">
+                    <i class="fa fa-refresh"></i> {{ _('Rejudge') }}
+                </button>
+            </form>
+        {% endif %}
+    </div>
+    <hr>
+    <div class="source-wrap">
+        <pre data-lms-monaco="1"
+             data-monaco-readonly="1"
+             data-monaco-lang="{{ submission.language.ace or submission.language.key }}"
+             data-monaco-height="560"
+             data-monaco-filename="{{ submission.problem.code }}_{{ submission.id }}.{{ submission.language.extension or 'txt' }}"
+             style="padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; overflow:auto; margin:0;">{{ raw_source }}</pre>
+    </div>
+{% endblock %}

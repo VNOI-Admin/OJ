@@ -1,0 +1,143 @@
+{# Zero-Touch Core Override for CSOJ Problem Submit (used on BOTH /problem/<code> & /problem/<code>/submit & Contests) #}
+<link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222k">
+
+{% if problem.is_archived %}
+    <div class="alert alert-warning">
+        <b>{{ _('Archived problem') }}</b><br>
+        {{ _('This problem has been archived because it has had no submissions in the past 6 months.') }}
+        {% if problem.organization and (problem.organization.is_admin(request.profile) or request.user.has_perm('judge.edit_all_organization')) %}
+            {{ _('You can restore it') }}
+            <a href="{{ url('organization_archived_problems', problem.organization.slug) }}?problem={{ problem.code }}">{{ _('here') }}</a>.
+        {% else %}
+            {{ _('Please contact your organization admin to restore it.') }}
+        {% endif %}
+    </div>
+{% endif %}
+
+{% if not no_judges and has_test_data %}
+    {% if default_lang not in form.fields.language.queryset %}
+        <div class="alert alert-warning alert-dismissable">
+            <a class="close">x</a>
+            <b>{{ _('Warning!') }}</b>
+            {{ _('Your default language, %(language)s, is unavailable for this problem and has been deselected.', language=bold(default_lang.name)) }}
+        </div>
+    {% endif %}
+
+    {% if request.in_contest and submission_limit %}
+        {% if submissions_left > 0 %}
+            <div class="alert alert-warning alert-dismissable">
+                <a class="close">x</a>
+                {% trans left=submissions_left -%}
+                    You have {{ left }} submission left
+                    {%- pluralize -%}
+                    You have {{ left }} submissions left
+                {%- endtrans %}
+            </div>
+        {% else %}
+            <div class="alert alert-warning alert-dismissable">
+                <a class="close">x</a>
+                {{ _('You have 0 submissions left') }}
+            </div>
+        {% endif %}
+    {% endif %}
+{% endif %}
+
+{% set _csoj_ide = lms_problem_ide_meta(problem) %}
+{% set _can_submit = (not no_judges) and has_test_data and (not (request.in_contest and submission_limit and not submissions_left)) %}
+{% set _has_lang_select = (not no_judges) and has_test_data %}
+
+<form id="problem_submit" action="" method="post" class="form-area" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors() }}
+    {{ form.source.errors }}
+    {{ form.language.errors }}
+
+    <div id="submit-wrapper">
+        {# Native CSOJ language select — embedded cleanly inside Monaco's top toolbar by LmsMonaco #}
+        {% if _has_lang_select %}
+            <select id="id_language" name="language" data-lms-no-search="1" style="display:none;">
+                {% for lang in form.fields.language.queryset %}
+                    <option value="{{ lang.id }}" data-id="{{ lang.id }}" data-name="{{ lang.name }}"
+                            data-info="{{ lang.info }}" data-ace="{{ lang.ace }}" data-monaco="{{ lang.ace or lang.key }}"
+                            data-fileonly="{{ lang.file_only }}" data-ext="{{ lang.extension }}"
+                            data-file-size="{{ lang.file_size_limit }}"
+                            data-judge-info="{{ runtime_versions(lang.runtime_versions()) }}"
+                            {% if default_lang and lang.id == default_lang.id %}selected{% endif %}>{{ lang.name }}</option>
+                {% endfor %}
+            </select>
+        {% endif %}
+
+        {# Compact file-load helper + compiler runtime info bar #}
+        <div class="js-csoj-code-only" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:0.86em;">
+            <span id="csoj-lang-runtime-info" class="lms-muted"></span>
+            <label for="file_select" style="display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer; color:#2563eb; font-weight:600;">
+                <i class="fa fa-folder-open-o"></i> Nạp mã nguồn từ tệp (hoặc kéo-thả vào khung code)
+                <input id="file_select" type="file" onchange="handleFileSelect()" style="display:none;">
+            </label>
+        </div>
+
+        {# Full Runnable Monaco IDE + Sample Tabs + Standard/File IO + Chạy thử (F9) + Nộp bài #}
+        <div id="editor">
+            {% with
+                ide_id=("csoj-" ~ problem.code),
+                ide_textarea_id="id_source",
+                ide_source_name="source",
+                ide_initial_value=(form.source.value() or ''),
+                ide_lang=(default_lang.ace or default_lang.key if default_lang else 'cpp'),
+                ide_lang_select=("#id_language" if _has_lang_select else ""),
+                ide_show_lang_picker=(not _has_lang_select),
+                ide_height=480,
+                ide_storage_key=("csoj_prob_" ~ problem.code),
+                ide_filename=(problem.code ~ "." ~ (default_lang.extension if (default_lang and default_lang.extension) else "cpp")),
+                ide_samples_json=_csoj_ide['samples_json'],
+                ide_io_mode=_csoj_ide['io_mode'],
+                ide_input_file=_csoj_ide['input_file'],
+                ide_output_file=_csoj_ide['output_file'],
+                ide_time_limit=_csoj_ide['time_limit'],
+                ide_memory_limit_mb=_csoj_ide['memory_limit_mb'],
+                ide_submit_form_selector="#problem_submit",
+                ide_submit_label=_('Nộp bài'),
+                ide_submit_disabled=(not _can_submit)
+            %}
+                {% include "lms/partials/monaco_ide_runner.html" %}
+            {% endwith %}
+        </div>
+
+        {# Native CSOJ file-only upload box (e.g. Scratch / binary languages) #}
+        <div id="file-submit" class="hidden" style="margin-top:10px;">
+            <div class="alert alert-warning alert-dismissable">
+                <a class="close">x</a>
+                {{ _('You can only submit file for this language.') }}
+            </div>
+            {{ form.submission_file.errors }}
+            <input id="file_upload" type="file" name="submission_file" style="display: none;" onchange="handleFileChange()">
+            <label for="file_upload" id="file_drag"></label>
+            {% if _can_submit %}
+                <div style="margin-top:10px;">
+                    <button type="submit" class="lms-ide-btn lms-ide-btn-submit">
+                        <i class="fa fa-cloud-upload"></i> {{ _('Submit!') }}
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not has_test_data %}
+        <div class="alert alert-danger" style="margin-top:10px; margin-bottom:0;">
+            <i class="fa fa-exclamation-triangle"></i> {{ _('This problem does not have test data.') }}
+        </div>
+    {% elif no_judges %}
+        <div class="alert alert-danger" style="margin-top:10px; margin-bottom:0;">
+            <i class="fa fa-exclamation-triangle"></i> {{ _('No judge is available for this problem.') }}
+        </div>
+    {% else %}
+        <div class="submit-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px;">
+            <div class="lms-muted" style="font-size:0.84em;">
+                <i class="fa fa-keyboard-o"></i> Phím tắt: <strong>F9</strong> chạy thử · <strong>Ctrl+Space</strong> gợi ý code · <strong>Ctrl+S</strong> lưu mẫu ngôn ngữ · <strong>Ctrl+O</strong> nạp tệp.
+            </div>
+            <div style="display:inline-flex; align-items:center; gap:8px;">
+                {{ form.judge }}
+            </div>
+        </div>
+    {% endif %}
+</form>

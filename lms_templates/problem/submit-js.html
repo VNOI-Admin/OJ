@@ -1,0 +1,257 @@
+{# Zero-Touch Core Override for CSOJ Problem Submit JS (Monaco IDE + CSOJ language templates, file-only & drag-drop) #}
+<script>
+    window.LMS_MONACO_VS_URL = "{{ static('lms/vendor/monaco/vs') }}";
+</script>
+<script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222d"></script>
+<script type="text/javascript">
+    (function () {
+        window.previous_template = '';
+
+        function getMonacoCtrl() {
+            return window.LmsMonaco ? window.LmsMonaco.get('id_source') : null;
+        }
+
+        function setSourceCode(code) {
+            var val = String(code == null ? '' : code);
+            var ta = document.getElementById('id_source');
+            if (ta) ta.value = val;
+            var ctrl = getMonacoCtrl();
+            if (ctrl) ctrl.setValue(val);
+        }
+
+        function getSourceCode() {
+            var ctrl = getMonacoCtrl();
+            if (ctrl) return ctrl.getValue();
+            var ta = document.getElementById('id_source');
+            return ta ? ta.value : '';
+        }
+
+        function updateRuntimeInfo() {
+            var sel = document.getElementById('id_language');
+            var infoEl = document.getElementById('csoj-lang-runtime-info');
+            if (!sel || !infoEl || sel.selectedIndex < 0) return;
+            var opt = sel.options[sel.selectedIndex];
+            var detail = opt.getAttribute('data-info') || opt.getAttribute('data-judge-info') || '';
+            infoEl.innerHTML = detail
+                ? ('<i class="fa fa-microchip"></i> Trình biên dịch: <strong>' + opt.textContent + '</strong> (' + detail + ')')
+                : ('<i class="fa fa-code"></i> Ngôn ngữ: <strong>' + opt.textContent + '</strong>');
+        }
+
+        function updateLanguageTemplate() {
+            var sel = document.getElementById('id_language');
+            if (!sel || sel.selectedIndex < 0) return;
+            var opt = sel.options[sel.selectedIndex];
+            if (opt.getAttribute('data-fileonly') === 'True') return;
+
+            var cur = getSourceCode();
+            var prevNorm = (window.previous_template || '').replace(/\r/g, '');
+            if (cur === prevNorm || cur.trim() === '') {
+                var langId = sel.value;
+                var saved = null;
+                try { saved = localStorage.getItem('submit:' + langId); } catch (e) {}
+                if (saved != null) {
+                    window.previous_template = saved;
+                    setSourceCode(saved);
+                } else if (window.jQuery) {
+                    jQuery.get("{{ url('language_template_ajax') }}", { id: langId }).done(function (tpl) {
+                        if (typeof tpl === 'string' && (getSourceCode().trim() === '' || getSourceCode() === prevNorm)) {
+                            window.previous_template = tpl;
+                            setSourceCode(tpl);
+                        }
+                    });
+                }
+            }
+        }
+
+        function onLanguageChange() {
+            var sel = document.getElementById('id_language');
+            if (!sel || sel.selectedIndex < 0) return;
+            var opt = sel.options[sel.selectedIndex];
+            var fileonly = opt.getAttribute('data-fileonly') === 'True';
+            var stage = document.querySelector('#editor .lms-monaco-stage');
+            var resizer = document.querySelector('#editor .lms-monaco-resizer');
+            var dock = document.querySelector('#editor .lms-ide-dock');
+            var codeOnly = document.querySelectorAll('.js-csoj-code-only');
+            var fileSubmit = document.getElementById('file-submit');
+
+            updateRuntimeInfo();
+
+            if (fileonly) {
+                if (stage) stage.style.display = 'none';
+                if (resizer) resizer.style.display = 'none';
+                if (dock) dock.style.display = 'none';
+                codeOnly.forEach(function (el) { el.style.display = 'none'; });
+                if (fileSubmit) fileSubmit.classList.remove('hidden');
+
+                var fileExt = '.' + (opt.getAttribute('data-ext') || '');
+                var sizeLimit = opt.getAttribute('data-file-size') || '10';
+                var fu = document.getElementById('file_upload');
+                var fd = document.getElementById('file_drag');
+                if (fu) { fu.value = ''; fu.setAttribute('accept', fileExt); }
+                if (fd) {
+                    fd.innerHTML =
+                        '<b>{{ _("Click to select a file or drag a file into this box") }}</b><br>' +
+                        'Chỉ chấp nhận "' + fileExt + '". Dung lượng tối đa ' + sizeLimit + 'MB.';
+                }
+            } else {
+                if (stage) stage.style.display = '';
+                if (resizer) resizer.style.display = '';
+                if (dock) dock.style.display = '';
+                codeOnly.forEach(function (el) { el.style.display = 'flex'; });
+                if (fileSubmit) fileSubmit.classList.add('hidden');
+                if (window.LmsMonaco) setTimeout(function () { window.LmsMonaco.layoutAll(); }, 30);
+            }
+        }
+
+        window.handleFileSelect = function () {
+            var input = document.getElementById('file_select');
+            var file = input && input.files && input.files[0];
+            if (!file || !window.FileReader) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+                setSourceCode(reader.result);
+                if (file.name.indexOf('.') !== -1) {
+                    var ext = file.name.split('.').pop().toLowerCase();
+                    var sel = document.getElementById('id_language');
+                    if (sel) {
+                        for (var i = sel.options.length - 1; i >= 0; i--) {
+                            if (sel.options[i].getAttribute('data-fileonly') === 'False' &&
+                                (sel.options[i].getAttribute('data-ext') || '').toLowerCase() === ext) {
+                                sel.value = sel.options[i].value;
+                                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                                break;
+                            }
+                        }
+                    }
+                }
+            };
+            reader.readAsText(file);
+        };
+
+        window.handleFileChange = function () {
+            var input = document.getElementById('file_upload');
+            var file = input && input.files && input.files[0];
+            var fd = document.getElementById('file_drag');
+            if (file && fd) {
+                fd.innerHTML =
+                    '<b>{{ _("File name") }}:</b> ' + file.name + '<br>' +
+                    '<b>{{ _("File size") }}:</b> ' + (file.size / (1024 * 1024)).toFixed(2) + ' MB';
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var sel = document.getElementById('id_language');
+            var ta = document.getElementById('id_source');
+            var form = document.getElementById('problem_submit');
+
+            if (sel) {
+                sel.addEventListener('change', function () {
+                    onLanguageChange();
+                    updateLanguageTemplate();
+                });
+                onLanguageChange();
+            }
+
+            if (ta) {
+                ta.addEventListener('lms-monaco:ready', function (ev) {
+                    var ctrl = ev.detail && ev.detail.controller;
+                    onLanguageChange();
+                    updateLanguageTemplate();
+                    if (ctrl && ctrl.editor && window.monaco) {
+                        // Ctrl+S: save per-language template; Ctrl+O: open local file
+                        ctrl.editor.addCommand(window.monaco.KeyMod.CtrlCmd | window.monaco.KeyCode.KeyS, function () {
+                            if (sel) {
+                                try { localStorage.setItem('submit:' + sel.value, ctrl.getValue()); } catch (e) {}
+                            }
+                        });
+                        ctrl.editor.addCommand(window.monaco.KeyMod.CtrlCmd | window.monaco.KeyCode.KeyO, function () {
+                            var fs = document.getElementById('file_select');
+                            if (fs) fs.click();
+                        });
+                    }
+                    // Drag-and-drop source file directly onto Monaco editor stage
+                    if (ctrl && ctrl.shell) {
+                        ctrl.shell.addEventListener('dragover', function (e) {
+                            if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
+                                e.stopPropagation();
+                                e.preventDefault();
+                            }
+                        });
+                        ctrl.shell.addEventListener('drop', function (e) {
+                            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                                e.preventDefault();
+                                var fs = document.getElementById('file_select');
+                                if (fs) {
+                                    fs.files = e.dataTransfer.files;
+                                    window.handleFileSelect();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Relayout Monaco whenever user switches back to #submit tab on /problem/<code>
+            document.querySelectorAll('.problem-tabs a').forEach(function (a) {
+                a.addEventListener('click', function () {
+                    setTimeout(function () {
+                        if (window.LmsMonaco) window.LmsMonaco.layoutAll();
+                    }, 45);
+                });
+            });
+
+            // File-only drag & drop handlers
+            var fd = document.getElementById('file_drag');
+            if (fd) {
+                ['dragover', 'dragleave'].forEach(function (evtName) {
+                    fd.addEventListener(evtName, function (e) {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        fd.classList.toggle('hover', evtName === 'dragover');
+                    });
+                });
+                fd.addEventListener('drop', function (e) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    fd.classList.remove('hover');
+                    var fu = document.getElementById('file_upload');
+                    if (fu && e.dataTransfer && e.dataTransfer.files) {
+                        fu.files = e.dataTransfer.files;
+                        window.handleFileChange();
+                    }
+                });
+            }
+
+            // Form validation (preserve CSOJ 65536 char limit & file-only size check)
+            if (form) {
+                form.addEventListener('submit', function (event) {
+                    var src = getSourceCode();
+                    if (ta) ta.value = src;
+
+                    var isFileOnly = sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex].getAttribute('data-fileonly') === 'True';
+                    if (!isFileOnly && src.length > 65536) {
+                        alert({{ _('Your source code must contain at most 65536 characters.')|htmltojs }});
+                        event.preventDefault();
+                        return;
+                    }
+                    if (isFileOnly) {
+                        var limitMb = parseInt(sel.options[sel.selectedIndex].getAttribute('data-file-size') || '10', 10);
+                        var fu = document.getElementById('file_upload');
+                        if (fu && fu.files && fu.files.length > 0 && fu.files[0].size > limitMb * 1024 * 1024) {
+                            alert('Dung lượng tệp tối đa là ' + limitMb + 'MB.');
+                            event.preventDefault();
+                        }
+                    }
+                });
+            }
+
+            // Preserve CSOJ back/forward cache reload
+            try {
+                var navEntries = window.performance && window.performance.getEntriesByType && window.performance.getEntriesByType('navigation');
+                if (navEntries && navEntries[0] && navEntries[0].type === 'back_forward') {
+                    location.reload(true);
+                }
+            } catch (e) {}
+        });
+    })();
+</script>

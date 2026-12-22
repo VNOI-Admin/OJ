@@ -535,8 +535,9 @@
         return resolveLanguage(
             opt.getAttribute('data-monaco') ||
             opt.getAttribute('data-ace') ||
-            opt.value ||
-            opt.textContent
+            opt.getAttribute('data-name') ||
+            opt.textContent ||
+            opt.value
         );
     }
 
@@ -1035,6 +1036,7 @@
 
             registry.set(el, controller);
             if (el.id) registry.set(el.id, controller);
+            el.dispatchEvent(new CustomEvent('lms-monaco:ready', { bubbles: true, detail: { controller: controller } }));
             return controller;
         }).catch(function () {
             // Graceful fallback: remove empty shell and keep native <textarea> / <pre> fully functional!

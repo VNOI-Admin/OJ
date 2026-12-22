@@ -55,6 +55,39 @@ def lms_pending_peer_count(user):
 
 
 @library.global_function
+def lms_problem_ide_meta(problem):
+    """Return sample test cases JSON, I/O mode (Standard/File IO), and limits for any CSOJ Problem."""
+    from lms.services.code_runner import extract_problem_samples
+
+    samples, io_info = extract_problem_samples(problem)
+    io_mode = io_info.get('io_mode', 'stdio')
+    input_file = io_info.get('input_file', '')
+    output_file = io_info.get('output_file', '')
+
+    # Also consult judge.Problem.io_method dict/property if available
+    try:
+        io_method = getattr(problem, 'io_method', None)
+        if isinstance(io_method, dict) and io_method.get('method') == 'file':
+            io_mode = 'file'
+            input_file = io_method.get('input') or input_file or 'input.txt'
+            output_file = io_method.get('output') or output_file or 'output.txt'
+    except Exception:
+        pass
+
+    raw_json = json.dumps(samples, ensure_ascii=False)
+    safe_json = raw_json.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+    mem_kb = getattr(problem, 'memory_limit', 0) or 0
+    return {
+        'samples_json': mark_safe(safe_json),
+        'io_mode': io_mode,
+        'input_file': input_file,
+        'output_file': output_file,
+        'time_limit': getattr(problem, 'time_limit', 1) or 1,
+        'memory_limit_mb': int(round(mem_kb / 1024.0)) if mem_kb else 256,
+    }
+
+
+@library.global_function
 def lms_breadcrumbs(
     request,
     title='',

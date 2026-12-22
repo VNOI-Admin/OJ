@@ -19,11 +19,12 @@
      - ide_initial_value (default: "")
 #}
 {% set _ide_id = ide_id|default('lms-ide-main') %}
+{% set _ide_ta_id = ide_textarea_id|default(_ide_id ~ '-source') %}
 <div class="lms-ide-runner"
      id="{{ _ide_id }}-runner"
      data-lms-ide-runner="1"
      data-run-url="{{ url('lms:api_ide_run') }}"
-     data-textarea-id="{{ _ide_id }}-source"
+     data-textarea-id="{{ _ide_ta_id }}"
      data-lang-select="{{ ide_lang_select|default('') }}"
      data-default-lang="{{ ide_lang|default('cpp') }}"
      data-io-mode="{{ ide_io_mode|default('stdio') }}"
@@ -36,7 +37,7 @@
     <script type="application/json" class="js-ide-samples">{{ (ide_samples_json or '[]')|safe }}</script>
 
     {# Monaco Editor Host (automatically mounts toolbar + Monaco + centered pill resizer) #}
-    <textarea id="{{ _ide_id }}-source"
+    <textarea id="{{ _ide_ta_id }}"
               name="{{ ide_source_name|default('source') }}"
               rows="16"
               placeholder="Nhập hoặc dán mã nguồn tại đây..."
@@ -72,7 +73,9 @@
                     <i class="fa fa-play"></i> Chạy tất cả test mẫu
                 </button>
                 {% if ide_submit_form_selector %}
-                    <button type="button" class="lms-ide-btn lms-ide-btn-submit js-ide-submit" title="{{ ide_submit_title|default('Nộp bài chấm ngay lên máy chấm CSOJ') }}">
+                    <button type="button" class="lms-ide-btn lms-ide-btn-submit js-ide-submit"
+                            title="{{ ide_submit_title|default('Nộp bài chấm ngay lên máy chấm CSOJ') }}"
+                            {% if ide_submit_disabled %}disabled{% endif %}>
                         <i class="fa fa-cloud-upload"></i> {{ ide_submit_label|default('Nộp bài') }}
                     </button>
                 {% endif %}

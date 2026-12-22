@@ -1142,3 +1142,86 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertContains(r_pg, 'File IO')
         self.assertContains(r_pg, 'data-monaco-presets="480,580,720,max"')
         self.assertContains(r_pg, 'data-monaco-starter="1"')
+
+    def test_csoj_native_problem_submit_and_submission_source_use_zero_touch_monaco_ide(self):
+        from judge.models import Judge, Language, Problem, ProblemData, ProblemGroup, ProblemType, Submission, SubmissionSource
+
+        lang = Language.objects.create(key='CPP17', name='C++17', ace='c_cpp', extension='cpp', common_name='C++')
+        ptype = ProblemType.objects.create(name='Impl', full_name='Implementation')
+        pgroup = ProblemGroup.objects.create(name='General', full_name='General')
+        prob = Problem.objects.create(
+            code='CSOJIDE1',
+            name='CSOJ Monaco IDE Test Problem',
+            description='### Đề bài\nTính tổng.\n\n### Ví dụ\n```text\n2 3\n```\n```text\n5\n```\n',
+            time_limit=1.0,
+            memory_limit=65536,
+            points=10,
+            is_public=True,
+            group=pgroup,
+        )
+        prob.types.add(ptype)
+        prob.allowed_languages.add(lang)
+        ProblemData.objects.create(
+            problem=prob,
+            grader='standard',
+            grader_args=json.dumps({'io_method': 'file', 'io_input_file': 'ADD.INP', 'io_output_file': 'ADD.OUT'}),
+        )
+        j = Judge.objects.create(name='judge-ide-1', auth_key='secret', online=True)
+        j.runtimes.add(lang)
+
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. Verify Zero-Touch template resolution & rendering of CSOJ problem/submit-form.html & submit-js.html
+        from django.template.loader import get_template, render_to_string
+        from django.test import RequestFactory
+        from judge.forms import ProblemSubmitForm
+
+        self.assertIn('lms_templates/problem/submit-form.html', get_template('problem/submit-form.html').origin.name)
+        self.assertIn('lms_templates/problem/submit-js.html', get_template('problem/submit-js.html').origin.name)
+        self.assertIn('lms_templates/submission/source.html', get_template('submission/source.html').origin.name)
+
+        rf = RequestFactory()
+        req = rf.get(reverse('problem_submit', args=[prob.code]))
+        req.user = self.stu1
+        req.profile = self.prof_s1
+        req.in_contest = False
+        req.misc_config = {}
+        req.participation = None
+        req.impersonator = None
+        req.session = {}
+
+        form = ProblemSubmitForm()
+        form.fields['language'].queryset = Language.objects.filter(pk=lang.pk)
+
+        html_form = render_to_string('problem/submit-form.html', {
+            'problem': prob,
+            'form': form,
+            'default_lang': lang,
+            'no_judges': False,
+            'has_test_data': True,
+            'submission_limit': None,
+            'submissions_left': None,
+        }, request=req)
+        self.assertIn('data-lms-ide-runner="1"', html_form)
+        self.assertIn('data-lms-monaco="1"', html_form)
+        self.assertIn('id="id_source"', html_form)
+        self.assertIn('id="id_language"', html_form)
+        self.assertIn('Chạy thử (F9)', html_form)
+        self.assertIn('Chạy tất cả test mẫu', html_form)
+        self.assertIn('ADD.INP', html_form)
+        self.assertIn('ADD.OUT', html_form)
+        self.assertIn('2 3', html_form)
+
+        html_js = render_to_string('problem/submit-js.html', {'problem': prob}, request=req)
+        self.assertIn('lms_monaco.js', html_js)
+        self.assertIn('LMS_MONACO_VS_URL', html_js)
+
+        # 2. Native CSOJ /submission/<id>/src uses read-only Monaco viewer
+        sub = Submission.objects.create(user=self.prof_s1, problem=prob, language=lang, status='AC', result='AC')
+        SubmissionSource.objects.create(submission=sub, source='#include <iostream>\nint main(){return 0;}\n')
+        r_src = c_stu.get(reverse('submission_source', args=[sub.id]))
+        self.assertEqual(r_src.status_code, 200)
+        self.assertContains(r_src, 'data-lms-monaco="1"')
+        self.assertContains(r_src, 'data-monaco-readonly="1"')
+        self.assertContains(r_src, 'int main(){return 0;}')

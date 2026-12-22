@@ -430,18 +430,26 @@ def extract_problem_samples(problem):
     if not problem:
         return samples, io_info
 
-    # 1. Check CSOJ ProblemData for File I/O names
+    # 1. Check CSOJ Problem.io_method (dict: {'method': 'file', 'input': ..., 'output': ...}) & ProblemData
     try:
-        pdata = getattr(problem, 'data_files', None)
-        if pdata:
-            in_f = (getattr(pdata, 'input_file', '') or '').strip()
-            out_f = (getattr(pdata, 'output_file', '') or '').strip()
-            if in_f or out_f:
-                io_info = {
-                    'io_mode': 'file',
-                    'input_file': in_f or 'input.txt',
-                    'output_file': out_f or 'output.txt',
-                }
+        io_method = getattr(problem, 'io_method', None)
+        if isinstance(io_method, dict) and io_method.get('method') == 'file':
+            io_info = {
+                'io_mode': 'file',
+                'input_file': (io_method.get('input') or '').strip() or 'input.txt',
+                'output_file': (io_method.get('output') or '').strip() or 'output.txt',
+            }
+        else:
+            pdata = getattr(problem, 'data_files', None)
+            if pdata:
+                in_f = (getattr(pdata, 'input_file', '') or '').strip()
+                out_f = (getattr(pdata, 'output_file', '') or '').strip()
+                if in_f or out_f:
+                    io_info = {
+                        'io_mode': 'file',
+                        'input_file': in_f or 'input.txt',
+                        'output_file': out_f or 'output.txt',
+                    }
     except Exception:
         pass
 
