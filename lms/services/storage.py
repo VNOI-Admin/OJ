@@ -25,6 +25,9 @@ HTML_AI_ALLOWED_EXTS = {
 
 DOC_ALLOWED_EXTS = {'.pdf', '.docx', '.pptx'}
 
+AUDIO_ALLOWED_EXTS = {'.mp3', '.wav', '.ogg', '.m4a', '.webm', '.mp4', '.aac'}
+MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per audio track / recording
+
 ASSIGNMENT_ALLOWED_EXTS = {
     '.pdf', '.docx', '.pptx', '.xlsx', '.zip',
     '.py', '.cpp', '.c', '.h', '.java', '.js', '.html', '.htm', '.css',

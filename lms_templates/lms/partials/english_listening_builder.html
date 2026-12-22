@@ -1,0 +1,461 @@
+{# Teacher Builder Partial for Multi-Part English Listening (Step 2: Settings -> Step 3: AI Prompt & Import -> Step 4: Visual Part & Audio Builder) #}
+<div class="lms-listening-builder">
+    {# Bước 2: Cấu hình chung & File nghe tổng tùy chọn #}
+    <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+        <div style="font-weight:700; margin-bottom:10px; color:#0369a1;">
+            <i class="fa fa-sliders"></i> Bước 2: Cấu hình đề Nghe &amp; Chế độ phát Audio
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+            <div>
+                <label for="{{ handler_form.default_max_score.id_for_label }}">Thang điểm tối đa:</label>
+                {{ handler_form.default_max_score }}
+                {{ handler_form.default_max_score.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.suggested_minutes.id_for_label }}">Thời gian làm bài (phút):</label>
+                {{ handler_form.suggested_minutes }}
+                {{ handler_form.suggested_minutes.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.default_max_plays.id_for_label }}">Số lượt nghe mỗi Part (0 = không giới hạn):</label>
+                {{ handler_form.default_max_plays }}
+                {{ handler_form.default_max_plays.errors }}
+            </div>
+        </div>
+        <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                {{ handler_form.default_allow_seek }}
+                <strong>Cho phép tua thanh audio (tắt khi thi thật)</strong>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                {{ handler_form.show_transcript_after }}
+                <strong>Hiện lời thoại (Transcript) sau khi nộp</strong>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                {{ handler_form.show_answers_after }}
+                <strong>Hiện đáp án &amp; giải thích sau khi nộp</strong>
+            </label>
+        </div>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
+            <label for="{{ handler_form.master_audio_file.id_for_label }}"><strong>File nghe tổng (tùy chọn — hoặc upload riêng từng Part ở Bước 4):</strong></label>
+            {{ handler_form.master_audio_file }}
+            <div class="lms-muted" style="font-size:0.84em;">Hỗ trợ <code>.mp3, .wav, .ogg, .m4a</code> (tối đa 25MB). Nếu mỗi Part có file riêng, hãy chọn ngay trong từng khung Part ở Bước 4.</div>
+        </div>
+    </div>
+
+    {# Bước 3: Prompt AI hỗ trợ tạo câu hỏi nhiều Part #}
+    <div class="lms-lst-ai-box" style="margin:14px 0; padding:14px 16px; border:1px solid #bae6fd; border-radius:8px; background:#f0f9ff;">
+        <script type="application/json" class="js-lst-ai-tpl">{{ lms_ai_prompt_template_json('english_listening_json') }}</script>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div style="font-weight:700; color:#0369a1;">
+                <i class="fa fa-magic"></i> Bước 3: Prompt AI tạo câu hỏi Đề Nghe nhiều Part (dán Transcript hoặc yêu cầu đề)
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if request.user.is_superuser %}
+                    <a href="{{ url('lms:ai_prompt_edit', 'english_listening_json') }}" class="lms-btn lms-btn-sm">
+                        <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                    </a>
+                {% endif %}
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsCopyLstAiPrompt(this)">
+                    <i class="fa fa-copy"></i> Sao chép Prompt cho AI
+                </button>
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:140px 1fr; gap:8px; margin-bottom:8px;">
+            <div>
+                <label style="font-size:0.84em; font-weight:600;">Số Part:</label>
+                <input type="number" class="js-lst-ai-parts" value="2" min="1" max="8">
+            </div>
+            <div>
+                <label style="font-size:0.84em; font-weight:600;">Dán kịch bản (Transcript) hoặc yêu cầu dạng câu hỏi cho AI:</label>
+                <input type="text" class="js-lst-ai-extra" placeholder="VD: Part 1: 5 câu MCQ, Part 2: 5 câu điền từ vào chỗ trống (NO MORE THAN TWO WORDS)...">
+            </div>
+        </div>
+        <textarea class="js-lst-ai-out" rows="7" readonly style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #7dd3fc; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
+        <div class="js-lst-copy-msg" style="font-size:0.86em; color:#059669; font-weight:600; margin-top:4px;"></div>
+
+        <details style="margin-top:8px;">
+            <summary class="lms-btn lms-btn-sm lms-btn-success" style="display:inline-flex;"><i class="fa fa-paste"></i> Dán JSON kết quả từ AI để tự động nạp vào các Part bên dưới</summary>
+            <div style="margin-top:8px;">
+                <textarea class="js-lst-ai-paste" rows="6" placeholder='Dán khối JSON {"schema_version": "csoj_listening_v1", "parts": [...]} trả về từ AI vào đây...'
+                          style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #7dd3fc; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
+                <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-success js-lst-import-btn">
+                        <i class="fa fa-download"></i> Nạp JSON vào Trình biên tập Part
+                    </button>
+                    <span class="js-lst-import-msg" style="font-size:0.86em; font-weight:600;"></span>
+                </div>
+            </div>
+        </details>
+    </div>
+
+    {# Bước 4: Trình biên tập trực quan nhiều Part + Upload Audio riêng từng Part #}
+    <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="font-weight:700; color:#0f766e;">
+                <i class="fa fa-headphones"></i> Bước 4: Danh sách Part, File nghe &amp; Câu hỏi
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+                <span class="lms-badge lms-badge-info js-lst-summary-badge">1 Part · 0 câu hỏi</span>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-lst-add-part">
+                    <i class="fa fa-plus"></i> Thêm Part mới
+                </button>
+            </div>
+        </div>
+
+        <div class="js-lst-parts-container"></div>
+
+        {# Underlying JSON field synchronized automatically on every edit/submit #}
+        <details style="margin-top:10px;">
+            <summary class="lms-muted" style="cursor:pointer; font-size:0.84em;"><i class="fa fa-code"></i> Xem / Sửa trực tiếp JSON cấu trúc đề nghe (nâng cao)</summary>
+            <div style="margin-top:6px;">
+                {{ handler_form.parts_json }}
+                {{ handler_form.parts_json.errors }}
+            </div>
+        </details>
+    </div>
+</div>
+
+<script>
+(function () {
+    function renderTpl(tpl, ctx) {
+        return String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+            return Object.prototype.hasOwnProperty.call(ctx, k) ? (ctx[k] == null ? '' : String(ctx[k])) : m;
+        }).replace(/\n{3,}/g, '\n\n').trim();
+    }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function initListeningBuilder(root) {
+        if (!root || root.dataset.bound === '1') return;
+        root.dataset.bound = '1';
+        var form = root.closest('form');
+        if (!form) return;
+
+        var jsonTa = form.querySelector('textarea[name="parts_json"]');
+        var container = root.querySelector('.js-lst-parts-container');
+        var badge = root.querySelector('.js-lst-summary-badge');
+        var tplEl = root.querySelector('.js-lst-ai-tpl');
+        var aiOut = root.querySelector('.js-lst-ai-out');
+        var aiPartsInp = root.querySelector('.js-lst-ai-parts');
+        var aiExtraInp = root.querySelector('.js-lst-ai-extra');
+        var aiPaste = root.querySelector('.js-lst-ai-paste');
+        var aiImportBtn = root.querySelector('.js-lst-import-btn');
+        var aiImportMsg = root.querySelector('.js-lst-import-msg');
+        var baseTpl = '';
+        if (tplEl) { try { baseTpl = JSON.parse(tplEl.textContent || '""'); } catch (e) {} }
+
+        var state = { parts: [] };
+        if (jsonTa && jsonTa.value.trim()) {
+            try {
+                var parsed = JSON.parse(jsonTa.value);
+                state.parts = Array.isArray(parsed) ? parsed : (parsed.parts || []);
+            } catch (e) { state.parts = []; }
+        }
+        if (!state.parts.length) {
+            state.parts = [{
+                id: 'part1',
+                title: 'Part 1: Short Conversations',
+                instructions: 'Listen twice and choose the correct answer.',
+                max_plays: 2,
+                allow_seek: false,
+                transcript: '',
+                questions: [{
+                    id: 'q1',
+                    type: 'mcq',
+                    prompt: 'What is the main topic of the conversation?',
+                    choices: [
+                        { key: 'A', text: 'Option A' },
+                        { key: 'B', text: 'Option B' },
+                        { key: 'C', text: 'Option C' },
+                        { key: 'D', text: 'Option D' }
+                    ],
+                    answer: 'A',
+                    accepted_answers: ['A'],
+                    points: 1,
+                    explanation: ''
+                }]
+            }];
+        }
+
+        function syncJson() {
+            var totalQ = 0;
+            state.parts.forEach(function (p, i) {
+                if (!p.id) p.id = 'part' + (i + 1);
+                totalQ += (p.questions || []).length;
+            });
+            if (jsonTa) {
+                jsonTa.value = JSON.stringify({ schema_version: 'csoj_listening_v1', parts: state.parts }, null, 2);
+            }
+            if (badge) {
+                badge.textContent = state.parts.length + ' Part · ' + totalQ + ' câu hỏi';
+            }
+        }
+
+        function renderPartsUI() {
+            if (!container) return;
+            // Preserve any already-selected File inputs keyed by part id so re-rendering doesn't lose uploads!
+            var savedInputs = {};
+            container.querySelectorAll('input[type="file"][data-part-id]').forEach(function (fi) {
+                if (fi.files && fi.files.length) savedInputs[fi.getAttribute('data-part-id')] = fi;
+            });
+
+            container.innerHTML = '';
+            state.parts.forEach(function (part, pIdx) {
+                var pid = part.id || ('part' + (pIdx + 1));
+                part.id = pid;
+                var card = document.createElement('div');
+                card.style.cssText = 'border:1px solid var(--lms-border); border-radius:8px; padding:12px; margin-bottom:12px; background:var(--lms-bg);';
+
+                var qHtml = '';
+                (part.questions || []).forEach(function (q, qIdx) {
+                    var typeOpts = [
+                        ['mcq', 'Trắc nghiệm (MCQ A-D)'],
+                        ['tf', 'True / False'],
+                        ['tfng', 'True / False / Not Given'],
+                        ['fill_blank', 'Nghe điền từ (Fill in blank)'],
+                        ['short_answer', 'Trả lời ngắn']
+                    ].map(function (o) {
+                        return '<option value="' + o[0] + '"' + (q.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+                    }).join('');
+
+                    var extraQHtml = '';
+                    if (q.type === 'mcq') {
+                        var chs = q.choices && q.choices.length ? q.choices : [
+                            {key:'A',text:''},{key:'B',text:''},{key:'C',text:''},{key:'D',text:''}
+                        ];
+                        q.choices = chs;
+                        extraQHtml = '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:6px; margin-top:6px;">' +
+                            chs.map(function (ch, cIdx) {
+                                return '<div style="display:flex; gap:4px; align-items:center;"><strong>' + esc(ch.key) + '.</strong>' +
+                                    '<input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" data-c="' + cIdx + '" class="js-q-choice" value="' + esc(ch.text) + '" placeholder="Phương án ' + esc(ch.key) + '" style="padding:4px 6px;"></div>';
+                            }).join('') + '</div>' +
+                            '<div style="display:grid; grid-template-columns:130px 1fr; gap:8px; margin-top:6px;">' +
+                            '<div><label style="font-size:0.8em;">Đáp án đúng:</label><select data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-ans">' +
+                            chs.map(function (ch) { return '<option value="' + esc(ch.key) + '"' + ((q.answer || 'A').toUpperCase() === ch.key ? ' selected' : '') + '>' + esc(ch.key) + '</option>'; }).join('') +
+                            '</select></div>' +
+                            '<div><label style="font-size:0.8em;">Giải thích (tùy chọn):</label><input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-exp" value="' + esc(q.explanation || '') + '"></div></div>';
+                    } else if (q.type === 'tf' || q.type === 'tfng') {
+                        var vals = q.type === 'tf' ? ['True', 'False'] : ['True', 'False', 'Not Given'];
+                        extraQHtml = '<div style="display:grid; grid-template-columns:160px 1fr; gap:8px; margin-top:6px;">' +
+                            '<div><label style="font-size:0.8em;">Đáp án đúng:</label><select data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-ans">' +
+                            vals.map(function (v) { return '<option value="' + v + '"' + (q.answer === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
+                            '</select></div>' +
+                            '<div><label style="font-size:0.8em;">Giải thích (tùy chọn):</label><input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-exp" value="' + esc(q.explanation || '') + '"></div></div>';
+                    } else {
+                        var accStr = Array.isArray(q.accepted_answers) ? q.accepted_answers.join(' | ') : (q.answer || '');
+                        extraQHtml = '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">' +
+                            '<div><label style="font-size:0.8em;">Các đáp án chấp nhận (ngăn cách bằng dấu <code>|</code>):</label>' +
+                            '<input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-acc" value="' + esc(accStr) + '" placeholder="VD: 15 | fifteen"></div>' +
+                            '<div><label style="font-size:0.8em;">Giải thích (tùy chọn):</label><input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-exp" value="' + esc(q.explanation || '') + '"></div></div>';
+                    }
+
+                    qHtml += '<div style="border:1px solid var(--lms-border); border-radius:6px; padding:8px 10px; margin-bottom:8px; background:var(--lms-surface);">' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:6px;">' +
+                        '<strong>Câu ' + (qIdx + 1) + '</strong>' +
+                        '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
+                        '<select data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-type" style="width:auto; min-width:160px; padding:3px 6px;">' + typeOpts + '</select>' +
+                        '<input type="number" step="0.25" min="0.25" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-pts" value="' + esc(q.points || 1) + '" style="width:68px; padding:3px 6px;" title="Điểm">' +
+                        '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger js-q-del" data-p="' + pIdx + '" data-q="' + qIdx + '"><i class="fa fa-trash"></i></button>' +
+                        '</div></div>' +
+                        '<input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-prompt" value="' + esc(q.prompt || '') + '" placeholder="Nội dung câu hỏi (dùng ___ cho chỗ trống)..." style="padding:5px 8px;">' +
+                        extraQHtml + '</div>';
+                });
+
+                card.innerHTML =
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid var(--lms-border);">' +
+                    '<strong style="color:#0369a1;"><i class="fa fa-folder-open-o"></i> Part #' + (pIdx + 1) + ' (<code>' + esc(pid) + '</code>)</strong>' +
+                    '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger js-part-del" data-p="' + pIdx + '"><i class="fa fa-trash"></i> Xóa Part</button>' +
+                    '</div>' +
+                    '<div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:8px; margin-bottom:8px;">' +
+                    '<div><label style="font-size:0.84em;">Tên Part:</label><input type="text" class="js-p-title" data-p="' + pIdx + '" value="' + esc(part.title || '') + '"></div>' +
+                    '<div><label style="font-size:0.84em;">Số lượt nghe (0=∞):</label><input type="number" min="0" max="20" class="js-p-plays" data-p="' + pIdx + '" value="' + esc(part.max_plays != null ? part.max_plays : 2) + '"></div>' +
+                    '<div style="display:flex; align-items:flex-end; padding-bottom:6px;"><label style="margin:0; font-size:0.84em;"><input type="checkbox" class="js-p-seek" data-p="' + pIdx + '"' + (part.allow_seek ? ' checked' : '') + '> Cho phép tua</label></div>' +
+                    '</div>' +
+                    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">' +
+                    '<div><label style="font-size:0.84em;">Hướng dẫn Part:</label><input type="text" class="js-p-inst" data-p="' + pIdx + '" value="' + esc(part.instructions || '') + '"></div>' +
+                    '<div class="js-p-audio-slot"><label style="font-size:0.84em;"><i class="fa fa-music"></i> File nghe riêng cho Part này (.mp3/.wav/.m4a):</label>' +
+                    (part.audio_filename ? '<div class="lms-muted" style="font-size:0.8em;">Hiện có: <code>' + esc(part.audio_filename) + '</code></div>' : '') +
+                    '</div></div>' +
+                    '<div style="margin-bottom:8px;"><label style="font-size:0.84em;">Lời thoại (Transcript — ẩn khi thi, chỉ hiện sau khi nộp):</label>' +
+                    '<textarea rows="2" class="js-p-trans" data-p="' + pIdx + '" placeholder="Dán lời thoại bài nghe của Part này...">' + esc(part.transcript || '') + '</textarea></div>' +
+                    '<div>' + qHtml + '</div>' +
+                    '<button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary js-q-add" data-p="' + pIdx + '"><i class="fa fa-plus"></i> Thêm câu hỏi vào Part #' + (pIdx + 1) + '</button>';
+
+                var audioSlot = card.querySelector('.js-p-audio-slot');
+                if (savedInputs[pid]) {
+                    savedInputs[pid].name = 'part_audio_' + pid;
+                    audioSlot.appendChild(savedInputs[pid]);
+                } else {
+                    var fi = document.createElement('input');
+                    fi.type = 'file';
+                    fi.name = 'part_audio_' + pid;
+                    fi.accept = '.mp3,.wav,.ogg,.m4a,.webm,.aac,audio/*';
+                    fi.setAttribute('data-part-id', pid);
+                    audioSlot.appendChild(fi);
+                }
+                container.appendChild(card);
+            });
+            syncJson();
+        }
+
+        container.addEventListener('input', function (ev) {
+            var el = ev.target;
+            var p = parseInt(el.getAttribute('data-p'), 10);
+            var q = parseInt(el.getAttribute('data-q'), 10);
+            if (isNaN(p) || !state.parts[p]) return;
+            if (el.classList.contains('js-p-title')) state.parts[p].title = el.value;
+            else if (el.classList.contains('js-p-plays')) state.parts[p].max_plays = parseInt(el.value, 10) || 0;
+            else if (el.classList.contains('js-p-inst')) state.parts[p].instructions = el.value;
+            else if (el.classList.contains('js-p-trans')) state.parts[p].transcript = el.value;
+            else if (!isNaN(q) && state.parts[p].questions[q]) {
+                var qObj = state.parts[p].questions[q];
+                if (el.classList.contains('js-q-prompt')) qObj.prompt = el.value;
+                else if (el.classList.contains('js-q-pts')) qObj.points = parseFloat(el.value) || 1;
+                else if (el.classList.contains('js-q-exp')) qObj.explanation = el.value;
+                else if (el.classList.contains('js-q-acc')) {
+                    qObj.accepted_answers = el.value.split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+                    qObj.answer = qObj.accepted_answers[0] || '';
+                } else if (el.classList.contains('js-q-choice')) {
+                    var c = parseInt(el.getAttribute('data-c'), 10);
+                    if (qObj.choices && qObj.choices[c]) qObj.choices[c].text = el.value;
+                }
+            }
+            syncJson();
+        });
+
+        container.addEventListener('change', function (ev) {
+            var el = ev.target;
+            var p = parseInt(el.getAttribute('data-p'), 10);
+            var q = parseInt(el.getAttribute('data-q'), 10);
+            if (isNaN(p) || !state.parts[p]) return;
+            if (el.classList.contains('js-p-seek')) {
+                state.parts[p].allow_seek = !!el.checked;
+                syncJson();
+            } else if (!isNaN(q) && state.parts[p].questions[q]) {
+                var qObj = state.parts[p].questions[q];
+                if (el.classList.contains('js-q-type')) {
+                    qObj.type = el.value;
+                    if (qObj.type === 'tf' || qObj.type === 'tfng') qObj.answer = 'True';
+                    else if (qObj.type === 'mcq') qObj.answer = 'A';
+                    renderPartsUI();
+                } else if (el.classList.contains('js-q-ans')) {
+                    qObj.answer = el.value;
+                    qObj.accepted_answers = [el.value];
+                    syncJson();
+                }
+            }
+        });
+
+        container.addEventListener('click', function (ev) {
+            var btn = ev.target.closest('button');
+            if (!btn) return;
+            var p = parseInt(btn.getAttribute('data-p'), 10);
+            var q = parseInt(btn.getAttribute('data-q'), 10);
+            if (btn.classList.contains('js-part-del') && state.parts.length > 1) {
+                state.parts.splice(p, 1);
+                renderPartsUI();
+            } else if (btn.classList.contains('js-q-add')) {
+                state.parts[p].questions.push({
+                    id: 'q' + Date.now() + '_' + Math.floor(Math.random() * 100),
+                    type: 'mcq',
+                    prompt: '',
+                    choices: [{key:'A',text:''},{key:'B',text:''},{key:'C',text:''},{key:'D',text:''}],
+                    answer: 'A',
+                    accepted_answers: ['A'],
+                    points: 1,
+                    explanation: ''
+                });
+                renderPartsUI();
+            } else if (btn.classList.contains('js-q-del')) {
+                state.parts[p].questions.splice(q, 1);
+                renderPartsUI();
+            }
+        });
+
+        root.querySelector('.js-lst-add-part').addEventListener('click', function () {
+            var nextNum = state.parts.length + 1;
+            var defPlays = parseInt((form.querySelector('input[name="default_max_plays"]') || {}).value || '2', 10);
+            state.parts.push({
+                id: 'part' + nextNum + '_' + Math.floor(Math.random() * 90 + 10),
+                title: 'Part ' + nextNum,
+                instructions: 'Listen carefully and answer the questions.',
+                max_plays: isNaN(defPlays) ? 2 : defPlays,
+                allow_seek: !!(form.querySelector('input[name="default_allow_seek"]') || {}).checked,
+                transcript: '',
+                questions: []
+            });
+            renderPartsUI();
+        });
+
+        if (aiImportBtn && aiPaste) {
+            aiImportBtn.addEventListener('click', function () {
+                var raw = (aiPaste.value || '').trim();
+                raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+                try {
+                    var data = JSON.parse(raw);
+                    var imported = Array.isArray(data) ? data : (data.parts || []);
+                    if (!imported.length) throw new Error('Không tìm thấy mảng parts trong JSON.');
+                    state.parts = imported.map(function (p, i) {
+                        p.id = p.id || ('part' + (i + 1));
+                        p.questions = (p.questions || []).map(function (q, qi) {
+                            q.id = q.id || ('p' + (i + 1) + '_q' + (qi + 1));
+                            return q;
+                        });
+                        return p;
+                    });
+                    renderPartsUI();
+                    if (aiImportMsg) {
+                        aiImportMsg.style.color = '#059669';
+                        aiImportMsg.textContent = '✓ Đã nạp thành công ' + state.parts.length + ' Part từ AI! Bây giờ bạn chỉ cần chọn file nghe cho từng Part bên dưới.';
+                    }
+                } catch (e) {
+                    if (aiImportMsg) {
+                        aiImportMsg.style.color = '#dc2626';
+                        aiImportMsg.textContent = 'Lỗi đọc JSON: ' + e.message;
+                    }
+                }
+            });
+        }
+
+        function rebuildAiPrompt() {
+            if (!aiOut) return;
+            var gradeSel = form.querySelector('select[name="grade_level"]');
+            var titleInp = form.querySelector('input[name="title"]');
+            var descInp = form.querySelector('textarea[name="description"]');
+            var maxInp = form.querySelector('input[name="default_max_score"]');
+            var gVal = gradeSel ? gradeSel.value : '0';
+            aiOut.value = renderTpl(baseTpl, {
+                grade: (gVal && gVal !== '0') ? ('Khối ' + gVal) : 'THPT / Chung',
+                title: (titleInp && titleInp.value.trim()) || '[Tên đề Nghe Tiếng Anh]',
+                desc_line: (descInp && descInp.value.trim()) ? ('- Mô tả: ' + descInp.value.trim()) : '',
+                part_count: (aiPartsInp && aiPartsInp.value) || '2',
+                max_score: (maxInp && maxInp.value) || '10',
+                extra_note_line: (aiExtraInp && aiExtraInp.value.trim()) ? ('- Nội dung / Transcript / Yêu cầu thêm: ' + aiExtraInp.value.trim()) : ''
+            });
+        }
+        form.addEventListener('input', rebuildAiPrompt);
+        form.addEventListener('change', rebuildAiPrompt);
+        form.addEventListener('submit', syncJson);
+
+        renderPartsUI();
+        rebuildAiPrompt();
+    }
+
+    window.lmsCopyLstAiPrompt = function (btn) {
+        var box = btn.closest('.lms-lst-ai-box');
+        var out = box && box.querySelector('.js-lst-ai-out');
+        var msg = box && box.querySelector('.js-lst-copy-msg');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(out.value);
+        else document.execCommand('copy');
+        if (msg) msg.textContent = '✓ Đã sao chép Prompt đề Nghe nhiều Part!';
+    };
+
+    function boot() { document.querySelectorAll('.lms-listening-builder').forEach(initListeningBuilder); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+    if (document.body) document.body.addEventListener('htmx:afterSwap', boot);
+})();
+</script>

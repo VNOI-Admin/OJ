@@ -132,12 +132,12 @@ def collect_grading_queue(user, *, source_filter='', q=''):
                 'grade_url': reverse('lms:quiz_manual_grade', args=[att.course_item_id]),
             })
 
-    # 2. Classroom Assignment Attempts (status='submitted')
+    # 2. Classroom Assignment & Speaking Attempts (status='submitted')
     if source_filter in ('', 'assignment'):
         atts = (
             Attempt.objects.filter(
                 status='submitted',
-                course_item__resource__handler_code='assignment',
+                course_item__resource__handler_code__in=('assignment', 'english_speaking'),
                 course_item__module__course_id__in=course_ids,
             )
             .select_related('profile__user', 'course_item__module__course__classroom', 'course_item__resource')
@@ -149,10 +149,11 @@ def collect_grading_queue(user, *, source_filter='', q=''):
             title = att.course_item.display_title
             if kw and kw not in f'{stu_name} {att.profile.user.username} {title} {cls.name if cls else ""}'.lower():
                 continue
+            is_spk = att.course_item.resource.handler_code == 'english_speaking'
             queue.append({
                 'source': 'assignment',
-                'source_label': 'Bài tập nộp sản phẩm',
-                'badge_class': 'lms-badge-primary',
+                'source_label': 'Bài thi Nói (Speaking)' if is_spk else 'Bài tập nộp sản phẩm',
+                'badge_class': 'lms-badge-warning' if is_spk else 'lms-badge-primary',
                 'student_name': stu_name,
                 'student_sub': att.profile.user.username,
                 'context_label': cls.name if cls else 'Lớp học',

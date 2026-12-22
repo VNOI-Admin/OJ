@@ -182,6 +182,110 @@ VÍ DỤ CẤU TRÚC JSON CHUẨN:
 ```"""
 
 
+DEFAULT_ENGLISH_SPEAKING_PROMPTS_TEMPLATE = """Bạn là giáo viên Tiếng Anh giàu kinh nghiệm biên soạn đề thi Nói (Speaking) theo Chương trình GDPT 2018 & khung năng lực ngoại ngữ 6 bậc (A2–B2 / IELTS Speaking).
+Hãy soạn bộ {{count}} phiếu bốc thăm đề thi Nói Tiếng Anh cho:
+- Khối / Trình độ: {{grade}}
+- Chủ đề / Tên bài: {{title}}
+{{desc_line}}
+- Thời gian chuẩn bị: {{prep_seconds}} giây | Thời gian nói: {{speak_seconds}} giây
+{{extra_note_line}}
+
+QUY ĐỊNH ĐẦU RA (BẮT BUỘC):
+1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8) bọc trong ```json ... ```, KHÔNG viết thêm lời giải thích bên ngoài.
+2. Mỗi phiếu đề gồm: `title` (tên chủ đề ngắn gọn), `body` (yêu cầu chính bằng Tiếng Anh rõ ràng, tự nhiên), `cue_points` (3–5 gợi ý ý tưởng ngắn gọn), và `sample_vocab` (tùy chọn 4–6 từ vựng/cụm từ gợi ý cho học sinh).
+
+MẪU JSON CHUẨN:
+```json
+{
+  "prompts": [
+    {
+      "title": "Topic 1: Protecting the Environment",
+      "body": "Talk about an environmental problem in your hometown and suggest practical ways students can help solve it.",
+      "cue_points": [
+        "What the environmental problem is",
+        "What causes this problem",
+        "How it affects local people",
+        "What students and schools can do to improve the situation"
+      ],
+      "sample_vocab": ["plastic waste", "raise awareness", "eco-friendly", "take action"]
+    }
+  ]
+}
+```"""
+
+DEFAULT_ENGLISH_LISTENING_JSON_TEMPLATE = """Bạn là chuyên gia biên soạn đề thi Nghe hiểu Tiếng Anh (Listening) chuẩn Chương trình GDPT 2018 & chuẩn Cambridge/IELTS.
+Hãy chuyển đổi kịch bản bài nghe (Transcript) hoặc tạo mới đề thi Nghe Tiếng Anh nhiều Part theo thông số sau:
+- Khối / Trình độ: {{grade}}
+- Tên đề nghe: {{title}}
+{{desc_line}}
+- Số Part mong muốn: {{part_count}} Part | Tổng điểm dự kiến: {{max_score}} điểm
+{{extra_note_line}}
+
+QUY ĐỊNH ĐỊNH DẠNG BẮT BUỘC (`csoj_listening_v1`):
+1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8) bọc trong ```json ... ```, KHÔNG thêm lời bình ngoài JSON.
+2. Hỗ trợ 5 dạng câu hỏi (`type`) trong mỗi Part:
+   - `"mcq"`: Trắc nghiệm 3–4 phương án (`choices`: `[{"key":"A","text":"..."}, ...]`, `answer`: `"A"`).
+   - `"tf"`: Đúng/Sai (`answer`: `"True"` hoặc `"False"`).
+   - `"tfng"`: True / False / Not Given (`answer`: `"True"`, `"False"`, hoặc `"Not Given"`).
+   - `"fill_blank"`: Nghe điền từ/số (dùng `___` trong `prompt`, `accepted_answers`: mảng các đáp án chấp nhận, VD `["15", "fifteen"]`).
+   - `"short_answer"`: Trả lời ngắn (`accepted_answers`: mảng đáp án chấp nhận).
+3. Mỗi Part nên có `title`, `instructions`, `max_plays` (số lượt nghe, VD `2`), `transcript` (lời thoại đầy đủ để HS đối chiếu sau khi nộp bài) và danh sách `questions`.
+
+MẪU SCHEMA JSON CHUẨN (`csoj_listening_v1`):
+```json
+{
+  "schema_version": "csoj_listening_v1",
+  "parts": [
+    {
+      "title": "Part 1: Short Conversations",
+      "instructions": "Listen to the recording twice and choose the correct answer A, B, C, or D.",
+      "max_plays": 2,
+      "allow_seek": false,
+      "transcript": "Speaker A: Excuse me, what time does the school library close today?\\nSpeaker B: Normally at 5:30 PM, but today it closes at 4:45 PM for maintenance.",
+      "questions": [
+        {
+          "type": "mcq",
+          "prompt": "What time does the school library close today?",
+          "choices": [
+            {"key": "A", "text": "4:15 PM"},
+            {"key": "B", "text": "4:45 PM"},
+            {"key": "C", "text": "5:15 PM"},
+            {"key": "D", "text": "5:30 PM"}
+          ],
+          "answer": "B",
+          "points": 1.0,
+          "explanation": "Speaker B says today it closes at 4:45 PM for maintenance."
+        }
+      ]
+    },
+    {
+      "title": "Part 2: Gap Filling",
+      "instructions": "Listen and write NO MORE THAN TWO WORDS AND/OR A NUMBER for each blank.",
+      "max_plays": 2,
+      "allow_seek": false,
+      "transcript": "Welcome to Green Club! Meetings take place every Friday in Room 204. The membership fee is 15 dollars per term.",
+      "questions": [
+        {
+          "type": "fill_blank",
+          "prompt": "Green Club meetings are held every ___ in Room 204.",
+          "accepted_answers": ["Friday"],
+          "points": 1.0,
+          "explanation": "The speaker mentions 'every Friday'."
+        },
+        {
+          "type": "fill_blank",
+          "prompt": "The membership fee is ___ dollars per term.",
+          "accepted_answers": ["15", "fifteen"],
+          "points": 1.0,
+          "explanation": "Both '15' and 'fifteen' are accepted."
+        }
+      ]
+    }
+  ]
+}
+```"""
+
+
 CORE_SYSTEM_PROMPTS = [
     {
         'code': 'html_ai_resource',
@@ -303,6 +407,60 @@ CORE_SYSTEM_PROMPTS = [
             'hint_line': 'Lưu ý nghiệp vụ: subject_code phải khớp mã môn có sẵn (VD: TIN, TOAN).',
             'schema_lines': '  - "subject_code" (str, BẮT BUỘC): Mã môn học\n  - "code" (str, BẮT BUỘC): Mã chủ đề\n  - "name" (str, BẮT BUỘC): Tên chủ đề',
             'example_json': '[{"subject_code": "TIN", "code": "A", "name": "Máy tính và xã hội tri thức"}]',
+        },
+    },
+    {
+        'code': 'english_speaking_prompts',
+        'title': 'Prompt tạo Bộ phiếu bốc thăm Bài Nói Tiếng Anh (Speaking)',
+        'category': 'custom',
+        'description': (
+            'Hiển thị khi giáo viên tạo học liệu Bài thi / Luyện Nói Tiếng Anh. '
+            'Giúp AI tạo nhanh bộ nhiều phiếu bốc thăm kèm cue points và từ vựng gợi ý.'
+        ),
+        'template_body': DEFAULT_ENGLISH_SPEAKING_PROMPTS_TEMPLATE,
+        'variables_help': [
+            {'key': 'count', 'desc': 'Số phiếu bốc thăm cần tạo (VD: 6)'},
+            {'key': 'grade', 'desc': 'Khối lớp / Trình độ'},
+            {'key': 'title', 'desc': 'Tên bài thi Nói'},
+            {'key': 'desc_line', 'desc': 'Mô tả yêu cầu sư phạm'},
+            {'key': 'prep_seconds', 'desc': 'Thời gian chuẩn bị (giây)'},
+            {'key': 'speak_seconds', 'desc': 'Thời gian ghi âm nói (giây)'},
+            {'key': 'extra_note_line', 'desc': 'Yêu cầu bổ sung của giáo viên'},
+        ],
+        'sample_context': {
+            'count': '6',
+            'grade': 'Khối 11',
+            'title': 'Unit 3: Cities of the Future — Speaking Test',
+            'desc_line': '- Yêu cầu: Đề nói theo nhóm chủ đề đô thị thông minh và môi trường',
+            'prep_seconds': '60',
+            'speak_seconds': '120',
+            'extra_note_line': '',
+        },
+    },
+    {
+        'code': 'english_listening_json',
+        'title': 'Prompt tạo Đề Nghe hiểu Tiếng Anh nhiều Part (csoj_listening_v1)',
+        'category': 'question_bank',
+        'description': (
+            'Hiển thị khi giáo viên tạo học liệu Bài Nghe Tiếng Anh nhiều Part. '
+            'Hỗ trợ chuyển transcript thành JSON nhiều Part (MCQ, True/False, TFNG, Điền từ, Trả lời ngắn) để nhập 1 chạm.'
+        ),
+        'template_body': DEFAULT_ENGLISH_LISTENING_JSON_TEMPLATE,
+        'variables_help': [
+            {'key': 'grade', 'desc': 'Khối lớp / Trình độ'},
+            {'key': 'title', 'desc': 'Tên đề Nghe'},
+            {'key': 'desc_line', 'desc': 'Mô tả chủ đề / bộ sách'},
+            {'key': 'part_count', 'desc': 'Số lượng Part trong đề nghe'},
+            {'key': 'max_score', 'desc': 'Tổng điểm đề nghe'},
+            {'key': 'extra_note_line', 'desc': 'Transcript hoặc yêu cầu bổ sung của GV'},
+        ],
+        'sample_context': {
+            'grade': 'Khối 12',
+            'title': 'Midterm Listening Test — Grade 12',
+            'desc_line': '- Yêu cầu: 2 Part gồm 5 câu MCQ và 5 câu điền khuyết',
+            'part_count': '2',
+            'max_score': '10',
+            'extra_note_line': '',
         },
     },
 ]

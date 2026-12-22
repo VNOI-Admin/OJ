@@ -61,6 +61,10 @@
                 <label style="font-weight:700; color:#1d4ed8;">4. Tải tệp .html hoặc gói .zip (ảnh trong .zip tự lưu lên server &amp; cập nhật link):</label>
                 {{ handler_form.package_file }}
             </div>
+        {% elif handler.code == 'english_speaking' %}
+            {% include "lms/partials/english_speaking_builder.html" %}
+        {% elif handler.code == 'english_listening' %}
+            {% include "lms/partials/english_listening_builder.html" %}
         {% else %}
             {{ handler_form.as_p() }}
         {% endif %}

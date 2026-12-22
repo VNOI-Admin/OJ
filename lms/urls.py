@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
 
 app_name = 'lms'
 
@@ -93,6 +93,17 @@ urlpatterns = [
     path('attempts/<int:attempt_id>/preview-html/', submission_review.attempt_preview_html, name='attempt_preview_html'),
     path('attempts/<int:attempt_id>/zip/<str:token>/<path:asset_path>', submission_review.attempt_preview_zip_asset, name='attempt_preview_zip_asset'),
     path('assignments/attempt/<int:attempt_id>/grade-split/', submission_review.assignment_grade_split, name='assignment_grade_split'),
+
+    # English Speaking & Multi-Part Listening APIs & Secure Audio Streams
+    path('api/speaking/<int:item_id>/draw/', english_skills.api_speaking_draw, name='api_speaking_draw'),
+    path('api/speaking/attempt/<int:attempt_id>/upload/', english_skills.api_speaking_upload, name='api_speaking_upload'),
+    path('api/speaking/attempt/<int:attempt_id>/submit/', english_skills.api_speaking_submit, name='api_speaking_submit'),
+    path('api/speaking/attempt/<int:attempt_id>/audio/', english_skills.secure_speaking_audio, name='secure_speaking_audio'),
+    path('api/listening/<int:item_id>/start/', english_skills.api_listening_start, name='api_listening_start'),
+    path('api/listening/attempt/<int:attempt_id>/play-tick/', english_skills.api_listening_play_tick, name='api_listening_play_tick'),
+    path('api/listening/attempt/<int:attempt_id>/submit/', english_skills.api_listening_submit, name='api_listening_submit'),
+    path('api/listening/<int:item_id>/audio/<str:part_id>/', english_skills.secure_listening_audio, name='secure_listening_audio'),
+    path('preview/resource/<int:resource_id>/listening-audio/<str:part_id>/', english_skills.preview_listening_audio, name='preview_listening_audio'),
 
     # Organization & Catalog Hub (Departments, Subjects, Official/Personal Topics, Tags)
     path('org-hub/', organization.organization_hub, name='organization_hub'),

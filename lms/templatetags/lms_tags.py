@@ -31,8 +31,14 @@ def lms_html_ai_prompt_template():
 @library.global_function
 def lms_html_ai_prompt_template_json():
     """Return HTML-safe JSON string literal for embedding the DB-managed HTML+JS AI prompt into <script>."""
+    return lms_ai_prompt_template_json('html_ai_resource')
+
+
+@library.global_function
+def lms_ai_prompt_template_json(code):
+    """Return HTML-safe JSON string literal for embedding any DB-managed AI prompt into <script>."""
     from lms.services.ai_prompts import get_prompt_template_body
-    raw = json.dumps(get_prompt_template_body('html_ai_resource'), ensure_ascii=False)
+    raw = json.dumps(get_prompt_template_body(code), ensure_ascii=False)
     safe = raw.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     return mark_safe(safe)
 

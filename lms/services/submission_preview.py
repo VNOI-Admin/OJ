@@ -316,7 +316,27 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
         'text_is_html': bool(text_answer and _HTML_SNIPPET_RE.search(text_answer)),
         'link_url': link_url,
         'link_embed_url': _build_embed_url(link_url),
+        'audio_url': '',
+        'speaking_prompt': None,
+        'speaking_duration_sec': 0,
     }
+
+    # Special case: English Speaking audio recording submission
+    audio_rel = (answers.get('audio_path') or '').strip()
+    if audio_rel:
+        try:
+            audio_abs = safe_resolve_private_path(audio_rel)
+        except ValidationError:
+            audio_abs = ''
+        if audio_abs and os.path.isfile(audio_abs):
+            info['mode'] = 'audio_speaking'
+            info['has_file'] = True
+            info['audio_url'] = reverse('lms:secure_speaking_audio', args=[attempt.id])
+            info['download_url'] = ''  # Never expose raw download button for Speaking recordings
+            info['speaking_prompt'] = (attempt.attempt_snapshot or {}).get('drawn_prompt')
+            info['speaking_duration_sec'] = int(answers.get('duration_sec') or 0)
+            info['display_filename'] = f'Bài ghi âm nói ({info["speaking_duration_sec"]}s)'
+            return info
 
     if rel_path:
         try:

@@ -3,7 +3,9 @@
 <div class="lms-submission-review-root" id="lms-review-root-{{ pv['attempt_id'] }}">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            {% if pv['mode'] == 'pdf' %}
+            {% if pv['mode'] == 'audio_speaking' %}
+                <span class="lms-badge lms-badge-danger"><i class="fa fa-microphone"></i> Bài thi Nói Tiếng Anh</span>
+            {% elif pv['mode'] == 'pdf' %}
                 <span class="lms-badge lms-badge-info"><i class="fa fa-file-pdf-o"></i> PDF</span>
             {% elif pv['mode'] == 'office_pdf' %}
                 <span class="lms-badge lms-badge-info"><i class="fa fa-file-word-o"></i> Word / PPTX → Xem trực tiếp</span>
@@ -55,8 +57,91 @@
         </div>
     {% endif %}
 
+    {# === 0. English Speaking Recording + Drawn Prompt Card === #}
+    {% if pv['mode'] == 'audio_speaking' and pv['audio_url'] %}
+        {% if pv['speaking_prompt'] %}
+            <div class="lms-card lms-card-subtle" style="border-left:4px solid #e11d48; margin-bottom:12px;">
+                <div class="lms-muted" style="font-size:0.84em; font-weight:600; margin-bottom:4px;">
+                    <i class="fa fa-ticket"></i> Phiếu đề học sinh đã bốc thăm:
+                </div>
+                <h4 style="margin:0 0 6px 0;">{{ pv['speaking_prompt']['title'] }}</h4>
+                <div style="white-space:pre-line; font-size:0.96em; margin-bottom:8px;">{{ pv['speaking_prompt']['body'] }}</div>
+                {% if pv['speaking_prompt'].get('cue_points') %}
+                    <ul style="margin:0 0 0 18px; padding:0; font-size:0.9em;">
+                        {% for cp in pv['speaking_prompt']['cue_points'] %}<li>{{ cp }}</li>{% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        {% endif %}
+        <div class="lms-custom-audio" oncontextmenu="return false;" style="padding:14px; border:1px solid var(--lms-border); border-radius:10px; background:var(--lms-surface);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <strong><i class="fa fa-volume-up" style="color:#e11d48;"></i> Bản ghi âm bài nói của học sinh</strong>
+                <div style="display:flex; gap:4px; align-items:center;">
+                    <span class="lms-muted" style="font-size:0.82em;">Tốc độ:</span>
+                    {% for spd in ['0.75', '1', '1.25', '1.5'] %}
+                        <button type="button" class="lms-btn lms-btn-sm {% if spd == '1' %}lms-btn-primary{% endif %} js-rv-spd-{{ pv['attempt_id'] }}"
+                                onclick="lmsSetReviewAudioSpeed('{{ pv['attempt_id'] }}', {{ spd }}, this)">{{ spd }}x</button>
+                    {% endfor %}
+                </div>
+            </div>
+            <audio id="rv-spk-audio-{{ pv['attempt_id'] }}" src="{{ pv['audio_url'] }}" preload="metadata" controlsList="nodownload" style="display:none;"></audio>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <button type="button" class="lms-btn lms-btn-primary" id="rv-spk-play-{{ pv['attempt_id'] }}"
+                        onclick="lmsToggleReviewAudio('{{ pv['attempt_id'] }}')">
+                    <i class="fa fa-play"></i> Nghe bài nói
+                </button>
+                <input type="range" id="rv-spk-seek-{{ pv['attempt_id'] }}" min="0" max="100" value="0" step="0.1" style="flex:1; cursor:pointer;">
+                <span id="rv-spk-time-{{ pv['attempt_id'] }}" style="font-family:monospace; font-size:0.9em; white-space:nowrap;">00:00 / 00:00</span>
+            </div>
+        </div>
+        <script>
+        (function () {
+            var id = "{{ pv['attempt_id'] }}";
+            var au = document.getElementById('rv-spk-audio-' + id);
+            var btn = document.getElementById('rv-spk-play-' + id);
+            var seek = document.getElementById('rv-spk-seek-' + id);
+            var tm = document.getElementById('rv-spk-time-' + id);
+            if (!au) return;
+            function fmt(s) {
+                s = Math.max(0, Math.floor(s || 0));
+                return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+            }
+            au.addEventListener('timeupdate', function () {
+                var dur = isFinite(au.duration) ? au.duration : 0;
+                if (dur > 0 && seek) seek.value = ((au.currentTime / dur) * 100).toFixed(1);
+                if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(dur);
+            });
+            au.addEventListener('loadedmetadata', function () {
+                if (tm) tm.textContent = '00:00 / ' + fmt(isFinite(au.duration) ? au.duration : 0);
+            });
+            au.addEventListener('ended', function () {
+                if (btn) btn.innerHTML = '<i class="fa fa-play"></i> Nghe lại';
+            });
+            if (seek) {
+                seek.addEventListener('input', function () {
+                    if (isFinite(au.duration) && au.duration > 0) {
+                        au.currentTime = (parseFloat(seek.value) / 100) * au.duration;
+                    }
+                });
+            }
+            window.lmsToggleReviewAudio = function (aid) {
+                var a = document.getElementById('rv-spk-audio-' + aid);
+                var b = document.getElementById('rv-spk-play-' + aid);
+                if (!a) return;
+                if (a.paused) { a.play(); if (b) b.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }
+                else { a.pause(); if (b) b.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; }
+            };
+            window.lmsSetReviewAudioSpeed = function (aid, rate, el) {
+                var a = document.getElementById('rv-spk-audio-' + aid);
+                if (a) a.playbackRate = rate;
+                document.querySelectorAll('.js-rv-spd-' + aid).forEach(function (x) { x.classList.remove('lms-btn-primary'); });
+                if (el) el.classList.add('lms-btn-primary');
+            };
+        })();
+        </script>
+
     {# === 1. PDF or Office (Word / PPTX -> LibreOffice PDF) Viewer via local PDF.js === #}
-    {% if pv['mode'] in ('pdf', 'office_pdf') and pv['pdf_url'] %}
+    {% elif pv['mode'] in ('pdf', 'office_pdf') and pv['pdf_url'] %}
         <div class="lms-review-pdf-bar">
             <div style="display:flex; gap:4px; align-items:center;">
                 <button type="button" class="lms-btn lms-btn-sm" id="rv-pdf-prev-{{ pv['attempt_id'] }}"><i class="fa fa-chevron-left"></i></button>

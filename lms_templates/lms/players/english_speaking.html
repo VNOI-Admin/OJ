@@ -1,0 +1,636 @@
+{% extends "lms/players/base_shell.html" %}
+
+{% block shell_content %}
+    {% if not is_staff_view %}
+        <div style="display:none;">{% csrf_token %}</div>
+
+        {# Optional Rubric Preview before Speaking Exam #}
+        {% if rubric_matrix and rubric_matrix['rows'] %}
+            <div class="lms-card">
+                <details>
+                    <summary style="cursor:pointer; font-weight:700;">
+                        <i class="fa fa-th"></i> Tiêu chí chấm điểm Nói (Rubric: {{ rubric_matrix['rubric'].title }}) — {{ rubric_matrix['total_max'] }}đ
+                    </summary>
+                    <div class="lms-rubric-matrix-wrap">
+                        <table class="lms-rubric-matrix lms-rm-responsive">
+                            <thead>
+                                <tr>
+                                    <th class="lms-rm-crit-col">Tiêu chí</th>
+                                    {% for col in rubric_matrix['columns'] %}
+                                        <th>{{ col.label }}<br><span class="lms-rm-col-pct">{{ col.pct }}%</span></th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rubric_matrix['rows'] %}
+                                    <tr>
+                                        <td class="lms-rm-crit-cell"><strong>{{ loop.index }}. {{ row['criterion'].title }}</strong> ({{ row['criterion'].max_points }}đ)</td>
+                                        {% for lv in row['levels'] %}
+                                            <td class="lms-rm-cell">
+                                                <div class="lms-rm-cell-head"><span class="lms-rm-mobile-lbl">{{ lv.label }}</span><span class="lms-rm-pts-pill">{{ lv.points }}đ</span></div>
+                                                <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                            </td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
+        {% endif %}
+
+        {# === MAIN FULLSCREEN-CAPABLE SPEAKING EXAM STAGE === #}
+        <div id="lms-spk-stage" class="lms-spk-stage" oncontextmenu="return false;">
+            <div class="lms-spk-inner">
+                {# STEP 1: DEVICE SETUP, MIC CHECK & TEST RECORDING #}
+                <div id="spk-step-setup">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> Bước 1: Chuẩn bị máy &amp; Kiểm tra Micro</h3>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> Chuẩn bị: {{ item_config.prep_seconds or 60 }}s</span>
+                            <span class="lms-badge lms-badge-danger"><i class="fa fa-circle"></i> Ghi âm nói: {{ item_config.speak_seconds or 120 }}s</span>
+                            <span class="lms-badge"><i class="fa fa-ticket"></i> {{ prompts|length }} phiếu đề</span>
+                        </div>
+                    </div>
+
+                    <div class="lms-grid-2">
+                        <div class="lms-card lms-card-subtle" style="margin:0;">
+                            <h4 style="margin-top:0;">1. Kiểm tra Micro &amp; Mức âm lượng</h4>
+                            <p class="lms-muted" style="font-size:0.88em;">Nhấn nút dưới để cấp quyền micro, sau đó nói thử 1 câu tiếng Anh và kiểm tra thanh âm lượng nhảy xanh.</p>
+                            <button type="button" id="spk-btn-mic" class="lms-btn lms-btn-primary">
+                                <i class="fa fa-microphone"></i> Bật Micro &amp; Kiểm tra
+                            </button>
+                            <div id="spk-mic-status" class="lms-muted" style="margin-top:8px; font-size:0.88em;">Chưa kết nối Micro.</div>
+                            <div class="lms-spk-vu-track"><div id="spk-vu-setup" class="lms-spk-vu-fill"></div></div>
+                        </div>
+
+                        <div class="lms-card lms-card-subtle" style="margin:0;">
+                            <h4 style="margin-top:0;">2. Ghi âm thử &amp; Nghe lại (tối đa 10s)</h4>
+                            <p class="lms-muted" style="font-size:0.88em;">Thử ghi âm ngắn và nghe lại để chắc chắn âm thanh rõ ràng trước khi vào thi Toàn màn hình.</p>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                                <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled>
+                                    <i class="fa fa-circle"></i> Ghi âm thử
+                                </button>
+                                <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;">
+                                    <i class="fa fa-play"></i> Nghe lại bản thử
+                                </button>
+                            </div>
+                            <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
+                            <audio id="spk-test-audio" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:16px; text-align:center; padding:14px; border:2px dashed #fda4af; border-radius:10px; background:#fff1f2;">
+                        <div style="font-size:0.92em; color:#881337; margin-bottom:10px;">
+                            <i class="fa fa-expand"></i> Khi bấm <strong>Bắt đầu</strong>, màn hình sẽ tự động chuyển sang <strong>Toàn màn hình (Fullscreen)</strong> để bốc thăm đề, đếm ngược chuẩn bị và ghi âm bài nói.
+                        </div>
+                        <button type="button" id="spk-btn-start-exam" class="lms-btn lms-btn-danger" disabled style="font-size:1.1em; padding:11px 26px !important;">
+                            <i class="fa fa-play-circle"></i> Bắt đầu thi Nói (Toàn màn hình)
+                        </button>
+                    </div>
+                </div>
+
+                {# STEP 2: TOPIC DRAW #}
+                <div id="spk-step-draw" style="display:none; text-align:center; padding:24px 10px;">
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bốc thăm phiếu đề nói</span>
+                    <h2 style="font-size:clamp(1.6rem, 3.5vw, 2.3rem); margin:8px 0 14px 0;">Nhấn nút bên dưới để bốc thăm đề bài của bạn</h2>
+                    <div id="spk-draw-spinner" style="font-size:1.4em; font-weight:700; min-height:48px; margin-bottom:18px; color:#38bdf8;">
+                        Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...
+                    </div>
+                    <button type="button" id="spk-btn-draw" class="lms-btn lms-btn-primary" style="font-size:1.2em; padding:14px 32px !important;">
+                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY
+                    </button>
+                </div>
+
+                {# STEP 3 & 4: PREPARATION COUNTDOWN -> RECORDING COUNTDOWN (GIANT CENTERED TIMER + PROGRESS BAR) #}
+                <div id="spk-step-active" style="display:none; text-align:center;">
+                    <div id="spk-phase-pill" class="lms-spk-phase-pill lms-spk-phase-prep">
+                        <i class="fa fa-hourglass-half"></i> THỜI GIAN CHUẨN BỊ
+                    </div>
+
+                    <div id="spk-timer-text" class="lms-spk-timer-display lms-spk-timer-ok">01:00</div>
+
+                    <div class="lms-spk-progress-track">
+                        <div id="spk-progress-fill" class="lms-spk-progress-fill"></div>
+                    </div>
+
+                    <div id="spk-live-rec-bar" style="display:none; max-width:540px; margin:0 auto 14px auto;">
+                        <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:6px; font-weight:700; color:#f87171;">
+                            <span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI CỦA BẠN — Hãy nói to, rõ ràng!
+                        </div>
+                        <div class="lms-spk-vu-track"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
+                    </div>
+
+                    <div class="lms-spk-prompt-card">
+                        <h2 id="spk-prompt-title"></h2>
+                        <div id="spk-prompt-body" class="lms-spk-prompt-body"></div>
+                        <ul id="spk-prompt-cues" style="margin:12px 0 0 22px; font-size:1.05em; line-height:1.55;"></ul>
+                        <div id="spk-prompt-vocab" style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;"></div>
+                    </div>
+
+                    <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+                        <button type="button" id="spk-btn-start-rec-now" class="lms-btn lms-btn-danger" style="font-size:1.08em; padding:11px 24px !important; display:none;">
+                            <i class="fa fa-microphone"></i> Bắt đầu ghi âm ngay
+                        </button>
+                        <button type="button" id="spk-btn-stop-rec" class="lms-btn lms-btn-warning" style="font-size:1.08em; padding:11px 24px !important; display:none;">
+                            <i class="fa fa-stop-circle"></i> Dừng ghi âm &amp; Chuyển sang nghe lại
+                        </button>
+                    </div>
+                </div>
+
+                {# STEP 5: ANTI-DOWNLOAD PLAYBACK & SUBMIT #}
+                <div id="spk-step-review" style="display:none; text-align:center;">
+                    <span class="lms-spk-phase-pill lms-spk-phase-rev"><i class="fa fa-headphones"></i> Hoàn tất ghi âm — Nghe lại &amp; Nộp bài</span>
+                    <div id="spk-upload-msg" style="margin-bottom:14px; font-weight:600; font-size:1.05em;">Đang lưu bản ghi âm an toàn lên máy chủ...</div>
+
+                    <div id="spk-playback-box" style="display:none; max-width:680px; margin:0 auto 18px auto; padding:18px; border-radius:12px; border:1px solid #334155; background:#1e293b; color:#f8fafc;" oncontextmenu="return false;">
+                        <div style="margin-bottom:10px; font-size:0.95em; color:#94a3b8;">
+                            <i class="fa fa-lock"></i> Bạn có thể nghe lại bài ghi âm của mình tại đây (hệ thống đã khóa chức năng tải xuống để đảm bảo bảo mật kỳ thi).
+                        </div>
+                        <audio id="spk-final-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary">
+                                <i class="fa fa-play"></i> Nghe lại bài ghi âm
+                            </button>
+                            <div style="flex:1; height:10px; background:#334155; border-radius:999px; overflow:hidden;">
+                                <div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8; transition:width 0.1s linear;"></div>
+                            </div>
+                            <span id="spk-final-time" style="font-family:monospace; font-size:0.98em;">00:00 / 00:00</span>
+                        </div>
+                    </div>
+
+                    <button type="button" id="spk-btn-submit-final" class="lms-btn lms-btn-success" disabled style="font-size:1.18em; padding:13px 34px !important;">
+                        <i class="fa fa-paper-plane"></i> NỘP BÀI &amp; KẾT THÚC
+                    </button>
+                </div>
+
+                {# STEP 6: DONE #}
+                <div id="spk-step-done" style="display:none; text-align:center; padding:24px 10px;">
+                    <div style="font-size:3rem; color:#22c55e; margin-bottom:8px;"><i class="fa fa-check-circle"></i></div>
+                    <h2 style="margin:0 0 8px 0;">Đã nộp bài thi Nói thành công!</h2>
+                    <p class="lms-muted" id="spk-done-msg">Bài ghi âm của bạn đã được lưu an toàn và chuyển tới giáo viên chấm điểm.</p>
+                    <a href="{{ url('lms:course_item_play', course_item.id) if course_item.id else '#' }}" class="lms-btn lms-btn-primary" style="margin-top:10px;">
+                        Xem lịch sử bài nộp
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        {# Student's Past Submitted Speaking Attempts (No Download!) #}
+        {% if submitted_attempts %}
+            <div class="lms-card" style="margin-top:14px;">
+                <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử bài thi Nói đã nộp</h4>
+                <table class="lms-table">
+                    <thead><tr><th>Lần</th><th>Phiếu đề đã bốc</th><th>Thời lượng</th><th>Điểm</th><th>Nhận xét GV</th></tr></thead>
+                    <tbody>
+                        {% for att in submitted_attempts %}
+                            {% set dp = (att.attempt_snapshot or {}).get('drawn_prompt') %}
+                            <tr>
+                                <td>#{{ att.attempt_number }}</td>
+                                <td><strong>{{ dp.title if dp else 'Bài nói' }}</strong></td>
+                                <td>{{ (att.answers or {}).get('duration_sec', 0) }} giây</td>
+                                <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ GV chấm</span>{% endif %}</td>
+                                <td>{{ att.result_detail.teacher_feedback if att.result_detail else '' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        <script type="application/json" id="lms-speaking-cfg">{{ speaking_cfg_json|safe }}</script>
+        <script>
+        (function () {
+            var cfgEl = document.getElementById('lms-speaking-cfg');
+            if (!cfgEl) return;
+            var cfg = JSON.parse(cfgEl.textContent || '{}');
+            var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+            var stage = document.getElementById('lms-spk-stage');
+
+            var mediaStream = null, audioCtx = null, analyser = null, vuRaf = null;
+            var testRecorder = null, testChunks = [], testBlobUrl = '';
+            var mainRecorder = null, mainChunks = [], recStartMs = 0, recDurationSec = 0;
+            var currentAttemptId = cfg.existing_attempt ? cfg.existing_attempt.id : null;
+            var currentPrompt = cfg.existing_attempt ? cfg.existing_attempt.drawn_prompt : null;
+            var countdownTimer = null;
+
+            function showStep(id) {
+                ['spk-step-setup', 'spk-step-draw', 'spk-step-active', 'spk-step-review', 'spk-step-done'].forEach(function (k) {
+                    var el = document.getElementById(k);
+                    if (el) el.style.display = (k === id) ? 'block' : 'none';
+                });
+            }
+            function fmtTime(sec) {
+                sec = Math.max(0, Math.ceil(sec || 0));
+                return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+            }
+            function beep(freq, ms) {
+                try {
+                    var c = new (window.AudioContext || window.webkitAudioContext)();
+                    var o = c.createOscillator(), g = c.createGain();
+                    o.type = 'sine'; o.frequency.value = freq || 880;
+                    g.gain.value = 0.08;
+                    o.connect(g); g.connect(c.destination);
+                    o.start();
+                    setTimeout(function () { o.stop(); c.close(); }, ms || 140);
+                } catch (e) {}
+            }
+            function pickMimeType() {
+                if (!window.MediaRecorder) return '';
+                var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+                for (var i = 0; i < cands.length; i++) {
+                    if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+                }
+                return '';
+            }
+            function startVuMeter(targetId) {
+                if (!mediaStream) return;
+                try {
+                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    var src = audioCtx.createMediaStreamSource(mediaStream);
+                    analyser = audioCtx.createAnalyser();
+                    analyser.fftSize = 256;
+                    src.connect(analyser);
+                    var data = new Uint8Array(analyser.frequencyBinCount);
+                    if (vuRaf) cancelAnimationFrame(vuRaf);
+                    function tick() {
+                        analyser.getByteTimeDomainData(data);
+                        var sum = 0;
+                        for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
+                        var pct = Math.min(100, Math.round(Math.sqrt(sum / data.length) * 320));
+                        var bar = document.getElementById(targetId);
+                        if (bar) bar.style.width = pct + '%';
+                        vuRaf = requestAnimationFrame(tick);
+                    }
+                    tick();
+                } catch (e) {}
+            }
+
+            // 1. Enable Mic
+            document.getElementById('spk-btn-mic').addEventListener('click', function () {
+                var st = document.getElementById('spk-mic-status');
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    st.innerHTML = '<span style="color:#dc2626;">Trình duyệt không hỗ trợ ghi âm (hoặc cần kết nối HTTPS).</span>';
+                    return;
+                }
+                navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+                    mediaStream = stream;
+                    st.innerHTML = '<span style="color:#059669; font-weight:700;"><i class="fa fa-check-circle"></i> Micro đã sẵn sàng! Hãy nói thử để kiểm tra thanh âm lượng.</span>';
+                    document.getElementById('spk-btn-test-rec').disabled = false;
+                    document.getElementById('spk-btn-start-exam').disabled = false;
+                    startVuMeter('spk-vu-setup');
+                }).catch(function (err) {
+                    st.innerHTML = '<span style="color:#dc2626;">Không thể mở Micro: ' + err.message + '. Hãy cấp quyền Micro trên trình duyệt.</span>';
+                });
+            });
+
+            // 2. Test Recording (max 10s, playback without download)
+            var testRecBtn = document.getElementById('spk-btn-test-rec');
+            var testPlayBtn = document.getElementById('spk-btn-test-play');
+            var testAudio = document.getElementById('spk-test-audio');
+            var testTimer = null;
+            testRecBtn.addEventListener('click', function () {
+                if (testRecorder && testRecorder.state === 'recording') {
+                    testRecorder.stop();
+                    return;
+                }
+                if (!mediaStream) return;
+                testChunks = [];
+                var mt = pickMimeType();
+                testRecorder = mt ? new MediaRecorder(mediaStream, { mimeType: mt }) : new MediaRecorder(mediaStream);
+                testRecorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) testChunks.push(e.data); };
+                testRecorder.onstop = function () {
+                    clearTimeout(testTimer);
+                    var blob = new Blob(testChunks, { type: testRecorder.mimeType || 'audio/webm' });
+                    if (testBlobUrl) URL.revokeObjectURL(testBlobUrl);
+                    testBlobUrl = URL.createObjectURL(blob);
+                    testAudio.src = testBlobUrl;
+                    testRecBtn.innerHTML = '<i class="fa fa-circle"></i> Ghi âm thử lại';
+                    testPlayBtn.style.display = 'inline-flex';
+                    testPlayBtn.disabled = false;
+                    document.getElementById('spk-test-status').textContent = 'Đã ghi thử xong! Bấm "Nghe lại bản thử" để kiểm tra loa & micro.';
+                };
+                testRecorder.start();
+                testRecBtn.innerHTML = '<i class="fa fa-stop"></i> Dừng ghi thử';
+                document.getElementById('spk-test-status').textContent = 'Đang ghi âm thử (tự dừng sau 10 giây)...';
+                testTimer = setTimeout(function () { if (testRecorder && testRecorder.state === 'recording') testRecorder.stop(); }, 10000);
+            });
+            testPlayBtn.addEventListener('click', function () {
+                if (testAudio.paused) { testAudio.play(); testPlayBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }
+                else { testAudio.pause(); testPlayBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; }
+            });
+            testAudio.addEventListener('ended', function () { testPlayBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; });
+
+            // 3. Enter Fullscreen & Begin Exam
+            document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
+                if (testBlobUrl) { URL.revokeObjectURL(testBlobUrl); testBlobUrl = ''; }
+                if (stage && stage.requestFullscreen) {
+                    stage.requestFullscreen().catch(function () {});
+                }
+                stage.classList.add('is-fs');
+                if (currentPrompt && cfg.existing_attempt && cfg.existing_attempt.has_audio) {
+                    // Resume directly at playback/submit step if audio already uploaded
+                    showStep('spk-step-review');
+                    setupFinalPlayback('/lms/api/speaking/attempt/' + currentAttemptId + '/audio/');
+                    return;
+                }
+                if (currentPrompt) {
+                    beginPrepPhase(currentPrompt, cfg.prep_seconds, cfg.speak_seconds);
+                } else {
+                    showStep('spk-step-draw');
+                }
+            });
+
+            // 4. Draw Topic Card (Server-locked)
+            document.getElementById('spk-btn-draw').addEventListener('click', function () {
+                var btn = this;
+                btn.disabled = true;
+                var sp = document.getElementById('spk-draw-spinner');
+                var ticks = 0;
+                var anim = setInterval(function () {
+                    ticks++;
+                    sp.textContent = 'Đang xáo phiếu bốc thăm #' + ((ticks % Math.max(1, cfg.prompt_count)) + 1) + '...';
+                }, 90);
+
+                function finishDraw(promptObj, prepSec, speakSec) {
+                    setTimeout(function () {
+                        clearInterval(anim);
+                        currentPrompt = promptObj;
+                        beep(660, 150);
+                        beginPrepPhase(promptObj, prepSec, speakSec);
+                    }, 900);
+                }
+
+                if (cfg.preview_mode || !cfg.item_id) {
+                    var pool = cfg.preview_prompts || [];
+                    var picked = pool.length ? pool[Math.floor(Math.random() * pool.length)] : { title: 'Sample Topic', body: 'Talk about your favorite subject.', cue_points: [] };
+                    finishDraw(picked, cfg.prep_seconds, cfg.speak_seconds);
+                    return;
+                }
+
+                fetch('/lms/api/speaking/' + cfg.item_id + '/draw/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrf }
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (!data.ok) {
+                        clearInterval(anim);
+                        btn.disabled = false;
+                        sp.textContent = 'Lỗi: ' + (data.error || 'Không thể bốc thăm.');
+                        return;
+                    }
+                    currentAttemptId = data.attempt_id;
+                    finishDraw(data.drawn_prompt, data.prep_seconds, data.speak_seconds);
+                }).catch(function () {
+                    clearInterval(anim);
+                    btn.disabled = false;
+                    sp.textContent = 'Lỗi kết nối máy chủ khi bốc thăm.';
+                });
+            });
+
+            function renderPromptCard(p) {
+                document.getElementById('spk-prompt-title').textContent = (p && p.title) || 'Phiếu đề Speaking';
+                document.getElementById('spk-prompt-body').textContent = (p && p.body) || '';
+                var cuesEl = document.getElementById('spk-prompt-cues');
+                cuesEl.innerHTML = '';
+                ((p && p.cue_points) || []).forEach(function (c) {
+                    var li = document.createElement('li'); li.textContent = c; cuesEl.appendChild(li);
+                });
+                var vocEl = document.getElementById('spk-prompt-vocab');
+                vocEl.innerHTML = '';
+                ((p && p.sample_vocab) || []).forEach(function (v) {
+                    var sp = document.createElement('span'); sp.className = 'lms-badge lms-badge-info'; sp.textContent = v; vocEl.appendChild(sp);
+                });
+            }
+
+            function runGiantCountdown(totalSec, warnSec, onDone) {
+                clearInterval(countdownTimer);
+                var startMs = Date.now();
+                var timerEl = document.getElementById('spk-timer-text');
+                var barEl = document.getElementById('spk-progress-fill');
+                var lastSec = totalSec;
+
+                function update() {
+                    var elapsed = (Date.now() - startMs) / 1000;
+                    var rem = Math.max(0, totalSec - elapsed);
+                    var pct = totalSec > 0 ? Math.max(0, (rem / totalSec) * 100) : 0;
+                    var remInt = Math.ceil(rem);
+                    timerEl.textContent = fmtTime(remInt);
+                    barEl.style.width = pct.toFixed(1) + '%';
+
+                    timerEl.classList.remove('lms-spk-timer-ok', 'lms-spk-timer-mid', 'lms-spk-timer-warn');
+                    barEl.classList.remove('mid', 'warn');
+                    if (rem <= warnSec) {
+                        timerEl.classList.add('lms-spk-timer-warn');
+                        barEl.classList.add('warn');
+                        if (remInt !== lastSec && remInt <= 3 && remInt > 0) beep(1040, 90);
+                    } else if (pct <= 35) {
+                        timerEl.classList.add('lms-spk-timer-mid');
+                        barEl.classList.add('mid');
+                    } else {
+                        timerEl.classList.add('lms-spk-timer-ok');
+                    }
+                    lastSec = remInt;
+                    if (rem <= 0) {
+                        clearInterval(countdownTimer);
+                        onDone();
+                    }
+                }
+                update();
+                countdownTimer = setInterval(update, 200);
+            }
+
+            function beginPrepPhase(promptObj, prepSec, speakSec) {
+                renderPromptCard(promptObj);
+                showStep('spk-step-active');
+                var pill = document.getElementById('spk-phase-pill');
+                pill.className = 'lms-spk-phase-pill lms-spk-phase-prep';
+                pill.innerHTML = '<i class="fa fa-hourglass-half"></i> THỜI GIAN CHUẨN BỊ DÀN Ý';
+                document.getElementById('spk-live-rec-bar').style.display = 'none';
+                document.getElementById('spk-btn-stop-rec').style.display = 'none';
+                var earlyBtn = document.getElementById('spk-btn-start-rec-now');
+                earlyBtn.style.display = cfg.allow_early_start ? 'inline-flex' : 'none';
+                earlyBtn.onclick = function () {
+                    clearInterval(countdownTimer);
+                    beginRecordingPhase(speakSec);
+                };
+                runGiantCountdown(prepSec, Math.min(cfg.warn_seconds || 15, prepSec), function () {
+                    beginRecordingPhase(speakSec);
+                });
+            }
+
+            function beginRecordingPhase(speakSec) {
+                beep(920, 260);
+                var pill = document.getElementById('spk-phase-pill');
+                pill.className = 'lms-spk-phase-pill lms-spk-phase-rec';
+                pill.innerHTML = '<span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI';
+                document.getElementById('spk-btn-start-rec-now').style.display = 'none';
+                document.getElementById('spk-live-rec-bar').style.display = 'block';
+                var stopBtn = document.getElementById('spk-btn-stop-rec');
+                stopBtn.style.display = 'inline-flex';
+                startVuMeter('spk-vu-live');
+
+                mainChunks = [];
+                recStartMs = Date.now();
+                var mt = pickMimeType();
+                mainRecorder = mt ? new MediaRecorder(mediaStream, { mimeType: mt }) : new MediaRecorder(mediaStream);
+                mainRecorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) mainChunks.push(e.data); };
+                mainRecorder.onstop = function () {
+                    recDurationSec = Math.max(1, Math.round((Date.now() - recStartMs) / 1000));
+                    var blob = new Blob(mainChunks, { type: mainRecorder.mimeType || 'audio/webm' });
+                    handleRecordingFinished(blob, recDurationSec);
+                };
+                mainRecorder.start(1000);
+
+                function finishRec() {
+                    clearInterval(countdownTimer);
+                    stopBtn.disabled = true;
+                    beep(520, 260);
+                    if (mainRecorder && mainRecorder.state === 'recording') mainRecorder.stop();
+                }
+                stopBtn.disabled = false;
+                stopBtn.onclick = finishRec;
+
+                runGiantCountdown(speakSec, Math.min(cfg.warn_seconds || 15, speakSec), finishRec);
+            }
+
+            function setupFinalPlayback(audioSrc) {
+                var upMsg = document.getElementById('spk-upload-msg');
+                var submitBtn = document.getElementById('spk-btn-submit-final');
+                upMsg.innerHTML = '<span style="color:#4ade80;"><i class="fa fa-check-circle"></i> Đã lưu bản ghi âm an toàn!</span>';
+                submitBtn.disabled = false;
+
+                if (!cfg.allow_playback) return;
+                var box = document.getElementById('spk-playback-box');
+                var au = document.getElementById('spk-final-audio');
+                var playBtn = document.getElementById('spk-btn-final-play');
+                var prog = document.getElementById('spk-final-prog');
+                var tm = document.getElementById('spk-final-time');
+                box.style.display = 'block';
+                au.src = audioSrc;
+
+                au.ontimeupdate = function () {
+                    var dur = isFinite(au.duration) ? au.duration : recDurationSec;
+                    if (dur > 0) prog.style.width = Math.min(100, (au.currentTime / dur) * 100).toFixed(1) + '%';
+                    tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(dur);
+                };
+                au.onended = function () { playBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+                playBtn.onclick = function () {
+                    if (au.paused) { au.play(); playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; }
+                    else { au.pause(); playBtn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; }
+                };
+            }
+
+            function handleRecordingFinished(blob, durSec) {
+                showStep('spk-step-review');
+                if (cfg.preview_mode || !currentAttemptId) {
+                    var tmpUrl = URL.createObjectURL(blob);
+                    setupFinalPlayback(tmpUrl);
+                    return;
+                }
+                var fd = new FormData();
+                var ext = (blob.type || '').indexOf('mp4') >= 0 ? 'm4a' : ((blob.type || '').indexOf('ogg') >= 0 ? 'ogg' : 'webm');
+                fd.append('audio', blob, 'speaking_' + currentAttemptId + '.' + ext);
+                fd.append('duration_sec', String(durSec));
+                fetch('/lms/api/speaking/attempt/' + currentAttemptId + '/upload/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrf },
+                    body: fd
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (data.ok) {
+                        setupFinalPlayback(data.audio_url);
+                    } else {
+                        document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#f87171;">Lỗi tải ghi âm: ' + (data.error || '') + '</span>';
+                    }
+                }).catch(function () {
+                    document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#f87171;">Lỗi mạng khi lưu bản ghi âm.</span>';
+                });
+            }
+
+            // 6. Final Submit & Exit Fullscreen
+            document.getElementById('spk-btn-submit-final').addEventListener('click', function () {
+                var btn = this;
+                btn.disabled = true;
+                var au = document.getElementById('spk-final-audio');
+                if (au) { au.pause(); au.removeAttribute('src'); }
+                if (mediaStream) mediaStream.getTracks().forEach(function (t) { t.stop(); });
+
+                function finishUi(msg) {
+                    stage.classList.remove('is-fs');
+                    if (document.fullscreenElement && document.exitFullscreen) {
+                        document.exitFullscreen().catch(function () {});
+                    }
+                    if (msg) document.getElementById('spk-done-msg').textContent = msg;
+                    showStep('spk-step-done');
+                }
+
+                if (cfg.preview_mode || !currentAttemptId) {
+                    finishUi('Chế độ xem thử của giáo viên: Hoàn tất quy trình thi Nói (không ghi dữ liệu vào DB).');
+                    return;
+                }
+                fetch('/lms/api/speaking/attempt/' + currentAttemptId + '/submit/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrf }
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (data.ok) finishUi(data.message);
+                    else { btn.disabled = false; alert(data.error || 'Không thể nộp bài.'); }
+                }).catch(function () { btn.disabled = false; alert('Lỗi kết nối khi nộp bài.'); });
+            });
+        })();
+        </script>
+    {% else %}
+        {# === TEACHER VIEW: PROMPT POOL SUMMARY + SUBMISSIONS TABLE WITH 2-PANE SPLIT GRADER === #}
+        <div class="lms-card lms-card-subtle">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <h4 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> Cấu hình Bài thi Nói ({{ prompts|length }} phiếu bốc thăm)</h4>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="lms-badge lms-badge-info">Chuẩn bị: {{ item_config.prep_seconds or 60 }}s</span>
+                    <span class="lms-badge lms-badge-danger">Nói: {{ item_config.speak_seconds or 120 }}s</span>
+                    <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                        <i class="fa fa-th"></i> Gắn Rubric chấm Nói
+                    </a>
+                </div>
+            </div>
+            <details>
+                <summary class="lms-btn lms-btn-sm">Xem danh sách {{ prompts|length }} phiếu đề bốc thăm</summary>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-top:10px;">
+                    {% for p in prompts %}
+                        <div style="border:1px solid var(--lms-border); border-radius:8px; padding:10px; background:var(--lms-bg);">
+                            <strong>{{ loop.index }}. {{ p.title }}</strong>
+                            <div style="font-size:0.88em; margin-top:4px; white-space:pre-line;">{{ p.body }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </details>
+        </div>
+
+        <h4>Danh sách bài ghi âm của học sinh ({{ all_submissions|length }})</h4>
+        {% if all_submissions %}
+            <table class="lms-table">
+                <thead><tr><th>Học sinh</th><th>Phiếu đề đã bốc</th><th>Thời lượng</th><th>Điểm</th><th>Chấm điểm</th></tr></thead>
+                <tbody>
+                    {% for sub in all_submissions %}
+                        {% set dp = (sub.attempt_snapshot or {}).get('drawn_prompt') %}
+                        <tr>
+                            <td>
+                                <strong>{{ sub.profile.user.username }}</strong>
+                                <div class="lms-muted">{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
+                            </td>
+                            <td>{{ dp.title if dp else '—' }}</td>
+                            <td>{{ (sub.answers or {}).get('duration_sec', 0) }} giây</td>
+                            <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}</td>
+                            <td>
+                                <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                    <i class="fa fa-columns"></i> Nghe &amp; Chấm 2 khung
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="lms-muted">Chưa có học sinh nào nộp bài thi Nói.</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

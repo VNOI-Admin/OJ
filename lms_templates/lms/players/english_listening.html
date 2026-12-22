@@ -1,0 +1,343 @@
+{% extends "lms/players/base_shell.html" %}
+
+{% block shell_content %}
+    {% if not is_staff_view %}
+        <div style="display:none;">{% csrf_token %}</div>
+
+        <div id="lms-lst-intro" class="lms-card lms-card-subtle" {% if active_attempt or preview_mode %}style="display:none;"{% endif %}>
+            <h4 style="margin-top:0;"><i class="fa fa-headphones" style="color:#0284c7;"></i> Bài thi / Luyện Nghe Tiếng Anh ({{ safe_parts|length }} Part)</h4>
+            <ul style="margin:6px 0 12px 20px; font-size:0.94em;">
+                {% for p in safe_parts %}
+                    <li>
+                        <strong>{{ p['title'] }}</strong> — {{ p['questions']|length }} câu hỏi
+                        {% if p['max_plays'] > 0 %} · Giới hạn <strong>{{ p['max_plays'] }} lượt nghe</strong>{% else %} · Không giới hạn lượt nghe{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if can_start_new %}
+                <button type="button" id="lst-btn-start" class="lms-btn lms-btn-primary" style="padding:10px 22px !important;">
+                    <i class="fa fa-play"></i> Bắt đầu làm bài Nghe
+                </button>
+            {% else %}
+                <div class="lms-alert lms-alert-info">Bạn đã hoàn thành đủ {{ max_attempts }} lượt làm bài cho phép.</div>
+            {% endif %}
+        </div>
+
+        {# === MULTI-PART LISTENING WORKSPACE === #}
+        <div id="lms-lst-workspace" {% if not active_attempt and not preview_mode %}style="display:none;"{% endif %}>
+            <div class="lms-lst-part-tabs" id="lst-part-tabs"></div>
+            <div id="lst-part-stage"></div>
+
+            <div class="lms-card lms-card-subtle" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                <div>
+                    Tiến độ trả lời: <strong id="lst-answered-cnt">0</strong> / <strong id="lst-total-cnt">0</strong> câu hỏi
+                </div>
+                <button type="button" id="lst-btn-submit" class="lms-btn lms-btn-success" style="padding:10px 24px !important;">
+                    <i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm
+                </button>
+            </div>
+        </div>
+
+        {# === AUTO-GRADED RESULT & TRANSCRIPT PANEL === #}
+        <div id="lms-lst-result" class="lms-card" style="display:none; margin-top:14px;"></div>
+
+        {% if past_attempts %}
+            <div class="lms-card" style="margin-top:14px;">
+                <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử các lần làm bài Nghe</h4>
+                <table class="lms-table">
+                    <thead><tr><th>Lần</th><th>Thời gian nộp</th><th>Đúng / Tổng</th><th>Điểm</th></tr></thead>
+                    <tbody>
+                        {% for att in past_attempts %}
+                            <tr>
+                                <td>#{{ att.attempt_number }}</td>
+                                <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                <td>{{ (att.result_detail or {}).get('correct_count', 0) }} / {{ (att.result_detail or {}).get('total_questions', 0) }}</td>
+                                <td><strong>{{ att.score }} / {{ att.max_score }}</strong></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        <script type="application/json" id="lms-listening-cfg">{{ listening_cfg_json|safe }}</script>
+        <script>
+        (function () {
+            var cfgEl = document.getElementById('lms-listening-cfg');
+            if (!cfgEl) return;
+            var cfg = JSON.parse(cfgEl.textContent || '{}');
+            var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+
+            var parts = cfg.parts || [];
+            var attemptId = cfg.active_attempt_id || null;
+            var playCounts = Object.assign({}, cfg.play_counts || {});
+            var responses = Object.assign({}, cfg.saved_answers || {});
+            var activeIdx = 0;
+            var audioEls = {};
+
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+            function fmtTime(s) {
+                s = Math.max(0, Math.floor(s || 0));
+                return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+            }
+            function updateAnsweredCounter() {
+                var total = 0, done = 0;
+                parts.forEach(function (p) {
+                    (p.questions || []).forEach(function (q) {
+                        total++;
+                        if (String(responses[q.id] || '').trim()) done++;
+                    });
+                });
+                var aEl = document.getElementById('lst-answered-cnt');
+                var tEl = document.getElementById('lst-total-cnt');
+                if (aEl) aEl.textContent = String(done);
+                if (tEl) tEl.textContent = String(total);
+            }
+
+            function renderTabs() {
+                var tabs = document.getElementById('lst-part-tabs');
+                if (!tabs) return;
+                tabs.innerHTML = '';
+                parts.forEach(function (p, idx) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'lms-btn ' + (idx === activeIdx ? 'lms-btn-primary' : '');
+                    btn.innerHTML = '<i class="fa fa-headphones"></i> ' + esc(p.title) + ' (' + (p.questions || []).length + ' câu)';
+                    btn.addEventListener('click', function () {
+                        // Pause currently playing audio when switching parts
+                        Object.keys(audioEls).forEach(function (k) { if (audioEls[k] && !audioEls[k].paused) audioEls[k].pause(); });
+                        activeIdx = idx;
+                        renderTabs();
+                        renderActivePart();
+                    });
+                    tabs.appendChild(btn);
+                });
+            }
+
+            function renderActivePart() {
+                var stage = document.getElementById('lst-part-stage');
+                if (!stage || !parts[activeIdx]) return;
+                var p = parts[activeIdx];
+                var pid = p.id;
+                var used = parseInt(playCounts[pid] || 0, 10);
+                var maxP = parseInt(p.max_plays || 0, 10);
+                var remainTxt = maxP > 0 ? ('Lượt nghe đã dùng: ' + used + ' / ' + maxP) : 'Nghe không giới hạn lượt';
+
+                var html = '<div class="lms-card">';
+                html += '<h4 style="margin-top:0;">' + esc(p.title) + '</h4>';
+                if (p.instructions) html += '<div class="lms-muted" style="margin-bottom:10px;">' + esc(p.instructions) + '</div>';
+
+                if (p.has_audio && p.audio_url) {
+                    html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;">' +
+                        '<button type="button" class="lms-btn lms-btn-primary" id="lst-play-btn-' + esc(pid) + '"' + (maxP > 0 && used >= maxP ? ' disabled' : '') + '>' +
+                        '<i class="fa fa-play"></i> Phát file nghe</button>' +
+                        '<input type="range" id="lst-seek-' + esc(pid) + '" min="0" max="100" value="0" step="0.1" style="flex:1; min-width:140px;"' + (p.allow_seek ? '' : ' disabled') + '>' +
+                        '<span id="lst-time-' + esc(pid) + '" style="font-family:monospace; font-size:0.9em;">00:00 / 00:00</span>' +
+                        '<span class="lms-badge lms-badge-info" id="lst-plays-' + esc(pid) + '">' + esc(remainTxt) + '</span>' +
+                        '</div>';
+                } else {
+                    html += '<div class="lms-alert lms-alert-info" style="margin-bottom:12px;">Part này chưa gắn tệp âm thanh.</div>';
+                }
+
+                (p.questions || []).forEach(function (q) {
+                    var curVal = responses[q.id] || '';
+                    html += '<div class="lms-lst-q-card">';
+                    html += '<div style="margin-bottom:6px;"><strong>Câu ' + esc(q.number) + '.</strong> ' + esc(q.prompt) + ' <span class="lms-muted">(' + esc(q.points) + 'đ)</span></div>';
+                    if (q.type === 'mcq' || q.type === 'tf' || q.type === 'tfng') {
+                        (q.choices || []).forEach(function (ch) {
+                            var checked = (String(curVal).toLowerCase() === String(ch.key).toLowerCase()) ? ' checked' : '';
+                            html += '<label class="lms-lst-choice">' +
+                                '<input type="radio" class="js-lst-inp" name="lst_q_' + esc(q.id) + '" data-qid="' + esc(q.id) + '" value="' + esc(ch.key) + '"' + checked + '>' +
+                                '<span><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + (q.type === 'mcq' ? esc(ch.text) : '') + '</span>' +
+                                '</label>';
+                        });
+                    } else {
+                        html += '<input type="text" class="js-lst-inp" data-qid="' + esc(q.id) + '" value="' + esc(curVal) + '" placeholder="Nhập câu trả lời bạn nghe được..." style="width:100%; max-width:440px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px;">';
+                    }
+                    html += '</div>';
+                });
+                html += '</div>';
+                stage.innerHTML = html;
+
+                // Bind answer inputs
+                stage.querySelectorAll('.js-lst-inp').forEach(function (inp) {
+                    var evName = inp.type === 'radio' ? 'change' : 'input';
+                    inp.addEventListener(evName, function () {
+                        responses[inp.getAttribute('data-qid')] = inp.value;
+                        updateAnsweredCounter();
+                    });
+                });
+
+                // Setup custom anti-download audio controller for this Part
+                if (p.has_audio && p.audio_url) {
+                    if (!audioEls[pid]) {
+                        var a = document.createElement('audio');
+                        a.src = p.audio_url;
+                        a.preload = 'metadata';
+                        a.setAttribute('controlsList', 'nodownload');
+                        audioEls[pid] = a;
+                    }
+                    var au = audioEls[pid];
+                    var playBtn = document.getElementById('lst-play-btn-' + pid);
+                    var seekEl = document.getElementById('lst-seek-' + pid);
+                    var timeEl = document.getElementById('lst-time-' + pid);
+                    var playsEl = document.getElementById('lst-plays-' + pid);
+                    var countedThisPlayback = false;
+
+                    au.ontimeupdate = function () {
+                        var dur = isFinite(au.duration) ? au.duration : 0;
+                        if (dur > 0 && seekEl) seekEl.value = ((au.currentTime / dur) * 100).toFixed(1);
+                        if (timeEl) timeEl.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(dur);
+                    };
+                    au.onended = function () {
+                        countedThisPlayback = false;
+                        if (playBtn) {
+                            var uNow = parseInt(playCounts[pid] || 0, 10);
+                            playBtn.innerHTML = '<i class="fa fa-play"></i> Phát lại';
+                            if (maxP > 0 && uNow >= maxP) playBtn.disabled = true;
+                        }
+                    };
+                    if (p.allow_seek && seekEl) {
+                        seekEl.addEventListener('input', function () {
+                            if (isFinite(au.duration) && au.duration > 0) au.currentTime = (parseFloat(seekEl.value) / 100) * au.duration;
+                        });
+                    }
+                    playBtn.addEventListener('click', function () {
+                        if (!au.paused) {
+                            au.pause();
+                            playBtn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
+                            return;
+                        }
+                        if (countedThisPlayback || cfg.preview_mode || !attemptId) {
+                            au.play();
+                            playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                            return;
+                        }
+                        // Record play tick authoritatively on server before starting fresh playback!
+                        fetch('/lms/api/listening/attempt/' + attemptId + '/play-tick/', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                            body: JSON.stringify({ part_id: pid })
+                        }).then(function (r) { return r.json(); }).then(function (data) {
+                            if (!data.ok || !data.allowed) {
+                                alert(data.error || 'Đã hết lượt nghe cho phép.');
+                                playBtn.disabled = true;
+                                return;
+                            }
+                            playCounts[pid] = data.used;
+                            countedThisPlayback = true;
+                            if (playsEl && maxP > 0) playsEl.textContent = 'Lượt nghe đã dùng: ' + data.used + ' / ' + maxP;
+                            au.currentTime = 0;
+                            au.play();
+                            playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                        });
+                    });
+                }
+            }
+
+            var startBtn = document.getElementById('lst-btn-start');
+            if (startBtn) {
+                startBtn.addEventListener('click', function () {
+                    startBtn.disabled = true;
+                    fetch('/lms/api/listening/' + cfg.item_id + '/start/', {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': csrf }
+                    }).then(function (r) { return r.json(); }).then(function (data) {
+                        if (!data.ok) { alert(data.error || 'Không thể bắt đầu bài nghe.'); startBtn.disabled = false; return; }
+                        attemptId = data.attempt_id;
+                        parts = data.parts || parts;
+                        playCounts = data.play_counts || {};
+                        responses = data.responses || {};
+                        document.getElementById('lms-lst-intro').style.display = 'none';
+                        document.getElementById('lms-lst-workspace').style.display = 'block';
+                        renderTabs();
+                        renderActivePart();
+                        updateAnsweredCounter();
+                    });
+                });
+            }
+
+            document.getElementById('lst-btn-submit').addEventListener('click', function () {
+                if (cfg.preview_mode || !attemptId) {
+                    alert('Chế độ xem thử của giáo viên: Nút nộp bài đã bị khóa để không ghi điểm vào DB.');
+                    return;
+                }
+                if (!confirm('Xác nhận nộp bài Nghe và chấm điểm ngay?')) return;
+                Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
+                var btn = this;
+                btn.disabled = true;
+                fetch('/lms/api/listening/attempt/' + attemptId + '/submit/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                    body: JSON.stringify({ responses: responses })
+                }).then(function (r) { return r.json(); }).then(function (data) {
+                    if (!data.ok) { alert(data.error || 'Lỗi nộp bài.'); btn.disabled = false; return; }
+                    document.getElementById('lms-lst-workspace').style.display = 'none';
+                    var resBox = document.getElementById('lms-lst-result');
+                    var html = '<h3 style="margin-top:0; color:#059669;"><i class="fa fa-check-circle"></i> Kết quả bài Nghe: ' +
+                        esc(data.score) + ' / ' + esc(data.max_score) + ' điểm (' + esc(data.correct_count) + '/' + esc(data.total_questions) + ' câu đúng — ' + esc(data.accuracy_pct) + '%)</h3>';
+                    if (data.items && data.items.length) {
+                        html += '<table class="lms-table" style="margin-bottom:14px;"><thead><tr><th>Câu</th><th>Nội dung</th><th>Bài làm</th><th>Đáp án đúng</th><th>Kết quả</th></tr></thead><tbody>';
+                        data.items.forEach(function (it) {
+                            html += '<tr><td><strong>#' + esc(it.number) + '</strong></td><td>' + esc(it.prompt) +
+                                (it.explanation ? '<div class="lms-muted" style="font-size:0.84em;">' + esc(it.explanation) + '</div>' : '') + '</td>' +
+                                '<td>' + esc(it.student_answer || '—') + '</td>' +
+                                '<td><strong>' + esc(it.correct_answer) + '</strong></td>' +
+                                '<td>' + (it.is_correct ? '<span class="lms-badge lms-badge-success">Đúng</span>' : '<span class="lms-badge lms-badge-danger">Sai</span>') + '</td></tr>';
+                        });
+                        html += '</tbody></table>';
+                    }
+                    if (data.transcripts && data.transcripts.length) {
+                        html += '<h4><i class="fa fa-file-text-o"></i> Lời thoại bài nghe (Transcript) để ôn tập</h4>';
+                        data.transcripts.forEach(function (tr) {
+                            html += '<div class="lms-card lms-card-subtle"><strong>' + esc(tr.title) + '</strong><div style="white-space:pre-line; margin-top:6px;">' + esc(tr.transcript) + '</div></div>';
+                        });
+                    }
+                    resBox.innerHTML = html;
+                    resBox.style.display = 'block';
+                });
+            });
+
+            if (attemptId || cfg.preview_mode) {
+                renderTabs();
+                renderActivePart();
+                updateAnsweredCounter();
+            }
+        })();
+        </script>
+    {% else %}
+        {# === TEACHER VIEW: PARTS SUMMARY & AUTO-GRADED SCORES === #}
+        <div class="lms-card lms-card-subtle">
+            <h4 style="margin-top:0;"><i class="fa fa-headphones" style="color:#0284c7;"></i> Cấu trúc Đề Nghe ({{ parts|length }} Part)</h4>
+            {% for p in parts %}
+                <div style="border:1px solid var(--lms-border); border-radius:6px; padding:10px; margin-bottom:8px; background:var(--lms-bg);">
+                    <strong>{{ p.title }}</strong> — {{ p.questions|length }} câu hỏi
+                    {% if p.audio_filename %} · <span class="lms-badge lms-badge-success"><i class="fa fa-music"></i> {{ p.audio_filename }}</span>{% else %} · <span class="lms-badge lms-badge-warning">Chưa có file nghe</span>{% endif %}
+                    · Lượt nghe: {{ p.max_plays if p.max_plays else 'Không giới hạn' }}
+                </div>
+            {% endfor %}
+        </div>
+
+        <h4>Kết quả làm bài của học sinh ({{ all_submissions|length }})</h4>
+        {% if all_submissions %}
+            <table class="lms-table">
+                <thead><tr><th>Học sinh</th><th>Lần</th><th>Nộp lúc</th><th>Đúng / Tổng</th><th>Điểm</th></tr></thead>
+                <tbody>
+                    {% for sub in all_submissions %}
+                        <tr>
+                            <td><strong>{{ sub.profile.user.username }}</strong></td>
+                            <td>#{{ sub.attempt_number }}</td>
+                            <td>{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</td>
+                            <td>{{ (sub.result_detail or {}).get('correct_count', 0) }} / {{ (sub.result_detail or {}).get('total_questions', 0) }}</td>
+                            <td><strong>{{ sub.score }} / {{ sub.max_score }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="lms-muted">Chưa có học sinh nào nộp bài Nghe.</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

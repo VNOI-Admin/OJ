@@ -1,0 +1,172 @@
+{# Teacher Builder Partial for English Speaking Resource (Step 2: Timers/Draw -> Step 3: AI Prompt -> Step 4: Prompt Pool) #}
+<div class="lms-speaking-builder">
+    {# Bước 2: Thời gian chuẩn bị, thời gian nói & chế độ bốc thăm #}
+    <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+        <div style="font-weight:700; margin-bottom:10px; color:#be123c;">
+            <i class="fa fa-clock-o"></i> Bước 2: Cấu hình thời gian &amp; Chế độ bốc thăm Speaking
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+            <div>
+                <label for="{{ handler_form.prep_seconds.id_for_label }}">Thời gian chuẩn bị (giây):</label>
+                {{ handler_form.prep_seconds }}
+                {{ handler_form.prep_seconds.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.speak_seconds.id_for_label }}">Thời gian nói / ghi âm (giây):</label>
+                {{ handler_form.speak_seconds }}
+                {{ handler_form.speak_seconds.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.warn_seconds.id_for_label }}">Cảnh báo đỏ &amp; chớp (giây cuối):</label>
+                {{ handler_form.warn_seconds }}
+                {{ handler_form.warn_seconds.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.default_max_score.id_for_label }}">Thang điểm tối đa:</label>
+                {{ handler_form.default_max_score }}
+                {{ handler_form.default_max_score.errors }}
+            </div>
+        </div>
+        <div style="margin-top:10px;">
+            <label for="{{ handler_form.draw_mode.id_for_label }}">Chế độ phát phiếu đề:</label>
+            {{ handler_form.draw_mode }}
+        </div>
+        <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                {{ handler_form.allow_playback }}
+                <strong>Cho phép HS nghe lại bài ghi âm (tuyệt đối chặn download)</strong>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                {{ handler_form.allow_early_start }}
+                <strong>Cho phép bấm "Nói ngay" khi chuẩn bị xong sớm</strong>
+            </label>
+        </div>
+    </div>
+
+    {# Bước 3: Khung Prompt AI sinh bộ phiếu bốc thăm Speaking #}
+    <div class="lms-spk-ai-box" style="margin:14px 0; padding:14px 16px; border:1px solid #fecdd3; border-radius:8px; background:#fff1f2;">
+        <script type="application/json" class="js-spk-ai-tpl">{{ lms_ai_prompt_template_json('english_speaking_prompts') }}</script>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div style="font-weight:700; color:#9f1239;">
+                <i class="fa fa-magic"></i> Bước 3: Prompt AI tạo nhanh bộ Phiếu bốc thăm Speaking (tùy chọn)
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if request.user.is_superuser %}
+                    <a href="{{ url('lms:ai_prompt_edit', 'english_speaking_prompts') }}" class="lms-btn lms-btn-sm">
+                        <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                    </a>
+                {% endif %}
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsCopySpkAiPrompt(this)">
+                    <i class="fa fa-copy"></i> Sao chép Prompt
+                </button>
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:150px 1fr; gap:8px; margin-bottom:8px;">
+            <div>
+                <label style="font-size:0.84em; font-weight:600;">Số phiếu cần tạo:</label>
+                <input type="number" class="js-spk-ai-count" value="6" min="1" max="30">
+            </div>
+            <div>
+                <label style="font-size:0.84em; font-weight:600;">Yêu cầu bổ sung cho AI (trình độ A2/B1/IELTS, chủ điểm...):</label>
+                <input type="text" class="js-spk-ai-extra" placeholder="VD: 6 phiếu chủ đề Global Warming & Future Cities, trình độ B1 THPT">
+            </div>
+        </div>
+        <textarea class="js-spk-ai-out" rows="7" readonly style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #fda4af; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
+        <div class="js-spk-copy-msg" style="font-size:0.86em; color:#059669; font-weight:600; margin-top:4px;"></div>
+    </div>
+
+    {# Bước 4: Ngân hàng Phiếu đề bốc thăm #}
+    <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+            <div style="font-weight:700; color:#0f766e;">
+                <i class="fa fa-ticket"></i> Bước 4: Ngân hàng Phiếu đề bốc thăm Speaking
+            </div>
+            <span class="lms-badge lms-badge-info js-spk-count-badge">Chưa nhập phiếu</span>
+        </div>
+        {{ handler_form.prompts_raw }}
+        {{ handler_form.prompts_raw.errors }}
+        <div class="lms-muted" style="font-size:0.85em; margin-top:6px;">
+            Hỗ trợ dán trực tiếp <strong>JSON trả về từ AI</strong> HOẶC nhập văn bản thông thường (mỗi phiếu cách nhau bởi 1 dòng <code>---</code>, dòng đầu là Tiêu đề, các dòng bắt đầu bằng <code>-</code> là ý gợi ý Cue points).
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    function renderTpl(tpl, ctx) {
+        return String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+            return Object.prototype.hasOwnProperty.call(ctx, k) ? (ctx[k] == null ? '' : String(ctx[k])) : m;
+        }).replace(/\n{3,}/g, '\n\n').trim();
+    }
+    function initSpkBuilder(root) {
+        if (!root || root.dataset.bound === '1') return;
+        root.dataset.bound = '1';
+        var form = root.closest('form');
+        if (!form) return;
+        var tplEl = root.querySelector('.js-spk-ai-tpl');
+        var baseTpl = '';
+        if (tplEl) { try { baseTpl = JSON.parse(tplEl.textContent || '""'); } catch (e) {} }
+        var out = root.querySelector('.js-spk-ai-out');
+        var cntInp = root.querySelector('.js-spk-ai-count');
+        var extInp = root.querySelector('.js-spk-ai-extra');
+        var rawTa = form.querySelector('textarea[name="prompts_raw"]');
+        var badge = root.querySelector('.js-spk-count-badge');
+
+        function rebuild() {
+            var gradeSel = form.querySelector('select[name="grade_level"]');
+            var titleInp = form.querySelector('input[name="title"]');
+            var descInp = form.querySelector('textarea[name="description"]');
+            var prepInp = form.querySelector('input[name="prep_seconds"]');
+            var spkInp = form.querySelector('input[name="speak_seconds"]');
+            var gVal = gradeSel ? gradeSel.value : '0';
+            var grade = (gVal && gVal !== '0') ? ('Khối ' + gVal) : 'THPT / Chung';
+            var title = (titleInp && titleInp.value.trim()) || '[Tên bài thi Speaking]';
+            var desc = (descInp && descInp.value.trim()) || '';
+            var extra = (extInp && extInp.value.trim()) || '';
+            if (out) {
+                out.value = renderTpl(baseTpl, {
+                    count: (cntInp && cntInp.value) || '6',
+                    grade: grade,
+                    title: title,
+                    desc_line: desc ? ('- Mô tả: ' + desc) : '',
+                    prep_seconds: (prepInp && prepInp.value) || '60',
+                    speak_seconds: (spkInp && spkInp.value) || '120',
+                    extra_note_line: extra ? ('- Yêu cầu bổ sung: ' + extra) : ''
+                });
+            }
+            if (rawTa && badge) {
+                var txt = (rawTa.value || '').trim();
+                var n = 0;
+                if (txt) {
+                    var cleaned = txt.replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
+                    if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
+                        try {
+                            var obj = JSON.parse(cleaned);
+                            var arr = Array.isArray(obj) ? obj : (obj.prompts || []);
+                            n = arr.length;
+                        } catch (e) { n = 0; }
+                    }
+                    if (!n) n = txt.split(/\n\s*---+\s*\n/).filter(function (x) { return x.trim(); }).length;
+                }
+                badge.textContent = n > 0 ? ('Đã nhận diện ' + n + ' phiếu đề') : 'Chưa nhập phiếu';
+            }
+        }
+        form.addEventListener('input', rebuild);
+        form.addEventListener('change', rebuild);
+        rebuild();
+    }
+    window.lmsCopySpkAiPrompt = function (btn) {
+        var box = btn.closest('.lms-spk-ai-box');
+        var out = box && box.querySelector('.js-spk-ai-out');
+        var msg = box && box.querySelector('.js-spk-copy-msg');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(out.value);
+        else document.execCommand('copy');
+        if (msg) msg.textContent = '✓ Đã sao chép Prompt tạo phiếu Speaking!';
+    };
+    function boot() { document.querySelectorAll('.lms-speaking-builder').forEach(initSpkBuilder); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+    if (document.body) document.body.addEventListener('htmx:afterSwap', boot);
+})();
+</script>
