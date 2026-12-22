@@ -188,9 +188,22 @@ class LmsOpenAccessTestCase(TestCase):
         )
         guest = Client()
 
-        # GET /lms/go/
+        # GET /lms/go/ stays inside LMS nav with Back-to-CSOJ button & breadcrumb
         resp_go = guest.get(reverse('lms:open_code_portal'))
         self.assertEqual(resp_go.status_code, 200)
+        self.assertContains(resp_go, 'lms-subnav')
+        self.assertContains(resp_go, 'Về CSOJ')
+        self.assertContains(resp_go, 'lms-breadcrumb-bar')
+
+        # Logged-in student visiting /lms/go/ retains full LMS student navigation
+        c_stu = Client()
+        c_stu.force_login(self.student_user)
+        resp_go_stu = c_stu.get(reverse('lms:open_code_portal'))
+        self.assertEqual(resp_go_stu.status_code, 200)
+        self.assertContains(resp_go_stu, 'Tổng quan')
+        self.assertContains(resp_go_stu, 'Lớp học')
+        self.assertContains(resp_go_stu, 'Về CSOJ')
+        self.assertNotContains(resp_go_stu, 'Kho học liệu')
 
         # Unknown code
         resp_bad = guest.post(reverse('lms:open_code_portal'), {'access_code': 'ZZZZZZ'})

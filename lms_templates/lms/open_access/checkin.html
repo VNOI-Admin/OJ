@@ -10,7 +10,7 @@
         <div class="lms-muted" style="font-size:0.9em;">
             Giáo viên: <strong>{{ share.owner.user.get_full_name() or share.owner.user.username }}</strong>
             · Thang điểm: <strong>{{ share.max_score }}đ</strong>
-            {% if share.time_limit_minutes %} · Thời gian: <strong>{{ share.time_limit_minutes }} phút</strong>{% endif %}
+            {% if policy and policy.time_limit_minutes %} · Thời gian: <strong>{{ policy.time_limit_minutes }} phút</strong>{% elif share.time_limit_minutes %} · Thời gian: <strong>{{ share.time_limit_minutes }} phút</strong>{% endif %}
         </div>
     </div>
 
@@ -99,9 +99,9 @@
                 </div>
             {% endif %}
 
-            {% if share.require_fullscreen %}
+            {% if (policy and policy.require_fullscreen) or share.require_fullscreen %}
                 <div style="padding:8px 10px; background:#fef3c7; border:1px solid #fcd34d; border-radius:6px; font-size:0.88em; color:#78350f; margin-bottom:12px;">
-                    <i class="fa fa-shield"></i> Bài học có bật <strong>Chế độ Toàn màn hình &amp; Giám sát</strong>.
+                    <i class="fa fa-shield"></i> Bài học có bật <strong>Chế độ Toàn màn hình &amp; Giám sát chống gian lận</strong>.
                 </div>
             {% endif %}
 

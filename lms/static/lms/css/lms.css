@@ -51,6 +51,90 @@ body[data-theme="dark"] {
     color: #fff;
 }
 
+.lms-subnav a.lms-back-csoj {
+    background: #0f172a;
+    color: #ffffff;
+    border: 1px solid #1e293b;
+}
+.lms-subnav a.lms-back-csoj:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+body[data-theme="dark"] .lms-subnav a.lms-back-csoj {
+    background: #334155;
+    border-color: #475569;
+    color: #f8fafc;
+}
+.lms-subnav-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--lms-border);
+    flex-shrink: 0;
+}
+
+/* Site Location Breadcrumb Bar */
+.lms-breadcrumb-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    margin: -10px 0 14px 0;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 7px;
+    font-size: 0.87em;
+}
+.lms-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.lms-breadcrumb-list li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.lms-breadcrumb-list a {
+    color: var(--lms-primary);
+    text-decoration: none;
+    font-weight: 500;
+}
+.lms-breadcrumb-list a:hover {
+    text-decoration: underline;
+}
+.lms-breadcrumb-sep {
+    color: var(--lms-muted);
+    margin: 0 2px;
+}
+.lms-breadcrumb-current {
+    color: var(--lms-text);
+    font-weight: 700;
+}
+.lms-breadcrumb-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--lms-border);
+    background: var(--lms-surface);
+    color: var(--lms-text);
+    text-decoration: none !important;
+    font-size: 0.9em;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.lms-breadcrumb-back:hover {
+    border-color: var(--lms-primary);
+    color: var(--lms-primary);
+}
+
 .lms-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
@@ -1009,6 +1093,14 @@ body[data-theme="dark"] .lms-alert-info    { background: #1e3a8a; color: #dbeafe
         white-space: nowrap;
         padding: 7px 11px;
         font-size: 0.88em;
+    }
+    .lms-breadcrumb-bar {
+        padding: 6px 10px;
+        margin: -6px 0 12px 0;
+        font-size: 0.84em;
+    }
+    .lms-breadcrumb-back {
+        display: none;
     }
     .lms-card {
         padding: 12px;

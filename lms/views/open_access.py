@@ -127,7 +127,7 @@ def open_code_portal(request):
         'nav_tab': ['lms'],
         'code_input': code_input,
         'error': error,
-        'is_open_minimal': True,
+        'is_open_minimal': False,
     })
 
 
@@ -277,6 +277,7 @@ def open_share_checkin(request, code):
         'title': share.display_title,
         'nav_tab': ['lms'],
         'share': share,
+        'policy': policy,
         'is_open': is_open,
         'closed_reason': closed_reason,
         'suggested_classes': share.parsed_suggested_classes(),
@@ -284,7 +285,7 @@ def open_share_checkin(request, code):
         'prefill_name': prefill_name,
         'existing_submission': existing,
         'error': error,
-        'is_open_minimal': True,
+        'is_open_minimal': not request.user.is_authenticated,
     })
 
 
@@ -381,7 +382,7 @@ def open_share_receipt(request, code, sub_id):
         'share': share,
         'sub': sub,
         'can_retry': can_retry,
-        'is_open_minimal': True,
+        'is_open_minimal': not request.user.is_authenticated,
     })
 
 
