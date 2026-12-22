@@ -1,0 +1,42 @@
+<div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0; font-size:1.35em;">Kết quả trực tiếp</h2>
+        <span style="background:#059669; color:#fff; padding:5px 14px; border-radius:999px; font-weight:800; font-size:1.05em;">
+            {{ results['total_votes'] }} phản hồi
+        </span>
+    </div>
+
+    {% if results['options'] %}
+        {% for opt in results['options'] %}
+            <div style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; font-size:1.08em; font-weight:700;">
+                    <span>
+                        {{ opt['key'] }}. {{ opt['label'] }}
+                        {% if opt['is_correct'] %}<span style="color:#34d399;">✔ (Đáp án đúng)</span>{% endif %}
+                    </span>
+                    <span>{{ opt['count'] }} ({{ opt['pct'] }}%)</span>
+                </div>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width:{{ opt['pct'] }}%; background:{% if opt['is_correct'] %}#10b981{% elif opt['key'] == 'C' %}#f59e0b{% else %}#3b82f6{% endif %};"></div>
+                </div>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if results['text_responses'] %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
+            {% for tr in results['text_responses'] %}
+                <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:12px;">
+                    <div style="font-size:0.82em; color:#94a3b8; margin-bottom:4px;">{{ tr['voter'] }}</div>
+                    <div style="font-size:1.02em;">{{ tr['text'] }}</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if results['total_votes'] == 0 %}
+        <div style="padding:26px; text-align:center; color:#94a3b8; font-size:1.05em;">
+            Đang chờ học sinh quét QR bình chọn... (tự cập nhật mỗi 3 giây)
+        </div>
+    {% endif %}
+</div>

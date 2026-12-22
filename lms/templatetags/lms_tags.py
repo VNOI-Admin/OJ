@@ -20,6 +20,17 @@ def lms_is_admin(user):
 
 
 @library.global_function
+def lms_pending_peer_count(user):
+    if not user or not user.is_authenticated:
+        return 0
+    profile = getattr(user, 'profile', None)
+    if not profile:
+        return 0
+    from lms.models import PeerReviewAssignment
+    return PeerReviewAssignment.objects.filter(reviewer=profile, status='pending').count()
+
+
+@library.global_function
 def lms_breadcrumbs(
     request,
     title='',
@@ -79,6 +90,8 @@ def lms_breadcrumbs(
                     crumbs.append({'label': classroom.name, 'url': cls_url})
                     if '/gradebook/' in path:
                         crumbs.append({'label': 'Sổ điểm tổng hợp', 'url': None})
+                    elif '/live-teach/' in path:
+                        crumbs.append({'label': 'Dạy học trực tiếp', 'url': None})
                     elif '/roster/' in path:
                         crumbs.append({'label': 'Thành viên & Nhóm', 'url': None})
                     elif '/edit/' in path:
@@ -152,6 +165,17 @@ def lms_breadcrumbs(
         else:
             crumbs.append({'label': 'Nhập / Xuất dữ liệu', 'url': reverse('lms:data_exchange_hub')})
             crumbs.append({'label': title or 'Nhập dữ liệu', 'url': None})
+    elif path.startswith('/lms/assessment/'):
+        if path == '/lms/assessment/':
+            crumbs.append({'label': 'Kiểm tra & Đánh giá', 'url': None})
+        else:
+            crumbs.append({'label': 'Kiểm tra & Đánh giá', 'url': reverse('lms:assessment_hub')})
+            crumbs.append({'label': title or 'Công cụ đánh giá', 'url': None})
+    elif path.startswith('/lms/poll/') or path.startswith('/lms/polls/'):
+        if classroom is not None:
+            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
+        crumbs.append({'label': title or 'Khảo sát nhanh', 'url': None})
     elif path.startswith('/lms/preview/'):
         crumbs.append({'label': title or 'Xem như học sinh', 'url': None})
     else:

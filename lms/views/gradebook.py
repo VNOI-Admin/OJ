@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from judge.models import Profile
 from lms.models import Classroom, CourseItem, GradeEntry
 from lms.permissions import is_class_staff
+from lms.services.assessment_tools import compute_classroom_participation_summary, suggest_tt22_comment
 from lms.services.data_exchange.exporters import export_tabular_csv, export_tabular_pdf
 from lms.services.export_excel import build_gradebook_matrix, export_gradebook_xlsx
 
@@ -30,6 +31,17 @@ def classroom_gradebook(request, code):
     matrix = build_gradebook_matrix(
         classroom, group_id=group_id, module_id=module_id, category=category,
     )
+    part_map = {r['profile_id']: r for r in compute_classroom_participation_summary(classroom)}
+    for row in matrix['rows']:
+        pinfo = part_map.get(row['profile'].id, {})
+        row['bonus_total'] = pinfo.get('bonus_total', Decimal('0.00'))
+        row['oral_avg'] = pinfo.get('oral_avg')
+        row['absent_count'] = pinfo.get('absent_count', 0)
+        row['tt22_suggestion'] = suggest_tt22_comment(
+            row['weighted_avg'],
+            bonus_points=row['bonus_total'],
+            absent_count=row['absent_count'],
+        )
 
     return render(request, 'lms/gradebook.html', {
         'title': f'Sổ điểm tổng hợp: {classroom.name}',

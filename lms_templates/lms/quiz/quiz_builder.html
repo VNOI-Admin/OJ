@@ -16,6 +16,12 @@
                 <i class="fa fa-qrcode"></i> Bật Mở &amp; Tạo QR
             </button>
         </form>
+        <a href="{{ url('lms:quiz_paper_export', quiz.id) }}" class="lms-btn lms-btn-outline-primary" title="Trộn nhiều mã đề và tải Word (.docx) hoặc PDF kèm đáp án">
+            <i class="fa fa-print"></i> Xuất đề giấy (Word/PDF)
+        </a>
+        <a href="{{ url('lms:item_analysis') }}?quiz_id={{ quiz.id }}" class="lms-btn" title="Phân tích tỷ lệ đúng/sai từng câu">
+            <i class="fa fa-bar-chart"></i> Phân tích đề
+        </a>
         <a href="{{ url('lms:preview_quiz', quiz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-warning" target="_blank">
             <i class="fa fa-eye"></i> Xem như học sinh
         </a>

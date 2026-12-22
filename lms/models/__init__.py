@@ -1,5 +1,12 @@
 from lms.models.alias import AliasSubmission, JudgeAlias
 from lms.models.open_access import OpenAccessShare, OpenSubmission
+from lms.models.teaching import (
+    ClassroomParticipationLog,
+    ExamMatrixTemplate,
+    FeedbackCommentTemplate,
+    QuickPoll,
+    QuickPollVote,
+)
 from lms.models.assessment import (
     AntiCheatLog,
     Attempt,
@@ -80,4 +87,9 @@ __all__ = [
     'AliasSubmission',
     'OpenAccessShare',
     'OpenSubmission',
+    'ExamMatrixTemplate',
+    'FeedbackCommentTemplate',
+    'ClassroomParticipationLog',
+    'QuickPoll',
+    'QuickPollVote',
 ]

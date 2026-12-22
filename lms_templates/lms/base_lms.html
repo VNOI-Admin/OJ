@@ -48,23 +48,18 @@
                     <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
                 </a>
                 <a href="{{ url('lms:peer_review_inbox') }}" class="lms-nav-item {% if _p.startswith('/lms/peer-review/') %}active{% endif %}">
-                    <i class="fa fa-comments-o"></i> <span class="lms-nav-lbl">Chấm chéo</span>
+                    {% set _peer_cnt = lms_pending_peer_count(request.user) %}
+                    <i class="fa fa-comments-o"></i> <span class="lms-nav-lbl">Chấm chéo{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;">{{ _peer_cnt }}</span>{% endif %}</span>
                 </a>
                 {% if lms_is_teacher(request.user) %}
+                    <a href="{{ url('lms:assessment_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/assessment/') or _p.startswith('/lms/questions/') or _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') or _p.startswith('/lms/rubrics/') %}active{% endif %}">
+                        <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">Kiểm tra &amp; Đánh giá</span>
+                    </a>
                     <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-nav-item {% if _p.startswith('/lms/open-manage/') %}active{% endif %}">
                         <i class="fa fa-share-square-o"></i> <span class="lms-nav-lbl">Học liệu mở &amp; QR</span>
                     </a>
                     <a href="{{ url('lms:library_list') }}" class="lms-nav-item {% if _p.startswith('/lms/library/') %}active{% endif %}">
                         <i class="fa fa-archive"></i> <span class="lms-nav-lbl">Kho học liệu</span>
-                    </a>
-                    <a href="{{ url('lms:question_bank_list') }}" class="lms-nav-item {% if _p.startswith('/lms/questions/') %}active{% endif %}">
-                        <i class="fa fa-database"></i> <span class="lms-nav-lbl">Ngân hàng câu hỏi</span>
-                    </a>
-                    <a href="{{ url('lms:quiz_list') }}" class="lms-nav-item {% if _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') %}active{% endif %}">
-                        <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">Đề kiểm tra</span>
-                    </a>
-                    <a href="{{ url('lms:rubric_list') }}" class="lms-nav-item {% if _p.startswith('/lms/rubrics/') %}active{% endif %}">
-                        <i class="fa fa-list-alt"></i> <span class="lms-nav-lbl">Rubric</span>
                     </a>
                     <a href="{{ url('lms:blueprint_list') }}" class="lms-nav-item {% if _p.startswith('/lms/blueprints/') %}active{% endif %}">
                         <i class="fa fa-files-o"></i> <span class="lms-nav-lbl">Khóa mẫu</span>

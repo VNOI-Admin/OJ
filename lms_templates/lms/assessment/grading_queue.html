@@ -1,0 +1,83 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-inbox"></i> Hàng đợi chấm bài tập trung ({{ pagination['total_count'] }} bài chờ chấm)</h3>
+            <div class="lms-muted">Gom toàn bộ bài tự luận Quiz, bài nộp sản phẩm lớp học và bài mở QR cần giáo viên chấm tay vào một nơi.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:feedback_bank') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary"><i class="fa fa-commenting-o"></i> Quản lý Nhận xét TT 22</a>
+            <a href="{{ url('lms:assessment_hub') }}" class="lms-btn lms-btn-sm">Về Trung tâm Đánh giá</a>
+        </div>
+    </div>
+
+    <form method="get" class="lms-filter-bar">
+        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên học sinh, lớp, tên bài..." class="lms-filter-grow">
+        <select name="source" class="lms-filter-field">
+            <option value="">Tất cả nguồn bài nộp</option>
+            <option value="quiz" {% if filters['source'] == 'quiz' %}selected{% endif %}>Tự luận trong Quiz</option>
+            <option value="assignment" {% if filters['source'] == 'assignment' %}selected{% endif %}>Bài tập nộp sản phẩm (Lớp)</option>
+            <option value="open" {% if filters['source'] == 'open' %}selected{% endif %}>Học liệu mở (QR / Link)</option>
+        </select>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:grading_queue') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+    </form>
+
+    <div class="lms-grid-2" style="grid-template-columns:minmax(0, 2.2fr) minmax(260px, 1fr);">
+        <div>
+            {% if queue_items %}
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead>
+                            <tr><th>Nguồn</th><th>Học sinh</th><th>Bài tập / Ngữ cảnh</th><th>Điểm tạm</th><th>Nộp lúc</th><th>Thao tác</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for it in queue_items %}
+                                <tr>
+                                    <td><span class="lms-badge {{ it['badge_class'] }}">{{ it['source_label'] }}</span></td>
+                                    <td>
+                                        <strong>{{ it['student_name'] }}</strong>
+                                        <div class="lms-muted">{{ it['student_sub'] }}</div>
+                                    </td>
+                                    <td>
+                                        <strong>{{ it['item_title'] }}</strong>
+                                        <div class="lms-muted">{{ it['context_label'] }}</div>
+                                    </td>
+                                    <td>{{ it['current_score'] }}</td>
+                                    <td class="lms-muted">{{ it['submitted_at'].strftime('%d/%m %H:%M') if it['submitted_at'] else '—' }}</td>
+                                    <td>
+                                        <a href="{{ it['grade_url'] }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                            <i class="fa fa-pencil-square-o"></i> Chấm bài
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% include "lms/partials/pagination.html" %}
+            {% else %}
+                <div class="lms-alert lms-alert-success">
+                    <i class="fa fa-check-circle"></i> Tuyệt vời! Không còn bài nào chờ chấm tay theo bộ lọc hiện tại.
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="lms-card lms-card-subtle" style="margin:0;">
+            <h4 style="margin-top:0;"><i class="fa fa-commenting-o"></i> Nhận xét mẫu TT 22 (Bấm sao chép nhanh)</h4>
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:460px; overflow-y:auto;">
+                {% for fb in feedback_templates %}
+                    <button type="button" class="lms-card lms-card-compact" style="margin:0; text-align:left; cursor:pointer;"
+                            onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-txt')); this.style.borderColor='#059669';"
+                            data-txt="{{ fb.text }}">
+                        <span class="lms-badge" style="margin-bottom:4px;">{{ fb.get_category_display() }}</span>
+                        <div style="font-size:0.86em;">{{ fb.text }}</div>
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

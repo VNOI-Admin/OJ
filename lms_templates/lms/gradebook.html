@@ -60,6 +60,8 @@
                     {% endfor %}
                     <th>ĐTB TX</th>
                     <th>Tổng kết (hệ 10)</th>
+                    <th>Điểm cộng / Miệng</th>
+                    <th>Gợi ý nhận xét TT 22</th>
                 </tr>
             </thead>
             <tbody>
@@ -90,9 +92,20 @@
                         {% endfor %}
                         <td>{{ row.regular_avg if row.regular_avg is not none else '-' }}</td>
                         <td><strong>{{ row.weighted_avg if row.weighted_avg is not none else '-' }}</strong></td>
+                        <td style="white-space:nowrap;">
+                            {% if row.bonus_total %}<span class="lms-badge lms-badge-success">+{{ row.bonus_total }}</span>{% endif %}
+                            {% if row.oral_avg is not none %}<span class="lms-badge lms-badge-primary">Miệng: {{ row.oral_avg }}</span>{% endif %}
+                            {% if not row.bonus_total and row.oral_avg is none %}<span class="lms-muted">—</span>{% endif %}
+                        </td>
+                        <td style="min-width:190px; font-size:0.84em;">
+                            <div class="lms-muted">{{ row.tt22_suggestion[:90] }}{% if row.tt22_suggestion|length > 90 %}...{% endif %}</div>
+                            <button type="button" class="lms-btn lms-btn-sm" style="margin-top:3px;"
+                                    onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-txt')); this.textContent='Đã chép!';"
+                                    data-txt="{{ row.tt22_suggestion }}">Chép nhận xét</button>
+                        </td>
                     </tr>
                 {% else %}
-                    <tr><td colspan="{{ matrix['items']|length + 4 }}" class="lms-muted">Chưa có học sinh nào trong lớp.</td></tr>
+                    <tr><td colspan="{{ matrix['items']|length + 6 }}" class="lms-muted">Chưa có học sinh nào trong lớp.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

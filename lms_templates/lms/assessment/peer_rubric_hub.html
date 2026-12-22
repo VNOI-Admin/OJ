@@ -1,0 +1,82 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-comments-o" style="color:#7c3aed;"></i> Rubric &amp; Đánh giá chéo (Tập trung)</h3>
+            <div class="lms-muted">Quản lý bảng tiêu chí đánh giá (Rubric) và theo dõi tiến độ các đợt chấm chéo ẩn danh của toàn bộ lớp học tại một nơi.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:rubric_list') }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-plus"></i> Quản lý &amp; Tạo Rubric</a>
+            <a href="{{ url('lms:assessment_hub') }}" class="lms-btn lms-btn-sm">Về Trung tâm Đánh giá</a>
+        </div>
+    </div>
+
+    {# 4-Step Quick Workflow Guide for Teachers #}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:16px;">
+        <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0;">
+            <span class="lms-badge lms-badge-primary">Bước 1</span>
+            <div style="font-weight:700; margin-top:4px;">Tạo bảng Rubric</div>
+            <div class="lms-muted" style="font-size:0.84em;">Chia 10 điểm thành 3–5 tiêu chí rõ ràng (chấm dự án, web, báo cáo).</div>
+        </div>
+        <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0;">
+            <span class="lms-badge lms-badge-primary">Bước 2</span>
+            <div style="font-weight:700; margin-top:4px;">Giao bài tập nộp bài</div>
+            <div class="lms-muted" style="font-size:0.84em;">Tạo học liệu <code>assignment</code> trong lớp để HS nộp link/file sản phẩm.</div>
+        </div>
+        <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0;">
+            <span class="lms-badge lms-badge-primary">Bước 3</span>
+            <div style="font-weight:700; margin-top:4px;">Bật Chấm chéo ẩn danh</div>
+            <div class="lms-muted" style="font-size:0.84em;">Gắn Rubric, đặt tỷ lệ 30% bạn + 70% GV và bấm Phân công ngẫu nhiên.</div>
+        </div>
+        <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0;">
+            <span class="lms-badge lms-badge-success">Bước 4</span>
+            <div style="font-weight:700; margin-top:4px;">Kiểm soát độ lệch</div>
+            <div class="lms-muted" style="font-size:0.84em;">Tự cảnh báo bài lệch điểm lớn &amp; đồng bộ thẳng sang Sổ điểm tổng hợp.</div>
+        </div>
+    </div>
+
+    <div class="lms-grid-2">
+        <div class="lms-card lms-card-compact" style="margin:0;">
+            <h4 style="margin-top:0;"><i class="fa fa-exchange"></i> Các đợt Đánh giá chéo trong lớp ({{ peer_rounds|length }})</h4>
+            {% if peer_rounds %}
+                {% for pr in peer_rounds %}
+                    <div class="lms-item-row">
+                        <div style="flex:1;">
+                            <strong>{{ pr['item'].display_title }}</strong>
+                            <div class="lms-muted">
+                                {{ pr['classroom'].name if pr['classroom'] else '' }} ·
+                                Rubric: {{ pr['cfg'].rubric.title if pr['cfg'].rubric_id else 'Chấm điểm trực tiếp' }} ·
+                                Đã chấm: <strong>{{ pr['done'] }}/{{ pr['total'] }}</strong> ({{ pr['pct'] }}%)
+                            </div>
+                            <div class="lms-progress-bar" style="margin-top:5px;"><div class="lms-progress-fill" style="width:{{ pr['pct'] }}%;"></div></div>
+                        </div>
+                        <a href="{{ url('lms:peer_review_manage', pr['item'].id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Quản lý</a>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p class="lms-muted">Chưa có bài tập nào bật Đánh giá chéo. Mở một bài tập loại <strong>Bài tập nộp sản phẩm (assignment)</strong> trong lớp → bấm <strong>Quản lý Đánh giá chéo</strong> để bắt đầu.</p>
+            {% endif %}
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h4 style="margin:0;"><i class="fa fa-list-alt"></i> Thư viện Rubric ({{ rubrics|length }})</h4>
+                <a href="{{ url('lms:data_exchange_import', 'rubrics') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary"><i class="fa fa-magic"></i> Tạo bằng AI</a>
+            </div>
+            {% for rb in rubrics %}
+                <div class="lms-item-row">
+                    <div>
+                        <a href="{{ url('lms:rubric_detail', rb.id) }}"><strong>{{ rb.title }}</strong></a>
+                        <div class="lms-muted">{{ rb.criteria_count }} tiêu chí · {{ rb.subject.name if rb.subject else 'Chung' }}</div>
+                    </div>
+                    <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm">Chi tiết</a>
+                </div>
+            {% else %}
+                <p class="lms-muted">Chưa có Rubric nào.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

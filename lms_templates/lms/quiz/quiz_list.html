@@ -32,6 +32,9 @@
                         </div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <a href="{{ url('lms:quiz_paper_export', qz.id) }}" class="lms-btn lms-btn-sm" title="Trộn & Xuất đề thi giấy Word/PDF">
+                            <i class="fa fa-print"></i> Đề giấy
+                        </a>
                         <a href="{{ url('lms:preview_quiz', qz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem trước đề như học sinh">
                             <i class="fa fa-eye"></i> Xem như HS
                         </a>

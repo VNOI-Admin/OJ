@@ -1,0 +1,99 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-th"></i> {{ matrix.title }}</h3>
+            <div class="lms-muted">
+                {{ matrix.subject.name if matrix.subject else 'Chung' }} · {{ matrix.get_grade_level_display() }} ·
+                Thời lượng: <strong>{{ matrix.duration_minutes }} phút</strong> ·
+                Tổng: <strong>{{ matrix.total_questions }} câu ({{ matrix.total_points }} điểm)</strong>
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="{{ url('lms:matrix_export', matrix.id, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Xuất Excel</a>
+            <a href="{{ url('lms:matrix_export', matrix.id, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> Xuất PDF</a>
+            <a href="{{ url('lms:matrix_list_create') }}" class="lms-btn lms-btn-sm">Danh sách Ma trận</a>
+        </div>
+    </div>
+
+    <div class="lms-table-wrap" style="margin-bottom:14px;">
+        <table class="lms-table">
+            <thead>
+                <tr><th>#</th><th>Chủ đề / Nội dung</th><th>Dạng câu hỏi</th><th>Mức độ</th><th>Số câu</th><th>Điểm / câu</th>{% if can_edit %}<th>Xóa</th>{% endif %}</tr>
+            </thead>
+            <tbody>
+                {% for r in matrix.rows %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><strong>{{ r.get('topic_label') or 'Tất cả chủ đề' }}</strong></td>
+                        <td><span class="lms-badge lms-badge-primary">{{ r.get('question_type') }}</span></td>
+                        <td><span class="lms-badge">{{ r.get('cognitive_level') or 'Hỗn hợp' }}</span></td>
+                        <td><strong>{{ r.get('count') }}</strong></td>
+                        <td>{{ r.get('points') }}</td>
+                        {% if can_edit %}
+                            <td>
+                                <form method="post" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_row">
+                                    <input type="hidden" name="row_idx" value="{{ loop.index0 }}">
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">✕</button>
+                                </form>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% else %}
+                    <tr><td colspan="7" class="lms-muted">Chưa có dòng đặc tả nào. Hãy thêm bên dưới.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if can_edit %}
+    <div class="lms-card lms-card-subtle" style="margin-bottom:14px;">
+        <h4 style="margin-top:0;"><i class="fa fa-plus"></i> Thêm dòng đặc tả câu hỏi</h4>
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_row">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px;">
+                <div>
+                    <label>Chủ đề:</label>
+                    <select name="topic_id" data-lms-select="1" data-placeholder="Tất cả chủ đề">
+                        <option value="">Tất cả chủ đề</option>
+                        {% for tp in topics %}<option value="{{ tp.id }}">{{ tp }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label>Dạng câu hỏi:</label>
+                    <select name="question_type">
+                        {% for val, lbl in type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label>Mức độ nhận thức:</label>
+                    <select name="cognitive_level">
+                        <option value="">Hỗn hợp</option>
+                        {% for val, lbl in level_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div><label>Số câu:</label><input type="number" name="count" value="4" min="1" max="50"></div>
+                <div><label>Điểm / câu:</label><input type="number" step="0.05" name="points" value="0.25" min="0.05"></div>
+            </div>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary" style="margin-top:10px;">+ Thêm vào ma trận</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if matrix.rows %}
+    <div class="lms-card" style="border-color:var(--lms-success); margin-bottom:0;">
+        <h4 style="margin-top:0; color:var(--lms-success);"><i class="fa fa-magic"></i> Sinh ngay Đề kiểm tra từ Ma trận này</h4>
+        <form action="{{ url('lms:matrix_generate_quiz', matrix.id) }}" method="post" class="lms-filter-bar" style="margin-bottom:0;">
+            {% csrf_token %}
+            <input type="text" name="quiz_title" value="{{ matrix.title }} — Đề mới" class="lms-filter-grow" required>
+            <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-bolt"></i> Bốc ngẫu nhiên &amp; Tạo đề kiểm tra</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

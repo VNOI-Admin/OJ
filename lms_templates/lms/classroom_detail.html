@@ -14,14 +14,17 @@
         </div>
         {% if staff_view %}
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-primary" title="Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR">
+                    <i class="fa fa-television"></i> Dạy học trên lớp
+                </a>
                 <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-warning" title="Xem lớp học đúng như học sinh nhìn thấy">
                     <i class="fa fa-eye"></i> Xem như học sinh
                 </a>
-                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-primary">
-                    <i class="fa fa-cogs"></i> Soạn nội dung (Builder)
+                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-outline-primary">
+                    <i class="fa fa-cogs"></i> Soạn nội dung
                 </a>
                 <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-success">
-                    <i class="fa fa-table"></i> Sổ điểm tổng hợp
+                    <i class="fa fa-table"></i> Sổ điểm
                 </a>
                 <a href="{{ url('lms:classroom_roster', classroom.code) }}" class="lms-btn">
                     <i class="fa fa-users"></i> Thành viên &amp; Nhóm
@@ -73,6 +76,27 @@
         </form>
     {% endif %}
 </div>
+
+{% if active_polls %}
+<div class="lms-card" style="border-left:4px solid #0284c7; background:var(--lms-surface);">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+            <span class="lms-badge lms-badge-primary"><i class="fa fa-bolt"></i> Khảo sát nhanh đang diễn ra trong lớp</span>
+            {% for pl in active_polls %}
+                <div style="margin-top:6px;">
+                    <strong>{{ pl.question_text }}</strong>
+                    <a href="{{ url('lms:quick_poll_vote', pl.code) }}" class="lms-btn lms-btn-sm lms-btn-primary" style="margin-left:8px;">
+                        <i class="fa fa-hand-pointer-o"></i> Trả lời ngay
+                    </a>
+                    {% if staff_view %}
+                        <a href="{{ url('lms:quick_poll_projector', pl.id) }}" class="lms-btn lms-btn-sm" target="_blank">Chiếu QR &amp; Kết quả</a>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
 {% if announcements or staff_view %}
 <div class="lms-card">

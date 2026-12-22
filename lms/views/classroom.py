@@ -227,6 +227,7 @@ def classroom_detail(request, code):
 
     progress_pct = round((completed_items / total_items) * 100) if total_items else 0
     announcements = classroom.announcements.select_related('author__user')[:10]
+    active_polls = list(classroom.quick_polls.filter(is_active=True).order_by('-created_at')[:3])
     blueprints = visible_blueprints_queryset(request.user) if teacher_view else Course.objects.none()
 
     return render(request, 'lms/classroom_detail.html', {
@@ -245,6 +246,7 @@ def classroom_detail(request, code):
         'total_items': total_items,
         'completed_items': completed_items,
         'announcements': announcements,
+        'active_polls': active_polls,
         'announcement_form': AnnouncementForm(),
         'blueprints': blueprints,
     })

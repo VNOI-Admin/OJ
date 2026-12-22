@@ -1,0 +1,126 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-bar-chart"></i> Phân tích đề thi &amp; Chẩn đoán lỗ hổng kiến thức</h3>
+            <div class="lms-muted">Phát hiện nhanh câu hỏi sai nhiều nhất, phương án nhiễu phổ biến và tỷ lệ đạt theo mức độ NB/TH/VD &amp; Chủ đề.</div>
+        </div>
+        {% if analysis and analysis['item_rows'] %}
+            <div class="lms-btn-group">
+                {% set _qs = ('quiz_id=' ~ selected_quiz_id) if selected_quiz_id else ('share_id=' ~ selected_share_id) %}
+                <a href="?{{ _qs }}&export=xlsx" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Excel</a>
+                <a href="?{{ _qs }}&export=pdf" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> PDF</a>
+            </div>
+        {% endif %}
+    </div>
+
+    <form method="get" class="lms-filter-bar">
+        <div class="lms-filter-grow">
+            <select name="quiz_id" onchange="if(this.value){ this.form.share_id.value=''; this.form.submit(); }">
+                <option value="">-- Chọn Đề kiểm tra (Quiz) --</option>
+                {% for qz in quizzes %}
+                    <option value="{{ qz.id }}" {% if selected_quiz_id == qz.id|string %}selected{% endif %}>[Quiz] {{ qz.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lms-filter-grow">
+            <select name="share_id" onchange="if(this.value){ this.form.quiz_id.value=''; this.form.submit(); }">
+                <option value="">-- Hoặc chọn Phiên Học liệu mở (QR/HTML/Quiz) --</option>
+                {% for sh in shares %}
+                    <option value="{{ sh.id }}" {% if selected_share_id == sh.id|string %}selected{% endif %}>[QR {{ sh.access_code }}] {{ sh.display_title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Phân tích</button>
+    </form>
+
+    {% if analysis %}
+        <h4 class="lms-section-title">{{ analysis['source_title'] }}</h4>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px;">
+            <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
+                <div style="font-size:1.6em; font-weight:800; color:#2563eb;">{{ analysis['submission_count'] }}</div>
+                <div class="lms-muted">Tổng bài nộp</div>
+            </div>
+            <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
+                <div style="font-size:1.6em; font-weight:800; color:#059669;">{{ analysis['avg_score'] if analysis['avg_score'] is not none else '—' }}</div>
+                <div class="lms-muted">Điểm TB (hệ 10)</div>
+            </div>
+            <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
+                <div style="font-size:1.6em; font-weight:800;">{{ analysis['max_score'] if analysis['max_score'] is not none else '—' }} / {{ analysis['min_score'] if analysis['min_score'] is not none else '—' }}</div>
+                <div class="lms-muted">Cao nhất / Thấp nhất</div>
+            </div>
+            <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
+                <div style="display:flex; justify-content:center; gap:5px; flex-wrap:wrap; margin-top:4px;">
+                    <span class="lms-badge lms-badge-success">≥8: {{ analysis['dist']['gte8'] }}</span>
+                    <span class="lms-badge lms-badge-primary">6.5-8: {{ analysis['dist']['b65_8'] }}</span>
+                    <span class="lms-badge lms-badge-warning">5-6.5: {{ analysis['dist']['b5_65'] }}</span>
+                    <span class="lms-badge lms-badge-danger">&lt;5: {{ analysis['dist']['lt5'] }}</span>
+                </div>
+                <div class="lms-muted" style="margin-top:4px;">Phổ điểm</div>
+            </div>
+        </div>
+
+        <div class="lms-grid-2" style="margin-bottom:14px;">
+            <div class="lms-card lms-card-compact" style="margin:0;">
+                <h4 style="margin-top:0;">Tỷ lệ đúng theo Mức độ nhận thức</h4>
+                {% for lv in analysis['level_rows'] %}
+                    <div style="margin-bottom:8px;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.88em;">
+                            <strong>{{ lv['name'] }}</strong>
+                            <span>{{ lv['correct'] }}/{{ lv['total'] }} (<strong>{{ lv['accuracy_pct'] }}%</strong>)</span>
+                        </div>
+                        <div class="lms-progress-bar"><div class="lms-progress-fill" style="width:{{ lv['accuracy_pct'] }}%; background:{% if lv['accuracy_pct'] < 50 %}#dc2626{% elif lv['accuracy_pct'] < 75 %}#2563eb{% else %}#059669{% endif %};"></div></div>
+                    </div>
+                {% else %}
+                    <p class="lms-muted">Chưa có dữ liệu.</p>
+                {% endfor %}
+            </div>
+
+            <div class="lms-card lms-card-compact" style="margin:0;">
+                <h4 style="margin-top:0;">Tỷ lệ đúng theo Chủ đề (Yếu nhất xếp trước)</h4>
+                {% for tp in analysis['topic_rows'] %}
+                    <div style="margin-bottom:8px;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.88em;">
+                            <strong>{{ tp['name'] }}</strong>
+                            <span>{{ tp['correct'] }}/{{ tp['total'] }} (<strong>{{ tp['accuracy_pct'] }}%</strong>)</span>
+                        </div>
+                        <div class="lms-progress-bar"><div class="lms-progress-fill" style="width:{{ tp['accuracy_pct'] }}%; background:{% if tp['accuracy_pct'] < 50 %}#dc2626{% elif tp['accuracy_pct'] < 75 %}#d97706{% else %}#059669{% endif %};"></div></div>
+                    </div>
+                {% else %}
+                    <p class="lms-muted">Chưa có dữ liệu.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <h4 class="lms-section-title"><i class="fa fa-exclamation-circle" style="color:#dc2626;"></i> Chi tiết từng câu hỏi (Xếp câu sai nhiều nhất lên đầu để ưu tiên chữa bài)</h4>
+        {% if analysis['item_rows'] %}
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead>
+                        <tr><th>Câu</th><th>Nội dung</th><th>Mức / Chủ đề</th><th>Đúng / Tổng</th><th>Tỷ lệ đúng</th><th>Đáp án sai phổ biến</th><th>Đánh giá</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for r in analysis['item_rows'] %}
+                            <tr>
+                                <td><strong>{{ r['label'] }}</strong></td>
+                                <td style="max-width:340px;">{{ r['stem'] }}</td>
+                                <td><span class="lms-badge">{{ r['cognitive_level'] }}</span> <div class="lms-muted">{{ r['topic_name'] }}</div></td>
+                                <td>{{ r['correct'] }} / {{ r['total'] }}</td>
+                                <td><strong>{{ r['accuracy_pct'] }}%</strong></td>
+                                <td><code>{{ r['top_wrong'] }}</code></td>
+                                <td><span class="lms-badge {{ r['difficulty_badge'] }}">{{ r['difficulty_label'] }}</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="lms-muted">Đề/phiên này chưa có lượt làm bài nào có dữ liệu chi tiết từng câu.</p>
+        {% endif %}
+    {% else %}
+        <p class="lms-muted">Hãy chọn một Đề kiểm tra hoặc Phiên Học liệu mở ở phía trên để xem phân tích.</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import alias, api, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz
+from lms.views import alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, teaching
 
 app_name = 'lms'
 
@@ -176,4 +176,29 @@ urlpatterns = [
     path('data/<slug:slug>/import/', data_exchange.data_exchange_import, name='data_exchange_import'),
     path('data/<slug:slug>/template/<str:fmt>/', data_exchange.data_exchange_template, name='data_exchange_template'),
     path('data/<slug:slug>/export/<str:fmt>/', data_exchange.data_exchange_export, name='data_exchange_export'),
+
+    # Unified Assessment & Evaluation Center (Grading Queue, Item Analysis, Paper Exam, Matrix, Rubric/Peer, TT22 Bank)
+    path('assessment/', assessment_hub.assessment_hub, name='assessment_hub'),
+    path('assessment/grading-queue/', assessment_hub.grading_queue_view, name='grading_queue'),
+    path('assessment/analytics/', assessment_hub.item_analysis_view, name='item_analysis'),
+    path('assessment/peer-hub/', assessment_hub.peer_rubric_hub, name='peer_rubric_hub'),
+    path('assessment/quiz/<int:quiz_id>/paper-export/', assessment_hub.quiz_paper_export, name='quiz_paper_export'),
+    path('assessment/matrices/', assessment_hub.matrix_list_create, name='matrix_list_create'),
+    path('assessment/matrices/<int:matrix_id>/', assessment_hub.matrix_detail, name='matrix_detail'),
+    path('assessment/matrices/<int:matrix_id>/generate-quiz/', assessment_hub.matrix_generate_quiz, name='matrix_generate_quiz'),
+    path('assessment/matrices/<int:matrix_id>/export/<str:fmt>/', assessment_hub.matrix_export, name='matrix_export'),
+    path('assessment/matrices/<int:matrix_id>/delete/', assessment_hub.matrix_delete, name='matrix_delete'),
+    path('assessment/feedback-bank/', assessment_hub.feedback_bank_view, name='feedback_bank'),
+
+    # Live Classroom Teaching Toolkit (Random Picker, Timer, Grouping, Attendance/Bonus, Live QR Polls)
+    path('classes/<slug:code>/live-teach/', teaching.live_teach_board, name='live_teach_board'),
+    path('classes/<slug:code>/live-teach/record/', teaching.live_record_participation, name='live_record_participation'),
+    path('classes/<slug:code>/live-teach/log/<int:log_id>/delete/', teaching.live_delete_participation, name='live_delete_participation'),
+    path('classes/<slug:code>/live-teach/save-groups/', teaching.live_save_random_groups, name='live_save_random_groups'),
+    path('classes/<slug:code>/live-teach/export/<str:fmt>/', teaching.live_export_participation, name='live_export_participation'),
+    path('polls/create/', teaching.quick_poll_create, name='quick_poll_create'),
+    path('polls/<int:poll_id>/projector/', teaching.quick_poll_projector, name='quick_poll_projector'),
+    path('polls/<int:poll_id>/live-results/', teaching.quick_poll_live_results, name='quick_poll_live_results'),
+    path('polls/<int:poll_id>/toggle/', teaching.quick_poll_toggle, name='quick_poll_toggle'),
+    path('poll/<str:code>/', teaching.quick_poll_vote, name='quick_poll_vote'),
 ]

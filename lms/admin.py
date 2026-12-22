@@ -8,11 +8,14 @@ from lms.models import (
     ClassEnrollment,
     ClassGroup,
     Classroom,
+    ClassroomParticipationLog,
     Course,
     CourseItem,
     Department,
     DepartmentMembership,
     EssayAttachment,
+    ExamMatrixTemplate,
+    FeedbackCommentTemplate,
     GradeEntry,
     JudgeAlias,
     Module,
@@ -24,6 +27,8 @@ from lms.models import (
     Prerequisite,
     PrerequisiteOverride,
     Question,
+    QuickPoll,
+    QuickPollVote,
     Quiz,
     QuizQuestion,
     QuizSubmission,
@@ -278,3 +283,37 @@ class OpenSubmissionAdmin(admin.ModelAdmin):
     list_filter = ('status', 'device_type', 'cheat_flag', 'needs_manual_grading')
     search_fields = ('full_name', 'class_name', 'student_code', 'school_name', 'share__access_code')
     raw_id_fields = ('share', 'resource_version', 'profile')
+
+
+@admin.register(ExamMatrixTemplate)
+class ExamMatrixTemplateAdmin(admin.ModelAdmin):
+    list_display = ('title', 'subject', 'grade_level', 'duration_minutes', 'owner', 'updated_at')
+    list_filter = ('subject', 'grade_level', 'share_scope')
+    raw_id_fields = ('owner', 'subject')
+
+
+@admin.register(FeedbackCommentTemplate)
+class FeedbackCommentTemplateAdmin(admin.ModelAdmin):
+    list_display = ('category', 'is_official', 'text', 'owner')
+    list_filter = ('category', 'is_official')
+    raw_id_fields = ('owner',)
+
+
+@admin.register(ClassroomParticipationLog)
+class ClassroomParticipationLogAdmin(admin.ModelAdmin):
+    list_display = ('classroom', 'profile', 'record_type', 'points', 'session_date', 'created_at')
+    list_filter = ('record_type', 'session_date', 'classroom')
+    raw_id_fields = ('classroom', 'profile', 'recorded_by')
+
+
+@admin.register(QuickPoll)
+class QuickPollAdmin(admin.ModelAdmin):
+    list_display = ('code', 'question_text', 'poll_type', 'classroom', 'is_active', 'created_at')
+    list_filter = ('poll_type', 'is_active')
+    raw_id_fields = ('classroom', 'owner')
+
+
+@admin.register(QuickPollVote)
+class QuickPollVoteAdmin(admin.ModelAdmin):
+    list_display = ('poll', 'voter_name', 'selected_key', 'text_response', 'created_at')
+    raw_id_fields = ('poll', 'profile')

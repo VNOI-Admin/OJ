@@ -1,0 +1,67 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-grid-2" style="grid-template-columns:minmax(0, 1.6fr) minmax(260px, 1fr);">
+    <div class="lms-card">
+        <div class="lms-page-header">
+            <div>
+                <h3><i class="fa fa-commenting-o"></i> Ngân hàng nhận xét mẫu (Thông tư 22)</h3>
+                <div class="lms-muted">Bấm vào bất kỳ câu nhận xét nào để sao chép nhanh khi chấm bài hoặc ghi nhận xét học bạ/sổ điểm.</div>
+            </div>
+        </div>
+
+        <form method="get" class="lms-filter-bar">
+            <select name="category" class="lms-filter-grow" onchange="this.form.submit()">
+                <option value="">Tất cả nhóm mức đạt</option>
+                {% for val, lbl in category_choices %}
+                    <option value="{{ val }}" {% if cat_filter == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+            </select>
+        </form>
+
+        {% for fb in templates_list %}
+            <div class="lms-item-row">
+                <div style="flex:1;">
+                    <span class="lms-badge {% if fb.is_official %}lms-badge-primary{% endif %}">{{ fb.get_category_display() }}</span>
+                    {% if fb.is_official %}<span class="lms-badge">Chuẩn TT 22</span>{% endif %}
+                    <div style="margin-top:4px;">{{ fb.text }}</div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                            onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-txt')); this.textContent='Đã chép!';"
+                            data-txt="{{ fb.text }}">Sao chép</button>
+                    {% if not fb.is_official or is_admin %}
+                        <form method="post" style="display:inline;" onsubmit="return confirm('Xóa nhận xét mẫu này?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="template_id" value="{{ fb.id }}">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">✕</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        {% else %}
+            <p class="lms-muted">Chưa có nhận xét mẫu nào.</p>
+        {% endfor %}
+    </div>
+
+    <div class="lms-card">
+        <div class="lms-card-header"><h3><i class="fa fa-plus"></i> Thêm câu nhận xét mới</h3></div>
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create">
+            <p>
+                <label>Nhóm đánh giá:</label>
+                <select name="category">
+                    {% for val, lbl in category_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                </select>
+            </p>
+            <p><label>Nội dung câu nhận xét:</label><textarea name="text" rows="4" required placeholder="VD: Trình bày code gọn gàng, thuật toán rõ ràng..."></textarea></p>
+            {% if is_admin %}
+                <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="is_official" value="1"> Lưu làm mẫu chuẩn toàn trường</label></p>
+            {% endif %}
+            <button type="submit" class="lms-btn lms-btn-primary">Lưu nhận xét mẫu</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

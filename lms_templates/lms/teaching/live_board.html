@@ -1,0 +1,410 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-television" style="color:#0284c7;"></i> Hỗ trợ Dạy học trực tiếp: {{ classroom.name }}</h3>
+            <div class="lms-muted">
+                Sĩ số: <strong>{{ student_rows|length }} học sinh</strong> · Ngày: {{ today.strftime('%d/%m/%Y') }} ·
+                Bộ công cụ dùng trực tiếp trên máy chiếu hoặc điện thoại trong giờ dạy.
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="{{ url('lms:live_export_participation', classroom.code, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Excel TX</a>
+            <a href="{{ url('lms:live_export_participation', classroom.code, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> PDF TX</a>
+            <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-sm">Sổ điểm</a>
+            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">Về lớp học</a>
+        </div>
+    </div>
+
+    {# 5-Tool Switcher Tabs #}
+    <div class="lms-tabs" role="tablist">
+        <button type="button" class="lms-tab-btn active" onclick="switchLiveTab('picker', this)"><i class="fa fa-random"></i> 1. Gọi tên ngẫu nhiên</button>
+        <button type="button" class="lms-tab-btn" onclick="switchLiveTab('timer', this)"><i class="fa fa-clock-o"></i> 2. Đồng hồ nhóm</button>
+        <button type="button" class="lms-tab-btn" onclick="switchLiveTab('groups', this)"><i class="fa fa-users"></i> 3. Chia nhóm nhanh</button>
+        <button type="button" class="lms-tab-btn" onclick="switchLiveTab('poll', this)"><i class="fa fa-qrcode"></i> 4. Khảo sát QR / Exit Ticket</button>
+        <button type="button" class="lms-tab-btn" onclick="switchLiveTab('roster', this)"><i class="fa fa-check-square"></i> 5. Điểm danh &amp; Điểm cộng</button>
+    </div>
+
+    <div id="live-toast" class="lms-alert lms-alert-success" style="display:none; margin-bottom:12px;"></div>
+
+    {# === TAB 1: SMART RANDOM STUDENT PICKER === #}
+    <div id="live-tab-picker" class="live-tab-pane">
+        <div class="lms-grid-2" style="grid-template-columns:minmax(0, 1.3fr) minmax(260px, 1fr);">
+            <div class="lms-card lms-card-subtle" style="text-align:center; padding:26px 18px; margin:0;">
+                <div style="margin-bottom:12px; display:flex; justify-content:center; gap:12px; flex-wrap:wrap; font-size:0.9em;">
+                    <label><input type="checkbox" id="pick-fair-mode" checked> Ưu tiên HS ít được gọi nhất</label>
+                    <label><input type="checkbox" id="pick-no-repeat" checked> Không lặp lại trong buổi này</label>
+                </div>
+
+                <div id="picker-stage" style="padding:28px 14px; background:var(--lms-bg); border:2px dashed #93c5fd; border-radius:12px; margin-bottom:16px;">
+                    <div id="picker-name" style="font-size:2em; font-weight:800; color:#1e3a8a; min-height:46px;">Sẵn sàng gọi tên!</div>
+                    <div id="picker-meta" class="lms-muted" style="margin-top:6px;">Bấm nút bên dưới để chọn ngẫu nhiên 1 học sinh trong lớp</div>
+                </div>
+
+                <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+                    <button type="button" id="btn-spin-student" class="lms-btn lms-btn-primary" style="padding:10px 22px !important; font-size:1.05em !important;" onclick="spinRandomStudent()">
+                        <i class="fa fa-random"></i> Gọi ngẫu nhiên ngay
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="resetPickedSession()">Làm mới lượt gọi</button>
+                </div>
+
+                {# Quick Grade Actions for Picked Student #}
+                <div id="picker-actions" style="display:none; padding:12px; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:8px;">
+                    <div style="font-weight:700; margin-bottom:8px;">Chấm nhanh cho học sinh vừa gọi:</div>
+                    <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="quickRecordPicked('bonus', 1, 'Phát biểu đúng')">+1 Điểm cộng</button>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="quickRecordPicked('bonus', 0.5, 'Tích cực trả lời')">+0.5 Điểm cộng</button>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-warning" onclick="quickRecordPicked('attendance_absent', 0, 'Vắng khi gọi tên')">Vắng</button>
+                    </div>
+                    <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <input type="number" id="picked-oral-score" step="0.25" min="0" max="10" placeholder="Điểm miệng (0-10)" style="width:155px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+                        <input type="text" id="picked-note" placeholder="Ghi chú ngắn..." style="width:180px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="submitPickedOral()">Lưu điểm miệng</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lms-card" style="margin:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-history"></i> Ghi nhận gần đây trong lớp</h4>
+                <div style="max-height:360px; overflow-y:auto;">
+                    {% for lg in recent_logs[:15] %}
+                        <div class="lms-item-row" style="padding:6px 8px;">
+                            <div>
+                                <strong>{{ lg.profile.user.get_full_name() or lg.profile.user.username }}</strong>
+                                <span class="lms-badge {% if lg.record_type == 'bonus' %}lms-badge-success{% elif lg.record_type == 'oral' %}lms-badge-primary{% else %}lms-badge-warning{% endif %}">
+                                    {{ lg.get_record_type_display() }}{% if lg.points %} ({{ lg.points }}){% endif %}
+                                </span>
+                                {% if lg.note %}<div class="lms-muted" style="font-size:0.82em;">{{ lg.note }}</div>{% endif %}
+                            </div>
+                            <form action="{{ url('lms:live_delete_participation', classroom.code, lg.id) }}" method="post" style="margin:0;">
+                                {% csrf_token %}
+                                <button type="submit" class="lms-icon-close" title="Xóa ghi nhận">✕</button>
+                            </form>
+                        </div>
+                    {% else %}
+                        <p class="lms-muted">Chưa có ghi nhận đánh giá thường xuyên nào.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# === TAB 2: PROJECTOR CLASSROOM TIMER === #}
+    <div id="live-tab-timer" class="live-tab-pane" style="display:none;">
+        <div id="live-timer-box" class="lms-card lms-card-subtle" style="text-align:center; padding:30px 18px;">
+            <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+                <button type="button" class="lms-btn lms-btn-sm" onclick="setClassTimer(120)">2 phút</button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="setClassTimer(300)">5 phút</button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="setClassTimer(600)">10 phút</button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="setClassTimer(900)">15 phút</button>
+                <input type="number" id="custom-timer-min" min="1" max="120" value="5" style="width:70px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" onclick="setClassTimer((parseInt(document.getElementById('custom-timer-min').value,10)||5)*60)">Đặt phút</button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="toggleTimerFullscreen()"><i class="fa fa-arrows-alt"></i> Phóng to bảng</button>
+            </div>
+            <input type="text" id="timer-activity-label" value="Thảo luận nhóm / Thực hành tại lớp"
+                   style="text-align:center; font-size:1.15em; font-weight:700; border:none; background:transparent; color:var(--lms-text); width:100%; max-width:540px; margin-bottom:10px;">
+            <div id="live-timer-clock" style="font-size:clamp(3.6rem, 11vw, 7.5rem); font-weight:900; font-family:monospace; color:#1d4ed8; letter-spacing:4px; line-height:1.1;">05:00</div>
+            <div style="display:flex; justify-content:center; gap:10px; margin-top:18px; flex-wrap:wrap;">
+                <button type="button" class="lms-btn lms-btn-success" onclick="startClassTimer()" style="padding:9px 20px !important;"><i class="fa fa-play"></i> Bắt đầu</button>
+                <button type="button" class="lms-btn lms-btn-warning" onclick="pauseClassTimer()" style="padding:9px 20px !important;"><i class="fa fa-pause"></i> Tạm dừng</button>
+                <button type="button" class="lms-btn" onclick="resetClassTimer()" style="padding:9px 18px !important;"><i class="fa fa-refresh"></i> Đặt lại</button>
+            </div>
+        </div>
+    </div>
+
+    {# === TAB 3: INSTANT RANDOM GROUP GENERATOR === #}
+    <div id="live-tab-groups" class="live-tab-pane" style="display:none;">
+        <div class="lms-filter-bar">
+            <label style="font-weight:600;">Số nhóm muốn chia:</label>
+            <input type="number" id="gen-group-count" min="2" max="12" value="4" style="width:80px;">
+            <input type="text" id="gen-group-prefix" value="Nhóm" placeholder="Tiền tố tên nhóm..." style="width:140px;">
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="generateRandomGroups()"><i class="fa fa-random"></i> Chia nhóm ngẫu nhiên</button>
+            <button type="button" id="btn-save-groups" class="lms-btn lms-btn-sm lms-btn-success" style="display:none;" onclick="saveGeneratedGroups()"><i class="fa fa-save"></i> Lưu thành Nhóm lớp</button>
+        </div>
+        <div id="generated-groups-grid" class="lms-grid"></div>
+        {% if groups %}
+            <h4 class="lms-section-title">Các nhóm hiện có trong lớp ({{ groups|length }})</h4>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                {% for g in groups %}
+                    <span class="lms-badge lms-badge-primary">{{ g.name }} ({{ g.members.count() }} HS)</span>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    {# === TAB 4: LIVE QUICK POLL / EXIT TICKET === #}
+    <div id="live-tab-poll" class="live-tab-pane" style="display:none;">
+        <div class="lms-grid-2">
+            <div class="lms-card lms-card-subtle" style="margin:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-plus-circle"></i> Tạo nhanh Khảo sát / Exit Ticket (Chiếu QR 5 giây)</h4>
+                <form action="{{ url('lms:quick_poll_create') }}" method="post" class="lms-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="classroom_code" value="{{ classroom.code }}">
+                    <p>
+                        <label>Loại khảo sát nhanh:</label>
+                        <select name="poll_type" id="poll-type-select" onchange="document.getElementById('poll-mcq-opts').style.display=(this.value==='mcq'?'block':'none');">
+                            <option value="understanding">Kiểm tra mức độ hiểu bài cuối tiết (Hiểu rõ / Cần luyện / Cần giảng lại)</option>
+                            <option value="mcq">Trắc nghiệm nhanh 1 câu (2–4 lựa chọn A, B, C, D)</option>
+                            <option value="open_text">Ý kiến / Câu hỏi ngắn học sinh gửi lên bảng</option>
+                        </select>
+                    </p>
+                    <p><label>Câu hỏi chiếu lên bảng:</label><input type="text" name="question_text" required value="Hôm nay em đã nắm vững nội dung bài học ở mức nào?" placeholder="Nhập câu hỏi nhanh..."></p>
+                    <div id="poll-mcq-opts" style="display:none;">
+                        <div class="lms-form-grid-2">
+                            <p><label>Phương án A:</label><input type="text" name="opt_A" placeholder="Nội dung A"></p>
+                            <p><label>Phương án B:</label><input type="text" name="opt_B" placeholder="Nội dung B"></p>
+                            <p><label>Phương án C (tùy chọn):</label><input type="text" name="opt_C" placeholder="Nội dung C"></p>
+                            <p><label>Phương án D (tùy chọn):</label><input type="text" name="opt_D" placeholder="Nội dung D"></p>
+                        </div>
+                        <p><label>Đáp án đúng (tùy chọn, VD: A):</label><input type="text" name="correct_key" maxlength="4" style="width:100px;"></p>
+                    </div>
+                    <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="allow_anonymous" value="1" checked> Cho phép HS quét QR điện thoại trả lời không cần đăng nhập</label></p>
+                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-television"></i> Tạo &amp; Chiếu QR ngay</button>
+                </form>
+            </div>
+
+            <div class="lms-card" style="margin:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-bar-chart"></i> Các khảo sát gần đây của lớp</h4>
+                {% for pl in active_polls %}
+                    <div class="lms-item-row">
+                        <div>
+                            <strong>[{{ pl.code }}] {{ pl.question_text[:65] }}</strong>
+                            <div class="lms-muted">
+                                {% if pl.is_active %}<span class="lms-badge lms-badge-success">Đang mở</span>{% else %}<span class="lms-badge">Đã đóng</span>{% endif %}
+                                · {{ pl.votes.count() }} phản hồi
+                            </div>
+                        </div>
+                        <a href="{{ url('lms:quick_poll_projector', pl.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" target="_blank">Chiếu QR &amp; Kết quả</a>
+                    </div>
+                {% else %}
+                    <p class="lms-muted">Chưa có khảo sát nhanh nào trong lớp này.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {# === TAB 5: QUICK ATTENDANCE & BONUS LEADERBOARD === #}
+    <div id="live-tab-roster" class="live-tab-pane" style="display:none;">
+        <div class="lms-table-wrap">
+            <table class="lms-table">
+                <thead>
+                    <tr><th>#</th><th>Học sinh</th><th>Điểm cộng</th><th>ĐTB Miệng</th><th>Vắng / Muộn</th><th>Thao tác nhanh 1 chạm</th></tr>
+                </thead>
+                <tbody>
+                    {% for r in student_rows %}
+                        <tr>
+                            <td>{{ loop.index }}</td>
+                            <td>
+                                <strong>{{ r['full_name'] }}</strong>
+                                <div class="lms-muted">{{ r['username'] }}</div>
+                            </td>
+                            <td><span class="lms-badge lms-badge-success">+{{ r['bonus_total'] }}</span> ({{ r['bonus_count'] }} lần)</td>
+                            <td><strong>{{ r['oral_avg'] if r['oral_avg'] is not none else '—' }}</strong></td>
+                            <td>
+                                {% if r['absent_count'] %}<span class="lms-badge lms-badge-danger">Vắng {{ r['absent_count'] }}</span>{% endif %}
+                                {% if r['late_count'] %}<span class="lms-badge lms-badge-warning">Muộn {{ r['late_count'] }}</span>{% endif %}
+                                {% if not r['absent_count'] and not r['late_count'] %}<span class="lms-muted">Đủ</span>{% endif %}
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="recordLiveAjax({{ r['profile_id'] }}, 'bonus', 1, 'Cộng điểm trên lớp')">+1đ</button>
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="promptOralScore({{ r['profile_id'] }}, '{{ r['full_name']|escapejs }}')">Miệng</button>
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-warning" onclick="recordLiveAjax({{ r['profile_id'] }}, 'attendance_late', 0, 'Đi muộn')">Muộn</button>
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-danger" onclick="recordLiveAjax({{ r['profile_id'] }}, 'attendance_absent', 0, 'Vắng buổi học')">Vắng</button>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="6" class="lms-muted">Lớp chưa có học sinh nào.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<input type="hidden" id="live-csrf" value="{{ csrf_token }}">
+{% endblock %}
+
+{% block lms_js %}
+<script>
+var LIVE_STUDENTS = {{ students_json|safe }};
+var LIVE_RECORD_URL = "{{ url('lms:live_record_participation', classroom.code) }}";
+var LIVE_SAVE_GROUPS_URL = "{{ url('lms:live_save_random_groups', classroom.code) }}";
+var pickedHistory = {};
+var currentPicked = null;
+var lastGeneratedGroups = [];
+
+function showLiveToast(msg) {
+    var el = document.getElementById('live-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.style.display = 'none'; }, 3500);
+}
+
+function switchLiveTab(name, btn) {
+    document.querySelectorAll('.live-tab-pane').forEach(function (el) { el.style.display = 'none'; });
+    document.querySelectorAll('.lms-tab-btn').forEach(function (b) { b.classList.remove('active'); });
+    var p = document.getElementById('live-tab-' + name);
+    if (p) p.style.display = 'block';
+    if (btn) btn.classList.add('active');
+}
+
+function recordLiveAjax(profileId, recordType, points, note) {
+    var csrf = document.getElementById('live-csrf').value;
+    return fetch(LIVE_RECORD_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ profile_id: profileId, record_type: recordType, points: points, note: note || '' })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+        if (res && res.ok) {
+            showLiveToast('Đã ghi nhận ' + res.record_type + ' (' + res.points + ') cho ' + res.student + '!');
+        }
+        return res;
+    });
+}
+
+function promptOralScore(profileId, fullName) {
+    var val = window.prompt('Nhập điểm kiểm tra miệng (0–10) cho ' + fullName + ':', '8.5');
+    if (val === null || val.trim() === '') return;
+    recordLiveAjax(profileId, 'oral', val.trim(), 'Kiểm tra miệng tại lớp');
+}
+
+function spinRandomStudent() {
+    if (!LIVE_STUDENTS.length) {
+        showLiveToast('Lớp chưa có học sinh nào.');
+        return;
+    }
+    var noRepeat = document.getElementById('pick-no-repeat').checked;
+    var fairMode = document.getElementById('pick-fair-mode').checked;
+    var pool = LIVE_STUDENTS.filter(function (s) { return !noRepeat || !pickedHistory[s.id]; });
+    if (!pool.length) {
+        pickedHistory = {};
+        pool = LIVE_STUDENTS.slice();
+    }
+    if (fairMode) {
+        var minCalls = Math.min.apply(null, pool.map(function (s) { return s.total_calls; }));
+        var priority = pool.filter(function (s) { return s.total_calls <= minCalls + 1; });
+        if (priority.length) pool = priority;
+    }
+
+    var nameEl = document.getElementById('picker-name');
+    var metaEl = document.getElementById('picker-meta');
+    var ticks = 0;
+    var chosen = pool[Math.floor(Math.random() * pool.length)];
+    var iv = setInterval(function () {
+        var tmp = LIVE_STUDENTS[Math.floor(Math.random() * LIVE_STUDENTS.length)];
+        nameEl.textContent = tmp.full_name;
+        ticks++;
+        if (ticks >= 14) {
+            clearInterval(iv);
+            currentPicked = chosen;
+            pickedHistory[chosen.id] = true;
+            chosen.total_calls += 1;
+            nameEl.textContent = '🎉 ' + chosen.full_name;
+            metaEl.textContent = 'Tài khoản: ' + chosen.username + ' · Điểm cộng hiện tại: +' + chosen.bonus_total;
+            document.getElementById('picker-actions').style.display = 'block';
+        }
+    }, 65);
+}
+
+function resetPickedSession() {
+    pickedHistory = {};
+    showLiveToast('Đã làm mới danh sách gọi tên của buổi học.');
+}
+
+function quickRecordPicked(recType, pts, note) {
+    if (!currentPicked) return;
+    recordLiveAjax(currentPicked.id, recType, pts, note);
+}
+
+function submitPickedOral() {
+    if (!currentPicked) return;
+    var sc = document.getElementById('picked-oral-score').value;
+    var note = document.getElementById('picked-note').value;
+    if (!sc) return;
+    recordLiveAjax(currentPicked.id, 'oral', sc, note || 'Kiểm tra miệng tại lớp');
+}
+
+// Classroom Timer with offline Web Audio beep
+var timerTotal = 300, timerLeft = 300, timerInterval = null;
+function renderClassTimer() {
+    var m = Math.floor(timerLeft / 60), s = timerLeft % 60;
+    var el = document.getElementById('live-timer-clock');
+    if (el) {
+        el.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        el.style.color = timerLeft <= 30 ? '#dc2626' : '#1d4ed8';
+    }
+}
+function playBeep() {
+    try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.35, 0.7].forEach(function (delay) {
+            var osc = ctx.createOscillator();
+            osc.type = 'sine'; osc.frequency.value = 880;
+            osc.connect(ctx.destination);
+            osc.start(ctx.currentTime + delay);
+            osc.stop(ctx.currentTime + delay + 0.22);
+        });
+    } catch (e) {}
+}
+function setClassTimer(sec) { pauseClassTimer(); timerTotal = sec; timerLeft = sec; renderClassTimer(); }
+function startClassTimer() {
+    if (timerInterval) return;
+    timerInterval = setInterval(function () {
+        if (timerLeft <= 0) {
+            pauseClassTimer();
+            playBeep();
+            showLiveToast('⏰ Hết thời gian hoạt động!');
+            return;
+        }
+        timerLeft--;
+        renderClassTimer();
+    }, 1000);
+}
+function pauseClassTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } }
+function resetClassTimer() { pauseClassTimer(); timerLeft = timerTotal; renderClassTimer(); }
+function toggleTimerFullscreen() {
+    var box = document.getElementById('live-timer-box');
+    if (!box) return;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (box.requestFullscreen) box.requestFullscreen();
+}
+
+// Instant Random Group Generator
+function generateRandomGroups() {
+    if (!LIVE_STUDENTS.length) { showLiveToast('Lớp chưa có học sinh.'); return; }
+    var n = Math.max(2, Math.min(12, parseInt(document.getElementById('gen-group-count').value, 10) || 4));
+    var prefix = (document.getElementById('gen-group-prefix').value || 'Nhóm').trim();
+    var shuffled = LIVE_STUDENTS.slice().sort(function () { return Math.random() - 0.5; });
+    lastGeneratedGroups = [];
+    for (var i = 0; i < n; i++) lastGeneratedGroups.push({ name: prefix + ' ' + (i + 1), members: [], member_ids: [] });
+    shuffled.forEach(function (stu, idx) {
+        var g = lastGeneratedGroups[idx % n];
+        g.members.push(stu);
+        g.member_ids.push(stu.id);
+    });
+    var grid = document.getElementById('generated-groups-grid');
+    grid.innerHTML = lastGeneratedGroups.map(function (g) {
+        return '<div class="lms-card lms-card-compact" style="margin:0;"><h4 style="margin:0 0 8px 0; color:#1d4ed8;">' +
+            g.name + ' <span class="lms-badge">' + g.members.length + ' HS</span></h4><ol style="margin:0; padding-left:18px;">' +
+            g.members.map(function (m) { return '<li><strong>' + m.full_name + '</strong> <span class="lms-muted">(' + m.username + ')</span></li>'; }).join('') +
+            '</ol></div>';
+    }).join('');
+    document.getElementById('btn-save-groups').style.display = 'inline-flex';
+}
+
+function saveGeneratedGroups() {
+    if (!lastGeneratedGroups.length) return;
+    var csrf = document.getElementById('live-csrf').value;
+    fetch(LIVE_SAVE_GROUPS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ groups: lastGeneratedGroups.map(function (g) { return { name: g.name, member_ids: g.member_ids }; }) })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+        if (res && res.ok) showLiveToast('Đã lưu ' + res.saved_count + ' nhóm vào danh sách Nhóm lớp thành công!');
+    });
+}
+</script>
+{% endblock %}

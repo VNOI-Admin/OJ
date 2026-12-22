@@ -1,0 +1,59 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card" style="max-width:560px; margin:18px auto; padding:22px;">
+    <div style="text-align:center; margin-bottom:14px;">
+        <span class="lms-badge lms-badge-primary"><i class="fa fa-qrcode"></i> Khảo sát nhanh {{ poll.code }}</span>
+        <h3 style="margin:10px 0 4px 0;">{{ poll.question_text }}</h3>
+        <div class="lms-muted">Giáo viên: {{ poll.owner.user.get_full_name() or poll.owner.user.username }}</div>
+    </div>
+
+    {% if not poll.is_active %}
+        <div class="lms-alert lms-alert-danger" style="text-align:center;">Khảo sát nhanh này đã đóng nhận phản hồi.</div>
+    {% else %}
+        {% if existing_vote %}
+            <div class="lms-alert lms-alert-success" style="margin-bottom:12px;">
+                <i class="fa fa-check-circle"></i> Đã ghi nhận phản hồi của bạn! (Bạn có thể chọn lại để cập nhật.)
+            </div>
+        {% endif %}
+
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            {% if not request.user.is_authenticated %}
+                <p><label>Tên của bạn (tùy chọn):</label><input type="text" name="voter_name" value="{{ existing_vote.voter_name if existing_vote else '' }}" placeholder="Để trống nếu muốn ẩn danh"></p>
+            {% endif %}
+
+            {% if poll.poll_type == 'open_text' %}
+                <p><label>Ý kiến / Câu trả lời của bạn:</label><textarea name="text_response" rows="3" required placeholder="Nhập ngắn gọn...">{{ existing_vote.text_response if existing_vote else '' }}</textarea></p>
+            {% else %}
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                    {% for opt in poll.options %}
+                        <label style="display:flex; align-items:center; gap:10px; padding:12px 14px; border:2px solid {% if existing_vote and existing_vote.selected_key == opt['key'] %}var(--lms-primary){% else %}var(--lms-border){% endif %}; border-radius:10px; cursor:pointer; background:var(--lms-surface); font-size:1.02em;">
+                            <input type="radio" name="selected_key" value="{{ opt['key'] }}" {% if existing_vote and existing_vote.selected_key == opt['key'] %}checked{% endif %} required>
+                            <span><strong>{{ opt['key'] }}.</strong> {{ opt['label'] }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <button type="submit" class="lms-btn lms-btn-primary" style="width:100%; padding:11px !important; font-size:1.05em !important;">
+                <i class="fa fa-paper-plane"></i> Gửi phản hồi ngay
+            </button>
+        </form>
+    {% endif %}
+
+    {% if results %}
+        <hr>
+        <h4 style="margin:8px 0;">Kết quả hiện tại ({{ results['total_votes'] }} lượt)</h4>
+        {% for opt in results['options'] %}
+            <div style="margin-bottom:8px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.9em;">
+                    <span><strong>{{ opt['key'] }}.</strong> {{ opt['label'] }}</span>
+                    <span><strong>{{ opt['pct'] }}%</strong> ({{ opt['count'] }})</span>
+                </div>
+                <div class="lms-progress-bar"><div class="lms-progress-fill" style="width:{{ opt['pct'] }}%;"></div></div>
+            </div>
+        {% endfor %}
+    {% endif %}
+</div>
+{% endblock %}

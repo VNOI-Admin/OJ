@@ -1,0 +1,76 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-grid-2" style="grid-template-columns:minmax(0, 1.5fr) minmax(280px, 1fr);">
+    <div class="lms-card">
+        <div class="lms-page-header">
+            <div>
+                <h3><i class="fa fa-th"></i> Mẫu Ma trận đề chuẩn CT 2018 ({{ pagination['total_count'] }})</h3>
+                <div class="lms-muted">Lưu ma trận 1 lần, xuất Excel/PDF nộp tổ chuyên môn &amp; sinh đề kiểm tra tự động nhiều năm.</div>
+            </div>
+        </div>
+
+        <form method="get" class="lms-filter-bar">
+            <input type="text" name="q" value="{{ q }}" placeholder="Tìm tên ma trận đề..." class="lms-filter-grow">
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Lọc</button>
+        </form>
+
+        {% for m in matrices %}
+            <div class="lms-item-row">
+                <div>
+                    <a href="{{ url('lms:matrix_detail', m.id) }}"><strong>{{ m.title }}</strong></a>
+                    <div class="lms-muted">
+                        {{ m.subject.name if m.subject else 'Chung' }} · {{ m.get_grade_level_display() }} ·
+                        <strong>{{ m.total_questions }} câu</strong> ({{ m.total_points }}đ) · {{ m.duration_minutes }} phút
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <a href="{{ url('lms:matrix_detail', m.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở ma trận</a>
+                    <a href="{{ url('lms:matrix_export', m.id, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Xuất Excel"><i class="fa fa-file-excel-o"></i></a>
+                    <a href="{{ url('lms:matrix_export', m.id, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger" title="Xuất PDF"><i class="fa fa-file-pdf-o"></i></a>
+                </div>
+            </div>
+        {% else %}
+            <p class="lms-muted">Chưa có mẫu Ma trận đề nào. Tạo mẫu ở khung bên cạnh.</p>
+        {% endfor %}
+        {% include "lms/partials/pagination.html" %}
+    </div>
+
+    <div class="lms-card">
+        <div class="lms-card-header">
+            <h3><i class="fa fa-plus-circle"></i> Tạo mẫu Ma trận mới</h3>
+        </div>
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <p><label>Tên mẫu Ma trận đề:</label><input type="text" name="title" required placeholder="VD: Ma trận Giữa kỳ 1 - Tin học 10 (CT 2018)"></p>
+            <p><label>Mô tả / Ghi chú:</label><textarea name="description" rows="2"></textarea></p>
+            <div class="lms-form-grid-2">
+                <p>
+                    <label>Môn học:</label>
+                    <select name="subject">
+                        <option value="">-- Chung --</option>
+                        {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                    </select>
+                </p>
+                <p>
+                    <label>Khối lớp:</label>
+                    <select name="grade_level">
+                        {% for gval, glabel in grade_choices %}<option value="{{ gval }}">{{ glabel }}</option>{% endfor %}
+                    </select>
+                </p>
+            </div>
+            <div class="lms-form-grid-2">
+                <p><label>Thời lượng (phút):</label><input type="number" name="duration_minutes" value="45" min="5"></p>
+                <p>
+                    <label>Phạm vi chia sẻ:</label>
+                    <select name="share_scope">
+                        <option value="private">Cá nhân</option>
+                        <option value="public_teachers">Cộng đồng GV CSOJ</option>
+                    </select>
+                </p>
+            </div>
+            <button type="submit" class="lms-btn lms-btn-primary">Tạo &amp; Thiết lập dòng đặc tả</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

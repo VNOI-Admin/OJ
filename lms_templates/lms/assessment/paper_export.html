@@ -1,0 +1,36 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card" style="max-width:720px; margin:0 auto;">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-print"></i> Trộn đề &amp; Xuất đề thi giấy chuẩn CT 2018</h3>
+            <div class="lms-muted">Đề gốc: <strong>{{ quiz.title }}</strong> ({{ question_count }} câu · {{ total_points }}đ). Xuất 1 file duy nhất chứa tất cả các mã đề + Bảng đáp án tổng hợp ở cuối.</div>
+        </div>
+        <a href="{{ url('lms:quiz_builder', quiz.id) }}" class="lms-btn lms-btn-sm">Quay lại soạn đề</a>
+    </div>
+
+    <form method="post" class="lms-form">
+        {% csrf_token %}
+        <div class="lms-form-grid-2">
+            <p><label>Tên đơn vị / Trường (in đầu đề):</label><input type="text" name="school_name" value="TRƯỜNG THPT CHUYÊN / CSOJ LMS" required></p>
+            <p><label>Tiêu đề kỳ kiểm tra:</label><input type="text" name="exam_title" value="{{ quiz.title }}" required></p>
+            <p><label>Số lượng mã đề muốn trộn (1–8):</label><input type="number" name="num_variants" min="1" max="8" value="4"></p>
+            <p><label>Mã đề bắt đầu (VD: 101 → 101, 102, 103, 104):</label><input type="number" name="start_code" min="100" max="999" value="101"></p>
+            <p><label>Thời gian làm bài ghi trên đề (phút):</label><input type="number" name="duration_minutes" min="5" max="240" value="45"></p>
+            <p>
+                <label>Định dạng tải về:</label>
+                <select name="format">
+                    <option value="docx">Word (.docx) — chỉnh sửa tự do &amp; in ấn chuẩn Bộ GD</option>
+                    <option value="pdf">PDF (.pdf) — in trực tiếp giữ nguyên định dạng</option>
+                </select>
+            </p>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; margin:8px 0 14px 0;">
+            <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" value="1" checked> Xáo trộn thứ tự câu trong từng phần (I, II, III, IV)</label>
+            <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" value="1" checked> Xáo trộn phương án A–D &amp; tự cập nhật Bảng đáp án</label>
+        </div>
+        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-download"></i> Trộn đề &amp; Tải xuống ngay</button>
+    </form>
+</div>
+{% endblock %}

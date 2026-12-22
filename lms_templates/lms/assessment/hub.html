@@ -1,0 +1,146 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-check-square-o" style="color:var(--lms-primary);"></i> Trung tâm Kiểm tra &amp; Đánh giá</h3>
+            <div class="lms-muted">
+                Tập hợp trọn bộ công cụ ra đề chuẩn CT 2018, xuất đề giấy nhiều mã đề, Rubric &amp; Chấm chéo, Hàng đợi chấm bài, Phân tích lỗ hổng kiến thức và Ngân hàng nhận xét Thông tư 22.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:grading_queue') }}" class="lms-btn lms-btn-sm {% if kpis['pending_grade'] > 0 %}lms-btn-danger{% else %}lms-btn-outline-primary{% endif %}">
+                <i class="fa fa-inbox"></i> Hàng đợi chấm ({{ kpis['pending_grade'] }})
+            </a>
+            <a href="{{ url('lms:item_analysis') }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-bar-chart"></i> Phân tích đề
+            </a>
+        </div>
+    </div>
+
+    {# 6 Core Assessment Tools Grid #}
+    <div class="lms-grid" style="margin-bottom:16px;">
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #2563eb;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-database" style="color:#2563eb;"></i> Ngân hàng câu hỏi</strong>
+                    <span class="lms-badge lms-badge-primary">{{ kpis['questions'] }} câu</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Quản lý 4 dạng CT 2018 (MCQ, Đúng/Sai 4 ý, Trả lời ngắn, Tự luận), nhập nhanh bằng Prompt AI, Excel, Word.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="{{ url('lms:question_bank_list') }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở ngân hàng</a>
+                <a href="{{ url('lms:question_ai_import') }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-magic"></i> Nhập AI</a>
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #ea580c;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-file-text-o" style="color:#ea580c;"></i> Đề kiểm tra &amp; In đề giấy</strong>
+                    <span class="lms-badge lms-badge-warning">{{ kpis['quizzes'] }} đề</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Soạn đề thi online, mở QR làm nhanh, hoặc trộn nhiều mã đề (101–104) xuất Word (.docx) / PDF kèm đáp án.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="{{ url('lms:quiz_list') }}" class="lms-btn lms-btn-sm lms-btn-primary">Quản lý đề</a>
+                <a href="{{ url('lms:matrix_list_create') }}" class="lms-btn lms-btn-sm"><i class="fa fa-th"></i> Ma trận đề ({{ kpis['matrices'] }})</a>
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #7c3aed;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-comments-o" style="color:#7c3aed;"></i> Rubric &amp; Chấm chéo</strong>
+                    <span class="lms-badge">{{ kpis['rubrics'] }} Rubric · {{ kpis['active_peer'] }} đợt</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Bảng tiêu chí chấm dự án/bài tập mở + phân công chấm chéo ẩn danh (cảnh báo lệch điểm tự động).</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="{{ url('lms:peer_rubric_hub') }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở Rubric &amp; Chấm chéo</a>
+                <a href="{{ url('lms:rubric_list') }}" class="lms-btn lms-btn-sm">Quản lý Rubric</a>
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #dc2626;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-inbox" style="color:#dc2626;"></i> Hàng đợi chấm bài</strong>
+                    <span class="lms-badge {% if kpis['pending_grade'] > 0 %}lms-badge-danger{% else %}lms-badge-success{% endif %}">{{ kpis['pending_grade'] }} chờ chấm</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Gom toàn bộ bài tự luận Quiz, bài nộp sản phẩm lớp &amp; bài QR mở vào 1 danh sách để chấm không sót bài.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="{{ url('lms:grading_queue') }}" class="lms-btn lms-btn-sm lms-btn-primary">Chấm bài ngay</a>
+                <a href="{{ url('lms:feedback_bank') }}" class="lms-btn lms-btn-sm"><i class="fa fa-commenting-o"></i> Nhận xét TT 22</a>
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #059669;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-bar-chart" style="color:#059669;"></i> Phân tích đề &amp; Lỗ hổng</strong>
+                    <span class="lms-badge lms-badge-success">CT 2018</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Xác định câu sai nhiều nhất, phương án nhiễu phổ biến, tỷ lệ đạt theo NB/TH/VD &amp; Chủ đề để chữa bài hiệu quả.</p>
+            </div>
+            <div>
+                <a href="{{ url('lms:item_analysis') }}" class="lms-btn lms-btn-sm lms-btn-success">Xem phân tích chi tiết</a>
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #0284c7;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-television" style="color:#0284c7;"></i> Hỗ trợ Dạy học trên lớp</strong>
+                    <span class="lms-badge lms-badge-primary">{{ managed_classrooms|length }} lớp</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Gọi tên ngẫu nhiên thông minh, đồng hồ nhóm, chia nhóm tức thì, điểm cộng/miệng &amp; khảo sát QR Exit Ticket.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% for cls in managed_classrooms[:3] %}
+                    <a href="{{ url('lms:live_teach_board', cls.code) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                        <i class="fa fa-play-circle"></i> {{ cls.name[:22] }}
+                    </a>
+                {% else %}
+                    <a href="{{ url('lms:classroom_list') }}" class="lms-btn lms-btn-sm">Chọn lớp học</a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {# Quick Paper Exam Export Links for Recent Quizzes #}
+    {% if recent_quizzes %}
+    <div class="lms-card lms-card-subtle" style="margin-bottom:14px;">
+        <h4 style="margin:0 0 8px 0;"><i class="fa fa-print"></i> Trộn &amp; Xuất đề thi giấy nhanh (Word / PDF nhiều mã đề)</h4>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% for qz in recent_quizzes %}
+                <a href="{{ url('lms:quiz_paper_export', qz.id) }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-file-word-o"></i> {{ qz.title[:36] }} ({{ qz.q_cnt }} câu)
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# Practical Guide: When to use Rubric vs Peer Review vs Live Teaching #}
+    <details class="lms-alert lms-alert-info">
+        <summary style="cursor:pointer; font-weight:700;"><i class="fa fa-lightbulb-o"></i> Gợi ý sử dụng nhanh: Khi nào dùng Rubric, Chấm chéo &amp; Đánh giá thường xuyên?</summary>
+        <div class="lms-grid" style="margin-top:10px;">
+            <div>
+                <strong>1. Rubric (Bảng tiêu chí)</strong>
+                <div class="lms-muted">Dùng cho dự án Web, báo cáo thực hành, thuyết trình, tự luận mở. Chia 10 điểm thành 3–5 tiêu chí cụ thể giúp chấm minh bạch &amp; HS biết cách làm đạt điểm tối đa.</div>
+            </div>
+            <div>
+                <strong>2. Chấm chéo (Peer Review)</strong>
+                <div class="lms-muted">Bật trên bài tập loại <code>assignment</code> trong lớp đông: hệ thống chia ngẫu nhiên ẩn danh (2–3 bài/HS), gộp điểm 30% bạn chấm + 70% GV và tự cảnh báo bài bị lệch điểm lớn.</div>
+            </div>
+            <div>
+                <strong>3. Dạy học trực tiếp tại lớp</strong>
+                <div class="lms-muted">Vào lớp → bấm <strong>Dạy học trên lớp</strong> để gọi tên HS ưu tiên bạn chưa phát biểu, bấm giờ thảo luận nhóm, chia nhóm ngẫu nhiên, cộng điểm miệng và chiếu QR khảo sát cuối tiết.</div>
+            </div>
+        </div>
+    </details>
+</div>
+{% endblock %}
