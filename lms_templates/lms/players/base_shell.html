@@ -33,7 +33,7 @@
             <span id="lms-shell-status" class="lms-badge">
                 {% if attempt %}{{ attempt.get_status_display() }}{% else %}Sẵn sàng{% endif %}
             </span>
-            {% if handler.supports_anti_cheat or item_config.require_fullscreen %}
+            {% if (handler.supports_anti_cheat or item_config.require_fullscreen) and handler.code != 'english_speaking' %}
                 <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
                     <i class="fa fa-arrows-alt"></i> Toàn màn hình
                 </button>
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded', function () {
         maxTabSwitches: {{ item_config.max_tab_switches or 0 }},
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
         antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat or item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0) else 'false' }},
-        requireFullscreen: {{ 'true' if item_config.require_fullscreen else 'false' }},
+        requireFullscreen: {{ 'true' if (item_config.require_fullscreen and handler.code != 'english_speaking') else 'false' }},
         lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         blockCopyPaste: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if item_config.get('auto_submit_on_timeout', True) else 'false' }},

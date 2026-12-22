@@ -259,32 +259,32 @@
                     </div>
                     <div style="margin-top:14px; text-align:center;">
                         <button type="button" id="spk-btn-start-exam" class="lms-btn lms-btn-danger" disabled style="font-size:1.1em; padding:11px 26px !important;">
-                            <i class="fa fa-play-circle"></i> {% if speaking_mode == 'choose_code' %}Vào Chọn Mã đề (Toàn màn hình){% else %}Vào Bốc thăm / Thi Nói (Toàn màn hình){% endif %}
+                            <i class="fa fa-arrow-right"></i> {% if speaking_mode == 'choose_code' %}Tiếp tục sang bước Chọn Mã đề{% elif speaking_mode == 'fixed' %}Bắt đầu thi Nói (Toàn màn hình){% else %}Tiếp tục sang bước Bốc thăm đề{% endif %}
                         </button>
                     </div>
                 </div>
 
                 <div id="spk-step-draw" style="display:none; text-align:center; padding:24px 10px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bốc thăm đề nói</span>
-                    <div id="spk-draw-spinner" style="font-size:1.3em; font-weight:700; margin:14px 0; color:#38bdf8;">Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...</div>
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bước 2: Bốc thăm đề nói</span>
+                    <div id="spk-draw-spinner" style="font-size:1.25em; font-weight:700; margin:14px 0; color:#0284c7;">Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...</div>
                     <button type="button" id="spk-btn-draw" class="lms-btn lms-btn-primary" style="font-size:1.2em; padding:14px 32px !important;">
-                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY
+                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY (Toàn màn hình)
                     </button>
                 </div>
 
                 <div id="spk-step-choose" style="display:none; text-align:center; padding:20px 10px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Chọn Mã đề thi Nói</span>
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Bước 2: Chọn Mã đề thi Nói</span>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; max-width:720px; margin:14px auto;">
                         {% for ac in available_codes %}
                             <button type="button" class="lms-btn js-ospk-code-card" data-code="{{ ac['code'] }}"
-                                    style="padding:16px 10px !important; font-size:1.1em; font-weight:800; border:2px solid #475569; background:#1e293b; color:#f8fafc; border-radius:10px;">
+                                    style="padding:16px 10px !important; font-size:1.1em; font-weight:800; border:2px solid #94a3b8; background:#1e293b; color:#f8fafc; border-radius:10px;">
                                 {{ ac['code'] }}
                             </button>
                         {% endfor %}
                     </div>
-                    <div id="ospk-choose-msg" style="min-height:22px; color:#fbbf24; font-weight:600; margin-bottom:10px;"></div>
+                    <div id="ospk-choose-msg" style="min-height:22px; color:#d97706; font-weight:700; margin-bottom:10px;"></div>
                     <button type="button" id="ospk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.12em; padding:12px 28px !important;">
-                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ
+                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
                     </button>
                 </div>
 
@@ -292,9 +292,17 @@
                     <div id="spk-phase-pill" class="lms-spk-phase-pill lms-spk-phase-prep">THỜI GIAN CHUẨN BỊ</div>
                     <div id="spk-timer-text" class="lms-spk-timer-display lms-spk-timer-ok">01:00</div>
                     <div class="lms-spk-progress-track"><div id="spk-progress-fill" class="lms-spk-progress-fill"></div></div>
-                    <div id="spk-live-rec-bar" style="display:none; max-width:520px; margin:0 auto 12px auto;">
-                        <div style="color:#f87171; font-weight:700; margin-bottom:4px;"><span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI</div>
-                        <div class="lms-spk-vu-track"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
+                    <div id="spk-live-rec-bar" style="display:none; max-width:580px; margin:0 auto 12px auto; padding:10px 14px; border-radius:10px; border:1px solid #475569; background:rgba(30,41,59,0.88);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                            <span style="color:#f87171; font-weight:700;"><span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI</span>
+                            <span style="font-size:0.86em; color:#e2e8f0;">Mức thu: <strong id="spk-vu-live-pct" style="color:#38bdf8;">0%</strong> <span id="spk-live-clip-warn" style="display:none; color:#fbbf24; font-weight:700;">⚠ Hơi lớn</span></span>
+                        </div>
+                        <div class="lms-spk-vu-track" style="height:16px; margin-bottom:8px;"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
+                        <div style="display:flex; align-items:center; gap:8px; font-size:0.86em; color:#cbd5e1;">
+                            <span><i class="fa fa-microphone"></i> Âm lượng thu:</span>
+                            <input type="range" id="spk-live-gain-slider" min="0.5" max="4.0" step="0.1" value="1.5" style="flex:1; cursor:pointer;">
+                            <span id="spk-live-gain-label" class="lms-badge lms-badge-info">1.5x</span>
+                        </div>
                     </div>
                     <div class="lms-spk-prompt-card">
                         <h2 id="spk-prompt-title"></h2>
@@ -323,11 +331,15 @@
                     </div>
                     <div id="spk-playback-box" style="display:none; max-width:640px; margin:0 auto 16px auto; padding:16px; border-radius:10px; background:#1e293b; color:#f8fafc;" oncontextmenu="return false;">
                         <audio id="spk-final-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
-                        <div style="display:flex; align-items:center; gap:10px;">
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Nghe lại</button>
                             <button type="button" id="spk-btn-final-stop" class="lms-btn lms-btn-sm"><i class="fa fa-stop"></i> Dừng</button>
-                            <div style="flex:1; height:10px; background:#334155; border-radius:999px; overflow:hidden;"><div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8;"></div></div>
+                            <div style="flex:1; min-width:100px; height:10px; background:#334155; border-radius:999px; overflow:hidden;"><div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8;"></div></div>
                             <span id="spk-final-time" style="font-family:monospace;">00:00 / 00:00</span>
+                            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.84em; color:#cbd5e1;" title="Âm lượng phát lại">
+                                <i class="fa fa-volume-up"></i>
+                                <input type="range" id="spk-final-vol" min="0" max="1" step="0.05" value="1" style="width:70px; cursor:pointer;">
+                            </label>
                         </div>
                     </div>
                     <button type="button" id="spk-btn-submit-final" class="lms-btn lms-btn-success" disabled style="font-size:1.15em; padding:12px 30px !important;">
@@ -492,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
 })();
 </script>
 {% elif handler_code == 'english_speaking' and speaking_mode != 'external_upload' %}
-<script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222j"></script>
+<script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222k"></script>
 <script type="application/json" id="open-speaking-cfg">{{ open_speaking_cfg_json|safe }}</script>
 <script>
 (function () {
@@ -519,8 +531,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     function fmtTime(s) { s = Math.max(0, Math.ceil(s || 0)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
-    var gSlider = document.getElementById('spk-gain-slider'), gLbl = document.getElementById('spk-gain-label'), nChk = document.getElementById('spk-noise-chk'), micSel = document.getElementById('spk-mic-select');
-    if (gSlider) gSlider.addEventListener('input', function () { var v = parseFloat(gSlider.value) || 1.5; engine.setGain(v); if (gLbl) gLbl.textContent = v.toFixed(1) + 'x'; });
+    var gSlider = document.getElementById('spk-gain-slider'), gLbl = document.getElementById('spk-gain-label'), lgSlider = document.getElementById('spk-live-gain-slider'), lgLbl = document.getElementById('spk-live-gain-label'), nChk = document.getElementById('spk-noise-chk'), micSel = document.getElementById('spk-mic-select');
+    function syncGain(v) {
+        v = Math.max(0.5, Math.min(4.0, parseFloat(v) || 1.5));
+        engine.setGain(v);
+        if (gSlider && Math.abs(parseFloat(gSlider.value) - v) > 0.01) gSlider.value = String(v);
+        if (lgSlider && Math.abs(parseFloat(lgSlider.value) - v) > 0.01) lgSlider.value = String(v);
+        if (gLbl) gLbl.textContent = v.toFixed(1) + 'x';
+        if (lgLbl) lgLbl.textContent = v.toFixed(1) + 'x';
+    }
+    if (gSlider) gSlider.addEventListener('input', function () { syncGain(gSlider.value); });
+    if (lgSlider) lgSlider.addEventListener('input', function () { syncGain(lgSlider.value); });
     if (nChk) nChk.addEventListener('change', function () { engine.setNoiseFilter(!!nChk.checked); });
     function initMic(devId) {
         engine.initMic({ deviceId: devId || '', noiseFilterOn: nChk ? !!nChk.checked : true, gainValue: gSlider ? (parseFloat(gSlider.value) || 1.5) : 1.5 }).then(function (info) {
@@ -568,30 +589,33 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
-    document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
-        stopTestAu(); engine.resumeAudioContext();
+    function enterOpenFs() {
         if (stage.requestFullscreen) stage.requestFullscreen().catch(function () {});
         else if (stage.webkitRequestFullscreen) { try { stage.webkitRequestFullscreen(); } catch (e) {} }
         stage.classList.add('is-fs');
-        if (currentPrompt && cfg.has_audio) { showStep('spk-step-review'); setupPlayback(cfg.audio_url, cfg.duration_sec); return; }
-        if (currentPrompt) beginPrep(currentPrompt, cfg.prep_seconds, cfg.speak_seconds);
+    }
+
+    document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
+        stopTestAu(); engine.resumeAudioContext();
+        if (currentPrompt && cfg.has_audio) { enterOpenFs(); showStep('spk-step-review'); setupPlayback(cfg.audio_url, cfg.duration_sec); return; }
+        if (currentPrompt) { enterOpenFs(); beginPrep(currentPrompt, cfg.prep_seconds, cfg.speak_seconds); }
         else if (cfg.speaking_mode === 'choose_code') showStep('spk-step-choose');
-        else if (cfg.speaking_mode === 'fixed') callOpenDraw('');
+        else if (cfg.speaking_mode === 'fixed') { enterOpenFs(); callOpenDraw(''); }
         else showStep('spk-step-draw');
     });
 
-    document.getElementById('spk-btn-draw').addEventListener('click', function () { this.disabled = true; callOpenDraw(''); });
+    document.getElementById('spk-btn-draw').addEventListener('click', function () { enterOpenFs(); engine.resumeAudioContext(); this.disabled = true; callOpenDraw(''); });
     var cfBtn = document.getElementById('ospk-btn-confirm-code'), cmEl = document.getElementById('ospk-choose-msg');
     document.querySelectorAll('.js-ospk-code-card').forEach(function (c) {
         c.addEventListener('click', function () {
-            document.querySelectorAll('.js-ospk-code-card').forEach(function (o) { o.style.borderColor = '#475569'; o.style.background = '#1e293b'; });
+            document.querySelectorAll('.js-ospk-code-card').forEach(function (o) { o.style.borderColor = '#94a3b8'; o.style.background = '#1e293b'; });
             c.style.borderColor = '#38bdf8'; c.style.background = '#0369a1';
             selCode = c.getAttribute('data-code') || '';
             if (cmEl) cmEl.textContent = 'Đã chọn Mã đề: ' + selCode;
             if (cfBtn) cfBtn.disabled = false;
         });
     });
-    if (cfBtn) cfBtn.addEventListener('click', function () { if (selCode) { this.disabled = true; callOpenDraw(selCode); } });
+    if (cfBtn) cfBtn.addEventListener('click', function () { if (selCode) { enterOpenFs(); engine.resumeAudioContext(); this.disabled = true; callOpenDraw(selCode); } });
 
     function runCd(sec, warn, done) {
         clearInterval(countdownTimer);
@@ -624,7 +648,9 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('spk-btn-start-rec-now').style.display = 'none';
         document.getElementById('spk-live-rec-bar').style.display = 'block';
         var stopBtn = document.getElementById('spk-btn-stop-rec'); stopBtn.style.display = 'inline-flex'; stopBtn.disabled = false;
-        engine.startVuMeter(document.getElementById('spk-vu-live'), null);
+        engine.resumeAudioContext();
+        syncGain(engine.gainValue);
+        engine.startVuMeter(document.getElementById('spk-vu-live'), document.getElementById('spk-live-clip-warn'), document.getElementById('spk-vu-live-pct'));
         engine.startRecording(function (res) { lastBlob = res.blob; lastDur = res.durationSec; doUpload(res.blob, res.durationSec); });
         var endRec = function () { clearInterval(countdownTimer); stopBtn.disabled = true; if (engine.isRecording()) engine.stopRecording(); };
         stopBtn.onclick = endRec;
@@ -642,6 +668,8 @@ document.addEventListener('DOMContentLoaded', function () {
         window.csojPrepareAudioPlayback(au, url, kd, function (d) { if (d > 0) kd = d; tm.textContent = '00:00 / ' + fmtTime(kd); });
         pb.onclick = function () { if (au.paused) { au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } };
         sb.onclick = function () { au.pause(); try { au.currentTime = 0; } catch (e) {} pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+        var fv = document.getElementById('spk-final-vol');
+        if (fv) { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 1)); fv.oninput = function () { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 0)); }; }
     }
     function doUpload(blob, dur) {
         showStep('spk-step-review');

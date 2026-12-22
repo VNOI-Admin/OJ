@@ -413,10 +413,11 @@
         return Promise.resolve();
     };
 
-    CsojAudioEngine.prototype.startVuMeter = function (barElement, clipElement) {
+    CsojAudioEngine.prototype.startVuMeter = function (barElement, clipElement, pctElement) {
         this.stopVuMeter();
         this._vuBarEl = barElement;
         this._vuClipEl = clipElement;
+        this._vuPctEl = pctElement || null;
         if (!this.analyser || !barElement) return;
 
         var analyser = this.analyser;
@@ -435,6 +436,7 @@
             var rms = Math.sqrt(sum / data.length);
             var pct = Math.min(100, Math.round(rms * 310));
             barElement.style.width = pct + '%';
+            if (pctElement) pctElement.textContent = pct + '%';
             if (clipElement) clipElement.style.display = peak > 0.94 ? 'inline' : 'none';
             self._vuRaf = requestAnimationFrame(tick);
         }

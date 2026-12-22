@@ -198,11 +198,15 @@
                                 </button>
                             </div>
                             <div id="spk-test-prog-wrap" style="display:none; margin-top:8px;">
-                                <div style="display:flex; align-items:center; gap:8px;">
-                                    <div style="flex:1; height:8px; background:var(--lms-border); border-radius:999px; overflow:hidden;">
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <div style="flex:1; min-width:110px; height:8px; background:var(--lms-border); border-radius:999px; overflow:hidden;">
                                         <div id="spk-test-prog" style="height:100%; width:0%; background:#059669;"></div>
                                     </div>
                                     <span id="spk-test-time" style="font-family:monospace; font-size:0.84em;">00:00 / 00:00</span>
+                                    <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.82em;" title="Âm lượng phát lại">
+                                        <i class="fa fa-volume-up"></i>
+                                        <input type="range" id="spk-test-vol" min="0" max="1" step="0.05" value="1" style="width:68px; cursor:pointer;">
+                                    </label>
                                 </div>
                             </div>
                             <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
@@ -212,45 +216,45 @@
 
                     <div style="margin-top:16px; text-align:center; padding:14px; border:2px dashed #fda4af; border-radius:10px; background:#fff1f2;">
                         <div style="font-size:0.92em; color:#881337; margin-bottom:10px;">
-                            <i class="fa fa-expand"></i> Khi micro đã sẵn sàng, bấm nút bên dưới để <strong>chuyển Toàn màn hình</strong> và sang bước
-                            {% if speaking_mode == 'choose_code' %}<strong>Chọn Mã đề</strong>{% elif speaking_mode == 'fixed' %}<strong>Nhận đề bài</strong>{% else %}<strong>Bốc thăm đề</strong>{% endif %}.
+                            <i class="fa fa-check-circle"></i> Khi micro đã sẵn sàng, bấm nút bên dưới để sang bước
+                            {% if speaking_mode == 'choose_code' %}<strong>Chọn Mã đề</strong> (chỉ bật Toàn màn hình khi bạn xác nhận mở đề){% elif speaking_mode == 'fixed' %}<strong>Bắt đầu thi Nói</strong> (sẽ bật Toàn màn hình){% else %}<strong>Bốc thăm đề</strong> (chỉ bật Toàn màn hình khi bạn nhấn Bốc thăm){% endif %}.
                         </div>
                         <button type="button" id="spk-btn-start-exam" class="lms-btn lms-btn-danger" disabled style="font-size:1.1em; padding:11px 26px !important;">
-                            <i class="fa fa-play-circle"></i>
-                            {% if speaking_mode == 'choose_code' %}Vào Chọn Mã đề (Toàn màn hình){% elif speaking_mode == 'fixed' %}Bắt đầu thi Nói (Toàn màn hình){% else %}Vào Bốc thăm đề (Toàn màn hình){% endif %}
+                            <i class="fa fa-arrow-right"></i>
+                            {% if speaking_mode == 'choose_code' %}Tiếp tục sang bước Chọn Mã đề{% elif speaking_mode == 'fixed' %}Bắt đầu thi Nói (Toàn màn hình){% else %}Tiếp tục sang bước Bốc thăm đề{% endif %}
                         </button>
                     </div>
                 </div>
 
-                {# STEP 2A: RANDOM DRAW #}
+                {# STEP 2A: RANDOM DRAW (Still normal window until student clicks BỐC THĂM ĐỀ NGAY!) #}
                 <div id="spk-step-draw" style="display:none; text-align:center; padding:24px 10px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bốc thăm phiếu đề nói</span>
-                    <h2 style="font-size:clamp(1.6rem, 3.5vw, 2.3rem); margin:8px 0 14px 0;">Nhấn nút bên dưới để bốc thăm đề bài của bạn</h2>
-                    <div id="spk-draw-spinner" style="font-size:1.4em; font-weight:700; min-height:48px; margin-bottom:18px; color:#38bdf8;">
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bước 2: Bốc thăm phiếu đề nói</span>
+                    <h2 style="font-size:clamp(1.4rem, 3.2vw, 2.1rem); margin:10px 0 12px 0;">Nhấn nút bên dưới để bốc thăm đề bài và vào Toàn màn hình</h2>
+                    <div id="spk-draw-spinner" style="font-size:1.25em; font-weight:700; min-height:42px; margin-bottom:18px; color:#0284c7;">
                         Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...
                     </div>
                     <button type="button" id="spk-btn-draw" class="lms-btn lms-btn-primary" style="font-size:1.2em; padding:14px 32px !important;">
-                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY
+                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY (Toàn màn hình)
                     </button>
                 </div>
 
-                {# STEP 2B: CHOOSE EXAM CODE (SEALED CODE CARDS) #}
+                {# STEP 2B: CHOOSE EXAM CODE (SEALED CODE CARDS — Fullscreen starts when clicking Confirm!) #}
                 <div id="spk-step-choose" style="display:none; text-align:center; padding:20px 10px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Chọn Mã đề thi Nói</span>
-                    <h2 style="font-size:clamp(1.4rem, 3vw, 2rem); margin:8px 0 6px 0;">Hãy chọn đúng Mã đề của bạn rồi bấm Xác nhận</h2>
-                    <p class="lms-muted" style="margin-bottom:16px;">Lưu ý: Sau khi xác nhận mở mã đề, hệ thống sẽ chốt cố định mã đề này và bắt đầu đếm ngược chuẩn bị.</p>
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Bước 2: Chọn Mã đề thi Nói</span>
+                    <h2 style="font-size:clamp(1.35rem, 2.8vw, 1.9rem); margin:8px 0 6px 0;">Hãy chọn đúng Mã đề của bạn rồi bấm Xác nhận</h2>
+                    <p class="lms-muted" style="margin-bottom:16px;">Lưu ý: Khi bấm Xác nhận mở mã đề, hệ thống sẽ chuyển Toàn màn hình, chốt cố định mã đề này và bắt đầu đếm ngược chuẩn bị.</p>
                     <div id="spk-code-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:12px; max-width:740px; margin:0 auto 18px auto;">
                         {% for ac in available_codes %}
                             <button type="button" class="lms-btn js-spk-code-card" data-code="{{ ac['code'] }}"
-                                    style="padding:18px 12px !important; font-size:1.15em; font-weight:800; border:2px solid #475569; background:#1e293b; color:#f8fafc; border-radius:10px;">
+                                    style="padding:18px 12px !important; font-size:1.15em; font-weight:800; border:2px solid #94a3b8; background:#1e293b; color:#f8fafc; border-radius:10px;">
                                 <i class="fa fa-envelope-o" style="display:block; font-size:1.4em; margin-bottom:6px; color:#38bdf8;"></i>
                                 {{ ac['code'] }}
                             </button>
                         {% endfor %}
                     </div>
-                    <div id="spk-choose-msg" style="min-height:24px; color:#fbbf24; font-weight:600; margin-bottom:12px;"></div>
+                    <div id="spk-choose-msg" style="min-height:24px; color:#d97706; font-weight:700; margin-bottom:12px;"></div>
                     <button type="button" id="spk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.18em; padding:13px 32px !important;">
-                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ
+                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
                     </button>
                 </div>
 
@@ -263,11 +267,22 @@
                     <div id="spk-timer-text" class="lms-spk-timer-display lms-spk-timer-ok">01:00</div>
                     <div class="lms-spk-progress-track"><div id="spk-progress-fill" class="lms-spk-progress-fill"></div></div>
 
-                    <div id="spk-live-rec-bar" style="display:none; max-width:540px; margin:0 auto 14px auto;">
-                        <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:6px; font-weight:700; color:#f87171;">
-                            <span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI CỦA BẠN — Hãy nói to, rõ ràng!
+                    <div id="spk-live-rec-bar" style="display:none; max-width:600px; margin:0 auto 14px auto; padding:12px 16px; border-radius:12px; border:1px solid #475569; background:rgba(30,41,59,0.88);">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                            <span style="font-weight:700; color:#f87171;">
+                                <span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI — Hãy nói to, rõ ràng!
+                            </span>
+                            <span style="font-size:0.86em; color:#e2e8f0;">
+                                Mức thu: <strong id="spk-vu-live-pct" style="color:#38bdf8;">0%</strong>
+                                <span id="spk-live-clip-warn" style="display:none; color:#fbbf24; font-weight:700; margin-left:6px;">⚠ Hơi lớn</span>
+                            </span>
                         </div>
-                        <div class="lms-spk-vu-track"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
+                        <div class="lms-spk-vu-track" style="height:18px; margin-bottom:10px;"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:0.88em; color:#cbd5e1;">
+                            <span style="white-space:nowrap;"><i class="fa fa-microphone"></i> Âm lượng thu (Gain):</span>
+                            <input type="range" id="spk-live-gain-slider" min="0.5" max="4.0" step="0.1" value="1.5" style="flex:1; min-width:140px; cursor:pointer;">
+                            <span id="spk-live-gain-label" class="lms-badge lms-badge-info" style="min-width:56px; text-align:center;">1.5x</span>
+                        </div>
                     </div>
 
                     <div class="lms-spk-prompt-card">
@@ -326,6 +341,10 @@
                                 <div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8; transition:width 0.1s linear;"></div>
                             </div>
                             <span id="spk-final-time" style="font-family:monospace; font-size:0.96em;">00:00 / 00:00</span>
+                            <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.86em; color:#cbd5e1;" title="Âm lượng phát lại">
+                                <i class="fa fa-volume-up"></i>
+                                <input type="range" id="spk-final-vol" min="0" max="1" step="0.05" value="1" style="width:76px; cursor:pointer;">
+                            </label>
                         </div>
                     </div>
 
@@ -346,7 +365,7 @@
             </div>
         </div>
 
-        <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222j"></script>
+        <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222k"></script>
         <script type="application/json" id="lms-speaking-cfg">{{ speaking_cfg_json|safe }}</script>
         <script>
         (function () {
@@ -415,6 +434,8 @@
 
             var gainSlider = document.getElementById('spk-gain-slider');
             var gainLabel = document.getElementById('spk-gain-label');
+            var liveGainSlider = document.getElementById('spk-live-gain-slider');
+            var liveGainLabel = document.getElementById('spk-live-gain-label');
             var noiseChk = document.getElementById('spk-noise-chk');
             var micSelect = document.getElementById('spk-mic-select');
             var outlineInput = document.getElementById('spk-outline-input');
@@ -434,17 +455,28 @@
                 updateOutlineWc();
             }
 
-            function updateGainBadge(val) {
-                var db = (20 * Math.log10(Math.max(0.5, val))).toFixed(1);
+            function syncGainUi(val) {
+                val = Math.max(0.5, Math.min(4.0, parseFloat(val) || 1.5));
+                var db = (20 * Math.log10(val)).toFixed(1);
+                if (gainSlider && Math.abs(parseFloat(gainSlider.value) - val) > 0.01) gainSlider.value = String(val);
+                if (liveGainSlider && Math.abs(parseFloat(liveGainSlider.value) - val) > 0.01) liveGainSlider.value = String(val);
                 if (gainLabel) gainLabel.textContent = val.toFixed(1) + 'x (' + (db >= 0 ? '+' : '') + db + ' dB)';
+                if (liveGainLabel) liveGainLabel.textContent = val.toFixed(1) + 'x';
             }
             if (gainSlider) {
                 gainSlider.addEventListener('input', function () {
                     var v = parseFloat(gainSlider.value) || 1.5;
                     engine.setGain(v);
-                    updateGainBadge(v);
+                    syncGainUi(v);
                 });
-                updateGainBadge(parseFloat(gainSlider.value) || 1.5);
+                syncGainUi(parseFloat(gainSlider.value) || 1.5);
+            }
+            if (liveGainSlider) {
+                liveGainSlider.addEventListener('input', function () {
+                    var v = parseFloat(liveGainSlider.value) || 1.5;
+                    engine.setGain(v);
+                    syncGainUi(v);
+                });
             }
             if (noiseChk) {
                 noiseChk.addEventListener('change', function () { engine.setNoiseFilter(!!noiseChk.checked); });
@@ -554,6 +586,10 @@
                 }
             });
             testStopBtn.addEventListener('click', stopTestAudio);
+            var testVol = document.getElementById('spk-test-vol');
+            if (testVol) {
+                testVol.addEventListener('input', function () { testAudio.volume = Math.max(0, Math.min(1, parseFloat(testVol.value) || 0)); });
+            }
             testAudio.addEventListener('timeupdate', function () {
                 var d = (isFinite(testAudio.duration) && testAudio.duration > 0) ? testAudio.duration : testKnownDur;
                 if (d > 0 && testProg) testProg.style.width = Math.min(100, (testAudio.currentTime / d) * 100).toFixed(1) + '%';
@@ -564,23 +600,25 @@
                 if (testProg) testProg.style.width = '100%';
             });
 
-            // 3. Enter Fullscreen ONLY when entering Step 2 (Draw / Choose Code / Fixed)
+            // 3. Move to Step 2 — Fullscreen starts ONLY when student clicks Draw / Confirm Code (or Start in fixed/resume mode)!
             document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
                 stopTestAudio();
                 engine.resumeAudioContext();
                 if (engine.isRecording()) engine.stopRecording();
                 if (testBlobUrl) { URL.revokeObjectURL(testBlobUrl); testBlobUrl = ''; }
-                enterFullscreen();
                 if (currentPrompt && cfg.existing_attempt && cfg.existing_attempt.has_audio) {
+                    enterFullscreen();
                     showStep('spk-step-review');
                     setupFinalPlayback('/lms/api/speaking/attempt/' + currentAttemptId + '/audio/', cfg.existing_attempt.duration_sec || 0);
                     return;
                 }
                 if (currentPrompt) {
+                    enterFullscreen();
                     beginPrepPhase(currentPrompt, cfg.prep_seconds, cfg.speak_seconds);
                 } else if (cfg.speaking_mode === 'choose_code') {
                     showStep('spk-step-choose');
                 } else if (cfg.speaking_mode === 'fixed') {
+                    enterFullscreen();
                     triggerDrawOrPick('');
                 } else {
                     showStep('spk-step-draw');
@@ -622,8 +660,9 @@
                 });
             }
 
-            // Step 2A: Random draw button
+            // Step 2A: Random draw button -> ENTER FULLSCREEN right here!
             document.getElementById('spk-btn-draw').addEventListener('click', function () {
+                enterFullscreen();
                 engine.resumeAudioContext();
                 var btn = this;
                 btn.disabled = true;
@@ -645,19 +684,20 @@
             document.querySelectorAll('.js-spk-code-card').forEach(function (card) {
                 card.addEventListener('click', function () {
                     document.querySelectorAll('.js-spk-code-card').forEach(function (o) {
-                        o.style.borderColor = '#475569';
+                        o.style.borderColor = '#94a3b8';
                         o.style.background = '#1e293b';
                     });
                     card.style.borderColor = '#38bdf8';
                     card.style.background = '#0369a1';
                     selectedExamCode = card.getAttribute('data-code') || '';
-                    if (chooseMsg) chooseMsg.textContent = 'Đã chọn Mã đề: ' + selectedExamCode + ' — Bấm Xác nhận để mở đề!';
+                    if (chooseMsg) chooseMsg.textContent = 'Đã chọn Mã đề: ' + selectedExamCode + ' — Bấm Xác nhận để vào Toàn màn hình & mở đề!';
                     if (confirmCodeBtn) confirmCodeBtn.disabled = false;
                 });
             });
             if (confirmCodeBtn) {
                 confirmCodeBtn.addEventListener('click', function () {
                     if (!selectedExamCode) return;
+                    enterFullscreen();
                     engine.resumeAudioContext();
                     triggerDrawOrPick(selectedExamCode, chooseMsg, confirmCodeBtn);
                 });
@@ -737,7 +777,12 @@
                 document.getElementById('spk-live-rec-bar').style.display = 'block';
                 var stopBtn = document.getElementById('spk-btn-stop-rec');
                 stopBtn.style.display = 'inline-flex';
-                engine.startVuMeter(document.getElementById('spk-vu-live'), null);
+                syncGainUi(engine.gainValue);
+                engine.startVuMeter(
+                    document.getElementById('spk-vu-live'),
+                    document.getElementById('spk-live-clip-warn'),
+                    document.getElementById('spk-vu-live-pct')
+                );
 
                 engine.startRecording(function (res) {
                     lastRecordedBlob = res.blob;
@@ -804,6 +849,11 @@
                     playBtn.innerHTML = '<i class="fa fa-play"></i> Nghe lại bài ghi âm';
                     syncFinalUi();
                 };
+                var finalVol = document.getElementById('spk-final-vol');
+                if (finalVol) {
+                    au.volume = Math.max(0, Math.min(1, parseFloat(finalVol.value) || 1));
+                    finalVol.oninput = function () { au.volume = Math.max(0, Math.min(1, parseFloat(finalVol.value) || 0)); };
+                }
             }
 
             function uploadRecordedBlob(blob, durSec) {
