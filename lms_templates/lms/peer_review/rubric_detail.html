@@ -2,101 +2,281 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
+    <div class="lms-page-header">
         <div>
-            <h3>{{ rubric.title }}</h3>
-            <div class="lms-muted">Tổng điểm tối đa: <strong>{{ total_max }}</strong> · {{ rubric.get_share_scope_display() }}</div>
+            <h3><i class="fa fa-th"></i> {{ rubric.title }}</h3>
+            <div class="lms-muted">
+                Ma trận Rubric 2 chiều (Tiêu chí × Mức độ quy đổi điểm) · Tổng điểm tối đa: <strong>{{ total_max }}đ</strong> · {{ rubric.get_share_scope_display() }}
+            </div>
+            {% if rubric.description %}
+                <div class="lms-muted" style="margin-top:4px;">{{ rubric.description }}</div>
+            {% endif %}
         </div>
-        <a href="{{ url('lms:rubric_list') }}" class="lms-btn">Quay lại danh sách</a>
+        <a href="{{ url('lms:rubric_list') }}" class="lms-btn"><i class="fa fa-arrow-left"></i> Danh sách Rubric</a>
     </div>
 
     {% if can_edit %}
-        <details style="margin-bottom:14px;">
-            <summary class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i> Sửa thông tin Rubric</summary>
-            <form method="post" class="lms-form" style="margin-top:10px; max-width:680px;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="edit_rubric">
-                <p><label>Tên Rubric:</label><input type="text" name="title" value="{{ rubric.title }}" required></p>
-                <p><label>Mô tả:</label><textarea name="description" rows="2">{{ rubric.description }}</textarea></p>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                    <p>
-                        <label>Môn học:</label>
-                        <select name="subject">
-                            <option value="">-- Chung --</option>
-                            {% for s in subjects %}<option value="{{ s.id }}" {% if rubric.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-                        </select>
-                    </p>
-                    <p>
-                        <label>Phạm vi chia sẻ:</label>
-                        <select name="share_scope">
-                            <option value="private" {% if rubric.share_scope == 'private' %}selected{% endif %}>Cá nhân</option>
-                            <option value="department" {% if rubric.share_scope == 'department' %}selected{% endif %}>Tổ chuyên môn</option>
-                            <option value="public_teachers" {% if rubric.share_scope == 'public_teachers' %}selected{% endif %}>Cộng đồng GV CSOJ</option>
-                        </select>
-                    </p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px;">
+            <details style="display:inline-block;">
+                <summary class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i> Sửa thông tin chung</summary>
+                <form method="post" class="lms-form lms-card lms-card-subtle" style="margin-top:8px; max-width:680px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="edit_rubric">
+                    <p><label>Tên Rubric:</label><input type="text" name="title" value="{{ rubric.title }}" required></p>
+                    <p><label>Mô tả:</label><textarea name="description" rows="2">{{ rubric.description }}</textarea></p>
+                    <div class="lms-grid-2">
+                        <p>
+                            <label>Môn học:</label>
+                            <select name="subject">
+                                <option value="">-- Chung --</option>
+                                {% for s in subjects %}<option value="{{ s.id }}" {% if rubric.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </p>
+                        <p>
+                            <label>Phạm vi chia sẻ:</label>
+                            <select name="share_scope">
+                                <option value="private" {% if rubric.share_scope == 'private' %}selected{% endif %}>Cá nhân</option>
+                                <option value="department" {% if rubric.share_scope == 'department' %}selected{% endif %}>Tổ chuyên môn</option>
+                                <option value="public_teachers" {% if rubric.share_scope == 'public_teachers' %}selected{% endif %}>Cộng đồng GV CSOJ</option>
+                            </select>
+                        </p>
+                    </div>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Lưu thông tin Rubric</button>
+                </form>
+            </details>
+
+            <details style="display:inline-block;">
+                <summary class="lms-btn lms-btn-sm"><i class="fa fa-sliders"></i> Đổi mẫu số cột mức độ (3 / 4 / 5 mức)</summary>
+                <div class="lms-card lms-card-subtle" style="margin-top:8px; max-width:740px;">
+                    <div class="lms-muted" style="margin-bottom:8px;">
+                        Chọn mẫu mức độ chuẩn — hệ thống tự động chia lại số cột và tính lại điểm quy đổi cho toàn bộ tiêu chí (giữ nguyên mô tả hiện có nếu khớp cột).
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                        {% for pkey, plabel in level_presets %}
+                            <form method="post" style="display:inline;" onsubmit="return confirm('Áp dụng thang {{ plabel }} cho tất cả tiêu chí trong Rubric này?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="apply_preset">
+                                <input type="hidden" name="preset_key" value="{{ pkey }}">
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">{{ plabel }}</button>
+                            </form>
+                        {% endfor %}
+                    </div>
                 </div>
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Lưu thông tin Rubric</button>
-            </form>
-        </details>
+            </details>
+
+            {% if rubric_matrix and rubric_matrix['columns'] %}
+                <details style="display:inline-block;">
+                    <summary class="lms-btn lms-btn-sm"><i class="fa fa-columns"></i> Sửa tên cột mức độ &amp; % quy đổi</summary>
+                    <form method="post" class="lms-form lms-card lms-card-subtle" style="margin-top:8px; max-width:820px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="edit_level_headers">
+                        <div class="lms-muted" style="margin-bottom:8px;">
+                            Thay đổi tên mức độ hoặc % quy đổi (0–100%) sẽ tự động tính lại điểm tương ứng của từng tiêu chí theo công thức: <code>Điểm = Điểm tối đa × % / 100</code>.
+                        </div>
+                        <div class="lms-rm-edit-grid">
+                            {% for col in rubric_matrix['columns'] %}
+                                <div class="lms-rm-edit-card">
+                                    <label style="font-size:0.82em;">Mã cột: <code>{{ col.key }}</code></label>
+                                    <input type="text" name="col_label_{{ col.key }}" value="{{ col.label }}" required placeholder="Tên mức độ" style="margin-bottom:6px;">
+                                    <label style="font-size:0.82em;">Tỷ lệ quy đổi (%):</label>
+                                    <input type="number" name="col_pct_{{ col.key }}" min="0" max="100" step="1" value="{{ col.pct }}" required>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <div style="margin-top:10px;">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-check"></i> Lưu tiêu đề cột &amp; quy đổi lại điểm</button>
+                        </div>
+                    </form>
+                </details>
+            {% endif %}
+        </div>
     {% endif %}
 
-    <table class="lms-table" style="margin-bottom:16px;">
-        <thead><tr><th>#</th><th>Tiêu chí</th><th>Mô tả mức độ</th><th>Điểm tối đa</th>{% if can_edit %}<th>Thao tác</th>{% endif %}</tr></thead>
-        <tbody>
-            {% for c in criteria %}
+    {# === 2D Rubric Matrix Table === #}
+    <div class="lms-rubric-matrix-wrap">
+        <table class="lms-rubric-matrix">
+            <thead>
                 <tr>
-                    <td>{{ loop.index }}</td>
-                    <td><strong>{{ c.title }}</strong></td>
-                    <td>{{ c.description or '-' }}</td>
-                    <td>{{ c.max_points }}</td>
-                    {% if can_edit %}
-                        <td style="white-space:nowrap;">
-                            <button type="button" class="lms-btn lms-btn-sm"
-                                    onclick="var r=document.getElementById('crit-edit-{{ c.id }}'); r.style.display=(r.style.display==='none'?'table-row':'none');">
-                                <i class="fa fa-pencil"></i>
-                            </button>
-                            <form method="post" style="display:inline;">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="delete_criterion">
-                                <input type="hidden" name="criterion_id" value="{{ c.id }}">
-                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">Xóa</button>
-                            </form>
+                    <th class="lms-rm-crit-col">
+                        Tiêu chí đánh giá
+                        <div class="lms-muted" style="font-weight:400; font-size:0.82em;">(Dòng: Tiêu chí · Cột: Mức độ)</div>
+                    </th>
+                    {% for col in rubric_matrix['columns'] %}
+                        <th>
+                            <div>{{ col.label }}</div>
+                            <span class="lms-rm-col-pct">{{ col.pct }}%</span>
+                        </th>
+                    {% endfor %}
+                    {% if can_edit %}<th style="width:92px;">Thao tác</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rubric_matrix['rows'] %}
+                    {% set c = row['criterion'] %}
+                    <tr>
+                        <td class="lms-rm-crit-cell">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                                <strong>{{ loop.index }}. {{ c.title }}</strong>
+                                <span class="lms-badge lms-badge-info" style="white-space:nowrap;">{{ c.max_points }}đ</span>
+                            </div>
+                            {% if c.description %}
+                                <div class="lms-muted" style="margin-top:4px; font-size:0.86em;">{{ c.description }}</div>
+                            {% endif %}
                         </td>
+                        {% for lv in row['levels'] %}
+                            <td class="lms-rm-cell">
+                                <div class="lms-rm-cell-head">
+                                    <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                    <span class="lms-muted" style="font-size:0.8em;">{{ lv.pct }}%</span>
+                                </div>
+                                <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                            </td>
+                        {% endfor %}
+                        {% if can_edit %}
+                            <td style="white-space:nowrap; text-align:center;">
+                                <button type="button" class="lms-btn lms-btn-sm" title="Sửa tiêu chí & các mức độ"
+                                        onclick="var r=document.getElementById('crit-edit-{{ c.id }}'); r.style.display=(r.style.display==='none'?'table-row':'none');">
+                                    <i class="fa fa-pencil"></i>
+                                </button>
+                                <form method="post" style="display:inline;" onsubmit="return confirm('Xóa tiêu chí {{ c.title }}?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_criterion">
+                                    <input type="hidden" name="criterion_id" value="{{ c.id }}">
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa tiêu chí"><i class="fa fa-trash"></i></button>
+                                </form>
+                            </td>
+                        {% endif %}
+                    </tr>
+                    {% if can_edit %}
+                        <tr id="crit-edit-{{ c.id }}" style="display:none; background:var(--lms-surface);">
+                            <td colspan="{{ rubric_matrix['columns']|length + 2 }}">
+                                <form method="post" class="lms-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="edit_criterion">
+                                    <input type="hidden" name="criterion_id" value="{{ c.id }}">
+                                    <div style="display:grid; grid-template-columns:2fr 1fr 2fr; gap:10px; align-items:end;">
+                                        <div>
+                                            <label>Tên tiêu chí:</label>
+                                            <input type="text" name="title" value="{{ c.title }}" required>
+                                        </div>
+                                        <div>
+                                            <label>Điểm tối đa:</label>
+                                            <input type="number" step="0.25" min="0.25" name="max_points" value="{{ c.max_points }}" required>
+                                        </div>
+                                        <div>
+                                            <label>Ghi chú chung tiêu chí:</label>
+                                            <input type="text" name="description" value="{{ c.description }}" placeholder="Ghi chú chung (tùy chọn)">
+                                        </div>
+                                    </div>
+                                    <div class="lms-rm-edit-grid">
+                                        {% for lv in row['levels'] %}
+                                            <div class="lms-rm-edit-card">
+                                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                                    <strong>{{ lv.label }} ({{ lv.pct }}%)</strong>
+                                                    <span style="display:inline-flex; align-items:center; gap:4px; font-size:0.85em;">
+                                                        Điểm:
+                                                        <input type="number" step="0.01" min="0" name="lv_pts_{{ lv.key }}" value="{{ lv.points }}" style="width:74px; padding:3px 6px;">
+                                                    </span>
+                                                </div>
+                                                <textarea name="lv_desc_{{ lv.key }}" rows="2" placeholder="Mô tả biểu hiện ở mức {{ lv.label }}...">{{ lv.desc }}</textarea>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                                        <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400; margin:0;">
+                                            <input type="checkbox" name="recalc_points" value="1">
+                                            Tự động tính lại điểm quy đổi theo % cột (bỏ qua số điểm sửa tay ở trên)
+                                        </label>
+                                        <div style="display:flex; gap:6px;">
+                                            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('crit-edit-{{ c.id }}').style.display='none';">Đóng</button>
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thay đổi</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
                     {% endif %}
-                </tr>
-                {% if can_edit %}
-                <tr id="crit-edit-{{ c.id }}" style="display:none; background:var(--lms-surface);">
-                    <td colspan="5">
-                        <form method="post" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="edit_criterion">
-                            <input type="hidden" name="criterion_id" value="{{ c.id }}">
-                            <input type="text" name="title" value="{{ c.title }}" required style="flex:2; min-width:160px; padding:4px 8px;">
-                            <input type="text" name="description" value="{{ c.description }}" placeholder="Mô tả..." style="flex:2; min-width:160px; padding:4px 8px;">
-                            <input type="number" step="0.25" name="max_points" value="{{ c.max_points }}" required style="width:90px; padding:4px 8px;">
-                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endif %}
-            {% else %}
-                <tr><td colspan="5" class="lms-muted">Chưa có tiêu chí nào.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+                {% else %}
+                    <tr>
+                        <td colspan="{{ rubric_matrix['columns']|length + (2 if can_edit else 1) }}" class="lms-muted" style="text-align:center; padding:18px;">
+                            Chưa có tiêu chí nào trong ma trận. Hãy thêm tiêu chí đầu tiên bên dưới.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 
     {% if can_edit %}
-        <h4>Thêm tiêu chí mới</h4>
-        <form method="post" class="lms-form" style="max-width:680px;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="add_criterion">
-            <div style="display:grid; grid-template-columns:2fr 1fr; gap:10px;">
-                <p><label>Tên tiêu chí:</label><input type="text" name="title" required placeholder="VD: Tính đúng đắn của thuật toán"></p>
-                <p><label>Điểm tối đa:</label><input type="number" step="0.25" name="max_points" value="2.50" required></p>
-            </div>
-            <p><label>Mô tả các mức độ đạt được:</label><textarea name="description" rows="2" placeholder="VD: Tốt (2.5đ): Chạy đúng mọi test; Khá (1.5đ): Còn lỗi biên..."></textarea></p>
-            <button type="submit" class="lms-btn lms-btn-primary">+ Thêm tiêu chí</button>
-        </form>
+        <div class="lms-card lms-card-subtle" style="margin-top:16px;">
+            <h4 style="margin-top:0;"><i class="fa fa-plus-circle"></i> Thêm tiêu chí mới vào ma trận</h4>
+            <form method="post" class="lms-form" id="lms-add-criterion-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_criterion">
+                <div style="display:grid; grid-template-columns:2fr 1fr 2fr; gap:10px;">
+                    <p>
+                        <label>Tên tiêu chí (*):</label>
+                        <input type="text" name="title" required placeholder="VD: Tính đúng đắn của thuật toán">
+                    </p>
+                    <p>
+                        <label>Điểm tối đa (*):</label>
+                        <input type="number" step="0.25" min="0.25" name="max_points" id="lms-new-crit-max" value="2.50" required>
+                    </p>
+                    <p>
+                        <label>Ghi chú chung (tùy chọn):</label>
+                        <input type="text" name="description" placeholder="VD: Đánh giá kết quả test và xử lý biên">
+                    </p>
+                </div>
+
+                <div class="lms-muted" style="margin-bottom:6px; font-size:0.88em;">
+                    Mô tả biểu hiện cho từng mức độ (điểm quy đổi tự tính theo % cột, có thể chỉnh tay nếu muốn):
+                </div>
+                <div class="lms-rm-edit-grid">
+                    {% for col in rubric_matrix['columns'] %}
+                        <div class="lms-rm-edit-card">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <strong>{{ col.label }} <span class="lms-rm-col-pct">{{ col.pct }}%</span></strong>
+                                <span style="display:inline-flex; align-items:center; gap:4px; font-size:0.85em;">
+                                    <input type="number" step="0.01" min="0" name="lv_pts_{{ col.key }}"
+                                           class="lms-auto-pts-input" data-pct="{{ col.pct }}"
+                                           placeholder="Tự tính" style="width:74px; padding:3px 6px;">đ
+                                </span>
+                            </div>
+                            <textarea name="lv_desc_{{ col.key }}" rows="2" placeholder="Mô tả mức {{ col.label }}..."></textarea>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div style="margin-top:12px;">
+                    <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-plus"></i> Thêm dòng tiêu chí vào ma trận</button>
+                </div>
+            </form>
+        </div>
+
+        <script>
+        (function () {
+            var maxInput = document.getElementById('lms-new-crit-max');
+            if (!maxInput) return;
+            function updateAutoPts() {
+                var mp = parseFloat(maxInput.value);
+                if (isNaN(mp) || mp < 0) return;
+                document.querySelectorAll('#lms-add-criterion-form .lms-auto-pts-input').forEach(function (inp) {
+                    var pct = parseFloat(inp.getAttribute('data-pct') || '0');
+                    var calc = (mp * pct / 100).toFixed(2);
+                    inp.placeholder = calc;
+                    if (!inp.dataset.manual) {
+                        inp.value = calc;
+                    }
+                });
+            }
+            document.querySelectorAll('#lms-add-criterion-form .lms-auto-pts-input').forEach(function (inp) {
+                inp.addEventListener('input', function () {
+                    inp.dataset.manual = inp.value ? '1' : '';
+                });
+            });
+            maxInput.addEventListener('input', updateAutoPts);
+            updateAutoPts();
+        })();
+        </script>
     {% endif %}
 </div>
 {% endblock %}

@@ -323,8 +323,9 @@ class RubricExchangeSpec(BaseDataExchangeSpec):
     icon = 'fa-list-alt'
     description = 'Nhập/xuất Rubric kèm các tiêu chí đánh giá chi tiết.'
     ai_prompt_hint = (
-        'criteria có thể là mảng JSON [{"title": "Nội dung", "max_points": 4, "description": "..."}] '
-        'hoặc chuỗi trong Excel theo định dạng "Tên tiêu chí 1:4 | Tên tiêu chí 2:3 | Tên tiêu chí 3:3".'
+        'criteria là mảng JSON các tiêu chí ma trận 2 chiều, mỗi tiêu chí gồm title, max_points, description '
+        'và levels (4 mức: L4 Xuất sắc 100%, L3 Khá 75%, L2 Đạt 50%, L1 Chưa đạt 25% kèm mô tả desc cụ thể từng ô). '
+        'Trong Excel có thể nhập gọn "Tiêu chí 1:4 | Tiêu chí 2:3 | Tiêu chí 3:3" (hệ thống tự sinh 4 mức quy đổi điểm).'
     )
     back_url_name = 'lms:rubric_list'
     fields = [
@@ -421,6 +422,22 @@ class RubricExchangeSpec(BaseDataExchangeSpec):
             ).first()
         existing = Rubric.objects.filter(owner=profile, title__iexact=row['title']).first()
         crit_list = self._parse_criteria(row.get('criteria'))
+        from lms.services.rubric_matrix import build_default_levels_for_criterion
+
+        def _create_criteria(rubric_obj):
+            for idx, c in enumerate(crit_list):
+                mp = Decimal(str(c.get('max_points', 2))).quantize(Decimal('0.01'))
+                desc = str(c.get('description', ''))
+                raw_lvs = c.get('levels') if isinstance(c.get('levels'), list) and c.get('levels') else build_default_levels_for_criterion(mp, base_desc=desc)
+                RubricCriterion.objects.create(
+                    rubric=rubric_obj,
+                    title=str(c.get('title', f'Tiêu chí {idx + 1}'))[:200],
+                    description=desc,
+                    max_points=mp,
+                    levels=raw_lvs,
+                    order=idx,
+                )
+
         if existing:
             if not update_existing:
                 return 'skipped', existing, 'Đã tồn tại'
@@ -430,14 +447,7 @@ class RubricExchangeSpec(BaseDataExchangeSpec):
             existing.save()
             if crit_list:
                 existing.criteria.all().delete()
-                for idx, c in enumerate(crit_list):
-                    RubricCriterion.objects.create(
-                        rubric=existing,
-                        title=str(c.get('title', f'Tiêu chí {idx + 1}'))[:200],
-                        description=str(c.get('description', '')),
-                        max_points=Decimal(str(c.get('max_points', 2))).quantize(Decimal('0.01')),
-                        order=idx,
-                    )
+                _create_criteria(existing)
             return 'updated', existing, 'Đã cập nhật'
 
         obj = Rubric.objects.create(
@@ -447,14 +457,7 @@ class RubricExchangeSpec(BaseDataExchangeSpec):
             subject=subj,
             share_scope=row['share_scope'],
         )
-        for idx, c in enumerate(crit_list):
-            RubricCriterion.objects.create(
-                rubric=obj,
-                title=str(c.get('title', f'Tiêu chí {idx + 1}'))[:200],
-                description=str(c.get('description', '')),
-                max_points=Decimal(str(c.get('max_points', 2))).quantize(Decimal('0.01')),
-                order=idx,
-            )
+        _create_criteria(obj)
         return 'created', obj, 'Đã tạo mới'
 
 

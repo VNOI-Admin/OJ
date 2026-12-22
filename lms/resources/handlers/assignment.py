@@ -88,6 +88,23 @@ class AssignmentHandler(BaseResourceHandler):
                 .order_by('-submitted_at', '-id')
             )
 
+        from lms.models import PeerReviewAssignment, PeerReviewConfig
+        from lms.services.rubric_matrix import build_rubric_matrix
+
+        peer_cfg = (
+            PeerReviewConfig.objects.filter(course_item=course_item).select_related('rubric').first()
+            if is_real_item else None
+        )
+        rubric_matrix = build_rubric_matrix(peer_cfg.rubric) if (peer_cfg and peer_cfg.rubric_id) else None
+
+        peer_feedbacks = []
+        if my_attempts and is_real_item and not preview_mode:
+            peer_feedbacks = list(
+                PeerReviewAssignment.objects.filter(
+                    submission_attempt__in=my_attempts, status='completed',
+                ).prefetch_related('criterion_scores__criterion').order_by('-completed_at')
+            )
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
@@ -100,6 +117,8 @@ class AssignmentHandler(BaseResourceHandler):
             'latest_attempt': my_attempts[0] if my_attempts else None,
             'grade_entry': grade_entry,
             'all_submissions': all_submissions,
+            'rubric_matrix': rubric_matrix,
+            'peer_feedbacks': peer_feedbacks,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,

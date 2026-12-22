@@ -131,16 +131,27 @@ def submit_peer_review(assignment, criterion_scores_map, overall_comment='', dir
     criteria = list(cfg.rubric.criteria.all()) if (cfg and cfg.rubric_id) else []
 
     if criteria:
+        from lms.services.rubric_matrix import resolve_level_score
+
         total = Decimal('0.00')
         max_total = Decimal('0.00')
         for crit in criteria:
+            level_key = (criterion_scores_map.get(f'level_{crit.id}') or '').strip()
             raw_val = criterion_scores_map.get(str(crit.id))
-            if raw_val in (None, ''):
-                raise ValidationError(f'Vui lòng nhập điểm cho tiêu chí "{crit.title}".')
-            sc = _q2(Decimal(str(raw_val)))
+            resolved_pts, resolved_label = resolve_level_score(crit, level_key) if level_key else (None, None)
+
+            if resolved_pts is not None:
+                sc = resolved_pts
+            elif raw_val not in (None, ''):
+                sc = _q2(Decimal(str(raw_val)))
+            else:
+                raise ValidationError(f'Vui lòng chọn mức độ đánh giá cho tiêu chí "{crit.title}".')
+
             if sc < 0 or sc > crit.max_points:
                 raise ValidationError(f'Điểm tiêu chí "{crit.title}" phải nằm trong [0, {crit.max_points}].')
             cmt = str(criterion_scores_map.get(f'comment_{crit.id}', '')).strip()[:500]
+            if resolved_label and not cmt:
+                cmt = f'Mức: {resolved_label}'
             PeerReviewScore.objects.update_or_create(
                 assignment=assignment,
                 criterion=crit,

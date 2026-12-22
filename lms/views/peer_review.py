@@ -31,6 +31,14 @@ from lms.services.peer_review import (
     reassign_peer_review,
     submit_peer_review,
 )
+from lms.services.rubric_matrix import (
+    LEVEL_PRESETS,
+    apply_preset_to_rubric,
+    build_rubric_matrix,
+    compute_level_points,
+    match_score_to_level_key,
+    normalize_criterion_levels,
+)
 
 
 def _visible_rubrics_qs(user):
@@ -107,17 +115,47 @@ def rubric_detail(request, rubric_id):
         if not can_edit:
             raise PermissionDenied('Bạn không có quyền chỉnh sửa Rubric của giáo viên khác.')
         action = request.POST.get('action')
+        current_matrix = build_rubric_matrix(rubric)
+        columns = current_matrix['columns'] if current_matrix else []
+
         if action == 'add_criterion':
             ctitle = (request.POST.get('title') or '').strip()
             if ctitle:
+                try:
+                    mp = Decimal(request.POST.get('max_points') or '2.00')
+                    if mp <= 0:
+                        mp = Decimal('2.00')
+                except Exception:
+                    mp = Decimal('2.00')
+                desc = (request.POST.get('description') or '').strip()
+                levels = []
+                for idx, col in enumerate(columns):
+                    ck = col['key']
+                    cell_desc = (request.POST.get(f'lv_desc_{ck}') or '').strip()
+                    raw_pts = (request.POST.get(f'lv_pts_{ck}') or '').strip()
+                    if raw_pts:
+                        try:
+                            pts = max(Decimal('0.00'), min(mp, Decimal(raw_pts))).quantize(Decimal('0.01'))
+                        except Exception:
+                            pts = compute_level_points(mp, col['pct'])
+                    else:
+                        pts = compute_level_points(mp, col['pct'])
+                    levels.append({
+                        'key': ck,
+                        'label': col['label'],
+                        'pct': col['pct'],
+                        'points': str(pts),
+                        'desc': cell_desc or (desc if idx == 0 and desc else ''),
+                    })
                 RubricCriterion.objects.create(
                     rubric=rubric,
                     title=ctitle,
-                    description=(request.POST.get('description') or '').strip(),
-                    max_points=Decimal(request.POST.get('max_points') or '2.00'),
+                    description=desc,
+                    max_points=mp,
+                    levels=levels,
                     order=rubric.criteria.count(),
                 )
-                messages.success(request, f'Đã thêm tiêu chí "{ctitle}".')
+                messages.success(request, f'Đã thêm tiêu chí "{ctitle}" vào ma trận Rubric.')
         elif action == 'edit_rubric':
             rtitle = (request.POST.get('title') or '').strip()
             if rtitle:
@@ -135,20 +173,97 @@ def rubric_detail(request, rubric_id):
             if ctitle:
                 crit.title = ctitle
                 crit.description = (request.POST.get('description') or '').strip()
-                crit.max_points = Decimal(request.POST.get('max_points') or crit.max_points)
+                try:
+                    new_mp = Decimal(request.POST.get('max_points') or crit.max_points)
+                    if new_mp <= 0:
+                        new_mp = crit.max_points
+                except Exception:
+                    new_mp = crit.max_points
+                mp_changed = new_mp != crit.max_points
+                crit.max_points = new_mp
+                recalc = request.POST.get('recalc_points') == '1'
+                existing_lvs = {lv['key']: lv for lv in normalize_criterion_levels(crit)}
+                updated_levels = []
+                for col in columns:
+                    ck = col['key']
+                    old_cell = existing_lvs.get(ck, {})
+                    if f'lv_desc_{ck}' in request.POST:
+                        cell_desc = (request.POST.get(f'lv_desc_{ck}') or '').strip()
+                    else:
+                        cell_desc = old_cell.get('desc', '')
+                    raw_pts = (request.POST.get(f'lv_pts_{ck}') or '').strip()
+                    if recalc or (mp_changed and not raw_pts):
+                        pts = compute_level_points(new_mp, col['pct'])
+                    elif raw_pts:
+                        try:
+                            pts = max(Decimal('0.00'), min(new_mp, Decimal(raw_pts))).quantize(Decimal('0.01'))
+                        except Exception:
+                            pts = compute_level_points(new_mp, col['pct'])
+                    else:
+                        pts = compute_level_points(new_mp, col['pct'])
+                    updated_levels.append({
+                        'key': ck,
+                        'label': col['label'],
+                        'pct': col['pct'],
+                        'points': str(pts),
+                        'desc': cell_desc,
+                    })
+                crit.levels = updated_levels
                 crit.save()
-                messages.success(request, f'Đã cập nhật tiêu chí "{crit.title}".')
+                messages.success(request, f'Đã cập nhật tiêu chí "{crit.title}" và các mức độ quy đổi.')
+        elif action == 'apply_preset':
+            preset_key = (request.POST.get('preset_key') or '4_levels').strip()
+            if preset_key in LEVEL_PRESETS:
+                cnt = apply_preset_to_rubric(rubric, preset_key)
+                messages.success(request, f'Đã áp dụng thang mức độ ({len(LEVEL_PRESETS[preset_key])} cột) và tự động quy đổi điểm cho {cnt} tiêu chí.')
+            else:
+                messages.error(request, 'Mẫu thang mức độ không hợp lệ.')
+        elif action == 'edit_level_headers':
+            new_cols = []
+            for col in columns:
+                ck = col['key']
+                lbl = (request.POST.get(f'col_label_{ck}') or col['label']).strip() or col['label']
+                try:
+                    pct = max(0, min(100, int(round(float(request.POST.get(f'col_pct_{ck}', col['pct']))))))
+                except (TypeError, ValueError):
+                    pct = col['pct']
+                new_cols.append({'key': ck, 'label': lbl, 'pct': pct})
+            updated = 0
+            for crit in rubric.criteria.all():
+                old_by_key = {lv['key']: lv for lv in normalize_criterion_levels(crit)}
+                new_lvs = []
+                for nc in new_cols:
+                    old_cell = old_by_key.get(nc['key'], {})
+                    new_lvs.append({
+                        'key': nc['key'],
+                        'label': nc['label'],
+                        'pct': nc['pct'],
+                        'points': str(compute_level_points(crit.max_points, nc['pct'])),
+                        'desc': old_cell.get('desc', ''),
+                    })
+                crit.levels = new_lvs
+                crit.save(update_fields=['levels'])
+                updated += 1
+            messages.success(request, f'Đã cập nhật tên cột mức độ & tỷ lệ % quy đổi điểm cho {updated} tiêu chí.')
         elif action == 'delete_criterion':
             cid = request.POST.get('criterion_id')
             RubricCriterion.objects.filter(pk=cid, rubric=rubric).delete()
             messages.info(request, 'Đã xóa tiêu chí.')
         return redirect('lms:rubric_detail', rubric_id=rubric.id)
 
+    rubric_matrix = build_rubric_matrix(rubric)
+    level_presets = [
+        ('3_levels', '3 mức (Tốt 100% · Đạt 60% · Chưa đạt 20%)'),
+        ('4_levels', '4 mức chuẩn CT 2018 (Xuất sắc 100% · Khá 75% · Đạt 50% · Chưa đạt 25%)'),
+        ('5_levels', '5 mức chi tiết (100% · 80% · 60% · 40% · 0%)'),
+    ]
     return render(request, 'lms/peer_review/rubric_detail.html', {
         'title': f'Rubric: {rubric.title}',
         'nav_tab': ['lms'],
         'rubric': rubric,
         'criteria': rubric.criteria.all(),
+        'rubric_matrix': rubric_matrix,
+        'level_presets': level_presets,
         'total_max': rubric.total_max_points(),
         'subjects': Subject.objects.filter(is_active=True),
         'can_edit': can_edit,
@@ -271,6 +386,9 @@ def peer_review_evaluate(request, assignment_id):
         scores_map = {}
         for crit in criteria:
             scores_map[str(crit.id)] = request.POST.get(f'crit_score_{crit.id}')
+            lvl_key = (request.POST.get(f'crit_level_{crit.id}') or '').strip()
+            if lvl_key:
+                scores_map[f'level_{crit.id}'] = lvl_key
             scores_map[f'comment_{crit.id}'] = request.POST.get(f'crit_comment_{crit.id}', '')
         try:
             submit_peer_review(
@@ -285,7 +403,12 @@ def peer_review_evaluate(request, assignment_id):
             messages.error(request, '; '.join(exc.messages))
 
     existing_scores = {
-        s.criterion_id: s for s in assignment.criterion_scores.all()
+        s.criterion_id: s for s in assignment.criterion_scores.select_related('criterion').all()
+    }
+    rubric_matrix = build_rubric_matrix(cfg.rubric) if (cfg and cfg.rubric_id) else None
+    selected_levels = {
+        cid: match_score_to_level_key(sc.criterion, sc.score)
+        for cid, sc in existing_scores.items()
     }
     return render(request, 'lms/peer_review/evaluate.html', {
         'title': f'Đánh giá chéo: {assignment.anonymous_label or "Bài nộp"}',
@@ -294,7 +417,9 @@ def peer_review_evaluate(request, assignment_id):
         'attempt': assignment.submission_attempt,
         'cfg': cfg,
         'criteria': criteria,
+        'rubric_matrix': rubric_matrix,
         'existing_scores': existing_scores,
+        'selected_levels': selected_levels,
         'is_reviewer': is_reviewer,
         'show_author': bool(is_staff or (cfg and not cfg.anonymous)),
     })

@@ -2,9 +2,62 @@
 
 {% block shell_content %}
     {% if prompt_html %}
-        <div class="lms-card" style="background:var(--lms-surface);">
-            <h4 style="margin-top:0;">Đề bài / Yêu cầu</h4>
+        <div class="lms-card lms-card-subtle">
+            <h4 style="margin-top:0;"><i class="fa fa-file-text-o"></i> Đề bài / Yêu cầu</h4>
             <div>{{ prompt_html }}</div>
+        </div>
+    {% endif %}
+
+    {# === 2D Rubric Matrix Preview (visible to students before submitting & teachers as reference) === #}
+    {% if rubric_matrix and rubric_matrix['rows'] %}
+        <div class="lms-card">
+            <details {% if not is_staff_view %}open{% endif %}>
+                <summary style="cursor:pointer; font-weight:700; font-size:1.02em; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <span><i class="fa fa-th"></i> Bảng tiêu chí chấm điểm (Rubric): {{ rubric_matrix['rubric'].title }}</span>
+                    <span class="lms-badge lms-badge-info">Tổng {{ rubric_matrix['total_max'] }} điểm · {{ rubric_matrix['rows']|length }} tiêu chí</span>
+                </summary>
+                <div class="lms-muted" style="margin-top:6px; font-size:0.88em;">
+                    Xem kỹ từng tiêu chí và các mức độ quy đổi điểm dưới đây trước khi hoàn thiện và nộp bài.
+                </div>
+                <div class="lms-rubric-matrix-wrap">
+                    <table class="lms-rubric-matrix lms-rm-responsive">
+                        <thead>
+                            <tr>
+                                <th class="lms-rm-crit-col">Tiêu chí đánh giá</th>
+                                {% for col in rubric_matrix['columns'] %}
+                                    <th>
+                                        <div>{{ col.label }}</div>
+                                        <span class="lms-rm-col-pct">{{ col.pct }}%</span>
+                                    </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rubric_matrix['rows'] %}
+                                {% set c = row['criterion'] %}
+                                <tr>
+                                    <td class="lms-rm-crit-cell">
+                                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                                            <strong>{{ loop.index }}. {{ c.title }}</strong>
+                                            <span class="lms-badge" style="white-space:nowrap;">{{ c.max_points }}đ</span>
+                                        </div>
+                                        {% if c.description %}<div class="lms-muted" style="margin-top:4px; font-size:0.85em;">{{ c.description }}</div>{% endif %}
+                                    </td>
+                                    {% for lv in row['levels'] %}
+                                        <td class="lms-rm-cell">
+                                            <div class="lms-rm-cell-head">
+                                                <span class="lms-rm-mobile-lbl">{{ lv.label }} ({{ lv.pct }}%)</span>
+                                                <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                            </div>
+                                            <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                        </td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
         </div>
     {% endif %}
 
@@ -12,7 +65,7 @@
         <div class="lms-card">
             <h4 style="margin-top:0;">Nộp bài tập của bạn</h4>
             {% if grade_entry and grade_entry.final_score is not none %}
-                <div class="alert alert-success">
+                <div class="lms-alert lms-alert-success" style="margin-bottom:12px;">
                     Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
                 </div>
             {% endif %}
@@ -70,11 +123,40 @@
                 </tbody>
             </table>
         {% endif %}
+
+        {# === Anonymous Peer Review Feedbacks received by Student === #}
+        {% if peer_feedbacks %}
+            <div class="lms-card" style="margin-top:14px;">
+                <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> Phản hồi Đánh giá chéo bạn nhận được ({{ peer_feedbacks|length }} lượt)</h4>
+                {% for fb in peer_feedbacks %}
+                    <div style="border:1px solid var(--lms-border); border-radius:8px; padding:10px 12px; margin-bottom:10px; background:var(--lms-surface);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                            <strong>Lượt đánh giá ẩn danh #{{ loop.index }}</strong>
+                            <span class="lms-badge lms-badge-success">Tổng điểm: {{ fb.total_score }}</span>
+                        </div>
+                        {% set cscores = fb.criterion_scores.all() %}
+                        {% if cscores %}
+                            <ul style="margin:0 0 6px 18px; padding:0; font-size:0.9em;">
+                                {% for cs in cscores %}
+                                    <li>
+                                        <strong>{{ cs.criterion.title }}</strong>: {{ cs.score }} / {{ cs.criterion.max_points }}đ
+                                        {% if cs.comment %} — <em>{{ cs.comment }}</em>{% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                        {% if fb.overall_comment %}
+                            <div style="font-size:0.92em;"><strong>Nhận xét chung:</strong> {{ fb.overall_comment }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
     {% else %}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <h4 style="margin:0;">Danh sách bài nộp của học sinh ({{ all_submissions|length }})</h4>
             <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-primary lms-btn-sm">
-                <i class="fa fa-users"></i> Cấu hình Đánh giá chéo (Peer Review)
+                <i class="fa fa-users"></i> Cấu hình Rubric &amp; Đánh giá chéo
             </a>
         </div>
         {% if all_submissions %}
@@ -102,12 +184,20 @@
                             <td>
                                 <form action="{{ url('lms:assignment_grade', sub.id) }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                     {% csrf_token %}
-                                    <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="score"
+                                    <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="score" id="lms-sub-score-{{ sub.id }}"
                                            value="{{ sub.score if sub.score is not none else '' }}" placeholder="Điểm" required
                                            style="width:80px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
-                                    <input type="text" name="feedback" value="{{ sub.result_detail.teacher_feedback if sub.result_detail else '' }}"
+                                    <input type="text" name="feedback" id="lms-sub-fb-{{ sub.id }}"
+                                           value="{{ sub.result_detail.teacher_feedback if sub.result_detail else '' }}"
                                            placeholder="Nhận xét..."
                                            style="width:180px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                    {% if rubric_matrix and rubric_matrix['rows'] %}
+                                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                                                onclick="lmsOpenRubricGrader({{ sub.id }}, '{{ sub.profile.user.username|e }}')"
+                                                title="Chấm nhanh theo Ma trận Rubric 2 chiều">
+                                            <i class="fa fa-th"></i> Chấm Rubric
+                                        </button>
+                                    {% endif %}
                                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu điểm</button>
                                 </form>
                             </td>
@@ -115,6 +205,130 @@
                     {% endfor %}
                 </tbody>
             </table>
+
+            {# === Teacher Quick-Grading 2D Rubric Modal === #}
+            {% if rubric_matrix and rubric_matrix['rows'] %}
+                <div id="lms-rubric-grader-backdrop" class="lms-modal-backdrop" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(15,23,42,0.55); align-items:center; justify-content:center; padding:16px;">
+                    <div class="lms-modal" style="background:var(--lms-bg); border-radius:10px; max-width:960px; width:100%; max-height:90vh; overflow-y:auto; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                            <h4 style="margin:0;"><i class="fa fa-th"></i> Chấm nhanh bằng Ma trận Rubric — <span id="lms-rg-student"></span></h4>
+                            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsCloseRubricGrader()">Đóng ✕</button>
+                        </div>
+                        <div class="lms-rubric-matrix-wrap">
+                            <table class="lms-rubric-matrix lms-rm-responsive" id="lms-teacher-rg-matrix">
+                                <thead>
+                                    <tr>
+                                        <th class="lms-rm-crit-col">Tiêu chí</th>
+                                        {% for col in rubric_matrix['columns'] %}
+                                            <th>{{ col.label }}<br><span class="lms-rm-col-pct">{{ col.pct }}%</span></th>
+                                        {% endfor %}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in rubric_matrix['rows'] %}
+                                        {% set c = row['criterion'] %}
+                                        <tr class="lms-rg-row" data-crit-title="{{ c.title|e }}">
+                                            <td class="lms-rm-crit-cell">
+                                                <strong>{{ loop.index }}. {{ c.title }}</strong>
+                                                <div class="lms-muted">Tối đa {{ c.max_points }}đ</div>
+                                            </td>
+                                            {% for lv in row['levels'] %}
+                                                <td class="lms-rm-cell selectable"
+                                                    data-points="{{ lv.points }}"
+                                                    data-label="{{ lv.label|e }}">
+                                                    <div class="lms-rm-cell-head">
+                                                        <span class="lms-rm-mobile-lbl">{{ lv.label }} ({{ lv.pct }}%)</span>
+                                                        <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                                        <i class="fa fa-check-circle lms-rm-check"></i>
+                                                    </div>
+                                                    <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                                </td>
+                                            {% endfor %}
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="lms-rm-summary-bar">
+                            <div>
+                                Tổng điểm Rubric: <span class="lms-rm-score-big" id="lms-rg-total">0.00</span> / {{ rubric_matrix['total_max'] }}đ
+                                {% if rubric_matrix['total_max'] and rubric_matrix['total_max'] != course_item.max_score %}
+                                    <span class="lms-muted" style="margin-left:6px;">(Quy đổi về thang {{ course_item.max_score }}đ: <strong id="lms-rg-scaled">0.00</strong>đ)</span>
+                                {% endif %}
+                            </div>
+                            <div style="display:flex; gap:8px;">
+                                <button type="button" class="lms-btn lms-btn-sm" onclick="lmsCloseRubricGrader()">Hủy</button>
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="lmsApplyRubricGrade()"><i class="fa fa-check"></i> Áp dụng điểm &amp; nhận xét</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                (function () {
+                    var activeSubId = null;
+                    var rubricMax = parseFloat('{{ rubric_matrix["total_max"] }}') || 0;
+                    var itemMax = parseFloat('{{ course_item.max_score }}') || 10;
+                    var backdrop = document.getElementById('lms-rubric-grader-backdrop');
+                    var table = document.getElementById('lms-teacher-rg-matrix');
+                    if (!backdrop || !table) return;
+
+                    function computeTeacherTotal() {
+                        var sum = 0;
+                        table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
+                            var sel = row.querySelector('td.lms-rm-cell.selected');
+                            if (sel) sum += parseFloat(sel.getAttribute('data-points') || '0') || 0;
+                        });
+                        var totEl = document.getElementById('lms-rg-total');
+                        if (totEl) totEl.textContent = sum.toFixed(2);
+                        var scaledEl = document.getElementById('lms-rg-scaled');
+                        if (scaledEl && rubricMax > 0) {
+                            scaledEl.textContent = Math.min(itemMax, (sum * itemMax / rubricMax)).toFixed(2);
+                        }
+                        return sum;
+                    }
+
+                    table.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (cell) {
+                        cell.addEventListener('click', function () {
+                            var row = cell.closest('tr.lms-rg-row');
+                            row.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+                            cell.classList.add('selected');
+                            computeTeacherTotal();
+                        });
+                    });
+
+                    window.lmsOpenRubricGrader = function (subId, username) {
+                        activeSubId = subId;
+                        document.getElementById('lms-rg-student').textContent = username;
+                        table.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+                        computeTeacherTotal();
+                        backdrop.style.display = 'flex';
+                    };
+                    window.lmsCloseRubricGrader = function () {
+                        backdrop.style.display = 'none';
+                        activeSubId = null;
+                    };
+                    window.lmsApplyRubricGrade = function () {
+                        if (!activeSubId) return;
+                        var sum = computeTeacherTotal();
+                        var finalVal = (rubricMax > 0 && rubricMax !== itemMax)
+                            ? Math.min(itemMax, (sum * itemMax / rubricMax))
+                            : Math.min(itemMax, sum);
+                        var parts = [];
+                        table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
+                            var sel = row.querySelector('td.lms-rm-cell.selected');
+                            if (sel) {
+                                parts.push(row.getAttribute('data-crit-title') + ': ' + sel.getAttribute('data-label') + ' (' + sel.getAttribute('data-points') + 'đ)');
+                            }
+                        });
+                        var scoreInp = document.getElementById('lms-sub-score-' + activeSubId);
+                        var fbInp = document.getElementById('lms-sub-fb-' + activeSubId);
+                        if (scoreInp) scoreInp.value = finalVal.toFixed(2);
+                        if (fbInp && parts.length) fbInp.value = parts.join('; ');
+                        lmsCloseRubricGrader();
+                    };
+                })();
+                </script>
+            {% endif %}
         {% else %}
             <p class="lms-muted">Chưa có học sinh nào nộp bài.</p>
         {% endif %}

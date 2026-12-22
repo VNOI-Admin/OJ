@@ -21,15 +21,20 @@ from lms.models import (
     CourseItem,
     ExamMatrixTemplate,
     FeedbackCommentTemplate,
+    GradeEntry,
     Module,
     OpenAccessShare,
     OpenSubmission,
+    PeerReviewAssignment,
+    PeerReviewConfig,
     Question,
     QuickPoll,
     QuickPollVote,
     Quiz,
     QuizQuestion,
     Resource,
+    Rubric,
+    RubricCriterion,
     Subject,
     Topic,
 )
@@ -315,3 +320,133 @@ class LmsAssessmentAndLiveTeachingTestCase(TestCase):
         guest = Client()
         guest.post(vote_url, {'selected_key': 'A', 'voter_name': 'Khách'})
         self.assertEqual(QuickPollVote.objects.filter(poll=poll).count(), 2)
+
+    # ------------------------------------------------------------------
+    # 4. 2D Rubric Matrix: Level-to-Score Conversion, Presets, Peer Review & Assignment Preview
+    # ------------------------------------------------------------------
+    def test_rubric_2d_matrix_conversion_peer_review_and_student_preview(self):
+        from lms.services.peer_review import assign_peer_reviews
+        from lms.services.rubric_matrix import build_rubric_matrix
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+
+        # Create Rubric & add 2 criteria via 2D matrix form
+        rubric = Rubric.objects.create(title='Rubric Sản phẩm Web 2D', owner=self.prof_gv, subject=self.subj)
+        detail_url = reverse('lms:rubric_detail', args=[rubric.id])
+
+        # Add criterion 1 (max 4.00) with custom level descriptions, auto-computed points (100/75/50/25%)
+        r_add1 = c_gv.post(detail_url, {
+            'action': 'add_criterion',
+            'title': 'Tính đúng đắn',
+            'max_points': '4.00',
+            'lv_desc_L4': 'Không lỗi nào',
+            'lv_desc_L3': 'Còn 1 lỗi nhỏ',
+            'lv_desc_L2': 'Chạy được cơ bản',
+            'lv_desc_L1': 'Không chạy được',
+        })
+        self.assertEqual(r_add1.status_code, 302)
+        c1 = RubricCriterion.objects.get(rubric=rubric, title='Tính đúng đắn')
+        self.assertEqual(len(c1.levels), 4)
+        self.assertEqual(c1.levels[0]['points'], '4.00')
+        self.assertEqual(c1.levels[1]['points'], '3.00')  # 75% of 4.00
+        self.assertEqual(c1.levels[2]['points'], '2.00')  # 50% of 4.00
+        self.assertEqual(c1.levels[3]['points'], '1.00')  # 25% of 4.00
+
+        # Add criterion 2 (max 6.00)
+        c_gv.post(detail_url, {
+            'action': 'add_criterion',
+            'title': 'Giao diện & Sáng tạo',
+            'max_points': '6.00',
+            'lv_desc_L4': 'Đẹp, chuẩn responsive',
+            'lv_desc_L3': 'Khá gọn gàng',
+            'lv_desc_L2': 'Đủ dùng',
+            'lv_desc_L1': 'Vỡ bố cục',
+        })
+        c2 = RubricCriterion.objects.get(rubric=rubric, title='Giao diện & Sáng tạo')
+        self.assertEqual(c2.levels[1]['points'], '4.50')  # 75% of 6.00
+
+        # Edit column headers & % conversion uniformly -> recalculates all criteria points!
+        r_hdr = c_gv.post(detail_url, {
+            'action': 'edit_level_headers',
+            'col_label_L4': 'Tốt nhất', 'col_pct_L4': '100',
+            'col_label_L3': 'Khá tốt', 'col_pct_L3': '80',
+            'col_label_L2': 'Trung bình', 'col_pct_L2': '50',
+            'col_label_L1': 'Cần cố gắng', 'col_pct_L1': '20',
+        })
+        self.assertEqual(r_hdr.status_code, 302)
+        c1.refresh_from_db()
+        c2.refresh_from_db()
+        self.assertEqual(c1.levels[1]['label'], 'Khá tốt')
+        self.assertEqual(c1.levels[1]['points'], '3.20')  # 80% of 4.00
+        self.assertEqual(c2.levels[1]['points'], '4.80')  # 80% of 6.00
+
+        # Apply 3-level preset (100 / 60 / 20%) then back to 4-level preset (100 / 75 / 50 / 25%)
+        c_gv.post(detail_url, {'action': 'apply_preset', 'preset_key': '3_levels'})
+        m3 = build_rubric_matrix(rubric)
+        self.assertEqual(len(m3['columns']), 3)
+        self.assertEqual(m3['rows'][0]['levels'][1]['points'], '2.40')  # 60% of 4.00
+
+        c_gv.post(detail_url, {'action': 'apply_preset', 'preset_key': '4_levels'})
+        r_det = c_gv.get(detail_url)
+        self.assertEqual(r_det.status_code, 200)
+        self.assertContains(r_det, 'Tính đúng đắn')
+        self.assertContains(r_det, '4.50đ')
+
+        # Attach rubric to assignment + add 2nd student's attempt so peer review can assign both
+        Attempt.objects.create(
+            course_item=self.ci_assign, profile=self.prof_s2, status='submitted',
+            max_score=Decimal('10.00'), answers={'text_answer': 'Bài của HS2'},
+        )
+        PeerReviewConfig.objects.update_or_create(
+            course_item=self.ci_assign,
+            defaults={'is_enabled': True, 'rubric': rubric, 'reviews_per_student': 1, 'anonymous': True},
+        )
+
+        # Student sees 2D Rubric Matrix directly inside assignment player BEFORE submitting!
+        c_stu1 = Client()
+        c_stu1.force_login(self.stu1)
+        r_play = c_stu1.get(reverse('lms:course_item_play', args=[self.ci_assign.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'Bảng tiêu chí chấm điểm (Rubric): Rubric Sản phẩm Web 2D')
+        self.assertContains(r_play, '4.50đ')
+
+        # Run anonymous peer review assignment
+        assign_peer_reviews(self.ci_assign)
+        asg_by_s2 = PeerReviewAssignment.objects.get(course_item=self.ci_assign, reviewer=self.prof_s2)
+
+        # Student 2 evaluates Student 1 using 2D Matrix level keys (tampering numeric crit_score must be IGNORED by server!)
+        c_stu2 = Client()
+        c_stu2.force_login(self.stu2)
+        eval_url = reverse('lms:peer_review_evaluate', args=[asg_by_s2.id])
+        self.assertEqual(c_stu2.get(eval_url).status_code, 200)
+
+        r_eval = c_stu2.post(eval_url, {
+            f'crit_level_{c1.id}': 'L3',     # 75% of 4.00 = 3.00 (authoritative!)
+            f'crit_score_{c1.id}': '99.00',  # tampered numeric score -> must be ignored!
+            f'crit_comment_{c1.id}': 'Thuật toán chạy tốt',
+            f'crit_level_{c2.id}': 'L4',     # 100% of 6.00 = 6.00 (authoritative!)
+            f'crit_score_{c2.id}': '0.00',   # tampered numeric score -> must be ignored!
+            f'crit_comment_{c2.id}': 'Giao diện rất đẹp',
+            'overall_comment': 'Bài làm tốt, trình bày rõ ràng.',
+        })
+        self.assertEqual(r_eval.status_code, 302)
+        asg_by_s2.refresh_from_db()
+        self.assertEqual(asg_by_s2.status, 'completed')
+        self.assertEqual(asg_by_s2.total_score, Decimal('9.00'))  # 3.00 + 6.00
+
+        # GradeEntry updated cleanly for stu1
+        ge = GradeEntry.objects.get(course_item=self.ci_assign, profile=self.prof_s1)
+        self.assertEqual(ge.normalized_score, Decimal('9.00'))
+        self.assertEqual((ge.detail or {}).get('peer_avg_score'), '9.00')
+
+        # Student 1 sees anonymous peer feedback inside assignment player WITHOUT exposing stu2 username!
+        r_play_after = c_stu1.get(reverse('lms:course_item_play', args=[self.ci_assign.id]))
+        self.assertContains(r_play_after, 'Phản hồi Đánh giá chéo bạn nhận được')
+        self.assertContains(r_play_after, 'Bài làm tốt, trình bày rõ ràng.')
+        self.assertNotContains(r_play_after, 'at_hs2')
+
+        # Teacher sees 1-click "Chấm Rubric" button on assignment page
+        r_teach_play = c_gv.get(reverse('lms:course_item_play', args=[self.ci_assign.id]))
+        self.assertEqual(r_teach_play.status_code, 200)
+        self.assertContains(r_teach_play, 'Chấm Rubric')
