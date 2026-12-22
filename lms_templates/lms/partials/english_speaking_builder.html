@@ -95,21 +95,56 @@
         </div>
         <textarea class="js-spk-ai-out" rows="7" readonly style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #fda4af; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
         <div class="js-spk-copy-msg" style="font-size:0.86em; color:#059669; font-weight:600; margin-top:4px;"></div>
+
+        <details style="margin-top:8px;">
+            <summary class="lms-btn lms-btn-sm lms-btn-success" style="display:inline-flex;"><i class="fa fa-paste"></i> Dán JSON từ AI (hoặc văn bản phân tách bằng ---) để nạp nhanh vào danh sách phiếu đề</summary>
+            <div style="margin-top:8px;">
+                <textarea class="js-spk-ai-paste" rows="6" placeholder='Dán khối JSON {"prompts": [...]} từ AI hoặc các phiếu đề phân tách bằng dòng --- vào đây...'
+                          style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #fda4af; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-success js-spk-import-replace">
+                        <i class="fa fa-download"></i> Nạp thay thế toàn bộ phiếu đề
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary js-spk-import-append">
+                        <i class="fa fa-plus-circle"></i> Nạp thêm vào cuối danh sách
+                    </button>
+                    <span class="js-spk-import-msg" style="font-size:0.86em; font-weight:600;"></span>
+                </div>
+            </div>
+        </details>
     </div>
 
-    {# Bước 4: Ngân hàng Phiếu đề / Mã đề #}
+    {# Bước 4: Trình biên tập trực quan từng Phiếu đề / Mã đề Speaking #}
     <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div style="font-weight:700; color:#0f766e;">
-                <i class="fa fa-ticket"></i> Bước 4: Ngân hàng Phiếu đề / Mã đề Speaking
+                <i class="fa fa-ticket"></i> Bước 4: Trình biên tập trực quan Ngân hàng Phiếu đề / Mã đề Speaking
             </div>
-            <span class="lms-badge lms-badge-info js-spk-count-badge">Chưa nhập phiếu</span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="lms-badge lms-badge-info js-spk-count-badge">0 phiếu đề</span>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-spk-add-card">
+                    <i class="fa fa-plus"></i> Thêm phiếu đề / mã đề
+                </button>
+            </div>
         </div>
-        {{ handler_form.prompts_raw }}
-        {{ handler_form.prompts_raw.errors }}
-        <div class="lms-muted" style="font-size:0.85em; margin-top:6px;">
-            Hỗ trợ dán <strong>JSON từ AI</strong> HOẶC nhập văn bản phân tách bằng dòng <code>---</code>. Với chế độ <strong>Chọn mã đề</strong>, hệ thống tự gán mã <code>DE01, DE02...</code> hoặc dùng mã bạn ghi trong ngoặc vuông đầu dòng (VD: <code>[MA101] Topic 1...</code>).
-        </div>
+
+        <div class="js-spk-cards-container"></div>
+
+        {# Underlying synchronized JSON/text textarea (can also be edited directly by advanced users) #}
+        <details style="margin-top:10px;">
+            <summary class="lms-muted" style="cursor:pointer; font-size:0.84em;">
+                <i class="fa fa-code"></i> Xem / Sửa trực tiếp dữ liệu JSON hoặc văn bản thô (nâng cao)
+            </summary>
+            <div style="margin-top:6px;">
+                {{ handler_form.prompts_raw }}
+                {{ handler_form.prompts_raw.errors }}
+                <div style="margin-top:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm js-spk-reload-from-raw">
+                        <i class="fa fa-refresh"></i> Đồng bộ lại giao diện trực quan từ ô JSON/Text trên
+                    </button>
+                </div>
+            </div>
+        </details>
     </div>
 </div>
 
@@ -120,6 +155,62 @@
             return Object.prototype.hasOwnProperty.call(ctx, k) ? (ctx[k] == null ? '' : String(ctx[k])) : m;
         }).replace(/\n{3,}/g, '\n\n').trim();
     }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function parsePromptsClient(rawText) {
+        var txt = String(rawText || '').trim();
+        if (!txt) return [];
+        var cleaned = txt.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+        var out = [];
+        if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
+            try {
+                var parsed = JSON.parse(cleaned);
+                var arr = Array.isArray(parsed) ? parsed : (parsed.prompts || []);
+                if (Array.isArray(arr)) {
+                    arr.forEach(function (item, idx) {
+                        if (!item || typeof item !== 'object') return;
+                        var code = String(item.code || ('DE' + String(idx + 1).padStart(2, '0'))).trim().toUpperCase();
+                        out.push({
+                            id: String(item.id || ('p' + (idx + 1))),
+                            code: code,
+                            title: String(item.title || ('Topic ' + (idx + 1))).trim(),
+                            body: String(item.body || item.prompt || '').trim(),
+                            cue_points: Array.isArray(item.cue_points) ? item.cue_points.map(function (c) { return String(c).trim(); }).filter(Boolean) : [],
+                            sample_vocab: Array.isArray(item.sample_vocab) ? item.sample_vocab.map(function (v) { return String(v).trim(); }).filter(Boolean) : []
+                        });
+                    });
+                }
+            } catch (e) { out = []; }
+        }
+        if (out.length) return out;
+
+        // Fallback: plain text separated by ---
+        var blocks = txt.split(/\n\s*---+\s*\n/);
+        blocks.forEach(function (blk, idx) {
+            var lines = blk.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            if (!lines.length) return;
+            var first = lines[0];
+            var code = 'DE' + String(idx + 1).padStart(2, '0');
+            var m = first.match(/^\[([A-Za-z0-9_-]{1,20})\]\s*(.*)$/);
+            if (m) { code = m[1].toUpperCase(); first = m[2] || ('Topic ' + (idx + 1)); }
+            var bodyLines = [], cues = [];
+            lines.slice(1).forEach(function (ln) {
+                if (ln.startsWith('- ') || ln.startsWith('* ') || ln.startsWith('• ')) cues.push(ln.slice(2).trim());
+                else bodyLines.push(ln);
+            });
+            out.push({
+                id: 'p' + (idx + 1),
+                code: code,
+                title: first,
+                body: bodyLines.join('\n') || first,
+                cue_points: cues,
+                sample_vocab: []
+            });
+        });
+        return out;
+    }
+
     function initSpkBuilder(root) {
         if (!root || root.dataset.bound === '1') return;
         root.dataset.bound = '1';
@@ -132,12 +223,152 @@
         var cntInp = root.querySelector('.js-spk-ai-count');
         var extInp = root.querySelector('.js-spk-ai-extra');
         var rawTa = form.querySelector('textarea[name="prompts_raw"]');
+        var cardsBox = root.querySelector('.js-spk-cards-container');
         var badge = root.querySelector('.js-spk-count-badge');
         var modeSel = form.querySelector('select[name="speaking_mode"]');
         var liveOpts = root.querySelector('.js-spk-live-opts');
         var extNote = root.querySelector('.js-spk-ext-note');
         var quickRubricBtn = root.querySelector('.js-spk-quick-rubric');
         var rubricMsg = root.querySelector('.js-spk-rubric-msg');
+        var aiPaste = root.querySelector('.js-spk-ai-paste');
+        var aiImportMsg = root.querySelector('.js-spk-import-msg');
+
+        var prompts = parsePromptsClient(rawTa ? rawTa.value : '');
+        if (!prompts.length) {
+            prompts = [{
+                id: 'p1',
+                code: 'DE01',
+                title: 'Topic 1: Protecting the Environment',
+                body: 'Talk about an environmental issue in your hometown and suggest solutions.',
+                cue_points: ['What the issue is', 'Why it happens', 'What students can do'],
+                sample_vocab: []
+            }];
+        }
+
+        function syncRawFromCards() {
+            prompts.forEach(function (p, i) {
+                p.id = 'p' + (i + 1);
+                if (!p.code || !String(p.code).trim()) p.code = 'DE' + String(i + 1).padStart(2, '0');
+            });
+            if (rawTa) {
+                rawTa.value = JSON.stringify({ prompts: prompts }, null, 2);
+            }
+            if (badge) {
+                badge.textContent = prompts.length > 0 ? ('Đã có ' + prompts.length + ' phiếu / mã đề') : 'Chưa có phiếu đề';
+            }
+        }
+
+        function renderCards() {
+            if (!cardsBox) return;
+            cardsBox.innerHTML = '';
+            prompts.forEach(function (p, idx) {
+                var card = document.createElement('div');
+                card.style.cssText = 'border:1px solid var(--lms-border); border-radius:8px; padding:12px; margin-bottom:10px; background:var(--lms-bg);';
+                card.innerHTML =
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; padding-bottom:6px; border-bottom:1px dashed var(--lms-border);">' +
+                        '<strong style="color:#be123c;"><i class="fa fa-ticket"></i> Phiếu #' + (idx + 1) + '</strong>' +
+                        '<div style="display:flex; gap:5px;">' +
+                            '<button type="button" class="lms-btn lms-btn-sm js-spk-up" data-idx="' + idx + '"' + (idx === 0 ? ' disabled' : '') + ' title="Di chuyển lên"><i class="fa fa-arrow-up"></i></button>' +
+                            '<button type="button" class="lms-btn lms-btn-sm js-spk-down" data-idx="' + idx + '"' + (idx === prompts.length - 1 ? ' disabled' : '') + ' title="Di chuyển xuống"><i class="fa fa-arrow-down"></i></button>' +
+                            '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger js-spk-del" data-idx="' + idx + '" title="Xóa phiếu này"><i class="fa fa-trash"></i></button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div style="display:grid; grid-template-columns:130px 1fr; gap:8px; margin-bottom:8px;">' +
+                        '<div><label style="font-size:0.82em; font-weight:600;">Mã đề:</label>' +
+                        '<input type="text" class="js-spk-f-code" data-idx="' + idx + '" value="' + esc(p.code || ('DE' + String(idx + 1).padStart(2, '0'))) + '" placeholder="DE01"></div>' +
+                        '<div><label style="font-size:0.82em; font-weight:600;">Tiêu đề chủ đề:</label>' +
+                        '<input type="text" class="js-spk-f-title" data-idx="' + idx + '" value="' + esc(p.title || '') + '" placeholder="VD: Topic 1: Green Living"></div>' +
+                    '</div>' +
+                    '<div style="margin-bottom:8px;">' +
+                        '<label style="font-size:0.82em; font-weight:600;">Nội dung / Yêu cầu đề bài:</label>' +
+                        '<textarea rows="3" class="js-spk-f-body" data-idx="' + idx + '" placeholder="Nhập yêu cầu đề nói...">' + esc(p.body || '') + '</textarea>' +
+                    '</div>' +
+                    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
+                        '<div><label style="font-size:0.82em; font-weight:600;">Các ý gợi ý (Cue points — mỗi dòng 1 ý):</label>' +
+                        '<textarea rows="3" class="js-spk-f-cues" data-idx="' + idx + '" placeholder="What it is&#10;Why it matters&#10;Your opinion">' + esc((p.cue_points || []).join('\n')) + '</textarea></div>' +
+                        '<div><label style="font-size:0.82em; font-weight:600;">Từ vựng gợi ý (ngăn cách dấu phẩy, tùy chọn):</label>' +
+                        '<textarea rows="3" class="js-spk-f-vocab" data-idx="' + idx + '" placeholder="eco-friendly, renewable energy, recycle">' + esc((p.sample_vocab || []).join(', ')) + '</textarea></div>' +
+                    '</div>';
+                cardsBox.appendChild(card);
+            });
+            syncRawFromCards();
+        }
+
+        if (cardsBox) {
+            cardsBox.addEventListener('input', function (ev) {
+                var el = ev.target;
+                var idx = parseInt(el.getAttribute('data-idx'), 10);
+                if (isNaN(idx) || !prompts[idx]) return;
+                if (el.classList.contains('js-spk-f-code')) prompts[idx].code = el.value.trim().toUpperCase();
+                else if (el.classList.contains('js-spk-f-title')) prompts[idx].title = el.value;
+                else if (el.classList.contains('js-spk-f-body')) prompts[idx].body = el.value;
+                else if (el.classList.contains('js-spk-f-cues')) {
+                    prompts[idx].cue_points = el.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+                } else if (el.classList.contains('js-spk-f-vocab')) {
+                    prompts[idx].sample_vocab = el.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                }
+                syncRawFromCards();
+            });
+            cardsBox.addEventListener('click', function (ev) {
+                var btn = ev.target.closest('button');
+                if (!btn) return;
+                var idx = parseInt(btn.getAttribute('data-idx'), 10);
+                if (isNaN(idx)) return;
+                if (btn.classList.contains('js-spk-del')) {
+                    if (prompts.length <= 1) { alert('Bài thi Nói cần ít nhất 1 phiếu đề.'); return; }
+                    prompts.splice(idx, 1);
+                    renderCards();
+                } else if (btn.classList.contains('js-spk-up') && idx > 0) {
+                    var tmp = prompts[idx - 1]; prompts[idx - 1] = prompts[idx]; prompts[idx] = tmp;
+                    renderCards();
+                } else if (btn.classList.contains('js-spk-down') && idx < prompts.length - 1) {
+                    var tmp2 = prompts[idx + 1]; prompts[idx + 1] = prompts[idx]; prompts[idx] = tmp2;
+                    renderCards();
+                }
+            });
+        }
+
+        var addBtn = root.querySelector('.js-spk-add-card');
+        if (addBtn) {
+            addBtn.addEventListener('click', function () {
+                var n = prompts.length + 1;
+                prompts.push({
+                    id: 'p' + n,
+                    code: 'DE' + String(n).padStart(2, '0'),
+                    title: 'Topic ' + n + ': ',
+                    body: '',
+                    cue_points: [],
+                    sample_vocab: []
+                });
+                renderCards();
+            });
+        }
+
+        function doAiImport(appendMode) {
+            var parsed = parsePromptsClient(aiPaste ? aiPaste.value : '');
+            if (!parsed.length) {
+                if (aiImportMsg) { aiImportMsg.style.color = '#dc2626'; aiImportMsg.textContent = 'Không nhận diện được phiếu đề hợp lệ từ nội dung dán vào.'; }
+                return;
+            }
+            if (appendMode) prompts = prompts.concat(parsed);
+            else prompts = parsed;
+            renderCards();
+            if (aiImportMsg) { aiImportMsg.style.color = '#059669'; aiImportMsg.textContent = '✓ Đã nạp ' + parsed.length + ' phiếu đề vào trình biên tập trực quan!'; }
+        }
+        var impRep = root.querySelector('.js-spk-import-replace');
+        var impApp = root.querySelector('.js-spk-import-append');
+        if (impRep) impRep.addEventListener('click', function () { doAiImport(false); });
+        if (impApp) impApp.addEventListener('click', function () { doAiImport(true); });
+
+        var reloadRawBtn = root.querySelector('.js-spk-reload-from-raw');
+        if (reloadRawBtn && rawTa) {
+            reloadRawBtn.addEventListener('click', function () {
+                var parsed = parsePromptsClient(rawTa.value);
+                if (!parsed.length) { alert('Nội dung trong ô JSON/Text không hợp lệ.'); return; }
+                prompts = parsed;
+                renderCards();
+            });
+        }
 
         function toggleModeUi() {
             var isExt = modeSel && modeSel.value === 'external_upload';
@@ -171,7 +402,7 @@
             });
         }
 
-        function rebuild() {
+        function rebuildPrompt() {
             toggleModeUi();
             var gradeSel = form.querySelector('select[name="grade_level"]');
             var titleInp = form.querySelector('input[name="title"]');
@@ -194,26 +425,11 @@
                     extra_note_line: extra ? ('- Yêu cầu bổ sung: ' + extra) : ''
                 });
             }
-            if (rawTa && badge) {
-                var txt = (rawTa.value || '').trim();
-                var n = 0;
-                if (txt) {
-                    var cleaned = txt.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-                    if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
-                        try {
-                            var obj = JSON.parse(cleaned);
-                            var arr = Array.isArray(obj) ? obj : (obj.prompts || []);
-                            n = arr.length;
-                        } catch (e) { n = 0; }
-                    }
-                    if (!n) n = txt.split(/\n\s*---+\s*\n/).filter(function (x) { return x.trim(); }).length;
-                }
-                badge.textContent = n > 0 ? ('Đã nhận diện ' + n + ' phiếu đề') : 'Chưa nhập phiếu';
-            }
         }
-        form.addEventListener('input', rebuild);
-        form.addEventListener('change', rebuild);
-        rebuild();
+        form.addEventListener('input', function (ev) { if (ev.target !== rawTa) rebuildPrompt(); });
+        form.addEventListener('change', rebuildPrompt);
+        renderCards();
+        rebuildPrompt();
     }
     window.lmsCopySpkAiPrompt = function (btn) {
         var box = btn.closest('.lms-spk-ai-box');

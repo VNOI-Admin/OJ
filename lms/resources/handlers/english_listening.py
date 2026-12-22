@@ -94,6 +94,24 @@ class EnglishListeningHandler(BaseResourceHandler):
     def get_form_class(self):
         return EnglishListeningResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        parts = ((ver.payload or {}).get('parts') or []) if ver else []
+        parts_json = (
+            json.dumps({'schema_version': LISTENING_SCHEMA_VERSION, 'parts': parts}, ensure_ascii=False, indent=2)
+            if parts else ''
+        )
+        return {
+            'default_max_score': Decimal(str(cfg.get('default_max_score', '10.00'))),
+            'suggested_minutes': int(cfg.get('suggested_minutes', 20)),
+            'default_max_plays': int(cfg.get('default_max_plays', 2)),
+            'default_allow_seek': bool(cfg.get('default_allow_seek', False)),
+            'show_transcript_after': bool(cfg.get('show_transcript_after', True)),
+            'show_answers_after': bool(cfg.get('show_answers_after', True)),
+            'parts_json': parts_json,
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         files = uploaded_files or {}
         default_max_plays = int(cleaned_data.get('default_max_plays') or 0)

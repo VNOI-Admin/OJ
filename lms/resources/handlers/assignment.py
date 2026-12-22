@@ -41,6 +41,16 @@ class AssignmentHandler(BaseResourceHandler):
     def get_form_class(self):
         return AssignmentResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        return {
+            'prompt_body': ((ver.payload or {}).get('prompt_body') or '') if ver else '',
+            'allow_file_upload': bool(cfg.get('allow_file_upload', True)),
+            'allow_text_answer': bool(cfg.get('allow_text_answer', True)),
+            'allow_link_url': bool(cfg.get('allow_link_url', True)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         cfg = dict(resource.config or {})
         cfg.update({

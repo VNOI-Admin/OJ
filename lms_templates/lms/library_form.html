@@ -89,17 +89,27 @@
             </details>
         </div>
 
-        {# === BƯỚC 2, 3, 4: CẤU HÌNH ĐẶC THÙ HANDLER === #}
+        {# === BƯỚC 2, 3, 4: CẤU HÌNH & NỘI DUNG ĐẶC THÙ HANDLER === #}
         {% if handler_form %}
             {% if is_edit %}
-                <p>
-                    <label>
-                        <input type="checkbox" name="publish_new_version" id="chk-new-ver" onchange="document.getElementById('new-version-box').style.display = this.checked ? 'block' : 'none';">
-                        <strong>Xuất bản phiên bản mới (v{{ (resource.current_version.version_number + 1) if resource.current_version else 1 }})</strong>
+                <div style="padding:12px 14px; border:1px solid #bfdbfe; border-radius:8px; background:#eff6ff; margin-bottom:14px;">
+                    <label style="display:flex; align-items:flex-start; gap:8px; margin:0 0 6px 0; cursor:pointer;">
+                        <input type="checkbox" name="publish_new_version" id="chk-new-ver" checked
+                               onchange="document.getElementById('new-version-box').style.display = this.checked ? 'block' : 'none';">
+                        <span>
+                            <strong>Lưu chỉnh sửa nội dung / đề bài bên dưới (xuất bản phiên bản v{{ (resource.current_version.version_number + 1) if resource.current_version else 1 }})</strong>
+                            <div class="lms-muted" style="font-size:0.86em;">
+                                Bỏ tích nếu bạn chỉ muốn sửa Tiêu đề / Mô tả / Thẻ ở Bước 1 mà không tạo phiên bản mới.
+                                Các lớp đã có học sinh làm bài ở v{{ resource.current_version.version_number if resource.current_version else 1 }} vẫn giữ nguyên điểm lịch sử an toàn.
+                            </div>
+                        </span>
                     </label>
-                    <div class="lms-muted">Các lớp đang khóa v{{ resource.current_version.version_number if resource.current_version else 1 }} vẫn giữ nguyên điểm lịch sử, chỉ nâng cấp khi giáo viên lớp đó đồng ý.</div>
-                </p>
-                <div id="new-version-box" style="display:none; padding:12px; background:var(--lms-surface); border-radius:6px; margin-bottom:12px;">
+                    <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0 24px; font-size:0.88em; cursor:pointer;">
+                        <input type="checkbox" name="sync_unattempted_items" checked>
+                        <span>Tự động áp dụng phiên bản mới cho các lớp học / mã QR <strong>chưa có học sinh nào làm bài</strong></span>
+                    </label>
+                </div>
+                <div id="new-version-box" style="display:block; margin-bottom:12px;">
             {% endif %}
 
             {% if handler and handler.code == 'html_ai' %}
@@ -140,11 +150,34 @@
                 {# Bước 3: Khung tạo Prompt chuẩn dán AI (tự đồng bộ từ Bước 1 & 2) #}
                 {% include "lms/partials/html_ai_prompt_box.html" %}
 
-                {# Bước 4: Tải lên tệp HTML hoặc gói ZIP (tự động lưu ảnh & chèn lại link mới vào HTML) #}
+                {# Bước 4: Sửa mã nguồn HTML trực tiếp (khi chỉnh sửa) & Tải lên tệp HTML/ZIP #}
+                {% if is_edit and handler_form.html_source %}
+                    <div style="padding:14px; border:1px solid #c4b5fd; border-radius:8px; background:#f5f3ff; margin-bottom:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                            <div style="font-weight:700; color:#5b21b6;">
+                                <i class="fa fa-code"></i> Bước 4A: Sửa trực tiếp mã nguồn HTML+JS hiện tại
+                            </div>
+                            {% if resource and resource.current_version %}
+                                <span class="lms-badge lms-badge-info">Tệp chính: {{ (resource.current_version.payload or {}).get('entry_file', 'index.html') }}</span>
+                            {% endif %}
+                        </div>
+                        {{ handler_form.html_source }}
+                        {{ handler_form.html_source.errors }}
+                        <div class="lms-muted" style="font-size:0.85em; margin-top:4px;">
+                            Bạn có thể chỉnh sửa trực tiếp câu hỏi/nội dung/điểm ngay trong mã HTML ở trên (mọi ảnh &amp; tệp phụ cũ trong gói <code>.zip</code> vẫn được giữ nguyên).
+                        </div>
+                    </div>
+                {% endif %}
+
                 <div style="padding:14px; border:2px dashed #93c5fd; border-radius:8px; background:#eff6ff; margin-bottom:14px;">
                     <div style="font-weight:700; margin-bottom:6px; color:#1d4ed8;">
-                        <i class="fa fa-upload"></i> Bước 4: Tải lên tệp <code>.html</code> hoặc gói <code>.zip</code> từ AI
+                        <i class="fa fa-upload"></i> {% if is_edit %}Bước 4B: Hoặc tải lên tệp <code>.html</code> / gói <code>.zip</code> mới thay thế{% else %}Bước 4: Tải lên tệp <code>.html</code> hoặc gói <code>.zip</code> từ AI{% endif %}
                     </div>
+                    {% if is_edit and resource and resource.current_version and resource.current_version.original_filename %}
+                        <div style="font-size:0.86em; color:#059669; font-weight:600; margin-bottom:6px;">
+                            <i class="fa fa-check-circle"></i> Đang dùng gói hiện tại: <code>{{ resource.current_version.original_filename }}</code> (để trống nếu giữ nguyên hoặc chỉ sửa mã ở Bước 4A).
+                        </div>
+                    {% endif %}
                     <p style="margin:0 0 8px 0;">
                         {{ handler_form.package_file }}
                         {{ handler_form.package_file.errors }}
@@ -159,9 +192,21 @@
                 {% include "lms/partials/english_listening_builder.html" %}
             {% else %}
                 <div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
-                    <div style="font-weight:700; margin-bottom:10px; color:#0f766e;">
-                        <i class="fa fa-cogs"></i> Bước 2: Nội dung &amp; Cấu hình {{ handler.label if handler else '' }}
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <div style="font-weight:700; color:#0f766e;">
+                            <i class="fa fa-cogs"></i> Bước 2: Nội dung &amp; Cấu hình {{ handler.label if handler else '' }}
+                        </div>
+                        {% if is_edit and handler and handler.code == 'quiz' and linked_quiz_id %}
+                            <a href="{{ url('lms:quiz_builder', linked_quiz_id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                <i class="fa fa-edit"></i> Mở Trình soạn câu hỏi của đề này
+                            </a>
+                        {% endif %}
                     </div>
+                    {% if is_edit and handler and handler.code == 'doc_pdf' and resource and resource.current_version and resource.current_version.original_filename %}
+                        <div style="font-size:0.88em; color:#059669; font-weight:600; margin-bottom:10px;">
+                            <i class="fa fa-file-pdf-o"></i> Đang dùng tài liệu: <code>{{ resource.current_version.original_filename }}</code> (để trống ô tải file nếu chỉ muốn cập nhật thời gian / % trang đọc).
+                        </div>
+                    {% endif %}
                     {{ handler_form.as_p() }}
                 </div>
             {% endif %}

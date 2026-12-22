@@ -27,6 +27,10 @@ class BaseResourceHandler:
     def get_form_class(self):
         raise NotImplementedError(f'{self.__class__.__name__} must implement get_form_class()')
 
+    def get_initial_data(self, resource):
+        """Return initial dict to pre-populate get_form_class() when editing an existing Resource."""
+        return {}
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         """Hook called after Resource metadata is saved to create/update ResourceVersion & links."""
         raise NotImplementedError(f'{self.__class__.__name__} must implement on_save()')

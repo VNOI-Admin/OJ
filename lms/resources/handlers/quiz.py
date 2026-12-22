@@ -60,6 +60,15 @@ class QuizHandler(BaseResourceHandler):
     def get_form_class(self):
         return QuizResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        quiz_id = ((ver.payload or {}).get('quiz_id') if ver else None) or cfg.get('quiz_id') or resource.object_id
+        return {
+            'quiz': quiz_id,
+            'time_limit_minutes': int(cfg.get('time_limit_minutes', 45)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         quiz = cleaned_data['quiz']
         if user is not None and not visible_quizzes_queryset(user).filter(pk=quiz.pk).exists():

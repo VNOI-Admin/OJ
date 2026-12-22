@@ -67,6 +67,16 @@ class VnojProblemHandler(BaseResourceHandler):
     def get_form_class(self):
         return VnojProblemResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        code = ((ver.payload or {}).get('problem_code') if ver else '') or cfg.get('problem_code', '')
+        return {
+            'problem_code': code,
+            'submission_window_mode': cfg.get('submission_window_mode', 'any_time'),
+            'scoring_formula': cfg.get('scoring_formula', 'proportional'),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         from lms.services.judge_alias import can_teacher_link_problem
 

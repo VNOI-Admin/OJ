@@ -35,6 +35,12 @@ class DocPdfResourceForm(forms.Form):
         label='% số trang cần đọc tối thiểu',
     )
 
+    def __init__(self, *args, is_edit=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if is_edit:
+            self.fields['document_file'].required = False
+            self.fields['document_file'].label = 'Tệp tài liệu mới (.pdf, .docx, .pptx — để trống nếu giữ nguyên tệp hiện tại)'
+
 
 @register_handler
 class DocPdfHandler(BaseResourceHandler):
@@ -54,9 +60,42 @@ class DocPdfHandler(BaseResourceHandler):
     def get_form_class(self):
         return DocPdfResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        return {
+            'min_reading_minutes': int(cfg.get('min_reading_minutes', 2)),
+            'min_pages_pct': int(cfg.get('min_pages_pct', 80)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         uploaded = cleaned_data.get('document_file') or (uploaded_files.get('document_file') if uploaded_files else None)
+        cur_ver = resource.current_version
+
+        cfg = dict(resource.config or {})
+        cfg.update({
+            'min_reading_minutes': int(cleaned_data.get('min_reading_minutes') or 0),
+            'min_pages_pct': int(cleaned_data.get('min_pages_pct') or 80),
+        })
+        resource.config = cfg
+        resource.save(update_fields=['config', 'updated_at'])
+        profile = getattr(user, 'profile', None) if user else resource.owner
+
         if not uploaded:
+            if cur_ver and cur_ver.file_path:
+                version = resource.create_new_version(
+                    file_path=cur_ver.file_path,
+                    original_filename=cur_ver.original_filename,
+                    storage_backend=cur_ver.storage_backend,
+                    payload=dict(cur_ver.payload or {}),
+                    config_snapshot=cfg,
+                    changelog=f'Cập nhật cấu hình đọc tài liệu: {cur_ver.original_filename}',
+                    conversion_status=cur_ver.conversion_status,
+                    created_by=profile,
+                )
+                if cur_ver.page_count:
+                    version.page_count = cur_ver.page_count
+                    version.save(update_fields=['page_count'])
+                return version
             raise forms.ValidationError('Vui lòng chọn tệp PDF, DOCX hoặc PPTX.')
 
         rel_path, orig_name = save_uploaded_private_file(
@@ -68,21 +107,12 @@ class DocPdfHandler(BaseResourceHandler):
         ext = os.path.splitext(orig_name)[1].lower()
         is_pdf = (ext == '.pdf')
 
-        cfg = dict(resource.config or {})
-        cfg.update({
-            'min_reading_minutes': int(cleaned_data.get('min_reading_minutes') or 0),
-            'min_pages_pct': int(cleaned_data.get('min_pages_pct') or 80),
-        })
-        resource.config = cfg
-        resource.save(update_fields=['config', 'updated_at'])
-
         payload = {'original_ext': ext}
         page_count = 0
         if is_pdf:
             payload['pdf_path'] = rel_path
             page_count = count_pdf_pages(safe_resolve_private_path(rel_path))
 
-        profile = getattr(user, 'profile', None) if user else resource.owner
         version = resource.create_new_version(
             file_path=rel_path,
             original_filename=orig_name,

@@ -70,6 +70,17 @@ class VnojContestHandler(BaseResourceHandler):
     def get_form_class(self):
         return VnojContestResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        key = ((ver.payload or {}).get('contest_key') if ver else '') or cfg.get('contest_key', '')
+        return {
+            'contest_key': key,
+            'allow_virtual': bool(cfg.get('allow_virtual', False)),
+            'scoring_formula': cfg.get('scoring_formula', 'proportional'),
+            'auto_sync_private_contestants': bool(cfg.get('auto_sync_private_contestants', False)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         from lms.services.judge_alias import can_teacher_link_contest
 

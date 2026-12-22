@@ -1,5 +1,9 @@
 """Resource handler for AI-generated interactive HTML+JS lessons (.html or .zip) running in sandboxed iframe."""
 
+import os
+import secrets
+import shutil
+
 from django import forms
 from django.shortcuts import render
 
@@ -9,13 +13,27 @@ from lms.resources.base import BaseResourceHandler
 from lms.resources.registry import register_handler
 from lms.services.grading import effective_item_config, get_or_create_attempt
 from lms.services.shortcodes import render_lms_shortcodes
-from lms.services.storage import save_html_ai_upload
+from lms.services.storage import (
+    parse_manifest_from_html_text,
+    safe_resolve_private_path,
+    save_html_ai_upload,
+)
 
 
 class HtmlAiResourceForm(forms.Form):
     package_file = forms.FileField(
+        required=True,
         label='Tệp học liệu (.html hoặc gói .zip)',
         help_text='Hỗ trợ file .html đơn hoặc gói .zip (tối đa 25MB). Ảnh trong file .zip (.png, .jpg, .gif, .svg, .webp) sẽ tự động lưu lên server và tự chèn lại link mới vào HTML/CSS/JS.',
+    )
+    html_source = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={
+            'rows': 14,
+            'style': 'font-family:monospace; font-size:12.5px;',
+            'placeholder': 'Mã nguồn HTML+JS của bài học (chỉ cần chỉnh khi muốn sửa trực tiếp mà không upload tệp mới)...',
+        }),
+        label='Sửa trực tiếp mã nguồn HTML+JS (tùy chọn — bỏ qua nếu upload tệp mới bên dưới)',
     )
     suggested_minutes = forms.IntegerField(
         min_value=0,
@@ -48,6 +66,13 @@ class HtmlAiResourceForm(forms.Form):
         label='Ngưỡng vi phạm tự khóa bài (chuyển tab / thoát fullscreen; 0 = chỉ ghi nhận)',
     )
 
+    def __init__(self, *args, is_edit=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.is_edit = is_edit
+        if is_edit:
+            self.fields['package_file'].required = False
+            self.fields['package_file'].label = 'Hoặc tải lên tệp .html / gói .zip mới (để trống nếu giữ nguyên / chỉ sửa mã HTML ở trên)'
+
 
 @register_handler
 class HtmlAiHandler(BaseResourceHandler):
@@ -67,13 +92,83 @@ class HtmlAiHandler(BaseResourceHandler):
     def get_form_class(self):
         return HtmlAiResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        html_source = ''
+        if ver and ver.file_path:
+            entry_file = (ver.payload or {}).get('entry_file') or 'index.html'
+            try:
+                abs_entry = safe_resolve_private_path(os.path.join(ver.file_path, entry_file))
+                if os.path.isfile(abs_entry) and os.path.getsize(abs_entry) <= 1024 * 1024:
+                    with open(abs_entry, 'r', encoding='utf-8', errors='replace') as fh:
+                        html_source = fh.read()
+            except Exception:
+                html_source = ''
+        return {
+            'html_source': html_source,
+            'suggested_minutes': int(cfg.get('time_limit_minutes', 15)),
+            'default_max_score': cfg.get('default_max_score', 10),
+            'require_fullscreen': bool(cfg.get('require_fullscreen', False)),
+            'lockdown_anti_inspect': bool(cfg.get('lockdown_anti_inspect', True)),
+            'max_tab_switches': int(cfg.get('max_tab_switches', 3)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         uploaded = cleaned_data.get('package_file') or (uploaded_files.get('package_file') if uploaded_files else None)
-        if not uploaded:
-            raise forms.ValidationError('Vui lòng chọn tệp .html hoặc gói .zip.')
+        html_source = cleaned_data.get('html_source')
+        cur_ver = resource.current_version
 
-        saved = save_html_ai_upload(uploaded, resource.id)
-        manifest = saved['manifest']
+        if uploaded:
+            saved = save_html_ai_upload(uploaded, resource.id)
+            manifest = saved['manifest']
+            changelog_prefix = f'Tải lên gói HTML+JS: {saved["original_filename"]} ({saved["file_count"]} tệp'
+        elif cur_ver and cur_ver.file_path:
+            # Clone existing package directory into a new immutable version dir and update entry HTML if edited
+            old_payload = dict(cur_ver.payload or {})
+            entry_file = old_payload.get('entry_file') or 'index.html'
+            new_rel_dir = os.path.join('html_ai', f'res_{resource.id}', secrets.token_hex(8))
+            old_abs_dir = safe_resolve_private_path(cur_ver.file_path)
+            new_abs_dir = safe_resolve_private_path(new_rel_dir)
+            if os.path.isdir(old_abs_dir):
+                shutil.copytree(old_abs_dir, new_abs_dir)
+            else:
+                os.makedirs(new_abs_dir, exist_ok=True)
+            entry_abs = safe_resolve_private_path(os.path.join(new_rel_dir, entry_file))
+            if html_source is not None and html_source.strip():
+                os.makedirs(os.path.dirname(entry_abs), exist_ok=True)
+                with open(entry_abs, 'w', encoding='utf-8') as dst:
+                    dst.write(html_source)
+                manifest = parse_manifest_from_html_text(html_source) or old_payload.get('manifest') or {}
+            else:
+                manifest = old_payload.get('manifest') or {}
+            saved = {
+                'package_dir': new_rel_dir,
+                'original_filename': cur_ver.original_filename or entry_file,
+                'entry_file': entry_file,
+                'file_count': int(old_payload.get('file_count') or 1),
+                'images': list(old_payload.get('images') or []),
+                'manifest': manifest,
+            }
+            changelog_prefix = f'Chỉnh sửa mã nguồn / cấu hình HTML+JS: {saved["original_filename"]} ({saved["file_count"]} tệp'
+        elif html_source and html_source.strip():
+            new_rel_dir = os.path.join('html_ai', f'res_{resource.id}', secrets.token_hex(8))
+            new_abs_dir = safe_resolve_private_path(new_rel_dir)
+            os.makedirs(new_abs_dir, exist_ok=True)
+            with open(os.path.join(new_abs_dir, 'index.html'), 'w', encoding='utf-8') as dst:
+                dst.write(html_source)
+            manifest = parse_manifest_from_html_text(html_source)
+            saved = {
+                'package_dir': new_rel_dir,
+                'original_filename': 'index.html',
+                'entry_file': 'index.html',
+                'file_count': 1,
+                'images': [],
+                'manifest': manifest,
+            }
+            changelog_prefix = 'Tạo từ mã nguồn HTML+JS trực tiếp (1 tệp'
+        else:
+            raise forms.ValidationError('Vui lòng chọn tệp .html / gói .zip hoặc nhập mã nguồn HTML+JS.')
 
         # Auto-enrich metadata from manifest when present
         changed_fields = ['config', 'updated_at']
@@ -90,7 +185,9 @@ class HtmlAiHandler(BaseResourceHandler):
                 pass
 
         cfg = dict(resource.config or {})
-        suggested_min = cleaned_data.get('suggested_minutes') or manifest.get('suggested_minutes') or 0
+        suggested_min = cleaned_data.get('suggested_minutes')
+        if suggested_min is None:
+            suggested_min = manifest.get('suggested_minutes') or 0
         max_score = cleaned_data.get('default_max_score') or manifest.get('max_score') or 10
         cfg.update({
             'time_limit_minutes': int(suggested_min),
@@ -114,7 +211,7 @@ class HtmlAiHandler(BaseResourceHandler):
 
         profile = getattr(user, 'profile', None) if user else resource.owner
         saved_images = saved.get('images') or []
-        img_note = f', đã lưu & gắn lại {len(saved_images)} ảnh lên server' if saved_images else ''
+        img_note = f', giữ/lưu {len(saved_images)} ảnh trên server' if saved_images else ''
         return resource.create_new_version(
             file_path=saved['package_dir'],
             original_filename=saved['original_filename'],
@@ -127,7 +224,7 @@ class HtmlAiHandler(BaseResourceHandler):
                 'manifest': manifest,
             },
             config_snapshot=cfg,
-            changelog=f'Tải lên gói HTML+JS: {saved["original_filename"]} ({saved["file_count"]} tệp{img_note})',
+            changelog=f'{changelog_prefix}{img_note})',
             created_by=profile,
         )
 

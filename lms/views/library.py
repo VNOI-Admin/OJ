@@ -1,15 +1,17 @@
 """Resource Library views (browse, create, inspect reverse-references, fork, archive)."""
 
+import inspect
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from lms.forms import ResourceMetaForm
-from lms.models import GRADE_LEVEL_CHOICES, CourseItem, Resource, ResourceTag, Subject, Topic
+from lms.models import GRADE_LEVEL_CHOICES, CourseItem, OpenAccessShare, Resource, ResourceTag, Subject, Topic
 from lms.permissions import (
     can_edit_resource,
     can_view_resource,
@@ -23,12 +25,18 @@ from lms.services.judge_alias import can_user_link_resource
 from lms.services.pagination import paginate_queryset
 
 
-def _build_handler_form(handler, *args, user=None, **kwargs):
+def _build_handler_form(handler, *args, user=None, is_edit=False, initial=None, **kwargs):
     form_cls = handler.get_form_class()
-    try:
-        return form_cls(*args, user=user, **kwargs)
-    except TypeError:
-        return form_cls(*args, **kwargs)
+    sig = inspect.signature(form_cls.__init__)
+    params = sig.parameters
+    extra = dict(kwargs)
+    if initial is not None:
+        extra['initial'] = initial
+    if 'user' in params:
+        extra['user'] = user
+    if 'is_edit' in params:
+        extra['is_edit'] = is_edit
+    return form_cls(*args, **extra)
 
 
 def _sync_tags(resource, tags_text):
@@ -151,21 +159,26 @@ def library_create(request, handler_code=None):
 @login_required
 @transaction.atomic
 def library_edit(request, resource_id):
-    """Edit Resource metadata and optionally publish a new immutable ResourceVersion (v2, v3...)."""
+    """Edit Resource metadata AND pre-populated content, publishing an immutable ResourceVersion (v2, v3...)."""
     resource = get_object_or_404(Resource, pk=resource_id)
     if not can_edit_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền chỉnh sửa học liệu này.')
 
     handler = resource.get_handler()
     topics_qs = visible_topics_queryset(request.user)
+    handler_initial = handler.get_initial_data(resource) if handler else {}
     publish_new = request.POST.get('publish_new_version') == 'on'
+    sync_unattempted = request.POST.get('sync_unattempted_items') == 'on'
 
     if request.method == 'POST':
         meta_form = ResourceMetaForm(request.POST, instance=resource, topics_qs=topics_qs)
         handler_form = (
-            _build_handler_form(handler, request.POST, request.FILES, user=request.user)
+            _build_handler_form(
+                handler, request.POST, request.FILES,
+                user=request.user, is_edit=True, initial=handler_initial,
+            )
             if (handler and publish_new)
-            else (_build_handler_form(handler, user=request.user) if handler else None)
+            else (_build_handler_form(handler, user=request.user, is_edit=True, initial=handler_initial) if handler else None)
         )
         meta_ok = meta_form.is_valid()
         handler_ok = (not publish_new) or (handler_form is not None and handler_form.is_valid())
@@ -174,17 +187,57 @@ def library_edit(request, resource_id):
             _sync_tags(saved, meta_form.cleaned_data.get('tags_text'))
             if publish_new and handler and handler_form:
                 new_ver = handler.on_save(saved, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+                upgraded_ci = 0
+                upgraded_qr = 0
+                if sync_unattempted and new_ver:
+                    prof = get_profile(request.user)
+                    ci_qs = (
+                        CourseItem.objects.filter(resource=saved)
+                        .annotate(att_cnt=Count('attempts'))
+                        .filter(att_cnt=0)
+                    )
+                    if not request.user.is_superuser:
+                        ci_qs = ci_qs.filter(
+                            Q(module__course__owner=prof)
+                            | Q(module__course__classroom__created_by=prof)
+                            | Q(
+                                module__course__classroom__enrollments__profile=prof,
+                                module__course__classroom__enrollments__role__in=('teacher', 'ta'),
+                                module__course__classroom__enrollments__status='active',
+                            )
+                        ).distinct()
+                    upgraded_ci = ci_qs.update(pinned_version=new_ver)
+
+                    qr_qs = (
+                        OpenAccessShare.objects.filter(resource=saved)
+                        .annotate(sub_cnt=Count('submissions'))
+                        .filter(sub_cnt=0)
+                    )
+                    if not request.user.is_superuser:
+                        qr_qs = qr_qs.filter(owner=prof)
+                    upgraded_qr = qr_qs.update(pinned_version=new_ver)
+
+                sync_note = ''
+                if upgraded_ci or upgraded_qr:
+                    sync_note = f' Đã tự cập nhật cho {upgraded_ci} bài trong lớp & {upgraded_qr} mã QR chưa có học sinh làm.'
                 messages.success(
                     request,
-                    f'Đã cập nhật "{saved.title}" và xuất bản phiên bản mới v{new_ver.version_number} '
-                    '(các lớp cũ vẫn giữ an toàn phiên bản đã khóa cho tới khi giáo viên bấm nâng cấp).',
+                    f'Đã cập nhật "{saved.title}" và xuất bản phiên bản mới v{new_ver.version_number}.{sync_note} '
+                    '(Các lớp đã có bài làm vẫn giữ an toàn phiên bản đã khóa cho tới khi giáo viên bấm nâng cấp).',
                 )
             else:
                 messages.success(request, f'Đã cập nhật thông tin học liệu "{saved.title}".')
             return redirect('lms:library_detail', resource_id=saved.id)
     else:
         meta_form = ResourceMetaForm(instance=resource, topics_qs=topics_qs)
-        handler_form = _build_handler_form(handler, user=request.user) if handler else None
+        handler_form = (
+            _build_handler_form(handler, user=request.user, is_edit=True, initial=handler_initial)
+            if handler else None
+        )
+
+    linked_quiz_id = None
+    if handler and handler.code == 'quiz':
+        linked_quiz_id = handler_initial.get('quiz')
 
     return render(request, 'lms/library_form.html', {
         'title': f'Sửa học liệu: {resource.title}',
@@ -194,6 +247,7 @@ def library_edit(request, resource_id):
         'meta_form': meta_form,
         'handler_form': handler_form,
         'subjects': Subject.objects.filter(is_active=True),
+        'linked_quiz_id': linked_quiz_id,
         'is_edit': True,
     })
 

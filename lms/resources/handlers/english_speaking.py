@@ -155,6 +155,23 @@ class EnglishSpeakingHandler(BaseResourceHandler):
     def get_form_class(self):
         return EnglishSpeakingResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+        prompts_raw = json.dumps({'prompts': prompts}, ensure_ascii=False, indent=2) if prompts else ''
+        return {
+            'speaking_mode': resolve_speaking_mode(cfg),
+            'rubric': cfg.get('rubric_id') or None,
+            'prep_seconds': int(cfg.get('prep_seconds', 60)),
+            'speak_seconds': int(cfg.get('speak_seconds', 120)),
+            'warn_seconds': int(cfg.get('warn_seconds', 15)),
+            'allow_playback': bool(cfg.get('allow_playback', True)),
+            'allow_early_start': bool(cfg.get('allow_early_start', True)),
+            'default_max_score': Decimal(str(cfg.get('default_max_score', '10.00'))),
+            'prompts_raw': prompts_raw,
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         prompts = parse_speaking_prompts(cleaned_data.get('prompts_raw') or '')
         speaking_mode = cleaned_data.get('speaking_mode') or resolve_speaking_mode(cleaned_data)

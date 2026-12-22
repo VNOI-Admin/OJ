@@ -276,7 +276,7 @@
                     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">' +
                     '<div><label style="font-size:0.84em;">Hướng dẫn Part:</label><input type="text" class="js-p-inst" data-p="' + pIdx + '" value="' + esc(part.instructions || '') + '"></div>' +
                     '<div class="js-p-audio-slot"><label style="font-size:0.84em;"><i class="fa fa-music"></i> File nghe riêng cho Part này (.mp3/.wav/.m4a):</label>' +
-                    (part.audio_filename ? '<div class="lms-muted" style="font-size:0.8em;">Hiện có: <code>' + esc(part.audio_filename) + '</code></div>' : '') +
+                    (part.audio_filename ? '<div style="font-size:0.82em; color:#059669; font-weight:600; margin-bottom:4px;"><i class="fa fa-check-circle"></i> Đang dùng file: <code>' + esc(part.audio_filename) + '</code> (để trống nếu giữ nguyên)</div>' : '') +
                     '</div></div>' +
                     '<div style="margin-bottom:8px;"><label style="font-size:0.84em;">Lời thoại (Transcript — ẩn khi thi, chỉ hiện sau khi nộp):</label>' +
                     '<textarea rows="2" class="js-p-trans" data-p="' + pIdx + '" placeholder="Dán lời thoại bài nghe của Part này...">' + esc(part.transcript || '') + '</textarea></div>' +

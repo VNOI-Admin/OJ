@@ -610,3 +610,168 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertContains(r_det, 'Chấm Rubric')
         self.assertContains(r_det, 'lmsOpenSharePlayAudio')
         self.assertContains(r_det, 'Pronunciation &amp; Intonation')
+
+    def test_library_edit_prepopulates_and_saves_all_ai_json_and_core_resources(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+
+        # 1. English Speaking: pre-populates prompts & settings, saves v2, syncs ONLY unattempted items!
+        res_spk = Resource.objects.create(title='Spk Edit Test', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        v1_spk = get_handler('english_speaking').on_save(
+            res_spk,
+            {
+                'speaking_mode': 'choose_code',
+                'prep_seconds': 40,
+                'speak_seconds': 80,
+                'warn_seconds': 15,
+                'allow_playback': True,
+                'allow_early_start': True,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': '[SP01] Original Speaking Prompt\nTalk about original topic.',
+            },
+            user=self.teacher,
+        )
+        ci_unattempted = CourseItem.objects.create(module=self.mod, resource=res_spk, pinned_version=v1_spk)
+        ci_attempted = CourseItem.objects.create(module=self.mod, resource=res_spk, pinned_version=v1_spk)
+        Attempt.objects.create(course_item=ci_attempted, profile=self.prof_s1, resource_version=v1_spk, status='submitted')
+
+        r_get_spk = c_gv.get(reverse('lms:library_edit', args=[res_spk.id]))
+        self.assertEqual(r_get_spk.status_code, 200)
+        self.assertContains(r_get_spk, 'Original Speaking Prompt')
+        self.assertContains(r_get_spk, 'Trình biên tập trực quan Ngân hàng Phiếu đề')
+        self.assertContains(r_get_spk, 'id="new-version-box" style="display:block;')
+
+        r_post_spk = c_gv.post(
+            reverse('lms:library_edit', args=[res_spk.id]),
+            {
+                'title': 'Spk Edit Test Updated',
+                'description': 'Đã sửa đề',
+                'subject': self.subj.id,
+                'grade_level': 11,
+                'share_scope': 'private',
+                'publish_new_version': 'on',
+                'sync_unattempted_items': 'on',
+                'speaking_mode': 'choose_code',
+                'prep_seconds': 50,
+                'speak_seconds': 100,
+                'warn_seconds': 15,
+                'allow_playback': 'on',
+                'allow_early_start': 'on',
+                'default_max_score': '10.00',
+                'prompts_raw': json.dumps({
+                    'prompts': [{'code': 'SP01', 'title': 'Edited Speaking Prompt v2', 'body': 'Updated body text.'}]
+                }),
+            },
+        )
+        self.assertEqual(r_post_spk.status_code, 302)
+        res_spk.refresh_from_db()
+        ci_unattempted.refresh_from_db()
+        ci_attempted.refresh_from_db()
+        self.assertEqual(res_spk.current_version.version_number, 2)
+        self.assertEqual(res_spk.current_version.payload['prompts'][0]['title'], 'Edited Speaking Prompt v2')
+        self.assertEqual(ci_unattempted.pinned_version_id, res_spk.current_version_id)
+        self.assertEqual(ci_attempted.pinned_version_id, v1_spk.id)
+
+        # 2. English Listening: pre-populates parts_json and preserves existing audio on v2 edit!
+        res_lst = Resource.objects.create(title='Lst Edit Test', owner=self.prof_gv, subject=self.subj, handler_code='english_listening')
+        get_handler('english_listening').on_save(
+            res_lst,
+            {
+                'default_max_score': Decimal('10.00'), 'suggested_minutes': 25,
+                'default_max_plays': 2, 'default_allow_seek': False,
+                'show_transcript_after': True, 'show_answers_after': True,
+                'parts_json': json.dumps({
+                    'parts': [{
+                        'id': 'p1', 'title': 'Original Listening Part', 'max_plays': 2,
+                        'questions': [{'id': 'q1', 'type': 'fill_blank', 'prompt': 'Old Q ___', 'accepted_answers': ['cat'], 'points': 1}],
+                    }]
+                }),
+            },
+            uploaded_files={'part_audio_p1': SimpleUploadedFile('track1.mp3', b'ID3' + b'\x09' * 128, content_type='audio/mpeg')},
+            user=self.teacher,
+        )
+        r_get_lst = c_gv.get(reverse('lms:library_edit', args=[res_lst.id]))
+        self.assertEqual(r_get_lst.status_code, 200)
+        self.assertContains(r_get_lst, 'Original Listening Part')
+        self.assertContains(r_get_lst, 'track1.mp3')
+
+        r_post_lst = c_gv.post(
+            reverse('lms:library_edit', args=[res_lst.id]),
+            {
+                'title': 'Lst Edit Test',
+                'subject': self.subj.id, 'grade_level': 11, 'share_scope': 'private',
+                'publish_new_version': 'on',
+                'default_max_score': '10.00', 'suggested_minutes': '30', 'default_max_plays': '2',
+                'show_transcript_after': 'on', 'show_answers_after': 'on',
+                'parts_json': json.dumps({
+                    'parts': [{
+                        'id': 'p1', 'title': 'Updated Listening Part v2', 'max_plays': 2,
+                        'questions': [{'id': 'q1', 'type': 'fill_blank', 'prompt': 'New Q ___', 'accepted_answers': ['dog'], 'points': 1}],
+                    }]
+                }),
+            },
+        )
+        self.assertEqual(r_post_lst.status_code, 302)
+        res_lst.refresh_from_db()
+        self.assertEqual(res_lst.current_version.version_number, 2)
+        p1_v2 = res_lst.current_version.payload['parts'][0]
+        self.assertEqual(p1_v2['title'], 'Updated Listening Part v2')
+        self.assertEqual(p1_v2['audio_filename'], 'track1.mp3')
+        self.assertTrue(bool(p1_v2['audio_path']))
+
+        # 3. HTML+JS AI: pre-populates inline html_source & saves edited HTML to immutable v2 without re-uploading!
+        res_html = Resource.objects.create(title='HTML Edit Test', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        html_v1_bytes = b'<!doctype html><html><body><h1>ORIGINAL_HTML_V1</h1></body></html>'
+        v1_html = get_handler('html_ai').on_save(
+            res_html,
+            {
+                'package_file': SimpleUploadedFile('lesson.html', html_v1_bytes, content_type='text/html'),
+                'suggested_minutes': 20, 'default_max_score': Decimal('10.00'),
+                'require_fullscreen': True, 'lockdown_anti_inspect': True, 'max_tab_switches': 3,
+            },
+            user=self.teacher,
+        )
+        r_get_html = c_gv.get(reverse('lms:library_edit', args=[res_html.id]))
+        self.assertEqual(r_get_html.status_code, 200)
+        self.assertContains(r_get_html, 'ORIGINAL_HTML_V1')
+
+        r_post_html = c_gv.post(
+            reverse('lms:library_edit', args=[res_html.id]),
+            {
+                'title': 'HTML Edit Test',
+                'subject': self.subj.id, 'grade_level': 11, 'share_scope': 'private',
+                'publish_new_version': 'on',
+                'html_source': '<!doctype html><html><body><h1>UPDATED_HTML_V2</h1></body></html>',
+                'suggested_minutes': '25', 'default_max_score': '10.00',
+                'require_fullscreen': 'on', 'lockdown_anti_inspect': 'on', 'max_tab_switches': '2',
+            },
+        )
+        self.assertEqual(r_post_html.status_code, 302)
+        res_html.refresh_from_db()
+        self.assertEqual(res_html.current_version.version_number, 2)
+        self.assertNotEqual(res_html.current_version.file_path, v1_html.file_path)
+        self.assertIn('UPDATED_HTML_V2', get_handler('html_ai').get_initial_data(res_html)['html_source'])
+
+        # 4. Assignment & Doc/PDF pre-population + doc_pdf config-only edit without re-upload
+        res_asg = Resource.objects.create(title='Asg Edit', owner=self.prof_gv, subject=self.subj, handler_code='assignment')
+        get_handler('assignment').on_save(res_asg, {'prompt_body': 'EXISTING_ASG_PROMPT_TEXT', 'allow_file_upload': True}, user=self.teacher)
+        self.assertContains(c_gv.get(reverse('lms:library_edit', args=[res_asg.id])), 'EXISTING_ASG_PROMPT_TEXT')
+
+        res_doc = Resource.objects.create(title='Doc Edit', owner=self.prof_gv, subject=self.subj, handler_code='doc_pdf')
+        get_handler('doc_pdf').on_save(
+            res_doc,
+            {'document_file': SimpleUploadedFile('slides.pdf', b'%PDF-1.4\n%%EOF\n', content_type='application/pdf'), 'min_reading_minutes': 5, 'min_pages_pct': 75},
+            user=self.teacher,
+        )
+        r_doc_post = c_gv.post(
+            reverse('lms:library_edit', args=[res_doc.id]),
+            {
+                'title': 'Doc Edit', 'subject': self.subj.id, 'grade_level': 11, 'share_scope': 'private',
+                'publish_new_version': 'on', 'min_reading_minutes': '8', 'min_pages_pct': '90',
+            },
+        )
+        self.assertEqual(r_doc_post.status_code, 302)
+        res_doc.refresh_from_db()
+        self.assertEqual(res_doc.current_version.version_number, 2)
+        self.assertEqual(res_doc.current_version.original_filename, 'slides.pdf')
+        self.assertEqual(res_doc.config['min_reading_minutes'], 8)

@@ -58,6 +58,16 @@ class EmbedUrlHandler(BaseResourceHandler):
     def get_form_class(self):
         return EmbedUrlResourceForm
 
+    def get_initial_data(self, resource):
+        cfg = resource.config or {}
+        ver = resource.current_version
+        embed_url = ((ver.payload or {}).get('embed_url') if ver else '') or cfg.get('embed_url', '')
+        return {
+            'embed_url': embed_url,
+            'iframe_height': int(cfg.get('iframe_height', 620)),
+            'allow_self_complete': bool(cfg.get('allow_self_complete', True)),
+        }
+
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
         cfg = dict(resource.config or {})
         cfg.update({
