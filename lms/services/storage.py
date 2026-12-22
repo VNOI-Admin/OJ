@@ -27,7 +27,7 @@ DOC_ALLOWED_EXTS = {'.pdf', '.docx', '.pptx'}
 
 ASSIGNMENT_ALLOWED_EXTS = {
     '.pdf', '.docx', '.pptx', '.xlsx', '.zip',
-    '.py', '.cpp', '.c', '.h', '.java', '.js', '.html', '.css',
+    '.py', '.cpp', '.c', '.h', '.java', '.js', '.html', '.htm', '.css',
     '.txt', '.md', '.csv', '.json',
     '.png', '.jpg', '.jpeg', '.gif', '.webp',
 }

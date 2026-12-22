@@ -159,7 +159,7 @@ def collect_grading_queue(user, *, source_filter='', q=''):
                 'item_title': title,
                 'submitted_at': att.submitted_at or att.started_at,
                 'current_score': f'Chờ chấm / {att.max_score}đ',
-                'grade_url': reverse('lms:course_item_play', args=[att.course_item_id]),
+                'grade_url': reverse('lms:assignment_grade_split', args=[att.id]),
             })
 
     # 3. Open Access QR/Link Submissions needing manual grading

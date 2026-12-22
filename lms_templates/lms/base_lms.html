@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222e">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222f">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -41,15 +41,12 @@
                 <a href="{{ url('lms:dashboard') }}" class="lms-nav-item {% if _p == '/lms/' %}active{% endif %}">
                     <i class="fa fa-home"></i> <span class="lms-nav-lbl">Tổng quan</span>
                 </a>
-                <a href="{{ url('lms:classroom_list') }}" class="lms-nav-item {% if _p.startswith('/lms/classes/') or _p.startswith('/lms/builder/') or _p.startswith('/lms/play/') or _p.startswith('/lms/a/') %}active{% endif %}">
-                    <i class="fa fa-graduation-cap"></i> <span class="lms-nav-lbl">Lớp học</span>
+                <a href="{{ url('lms:classroom_list') }}" class="lms-nav-item {% if _p.startswith('/lms/classes/') or _p.startswith('/lms/builder/') or _p.startswith('/lms/play/') or _p.startswith('/lms/a/') or _p.startswith('/lms/peer-review/') or _p.startswith('/lms/attempts/') or _p.startswith('/lms/assignments/') %}active{% endif %}">
+                    {% set _peer_cnt = lms_pending_peer_count(request.user) %}
+                    <i class="fa fa-graduation-cap"></i> <span class="lms-nav-lbl">Lớp học{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;" title="Bạn có {{ _peer_cnt }} bài chấm chéo chờ thực hiện trong lớp">{{ _peer_cnt }}</span>{% endif %}</span>
                 </a>
                 <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
                     <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
-                </a>
-                <a href="{{ url('lms:peer_review_inbox') }}" class="lms-nav-item {% if _p.startswith('/lms/peer-review/') %}active{% endif %}">
-                    {% set _peer_cnt = lms_pending_peer_count(request.user) %}
-                    <i class="fa fa-comments-o"></i> <span class="lms-nav-lbl">Chấm chéo{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;">{{ _peer_cnt }}</span>{% endif %}</span>
                 </a>
                 {% if lms_is_teacher(request.user) %}
                     <a href="{{ url('lms:assessment_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/assessment/') or _p.startswith('/lms/questions/') or _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') or _p.startswith('/lms/rubrics/') %}active{% endif %}">

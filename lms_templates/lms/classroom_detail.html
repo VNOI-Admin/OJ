@@ -98,6 +98,15 @@
 </div>
 {% endif %}
 
+{% if not staff_view and pending_peer_total %}
+<div class="lms-alert lms-alert-info" style="margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+    <div>
+        <i class="fa fa-comments-o"></i>
+        Bạn có <strong>{{ pending_peer_total }} bài đánh giá chéo</strong> đang chờ chấm trong lớp này — bấm trực tiếp nút <strong>Chấm chéo</strong> nằm ngay cạnh bài tập bên dưới!
+    </div>
+</div>
+{% endif %}
+
 {% if announcements or staff_view %}
 <div class="lms-card">
     <div class="lms-card-header">
@@ -162,7 +171,7 @@
                             </div>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         {% if row.grade and row.grade.final_score is not none %}
                             <span class="lms-badge lms-badge-success">{{ row.grade.final_score }} / {{ row.item.max_score }}</span>
                         {% elif row.grade and row.grade.status == 'disqualified' %}
@@ -170,6 +179,21 @@
                         {% endif %}
                         {% if row.unlocked %}
                             <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>
+                        {% endif %}
+                        {% if not staff_view and row.peer_assignments %}
+                            {% for pa in row.peer_assignments %}
+                                {% if pa.status == 'completed' %}
+                                    <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-success"
+                                       title="Xem hoặc sửa lại kết quả chấm chéo đã gửi">
+                                        <i class="fa fa-check-circle"></i> Đã chấm {{ pa.anonymous_label or ('Bài #' ~ loop.index) }} ({{ pa.total_score }}đ)
+                                    </a>
+                                {% else %}
+                                    <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-warning"
+                                       title="Mở giao diện chia đôi màn hình để xem và chấm chéo bài ẩn danh">
+                                        <i class="fa fa-comments-o"></i> Chấm chéo: {{ pa.anonymous_label or ('Bài #' ~ loop.index) }}
+                                    </a>
+                                {% endif %}
+                            {% endfor %}
                         {% endif %}
                     </div>
                 </li>

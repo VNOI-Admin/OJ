@@ -39,6 +39,7 @@ from lms.services.rubric_matrix import (
     match_score_to_level_key,
     normalize_criterion_levels,
 )
+from lms.services.submission_preview import inspect_attempt_preview
 
 
 def _visible_rubrics_qs(user):
@@ -398,6 +399,8 @@ def peer_review_evaluate(request, assignment_id):
                 direct_score=request.POST.get('direct_score'),
             )
             messages.success(request, 'Đã lưu kết quả đánh giá chéo thành công!')
+            if classroom:
+                return redirect('lms:classroom_detail', code=classroom.code)
             return redirect('lms:peer_review_inbox')
         except ValidationError as exc:
             messages.error(request, '; '.join(exc.messages))
@@ -410,16 +413,20 @@ def peer_review_evaluate(request, assignment_id):
         cid: match_score_to_level_key(sc.criterion, sc.score)
         for cid, sc in existing_scores.items()
     }
+    show_author = bool(is_staff or (cfg and not cfg.anonymous))
+    preview_data = inspect_attempt_preview(assignment.submission_attempt, anonymous=not show_author)
     return render(request, 'lms/peer_review/evaluate.html', {
         'title': f'Đánh giá chéo: {assignment.anonymous_label or "Bài nộp"}',
         'nav_tab': ['lms'],
         'assignment': assignment,
         'attempt': assignment.submission_attempt,
+        'classroom': classroom,
         'cfg': cfg,
         'criteria': criteria,
         'rubric_matrix': rubric_matrix,
         'existing_scores': existing_scores,
         'selected_levels': selected_levels,
         'is_reviewer': is_reviewer,
-        'show_author': bool(is_staff or (cfg and not cfg.anonymous)),
+        'show_author': show_author,
+        'preview_data': preview_data,
     })

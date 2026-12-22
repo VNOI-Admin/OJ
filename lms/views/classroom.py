@@ -197,6 +197,22 @@ def classroom_detail(request, code):
         if preview_mode
         else {r.course_item_id: r for r in ReadingLog.objects.filter(course_item__module__course=classroom.course, profile=profile)}
     )
+    peer_by_item = {}
+    pending_peer_total = 0
+    if not preview_mode and profile:
+        from lms.models import PeerReviewAssignment
+        peer_qs = (
+            PeerReviewAssignment.objects.filter(
+                course_item__module__course=classroom.course,
+                reviewer=profile,
+            )
+            .select_related('course_item')
+            .order_by('status', 'anonymous_label', 'id')
+        )
+        for pa in peer_qs:
+            peer_by_item.setdefault(pa.course_item_id, []).append(pa)
+            if pa.status != 'completed':
+                pending_peer_total += 1
 
     modules_data = []
     total_items = 0
@@ -222,6 +238,7 @@ def classroom_detail(request, code):
                 'unmet': unmet,
                 'grade': grade,
                 'reading': reading,
+                'peer_assignments': peer_by_item.get(item.id, []),
             })
         modules_data.append({'module': mod, 'item_rows': items_data})
 
@@ -247,6 +264,7 @@ def classroom_detail(request, code):
         'completed_items': completed_items,
         'announcements': announcements,
         'active_polls': active_polls,
+        'pending_peer_total': pending_peer_total,
         'announcement_form': AnnouncementForm(),
         'blueprints': blueprints,
     })

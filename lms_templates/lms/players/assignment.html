@@ -62,6 +62,29 @@
     {% endif %}
 
     {% if not is_staff_view %}
+        {# === Student Peer Review tasks assigned for THIS assignment === #}
+        {% if my_peer_assignments %}
+            <div class="lms-card" style="border-left:4px solid var(--lms-warning); background:var(--lms-surface);">
+                <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> Nhiệm vụ Chấm chéo của bạn cho bài tập này</h4>
+                <div class="lms-muted" style="margin-bottom:10px; font-size:0.88em;">
+                    Bấm vào bài ẩn danh bên dưới để mở giao diện <strong>chia đôi màn hình (Trái: Xem bài nộp · Phải: Chấm Rubric)</strong>.
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                    {% for pa in my_peer_assignments %}
+                        {% if pa.status == 'completed' %}
+                            <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-success">
+                                <i class="fa fa-check-circle"></i> Đã chấm {{ pa.anonymous_label or ('Bài #' ~ loop.index) }} ({{ pa.total_score }}đ)
+                            </a>
+                        {% else %}
+                            <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
+                                <i class="fa fa-columns"></i> Chấm ngay: {{ pa.anonymous_label or ('Bài #' ~ loop.index) }}
+                            </a>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
         <div class="lms-card">
             <h4 style="margin-top:0;">Nộp bài tập của bạn</h4>
             {% if grade_entry and grade_entry.final_score is not none %}
@@ -107,13 +130,20 @@
                             <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                             <td>
                                 {% if att.answers.file_path %}
-                                    <a href="{{ url('lms:secure_assignment_file', att.id) }}"><i class="fa fa-paperclip"></i> {{ att.answers.original_filename }}</a>
+                                    <a href="{{ url('lms:attempt_review', att.id) }}" title="Xem trước trực tiếp bài nộp">
+                                        <i class="fa fa-eye"></i> {{ att.answers.original_filename }}
+                                    </a>
+                                    <a href="{{ url('lms:secure_assignment_file', att.id) }}" class="lms-muted" style="margin-left:6px; font-size:0.85em;" title="Tải tệp gốc">
+                                        <i class="fa fa-download"></i>
+                                    </a>
                                 {% endif %}
                                 {% if att.answers.link_url %}
                                     <div><a href="{{ att.answers.link_url }}" target="_blank" rel="noopener noreferrer">{{ att.answers.link_url[:60] }}</a></div>
                                 {% endif %}
                                 {% if att.answers.text_answer %}
-                                    <div class="lms-muted">{{ att.answers.text_answer[:100] }}</div>
+                                    <div class="lms-muted">
+                                        <a href="{{ url('lms:attempt_review', att.id) }}"><i class="fa fa-eye"></i> Xem bài văn bản/code</a> — {{ att.answers.text_answer[:80] }}
+                                    </div>
                                 {% endif %}
                             </td>
                             <td>{% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}Chờ chấm{% endif %}</td>
@@ -172,33 +202,46 @@
                             <td>#{{ sub.attempt_number }}</td>
                             <td>
                                 {% if sub.answers.file_path %}
-                                    <div><a href="{{ url('lms:secure_assignment_file', sub.id) }}"><i class="fa fa-download"></i> {{ sub.answers.original_filename }}</a></div>
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <a href="{{ url('lms:assignment_grade_split', sub.id) }}" style="font-weight:600;" title="Mở Review & Chấm 2 khung">
+                                            <i class="fa fa-eye"></i> {{ sub.answers.original_filename }}
+                                        </a>
+                                        <a href="{{ url('lms:secure_assignment_file', sub.id) }}" class="lms-muted" style="font-size:0.85em;" title="Tải tệp gốc">
+                                            <i class="fa fa-download"></i>
+                                        </a>
+                                    </div>
                                 {% endif %}
                                 {% if sub.answers.link_url %}
                                     <div><a href="{{ sub.answers.link_url }}" target="_blank" rel="noopener noreferrer">{{ sub.answers.link_url }}</a></div>
                                 {% endif %}
                                 {% if sub.answers.text_answer %}
-                                    <pre style="max-height:140px; overflow:auto; font-size:0.85em; margin:4px 0;">{{ sub.answers.text_answer }}</pre>
+                                    <pre style="max-height:110px; overflow:auto; font-size:0.84em; margin:4px 0;">{{ sub.answers.text_answer[:300] }}</pre>
                                 {% endif %}
                             </td>
                             <td>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
+                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm lms-btn-primary"
+                                       title="Mở giao diện chia đôi màn hình: Bên trái xem bài nộp, bên phải chấm điểm">
+                                        <i class="fa fa-columns"></i> Review &amp; Chấm 2 khung
+                                    </a>
+                                    {% if rubric_matrix and rubric_matrix['rows'] %}
+                                        <button type="button" class="lms-btn lms-btn-sm"
+                                                onclick="lmsOpenRubricGrader({{ sub.id }}, '{{ sub.profile.user.username|e }}')"
+                                                title="Chấm nhanh theo Ma trận Rubric tại chỗ">
+                                            <i class="fa fa-th"></i> Chấm Rubric
+                                        </button>
+                                    {% endif %}
+                                </div>
                                 <form action="{{ url('lms:assignment_grade', sub.id) }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                     {% csrf_token %}
                                     <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="score" id="lms-sub-score-{{ sub.id }}"
                                            value="{{ sub.score if sub.score is not none else '' }}" placeholder="Điểm" required
-                                           style="width:80px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                           style="width:76px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
                                     <input type="text" name="feedback" id="lms-sub-fb-{{ sub.id }}"
                                            value="{{ sub.result_detail.teacher_feedback if sub.result_detail else '' }}"
                                            placeholder="Nhận xét..."
-                                           style="width:180px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
-                                    {% if rubric_matrix and rubric_matrix['rows'] %}
-                                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
-                                                onclick="lmsOpenRubricGrader({{ sub.id }}, '{{ sub.profile.user.username|e }}')"
-                                                title="Chấm nhanh theo Ma trận Rubric 2 chiều">
-                                            <i class="fa fa-th"></i> Chấm Rubric
-                                        </button>
-                                    {% endif %}
-                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu điểm</button>
+                                           style="width:170px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu</button>
                                 </form>
                             </td>
                         </tr>

@@ -1,0 +1,292 @@
+{# Reusable multi-format Student Submission Review Pane (PDF, Word/PPTX->PDF, HTML Web+Code, ZIP Web+Code, Images, Code, Text, Link) #}
+{% set pv = preview_data %}
+<div class="lms-submission-review-root" id="lms-review-root-{{ pv['attempt_id'] }}">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            {% if pv['mode'] == 'pdf' %}
+                <span class="lms-badge lms-badge-info"><i class="fa fa-file-pdf-o"></i> PDF</span>
+            {% elif pv['mode'] == 'office_pdf' %}
+                <span class="lms-badge lms-badge-info"><i class="fa fa-file-word-o"></i> Word / PPTX → Xem trực tiếp</span>
+            {% elif pv['mode'] == 'office_docx_text' %}
+                <span class="lms-badge lms-badge-info"><i class="fa fa-file-word-o"></i> Word (Trích xuất nội dung)</span>
+            {% elif pv['mode'] in ('html_single', 'html_zip', 'text_html') %}
+                <span class="lms-badge lms-badge-primary"><i class="fa fa-globe"></i> HTML / Web (Giao diện + Mã nguồn)</span>
+            {% elif pv['mode'] == 'image' %}
+                <span class="lms-badge lms-badge-success"><i class="fa fa-picture-o"></i> Hình ảnh</span>
+            {% elif pv['mode'] == 'code' %}
+                <span class="lms-badge"><i class="fa fa-code"></i> Mã nguồn / Văn bản</span>
+            {% elif pv['mode'] == 'link' %}
+                <span class="lms-badge lms-badge-info"><i class="fa fa-link"></i> Liên kết sản phẩm</span>
+            {% elif pv['mode'] == 'text' %}
+                <span class="lms-badge"><i class="fa fa-align-left"></i> Văn bản nộp trực tiếp</span>
+            {% endif %}
+            {% if pv['display_filename'] %}
+                <strong style="font-size:0.92em; word-break:break-all;">{{ pv['display_filename'] }}</strong>
+            {% endif %}
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% if pv['can_live_web'] %}
+                <div class="lms-btn-group" role="group" aria-label="Chế độ xem HTML">
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-rv-mode-btn" data-mode="web"
+                            onclick="lmsSwitchHtmlReviewMode('{{ pv['attempt_id'] }}', 'web', this)">
+                        <i class="fa fa-desktop"></i> Giao diện Web
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm js-rv-mode-btn" data-mode="code"
+                            onclick="lmsSwitchHtmlReviewMode('{{ pv['attempt_id'] }}', 'code', this)">
+                        <i class="fa fa-code"></i> Xem Code
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm js-rv-mode-btn" data-mode="both"
+                            onclick="lmsSwitchHtmlReviewMode('{{ pv['attempt_id'] }}', 'both', this)">
+                        <i class="fa fa-columns"></i> Cả 2
+                    </button>
+                </div>
+            {% endif %}
+            {% if pv['download_url'] %}
+                <a href="{{ pv['download_url'] }}" class="lms-btn lms-btn-sm" title="Tải tệp gốc về máy">
+                    <i class="fa fa-download"></i> Tải tệp gốc
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if pv['error_note'] %}
+        <div class="lms-alert lms-alert-info" style="margin-bottom:10px; font-size:0.85em;">
+            <i class="fa fa-info-circle"></i> {{ pv['error_note'] }}
+        </div>
+    {% endif %}
+
+    {# === 1. PDF or Office (Word / PPTX -> LibreOffice PDF) Viewer via local PDF.js === #}
+    {% if pv['mode'] in ('pdf', 'office_pdf') and pv['pdf_url'] %}
+        <div class="lms-review-pdf-bar">
+            <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="lms-btn lms-btn-sm" id="rv-pdf-prev-{{ pv['attempt_id'] }}"><i class="fa fa-chevron-left"></i></button>
+                <span style="font-size:0.86em; padding:0 4px;">Trang <strong id="rv-pdf-cur-{{ pv['attempt_id'] }}">1</strong> / <strong id="rv-pdf-tot-{{ pv['attempt_id'] }}">?</strong></span>
+                <button type="button" class="lms-btn lms-btn-sm" id="rv-pdf-next-{{ pv['attempt_id'] }}"><i class="fa fa-chevron-right"></i></button>
+            </div>
+            <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="lms-btn lms-btn-sm" id="rv-pdf-zout-{{ pv['attempt_id'] }}" title="Thu nhỏ">-</button>
+                <button type="button" class="lms-btn lms-btn-sm" id="rv-pdf-zin-{{ pv['attempt_id'] }}" title="Phóng to">+</button>
+                <a href="{{ pv['pdf_url'] }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm" title="Mở PDF ở tab mới">
+                    <i class="fa fa-external-link"></i>
+                </a>
+            </div>
+        </div>
+        <div class="lms-review-pdf-stage">
+            <div id="rv-pdf-loading-{{ pv['attempt_id'] }}" style="color:#e2e8f0; padding:18px; font-size:0.9em;">
+                <i class="fa fa-spinner fa-spin"></i> Đang tải tài liệu xem trước...
+            </div>
+            <canvas id="rv-pdf-canvas-{{ pv['attempt_id'] }}"></canvas>
+        </div>
+        <script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
+        <script>
+        (function () {
+            if (!window.pdfjsLib) return;
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
+            var id = "{{ pv['attempt_id'] }}";
+            var url = "{{ pv['pdf_url'] }}";
+            var canvas = document.getElementById('rv-pdf-canvas-' + id);
+            var loading = document.getElementById('rv-pdf-loading-' + id);
+            if (!canvas) return;
+            var ctx = canvas.getContext('2d');
+            var doc = null, pageNum = 1, scale = 1.2;
+
+            function renderPage(num) {
+                doc.getPage(num).then(function (page) {
+                    var vp = page.getViewport({ scale: scale });
+                    canvas.height = vp.height;
+                    canvas.width = vp.width;
+                    page.render({ canvasContext: ctx, viewport: vp });
+                    var cur = document.getElementById('rv-pdf-cur-' + id);
+                    if (cur) cur.textContent = String(num);
+                });
+            }
+            pdfjsLib.getDocument(url).promise.then(function (d) {
+                doc = d;
+                if (loading) loading.style.display = 'none';
+                var tot = document.getElementById('rv-pdf-tot-' + id);
+                if (tot) tot.textContent = String(d.numPages);
+                renderPage(pageNum);
+            }).catch(function () {
+                if (loading) loading.innerHTML = 'Không render được PDF trên canvas. <a href="' + url + '" target="_blank" style="color:#93c5fd;">Nhấp để mở PDF trực tiếp</a>';
+            });
+            document.getElementById('rv-pdf-prev-' + id).addEventListener('click', function () { if (doc && pageNum > 1) { pageNum--; renderPage(pageNum); } });
+            document.getElementById('rv-pdf-next-' + id).addEventListener('click', function () { if (doc && pageNum < doc.numPages) { pageNum++; renderPage(pageNum); } });
+            document.getElementById('rv-pdf-zin-' + id).addEventListener('click', function () { if (doc && scale < 2.5) { scale += 0.2; renderPage(pageNum); } });
+            document.getElementById('rv-pdf-zout-' + id).addEventListener('click', function () { if (doc && scale > 0.6) { scale -= 0.2; renderPage(pageNum); } });
+        })();
+        </script>
+
+    {# === 2. DOCX Text Fallback (if LibreOffice failed) === #}
+    {% elif pv['mode'] == 'office_docx_text' %}
+        <div style="border:1px solid var(--lms-border); border-radius:8px; padding:14px; background:var(--lms-bg); max-height:62vh; overflow-y:auto;">
+            {% for blk in pv['docx_blocks'] %}
+                {% if blk['type'] == 'p' %}
+                    <p style="margin:0 0 8px 0;">{{ blk['text'] }}</p>
+                {% elif blk['type'] == 'table' %}
+                    <table class="lms-table" style="margin-bottom:10px;">
+                        <tbody>
+                            {% for r in blk['rows'] %}
+                                <tr>{% for cell in r %}<td>{{ cell }}</td>{% endfor %}</tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+    {# === 3. HTML Single / ZIP Web Project / HTML Text (Live Sandboxed Web + Source Code Tabs) === #}
+    {% elif pv['can_live_web'] %}
+        <div class="lms-review-web-code-dual" id="rv-html-wrap-{{ pv['attempt_id'] }}">
+            <div id="rv-web-pane-{{ pv['attempt_id'] }}">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; font-size:0.84em;">
+                    <span class="lms-muted"><i class="fa fa-shield"></i> Chạy trong hộp cát an toàn (<code>sandbox="allow-scripts allow-forms"</code>)</span>
+                    <button type="button" class="lms-btn lms-btn-sm"
+                            onclick="var f=document.getElementById('rv-iframe-{{ pv['attempt_id'] }}'); if(f) f.src=f.src;">
+                        <i class="fa fa-refresh"></i> Tải lại giao diện
+                    </button>
+                </div>
+                <iframe id="rv-iframe-{{ pv['attempt_id'] }}"
+                        src="{{ pv['web_preview_url'] }}"
+                        sandbox="allow-scripts allow-forms"
+                        class="lms-review-iframe"
+                        title="Xem giao diện web bài nộp"></iframe>
+            </div>
+
+            <div id="rv-code-pane-{{ pv['attempt_id'] }}" style="display:none;">
+                {% if pv['code_files'] %}
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                            {% for cf in pv['code_files'] %}
+                                <button type="button"
+                                        class="lms-btn lms-btn-sm {% if loop.first %}lms-btn-primary{% endif %} js-rv-file-tab-{{ pv['attempt_id'] }}"
+                                        onclick="lmsSelectReviewCodeFile('{{ pv['attempt_id'] }}', {{ loop.index0 }}, this)">
+                                    <i class="fa fa-file-code-o"></i> {{ cf['path'] }}
+                                </button>
+                            {% endfor %}
+                        </div>
+                        <button type="button" class="lms-btn lms-btn-sm" onclick="lmsCopyReviewCode('{{ pv['attempt_id'] }}')">
+                            <i class="fa fa-copy"></i> Chép code
+                        </button>
+                    </div>
+                    {% for cf in pv['code_files'] %}
+                        <div class="js-rv-code-panel-{{ pv['attempt_id'] }}" data-idx="{{ loop.index0 }}" {% if not loop.first %}style="display:none;"{% endif %}>
+                            {% if cf['truncated'] %}<div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;">(Tệp dài, đang hiển thị 200KB đầu tiên)</div>{% endif %}
+                            <pre class="lms-review-code-box"><code>{{ cf['content'] }}</code></pre>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+
+    {# === 4. Image Viewer === #}
+    {% elif pv['mode'] == 'image' and pv['image_url'] %}
+        <div style="text-align:center; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px;">
+            <img src="{{ pv['image_url'] }}" alt="{{ pv['display_filename'] }}" class="lms-review-img"
+                 onclick="this.classList.toggle('zoomed')" title="Nhấp để phóng to / thu nhỏ">
+        </div>
+
+    {# === 5. Source Code / ZIP Code Files Viewer === #}
+    {% elif pv['mode'] == 'code' and pv['code_files'] %}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                {% for cf in pv['code_files'] %}
+                    <button type="button"
+                            class="lms-btn lms-btn-sm {% if loop.first %}lms-btn-primary{% endif %} js-rv-file-tab-{{ pv['attempt_id'] }}"
+                            onclick="lmsSelectReviewCodeFile('{{ pv['attempt_id'] }}', {{ loop.index0 }}, this)">
+                        <i class="fa fa-file-code-o"></i> {{ cf['path'] }}
+                    </button>
+                {% endfor %}
+            </div>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsCopyReviewCode('{{ pv['attempt_id'] }}')">
+                <i class="fa fa-copy"></i> Chép code
+            </button>
+        </div>
+        {% for cf in pv['code_files'] %}
+            <div class="js-rv-code-panel-{{ pv['attempt_id'] }}" data-idx="{{ loop.index0 }}" {% if not loop.first %}style="display:none;"{% endif %}>
+                {% if cf['truncated'] %}<div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;">(Tệp dài, đang hiển thị 200KB đầu tiên)</div>{% endif %}
+                <pre class="lms-review-code-box"><code>{{ cf['content'] }}</code></pre>
+            </div>
+        {% endfor %}
+
+    {# === 6. Download-Only Binary File === #}
+    {% elif pv['mode'] == 'download_only' %}
+        <div class="lms-alert lms-alert-info">
+            Định dạng tệp <code>{{ pv['ext'] or 'nhị phân' }}</code> chưa hỗ trợ xem trực tiếp trên trình duyệt. Vui lòng bấm <strong>Tải tệp gốc</strong> ở trên để mở.
+        </div>
+    {% endif %}
+
+    {# === Always show Link URL & Text Answer if present (so combined submissions never hide anything) === #}
+    {% if pv['link_url'] %}
+        <div style="margin-top:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <span style="word-break:break-all;">
+                    <i class="fa fa-link"></i> <strong>Liên kết nộp bài:</strong>
+                    <a href="{{ pv['link_url'] }}" target="_blank" rel="noopener noreferrer">{{ pv['link_url'] }}</a>
+                </span>
+                {% if pv['link_embed_url'] %}
+                    <button type="button" class="lms-btn lms-btn-sm"
+                            onclick="var b=document.getElementById('rv-link-embed-{{ pv['attempt_id'] }}'); b.style.display=(b.style.display==='none'?'block':'none');">
+                        <i class="fa fa-eye"></i> Nhúng xem nhanh
+                    </button>
+                {% endif %}
+            </div>
+            {% if pv['link_embed_url'] %}
+                <div id="rv-link-embed-{{ pv['attempt_id'] }}" style="display:{% if pv['mode'] == 'link' %}block{% else %}none{% endif %}; margin-top:8px;">
+                    <iframe src="{{ pv['link_embed_url'] }}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                            class="lms-review-iframe" title="Xem nhanh liên kết"></iframe>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if pv['text_answer'] and pv['mode'] != 'text_html' %}
+        <div style="margin-top:10px;">
+            <div class="lms-muted" style="font-size:0.86em; margin-bottom:4px;"><i class="fa fa-align-left"></i> <strong>Nội dung văn bản / mã nguồn nộp trực tiếp:</strong></div>
+            <pre class="lms-review-code-box" style="max-height:360px; min-height:80px;"><code>{{ pv['text_answer'] }}</code></pre>
+        </div>
+    {% endif %}
+
+    {% if pv['mode'] == 'empty' and not pv['link_url'] and not pv['text_answer'] %}
+        <div class="lms-muted" style="padding:18px; text-align:center;">Bài nộp chưa có nội dung hoặc tệp đính kèm.</div>
+    {% endif %}
+</div>
+
+<script>
+if (!window.lmsSwitchHtmlReviewMode) {
+    window.lmsSwitchHtmlReviewMode = function (aid, mode, btn) {
+        var root = document.getElementById('lms-review-root-' + aid);
+        var webPane = document.getElementById('rv-web-pane-' + aid);
+        var codePane = document.getElementById('rv-code-pane-' + aid);
+        if (!root || !webPane || !codePane) return;
+        root.querySelectorAll('.js-rv-mode-btn').forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+        if (btn) btn.classList.add('lms-btn-primary');
+        if (mode === 'web') {
+            webPane.style.display = 'block';
+            codePane.style.display = 'none';
+        } else if (mode === 'code') {
+            webPane.style.display = 'none';
+            codePane.style.display = 'block';
+        } else {
+            webPane.style.display = 'block';
+            codePane.style.display = 'block';
+        }
+    };
+    window.lmsSelectReviewCodeFile = function (aid, idx, btn) {
+        document.querySelectorAll('.js-rv-file-tab-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+        if (btn) btn.classList.add('lms-btn-primary');
+        document.querySelectorAll('.js-rv-code-panel-' + aid).forEach(function (p) {
+            p.style.display = (String(p.getAttribute('data-idx')) === String(idx)) ? 'block' : 'none';
+        });
+    };
+    window.lmsCopyReviewCode = function (aid) {
+        var panels = document.querySelectorAll('.js-rv-code-panel-' + aid);
+        var active = null;
+        panels.forEach(function (p) { if (p.style.display !== 'none') active = p; });
+        if (!active) return;
+        var code = active.querySelector('code');
+        if (code && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code.textContent || '');
+        }
+    };
+}
+</script>

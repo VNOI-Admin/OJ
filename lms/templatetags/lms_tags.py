@@ -45,7 +45,7 @@ def lms_pending_peer_count(user):
     if not profile:
         return 0
     from lms.models import PeerReviewAssignment
-    return PeerReviewAssignment.objects.filter(reviewer=profile, status='pending').count()
+    return PeerReviewAssignment.objects.filter(reviewer=profile, status='assigned').count()
 
 
 @library.global_function
@@ -163,8 +163,17 @@ def lms_breadcrumbs(
         if path == '/lms/peer-review/inbox/':
             crumbs.append({'label': 'Chấm chéo', 'url': None})
         else:
-            crumbs.append({'label': 'Chấm chéo', 'url': reverse('lms:peer_review_inbox')})
+            if classroom is not None:
+                crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+                crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
+            else:
+                crumbs.append({'label': 'Chấm chéo', 'url': reverse('lms:peer_review_inbox')})
             crumbs.append({'label': title or 'Đánh giá chéo', 'url': None})
+    elif path.startswith('/lms/attempts/') or path.startswith('/lms/assignments/'):
+        if classroom is not None:
+            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
+        crumbs.append({'label': title or 'Xem & Chấm bài nộp', 'url': None})
     elif path.startswith('/lms/blueprints/'):
         if path == '/lms/blueprints/':
             crumbs.append({'label': 'Khóa học mẫu', 'url': None})

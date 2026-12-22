@@ -1,0 +1,267 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+{# === Teacher Split-Screen Grading Top Navigation Bar === #}
+<div class="lms-split-toolbar">
+    <div>
+        <h3 style="margin:0 0 2px 0; font-size:1.1em;">
+            <i class="fa fa-columns" style="color:var(--lms-primary);"></i>
+            Chấm bài 2 khung: {{ course_item.display_title }}
+        </h3>
+        <div class="lms-muted" style="font-size:0.86em;">
+            Lớp: <strong>{{ classroom.name }}</strong>
+            · Tiến độ chấm: <strong>{{ graded_count }} / {{ all_submissions|length }}</strong> bài
+            · Đang xem: <code>{{ attempt.profile.user.username }}</code> (Lần #{{ attempt.attempt_number }})
+        </div>
+    </div>
+
+    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        {% if prev_attempt %}
+            <a href="{{ url('lms:assignment_grade_split', prev_attempt.id) }}" class="lms-btn lms-btn-sm" title="Chuyển sang học sinh trước">
+                <i class="fa fa-chevron-left"></i> Trước
+            </a>
+        {% endif %}
+        <select onchange="if(this.value) window.location.href=this.value;"
+                style="min-height:32px; padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.88em; max-width:240px;">
+            {% for sub in all_submissions %}
+                <option value="{{ url('lms:assignment_grade_split', sub.id) }}" {% if sub.id == attempt.id %}selected{% endif %}>
+                    {{ sub.profile.user.username }} (#{{ sub.attempt_number }}) — {% if sub.score is not none %}{{ sub.score }}đ ✓{% else %}Chờ chấm{% endif %}
+                </option>
+            {% endfor %}
+        </select>
+        {% if next_attempt %}
+            <a href="{{ url('lms:assignment_grade_split', next_attempt.id) }}" class="lms-btn lms-btn-sm" title="Chuyển sang học sinh kế tiếp">
+                Sau <i class="fa fa-chevron-right"></i>
+            </a>
+        {% endif %}
+        <div class="lms-btn-group lms-nav-desktop-only" title="Tỷ lệ chia đôi màn hình">
+            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-60', this)">60 / 40</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsSetSplitRatio('ratio-50', this)">50 / 50</button>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-40', this)">40 / 60</button>
+        </div>
+        <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
+            <i class="fa fa-list"></i> Danh sách nộp
+        </a>
+    </div>
+</div>
+
+{# === 2-Column Split Workspace: Left = Multi-Format Review | Right = Rubric + Score + TT22 === #}
+<div id="lms-split-root" class="lms-split-workspace ratio-50">
+    {# LEFT PANE: Live Submission Preview #}
+    <section class="lms-split-pane lms-split-pane-sticky" aria-label="Khung xem trước bài nộp">
+        <div class="lms-split-pane-head">
+            <div>
+                <strong><i class="fa fa-eye"></i> Phần 1: Review bài của <code>{{ attempt.profile.user.username }}</code></strong>
+                <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">
+                    {{ attempt.submitted_at.strftime('%d/%m/%Y %H:%M') if attempt.submitted_at else '' }}
+                    {% if attempt.is_late %}<span class="lms-badge lms-badge-danger">Nộp muộn</span>{% endif %}
+                </span>
+            </div>
+            <a href="{{ url('lms:attempt_review', attempt.id) }}" target="_blank" class="lms-btn lms-btn-sm" title="Mở riêng ở tab mới">
+                <i class="fa fa-external-link"></i> Tab mới
+            </a>
+        </div>
+        <div class="lms-split-pane-body lms-review-pane-scroll">
+            {% include "lms/partials/submission_review_pane.html" %}
+        </div>
+    </section>
+
+    {# RIGHT PANE: Grading Controls + Embedded 2D Rubric Matrix + Peer Review Summary #}
+    <section class="lms-split-pane" aria-label="Khung chấm điểm của giáo viên">
+        <div class="lms-split-pane-head">
+            <strong><i class="fa fa-pencil-square-o"></i> Phần 2: Chấm điểm &amp; Nhận xét (GV)</strong>
+            {% if attempt.score is not none %}
+                <span class="lms-badge lms-badge-success">Hiện tại: {{ attempt.score }} / {{ course_item.max_score }}đ</span>
+            {% else %}
+                <span class="lms-badge lms-badge-warning">Chưa chấm</span>
+            {% endif %}
+        </div>
+        <div class="lms-split-pane-body">
+            {# Optional Embedded 2D Rubric Matrix #}
+            {% if rubric_matrix and rubric_matrix['rows'] %}
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <strong style="font-size:0.94em;"><i class="fa fa-th"></i> Chấm nhanh bằng Ma trận Rubric: {{ rubric_matrix['rubric'].title }}</strong>
+                        <span class="lms-muted" style="font-size:0.82em;">Nhấp mức độ → tự điền điểm &amp; nhận xét</span>
+                    </div>
+                    <div class="lms-rubric-matrix-wrap" style="margin:0 0 8px 0;">
+                        <table class="lms-rubric-matrix lms-rm-responsive" id="lms-split-teacher-rubric">
+                            <thead>
+                                <tr>
+                                    <th class="lms-rm-crit-col">Tiêu chí</th>
+                                    {% for col in rubric_matrix['columns'] %}
+                                        <th>{{ col.label }}<br><span class="lms-rm-col-pct">{{ col.pct }}%</span></th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rubric_matrix['rows'] %}
+                                    {% set c = row['criterion'] %}
+                                    <tr class="lms-rg-row" data-crit-title="{{ c.title|e }}">
+                                        <td class="lms-rm-crit-cell">
+                                            <strong>{{ loop.index }}. {{ c.title }}</strong>
+                                            <div class="lms-muted" style="font-size:0.82em;">Tối đa {{ c.max_points }}đ</div>
+                                        </td>
+                                        {% for lv in row['levels'] %}
+                                            <td class="lms-rm-cell selectable"
+                                                data-points="{{ lv.points }}"
+                                                data-label="{{ lv.label|e }}">
+                                                <div class="lms-rm-cell-head">
+                                                    <span class="lms-rm-mobile-lbl">{{ lv.label }} ({{ lv.pct }}%)</span>
+                                                    <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                                    <i class="fa fa-check-circle lms-rm-check"></i>
+                                                </div>
+                                                <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                            </td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="lms-rm-summary-bar" style="padding:8px 12px; margin-bottom:0;">
+                        <div>Tổng Rubric: <strong id="lms-rg-total">0.00</strong> / {{ rubric_matrix['total_max'] }}đ</div>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsApplySplitRubric()">
+                            <i class="fa fa-magic"></i> Điền điểm &amp; nhận xét vào form dưới
+                        </button>
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Score & Feedback Save Form #}
+            <form method="post" class="lms-form" id="lms-split-grade-form">
+                {% csrf_token %}
+                <input type="hidden" name="save_and_next" id="lms-save-and-next-flag" value="0">
+
+                <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
+                    <p style="margin-bottom:8px;">
+                        <label><strong>Điểm (0 – {{ course_item.max_score }}):</strong></label>
+                        <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="score" id="lms-split-score-input"
+                               value="{{ attempt.score if attempt.score is not none else '' }}" required
+                               style="font-size:1.1em; font-weight:700;">
+                    </p>
+                    <p style="margin-bottom:8px;">
+                        <label>Chấm nhanh mức điểm:</label>
+                        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                            {% for pct in [100, 90, 80, 70, 60, 50] %}
+                                {% set qv = ((course_item.max_score * pct) / 100)|round(2) %}
+                                <button type="button" class="lms-btn lms-btn-sm"
+                                        onclick="document.getElementById('lms-split-score-input').value='{{ qv }}';">
+                                    {{ qv }}
+                                </button>
+                            {% endfor %}
+                        </div>
+                    </p>
+                </div>
+
+                <p>
+                    <label><strong>Nhận xét của giáo viên:</strong></label>
+                    <textarea name="feedback" id="lms-split-fb-input" rows="4" placeholder="Nhập nhận xét chi tiết cho học sinh...">{{ attempt.result_detail.teacher_feedback if attempt.result_detail else '' }}</textarea>
+                </p>
+
+                {% if feedback_templates %}
+                    <details style="margin-bottom:12px;">
+                        <summary class="lms-muted" style="cursor:pointer; font-size:0.86em; font-weight:600;">
+                            <i class="fa fa-commenting-o"></i> Chèn nhanh mẫu nhận xét Thông tư 22 ({{ feedback_templates|length }} mẫu)
+                        </summary>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                            {% for ft in feedback_templates %}
+                                <button type="button" class="lms-tt22-chip" data-txt="{{ ft.text|e }}"
+                                        onclick="var fb=document.getElementById('lms-split-fb-input'); var t=this.getAttribute('data-txt'); fb.value=(fb.value.trim() ? (fb.value.trim() + ' ' + t) : t);">
+                                    + {{ ft.text[:75] }}{% if ft.text|length > 75 %}…{% endif %}
+                                </button>
+                            {% endfor %}
+                        </div>
+                    </details>
+                {% endif %}
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="submit" class="lms-btn lms-btn-success" onclick="document.getElementById('lms-save-and-next-flag').value='0';">
+                        <i class="fa fa-save"></i> Lưu điểm
+                    </button>
+                    {% if next_ungraded or next_attempt %}
+                        <button type="submit" class="lms-btn lms-btn-primary" style="flex:1;"
+                                onclick="document.getElementById('lms-save-and-next-flag').value='1';">
+                            <i class="fa fa-step-forward"></i> Lưu &amp; Chuyển sang bài kế tiếp
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+
+            {# Peer Reviews summary for teacher reference #}
+            {% if peer_reviews %}
+                <div style="margin-top:16px; padding-top:12px; border-top:1px dashed var(--lms-border);">
+                    <h4 style="margin:0 0 8px 0; font-size:0.94em;"><i class="fa fa-users"></i> Điểm Chấm chéo tham khảo ({{ peer_reviews|length }} bạn đã chấm)</h4>
+                    {% for pr in peer_reviews %}
+                        <div style="border:1px solid var(--lms-border); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:var(--lms-surface); font-size:0.86em;">
+                            <div style="display:flex; justify-content:space-between;">
+                                <strong>Người chấm: <code>{{ pr.reviewer.user.username }}</code></strong>
+                                <span class="lms-badge lms-badge-info">{{ pr.total_score }} / {{ pr.max_score }}đ</span>
+                            </div>
+                            {% if pr.overall_comment %}<div style="margin-top:4px;">{{ pr.overall_comment }}</div>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+<script>
+(function () {
+    window.lmsSetSplitRatio = function (cls, btn) {
+        var root = document.getElementById('lms-split-root');
+        if (!root) return;
+        root.classList.remove('ratio-50', 'ratio-60', 'ratio-40');
+        root.classList.add(cls);
+        if (btn && btn.parentElement) {
+            btn.parentElement.querySelectorAll('button').forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+            btn.classList.add('lms-btn-primary');
+        }
+    };
+
+    var table = document.getElementById('lms-split-teacher-rubric');
+    if (!table) return;
+    var rubricMax = parseFloat('{{ rubric_matrix["total_max"] if rubric_matrix else 0 }}') || 0;
+    var itemMax = parseFloat('{{ course_item.max_score }}') || 10;
+
+    function calcRubricSum() {
+        var sum = 0;
+        table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
+            var sel = row.querySelector('td.lms-rm-cell.selected');
+            if (sel) sum += parseFloat(sel.getAttribute('data-points') || '0') || 0;
+        });
+        var el = document.getElementById('lms-rg-total');
+        if (el) el.textContent = sum.toFixed(2);
+        return sum;
+    }
+
+    table.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (cell) {
+        cell.addEventListener('click', function () {
+            var row = cell.closest('tr.lms-rg-row');
+            row.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+            cell.classList.add('selected');
+            calcRubricSum();
+        });
+    });
+
+    window.lmsApplySplitRubric = function () {
+        var sum = calcRubricSum();
+        var finalVal = (rubricMax > 0 && rubricMax !== itemMax)
+            ? Math.min(itemMax, (sum * itemMax / rubricMax))
+            : Math.min(itemMax, sum);
+        var parts = [];
+        table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
+            var sel = row.querySelector('td.lms-rm-cell.selected');
+            if (sel) {
+                parts.push(row.getAttribute('data-crit-title') + ': ' + sel.getAttribute('data-label') + ' (' + sel.getAttribute('data-points') + 'đ)');
+            }
+        });
+        var scoreInp = document.getElementById('lms-split-score-input');
+        var fbInp = document.getElementById('lms-split-fb-input');
+        if (scoreInp) scoreInp.value = finalVal.toFixed(2);
+        if (fbInp && parts.length) fbInp.value = parts.join('; ');
+    };
+})();
+</script>
+{% endblock %}

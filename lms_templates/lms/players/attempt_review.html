@@ -1,0 +1,37 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-eye"></i> Xem trước bài nộp: {{ course_item.display_title }}</h3>
+            <div class="lms-muted">
+                {% if show_author %}
+                    Học sinh: <strong>{{ attempt.profile.user.username }}</strong>
+                {% else %}
+                    <em>Bài nộp ẩn danh</em>
+                {% endif %}
+                · Lần nộp #{{ attempt.attempt_number }}
+                {% if attempt.submitted_at %} · {{ attempt.submitted_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+                {% if attempt.score is not none %} · Điểm: <strong>{{ attempt.score }} / {{ attempt.max_score }}</strong>{% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if is_staff %}
+                <a href="{{ url('lms:assignment_grade_split', attempt.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                    <i class="fa fa-columns"></i> Mở giao diện Chấm điểm 2 khung
+                </a>
+            {% elif peer_asg %}
+                <a href="{{ url('lms:peer_review_evaluate', peer_asg.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
+                    <i class="fa fa-columns"></i> Mở giao diện Chấm chéo 2 khung
+                </a>
+            {% endif %}
+            <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-arrow-left"></i> Quay lại bài tập
+            </a>
+        </div>
+    </div>
+
+    {% include "lms/partials/submission_review_pane.html" %}
+</div>
+{% endblock %}

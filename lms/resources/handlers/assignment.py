@@ -98,12 +98,20 @@ class AssignmentHandler(BaseResourceHandler):
         rubric_matrix = build_rubric_matrix(peer_cfg.rubric) if (peer_cfg and peer_cfg.rubric_id) else None
 
         peer_feedbacks = []
-        if my_attempts and is_real_item and not preview_mode:
-            peer_feedbacks = list(
-                PeerReviewAssignment.objects.filter(
-                    submission_attempt__in=my_attempts, status='completed',
-                ).prefetch_related('criterion_scores__criterion').order_by('-completed_at')
-            )
+        my_peer_assignments = []
+        if is_real_item and not preview_mode:
+            if my_attempts:
+                peer_feedbacks = list(
+                    PeerReviewAssignment.objects.filter(
+                        submission_attempt__in=my_attempts, status='completed',
+                    ).prefetch_related('criterion_scores__criterion').order_by('-completed_at')
+                )
+            if profile:
+                my_peer_assignments = list(
+                    PeerReviewAssignment.objects.filter(
+                        course_item=course_item, reviewer=profile,
+                    ).order_by('status', 'anonymous_label', 'id')
+                )
 
         ctx = {
             'title': course_item.display_title,
@@ -119,6 +127,7 @@ class AssignmentHandler(BaseResourceHandler):
             'all_submissions': all_submissions,
             'rubric_matrix': rubric_matrix,
             'peer_feedbacks': peer_feedbacks,
+            'my_peer_assignments': my_peer_assignments,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,

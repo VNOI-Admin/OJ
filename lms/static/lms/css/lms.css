@@ -1561,3 +1561,190 @@ body[data-theme="dark"] .lms-rm-summary-bar {
         display: inline;
     }
 }
+
+/* =========================================================================
+   Split-Screen Grading Workspace & Multi-Format Submission Review Pane
+   ========================================================================= */
+
+.lms-split-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+}
+
+.lms-split-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1fr);
+    gap: 14px;
+    align-items: start;
+}
+
+.lms-split-workspace.ratio-50 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.lms-split-workspace.ratio-60 {
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+}
+.lms-split-workspace.ratio-40 {
+    grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.25fr);
+}
+
+.lms-split-pane {
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.lms-split-pane-sticky {
+    position: sticky;
+    top: 10px;
+    max-height: calc(100vh - 24px);
+    overflow: hidden;
+}
+
+.lms-split-pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--lms-surface);
+    border-bottom: 1px solid var(--lms-border);
+    border-radius: 10px 10px 0 0;
+    flex-shrink: 0;
+}
+
+.lms-split-pane-body {
+    padding: 12px 14px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+}
+
+.lms-review-pane-scroll {
+    max-height: calc(100vh - 155px);
+    overflow-y: auto;
+}
+
+.lms-review-iframe {
+    width: 100%;
+    height: 62vh;
+    min-height: 420px;
+    border: 1px solid var(--lms-border);
+    border-radius: 6px;
+    background: #ffffff;
+    display: block;
+}
+
+.lms-review-code-box {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 12px;
+    overflow: auto;
+    max-height: 62vh;
+    min-height: 260px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 0;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.lms-review-pdf-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 7px 10px;
+    background: var(--lms-surface);
+    border: 1px solid var(--lms-border);
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+}
+
+.lms-review-pdf-stage {
+    overflow: auto;
+    text-align: center;
+    background: #334155;
+    padding: 10px;
+    border-radius: 0 0 6px 6px;
+    max-height: 64vh;
+    min-height: 400px;
+}
+
+.lms-review-pdf-stage canvas {
+    max-width: 100%;
+    background: #ffffff;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+
+.lms-review-web-code-dual {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+}
+
+.lms-review-img {
+    max-width: 100%;
+    max-height: 65vh;
+    border-radius: 6px;
+    border: 1px solid var(--lms-border);
+    cursor: zoom-in;
+}
+
+.lms-review-img.zoomed {
+    max-height: none;
+    cursor: zoom-out;
+}
+
+.lms-tt22-chip {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--lms-border);
+    background: var(--lms-surface);
+    color: var(--lms-text);
+    font-size: 0.8em;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.14s, background 0.14s;
+}
+
+.lms-tt22-chip:hover {
+    border-color: var(--lms-primary);
+    background: #eff6ff;
+    color: #1e40af;
+}
+
+@media (max-width: 1024px) {
+    .lms-split-workspace,
+    .lms-split-workspace.ratio-50,
+    .lms-split-workspace.ratio-60,
+    .lms-split-workspace.ratio-40 {
+        grid-template-columns: 1fr;
+    }
+    .lms-split-pane-sticky {
+        position: static;
+        max-height: none;
+    }
+    .lms-review-pane-scroll {
+        max-height: none;
+    }
+    .lms-review-iframe {
+        height: 460px;
+        min-height: 360px;
+    }
+}

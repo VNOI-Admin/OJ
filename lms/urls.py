@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, teaching
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
 
 app_name = 'lms'
 
@@ -87,6 +87,12 @@ urlpatterns = [
     path('media/html-ai/<int:resource_id>/<str:token>/<str:filename>', api.secure_html_ai_media, name='secure_html_ai_media'),
     path('secure/doc/<int:item_id>/<str:kind>/', api.secure_doc_pdf_file, name='secure_doc_pdf_file'),
     path('secure/assignment/<int:attempt_id>/file/', api.secure_assignment_file, name='secure_assignment_file'),
+    path('attempts/<int:attempt_id>/review/', submission_review.attempt_review_page, name='attempt_review'),
+    path('attempts/<int:attempt_id>/preview-pdf/', submission_review.attempt_preview_pdf, name='attempt_preview_pdf'),
+    path('attempts/<int:attempt_id>/preview-inline/', submission_review.attempt_preview_inline, name='attempt_preview_inline'),
+    path('attempts/<int:attempt_id>/preview-html/', submission_review.attempt_preview_html, name='attempt_preview_html'),
+    path('attempts/<int:attempt_id>/zip/<str:token>/<path:asset_path>', submission_review.attempt_preview_zip_asset, name='attempt_preview_zip_asset'),
+    path('assignments/attempt/<int:attempt_id>/grade-split/', submission_review.assignment_grade_split, name='assignment_grade_split'),
 
     # Organization & Catalog Hub (Departments, Subjects, Official/Personal Topics, Tags)
     path('org-hub/', organization.organization_hub, name='organization_hub'),
