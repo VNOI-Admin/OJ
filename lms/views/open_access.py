@@ -55,7 +55,10 @@ from lms.services.scoring import build_quiz_attempt_snapshot, sanitize_snapshot_
 from lms.services.shortcodes import render_lms_shortcodes
 from lms.services.storage import build_html_ai_csp, safe_resolve_private_path
 
-GUEST_SUPPORTED_HANDLERS = {'html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment'}
+GUEST_SUPPORTED_HANDLERS = {
+    'html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment',
+    'english_speaking', 'english_listening',
+}
 MIN_PING_GAP_SECONDS = 8
 MAX_PING_DELTA_SECONDS = 35
 
@@ -232,10 +235,29 @@ def open_share_checkin(request, code):
                             if eff_time > 0 else None
                         )
                         snapshot = {}
+                        initial_answers = {}
                         if share.effective_handler_code == 'quiz':
                             quiz = share.effective_quiz
                             if quiz:
                                 snapshot = build_quiz_attempt_snapshot(quiz)
+                        elif share.effective_handler_code == 'english_listening':
+                            ver = share.effective_version
+                            snapshot = {
+                                'handler_code': 'english_listening',
+                                'version_number': ver.version_number if ver else None,
+                                'parts': ((ver.payload or {}).get('parts') or []) if ver else [],
+                            }
+                            initial_answers = {'play_counts': {}, 'responses': {}}
+                        elif share.effective_handler_code == 'english_speaking':
+                            ver = share.effective_version
+                            res_cfg = dict((share.resource.config or {}) if share.resource_id else {})
+                            snapshot = {
+                                'handler_code': 'english_speaking',
+                                'version_number': ver.version_number if ver else None,
+                                'prep_seconds': int(res_cfg.get('prep_seconds', 60)),
+                                'speak_seconds': int(res_cfg.get('speak_seconds', 120)),
+                                'warn_seconds': int(res_cfg.get('warn_seconds', 15)),
+                            }
                         else:
                             ver = share.effective_version
                             snapshot = {
@@ -261,6 +283,7 @@ def open_share_checkin(request, code):
                             expires_at=expires_at,
                             max_score=share.max_score,
                             attempt_snapshot=snapshot,
+                            answers=initial_answers,
                         )
                         resp = redirect('lms:open_share_play', code=share.access_code)
                         resp.set_cookie(
@@ -354,6 +377,48 @@ def open_share_play(request, code):
         ctx['prompt_html'] = render_lms_shortcodes(prompt_body, request.user, None)
         ctx['allow_text_answer'] = cfg.get('allow_text_answer', True)
         ctx['allow_link_url'] = cfg.get('allow_link_url', True)
+    elif handler_code == 'english_speaking':
+        prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+        snap = sub.attempt_snapshot or {}
+        ans = sub.answers or {}
+        ctx['prompts'] = prompts
+        ctx['item_config'] = cfg
+        ctx['open_speaking_cfg_json'] = json.dumps({
+            'draw_url': reverse('lms:open_api_speaking_draw', args=[share.access_code]),
+            'upload_url': reverse('lms:open_api_speaking_upload', args=[share.access_code]),
+            'submit_url': reverse('lms:open_api_speaking_submit', args=[share.access_code]),
+            'audio_url': reverse('lms:open_speaking_audio', args=[share.access_code, sub.id]),
+            'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+            'prep_seconds': int(snap.get('prep_seconds', cfg.get('prep_seconds', 60))),
+            'speak_seconds': int(snap.get('speak_seconds', cfg.get('speak_seconds', 120))),
+            'warn_seconds': int(snap.get('warn_seconds', cfg.get('warn_seconds', 15))),
+            'allow_playback': bool(cfg.get('allow_playback', True)),
+            'allow_early_start': bool(cfg.get('allow_early_start', True)),
+            'prompt_count': len(prompts),
+            'drawn_prompt': snap.get('drawn_prompt'),
+            'outline_text': ans.get('outline_text', ''),
+            'has_audio': bool(ans.get('audio_path')),
+            'duration_sec': int(ans.get('duration_sec') or 0),
+        }, ensure_ascii=False)
+    elif handler_code == 'english_listening':
+        from lms.services.english_skills import sanitize_listening_parts_for_student
+        snap_parts = (sub.attempt_snapshot or {}).get('parts') or (((ver.payload or {}).get('parts') or []) if ver else [])
+        safe_parts = sanitize_listening_parts_for_student(
+            snap_parts,
+            audio_url_builder=lambda pid: reverse('lms:open_listening_audio', args=[share.access_code, pid]),
+        )
+        ans = sub.answers or {}
+        ctx['safe_parts'] = safe_parts
+        ctx['open_listening_cfg_json'] = json.dumps({
+            'parts': safe_parts,
+            'play_counts': ans.get('play_counts', {}),
+            'responses': ans.get('responses', {}),
+            'play_tick_url': reverse('lms:open_api_listening_play_tick', args=[share.access_code]),
+            'submit_url': reverse('lms:open_api_submit', args=[share.access_code]),
+            'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+            'show_transcript_after': bool(cfg.get('show_transcript_after', True)),
+            'show_answers_after': bool(cfg.get('show_answers_after', True)),
+        }, ensure_ascii=False)
 
     return render(request, 'lms/open_access/play.html', ctx)
 
@@ -468,7 +533,50 @@ def open_api_submit(request, code):
 
     handler_code = share.effective_handler_code
 
-    # 1. HTML+JS JSON postMessage submission
+    # 1a. JSON AJAX submission for Multi-Part English Listening
+    if handler_code == 'english_listening':
+        from lms.services.english_skills import grade_listening_submission
+        data = _parse_json_body(request) or {}
+        parts = (sub.attempt_snapshot or {}).get('parts') or []
+        cfg = dict((share.resource.config or {}) if share.resource_id else {})
+        if sub.status == 'in_progress':
+            responses = data.get('responses') if isinstance(data.get('responses'), dict) else {}
+            graded = grade_listening_submission(parts, responses, target_max_score=share.max_score)
+            now = timezone.now()
+            ans = dict(sub.answers or {})
+            ans['responses'] = responses
+            sub.answers = ans
+            sub.score = graded['score']
+            sub.max_score = graded['max_score']
+            sub.progress_pct = Decimal('100.00')
+            sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
+            sub.submitted_at = now
+            sub.status = 'graded'
+            sub.result_detail = {
+                'summary': f'Đúng {graded["correct_count"]}/{graded["total_questions"]} câu ({graded["accuracy_pct"]}%)',
+                'total_questions': graded['total_questions'],
+                'correct_count': graded['correct_count'],
+                'accuracy_pct': graded['accuracy_pct'],
+                'items': graded['items'],
+            }
+            sub.save()
+        det = sub.result_detail or {}
+        return JsonResponse({
+            'ok': True,
+            'score': str(sub.score),
+            'max_score': str(sub.max_score),
+            'correct_count': det.get('correct_count', 0),
+            'total_questions': det.get('total_questions', 0),
+            'accuracy_pct': det.get('accuracy_pct', 0),
+            'items': det.get('items', []) if cfg.get('show_answers_after', True) else [],
+            'transcripts': (
+                [{'part_id': p['id'], 'title': p['title'], 'transcript': p.get('transcript', '')} for p in parts if p.get('transcript')]
+                if cfg.get('show_transcript_after', True) else []
+            ),
+            'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+        })
+
+    # 1b. HTML+JS JSON postMessage submission
     if request.content_type and 'application/json' in request.content_type:
         if len(request.body) > 262144:
             return JsonResponse({'ok': False, 'error': 'Dữ liệu bài nộp vượt quá 256KB.'}, status=400)
@@ -1018,6 +1126,239 @@ def open_submission_unlock(request, share_id, sub_id):
     return redirect('lms:open_share_detail', share_id=share.id)
 
 
+# ===========================================================================
+# 3. OPEN ACCESS QR ENDPOINTS FOR ENGLISH SPEAKING & MULTI-PART LISTENING
+# ===========================================================================
+
+@require_POST
+def open_api_speaking_draw(request, code):
+    """Draw & lock a Speaking topic card onto the guest/student's active OpenSubmission."""
+    import random
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không hợp lệ hoặc đã kết thúc.'}, status=403)
+    if share.effective_handler_code != 'english_speaking':
+        return JsonResponse({'ok': False, 'error': 'Học liệu mở này không phải Bài thi Nói.'}, status=400)
+
+    ver = sub.resource_version or share.effective_version
+    prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+    if not prompts:
+        return JsonResponse({'ok': False, 'error': 'Chưa có phiếu đề nói nào.'}, status=400)
+
+    snap = dict(sub.attempt_snapshot or {})
+    cfg = dict((share.resource.config or {}) if share.resource_id else {})
+    if not snap.get('drawn_prompt'):
+        draw_mode = cfg.get('draw_mode', 'random')
+        chosen = prompts[0] if (draw_mode == 'fixed' or len(prompts) == 1) else random.choice(prompts)
+        snap['drawn_prompt'] = chosen
+        snap['drawn_at'] = timezone.now().isoformat()
+        sub.attempt_snapshot = snap
+        sub.save(update_fields=['attempt_snapshot', 'updated_at'])
+
+    ans = sub.answers or {}
+    return JsonResponse({
+        'ok': True,
+        'drawn_prompt': snap['drawn_prompt'],
+        'prep_seconds': int(snap.get('prep_seconds', cfg.get('prep_seconds', 60))),
+        'speak_seconds': int(snap.get('speak_seconds', cfg.get('speak_seconds', 120))),
+        'warn_seconds': int(snap.get('warn_seconds', cfg.get('warn_seconds', 15))),
+        'outline_text': ans.get('outline_text', ''),
+        'has_audio': bool(ans.get('audio_path')),
+        'audio_url': reverse('lms:open_speaking_audio', args=[share.access_code, sub.id]),
+    })
+
+
+@require_POST
+def open_api_speaking_upload(request, code):
+    """Upload guest/student Speaking audio recording + outline_text for an active OpenSubmission."""
+    from lms.services.storage import AUDIO_ALLOWED_EXTS, MAX_AUDIO_UPLOAD_BYTES, save_uploaded_private_file
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không còn mở.'}, status=403)
+
+    audio_file = request.FILES.get('audio')
+    if not audio_file or getattr(audio_file, 'size', 0) < 64:
+        return JsonResponse({'ok': False, 'error': 'Bản ghi âm rỗng hoặc không hợp lệ.'}, status=400)
+
+    raw_ctype = (getattr(audio_file, 'content_type', '') or '').lower().split(';', 1)[0].strip()
+    if not os.path.splitext(audio_file.name or '')[1]:
+        if 'mp4' in raw_ctype or 'm4a' in raw_ctype or 'aac' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.m4a'
+        elif 'ogg' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.ogg'
+        elif 'wav' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.wav'
+        else:
+            audio_file.name = f'open_spk_{sub.id}.webm'
+
+    ext_final = os.path.splitext(audio_file.name)[1].lower()
+    mime_by_ext = {'.webm': 'audio/webm', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg'}
+    clean_mime = mime_by_ext.get(ext_final) or 'audio/webm'
+
+    try:
+        rel_path, orig_name = save_uploaded_private_file(
+            audio_file,
+            subdir=os.path.join('speaking_open', f'share_{share.id}'),
+            allowed_exts=AUDIO_ALLOWED_EXTS,
+            max_bytes=MAX_AUDIO_UPLOAD_BYTES,
+        )
+    except ValidationError as exc:
+        return JsonResponse({'ok': False, 'error': '; '.join(exc.messages)}, status=400)
+
+    try:
+        dur = max(0, int(round(float(request.POST.get('duration_sec') or 0))))
+    except (TypeError, ValueError):
+        dur = 0
+
+    ans = dict(sub.answers or {})
+    ans.update({
+        'audio_path': rel_path,
+        'original_filename': orig_name,
+        'audio_mime': clean_mime,
+        'duration_sec': dur,
+        'outline_text': (request.POST.get('outline_text') or '').strip()[:8000],
+        'audio_dsp': {
+            'gain': request.POST.get('dsp_gain') or '1.5',
+            'noise_filter': request.POST.get('dsp_noise_filter') != '0',
+        },
+    })
+    sub.answers = ans
+    sub.save(update_fields=['answers', 'updated_at'])
+
+    return JsonResponse({
+        'ok': True,
+        'duration_sec': dur,
+        'audio_url': reverse('lms:open_speaking_audio', args=[share.access_code, sub.id]),
+    })
+
+
+@require_POST
+def open_api_speaking_submit(request, code):
+    """Finalize Open Access Speaking submission and queue it for teacher manual grading."""
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub:
+        return JsonResponse({'ok': False, 'error': 'Không tìm thấy phiên làm bài.'}, status=403)
+    if sub.status != 'in_progress':
+        return JsonResponse({'ok': True, 'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id])})
+    if not (sub.answers or {}).get('audio_path'):
+        return JsonResponse({'ok': False, 'error': 'Chưa có bản ghi âm được lưu.'}, status=400)
+
+    data = _parse_json_body(request) or {}
+    if 'outline_text' in data:
+        ans = dict(sub.answers or {})
+        ans['outline_text'] = str(data.get('outline_text') or '').strip()[:8000]
+        sub.answers = ans
+
+    now = timezone.now()
+    dp = (sub.attempt_snapshot or {}).get('drawn_prompt') or {}
+    sub.status = 'submitted'
+    sub.submitted_at = now
+    sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
+    sub.progress_pct = Decimal('100.00')
+    sub.needs_manual_grading = True
+    sub.result_detail = {
+        'summary': f'Bài nói: {dp.get("title") or "Speaking"} ({(sub.answers or {}).get("duration_sec", 0)}s) — chờ GV chấm',
+    }
+    sub.save()
+    return JsonResponse({
+        'ok': True,
+        'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+    })
+
+
+@require_GET
+def open_speaking_audio(request, code, sub_id):
+    """Stream Open Access Speaking audio inline (only to session owner cookie OR share's teacher)."""
+    from lms.services.english_skills import stream_private_audio_response
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+
+    cookie_sub = _get_active_cookie_submission(request, share)
+    is_session_owner = bool(cookie_sub and cookie_sub.id == sub.id)
+    is_teacher_owner = False
+    if request.user.is_authenticated and is_lms_teacher(request.user):
+        prof = get_profile(request.user)
+        if request.user.is_superuser or (prof and share.owner_id == prof.id):
+            is_teacher_owner = True
+
+    if not (is_session_owner or is_teacher_owner):
+        raise PermissionDenied('Bạn không có quyền nghe bản ghi âm này.')
+
+    rel_path = ((sub.answers or {}).get('audio_path') or '').strip()
+    if not rel_path:
+        raise Http404('Chưa có tệp ghi âm.')
+    abs_path = safe_resolve_private_path(rel_path)
+    if not os.path.isfile(abs_path):
+        raise Http404('Không tìm thấy tệp ghi âm.')
+    return stream_private_audio_response(request, abs_path, mime_override=(sub.answers or {}).get('audio_mime') or '')
+
+
+@require_POST
+def open_api_listening_play_tick(request, code):
+    """Server-enforced max_plays counter per Part for Open Access Listening."""
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không còn mở.'}, status=403)
+    data = _parse_json_body(request) or {}
+    part_id = str(data.get('part_id') or '').strip()
+    parts = (sub.attempt_snapshot or {}).get('parts') or []
+    part = next((p for p in parts if p.get('id') == part_id), None)
+    if not part:
+        return JsonResponse({'ok': False, 'error': 'Không tìm thấy Part.'}, status=404)
+
+    max_plays = int(part.get('max_plays') or 0)
+    ans = dict(sub.answers or {})
+    counts = dict(ans.get('play_counts') or {})
+    used = int(counts.get(part_id) or 0)
+    if max_plays > 0 and used >= max_plays:
+        return JsonResponse({
+            'ok': False, 'allowed': False, 'used': used, 'max_plays': max_plays, 'remaining': 0,
+            'error': f'Bạn đã nghe hết {max_plays}/{max_plays} lượt cho phép của {part["title"]}.',
+        }, status=400)
+
+    used += 1
+    counts[part_id] = used
+    ans['play_counts'] = counts
+    sub.answers = ans
+    sub.save(update_fields=['answers', 'updated_at'])
+    return JsonResponse({
+        'ok': True, 'allowed': True, 'used': used, 'max_plays': max_plays,
+        'remaining': max(0, max_plays - used) if max_plays > 0 else -1,
+    })
+
+
+@require_GET
+def open_listening_audio(request, code, part_id):
+    """Stream Open Access Listening Part audio inline to active session holder or share owner."""
+    from lms.services.english_skills import stream_private_audio_response
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    is_teacher_owner = False
+    if request.user.is_authenticated and is_lms_teacher(request.user):
+        prof = get_profile(request.user)
+        if request.user.is_superuser or (prof and share.owner_id == prof.id):
+            is_teacher_owner = True
+    if not (sub or is_teacher_owner):
+        raise PermissionDenied('Vui lòng check-in mã học liệu mở trước khi nghe.')
+
+    ver = (sub.resource_version if sub else None) or share.effective_version
+    parts = ((sub.attempt_snapshot or {}).get('parts') if sub else None) or (((ver.payload or {}).get('parts') or []) if ver else [])
+    part = next((p for p in parts if p.get('id') == part_id), None)
+    if not part or not part.get('audio_path'):
+        raise Http404('Part chưa có tệp nghe.')
+    abs_path = safe_resolve_private_path(part['audio_path'])
+    if not os.path.isfile(abs_path):
+        raise Http404('Không tìm thấy tệp nghe.')
+    return stream_private_audio_response(request, abs_path)
+
+
 @login_required
 @require_POST
 def open_share_regen_code(request, share_id):
@@ -1139,3 +1480,236 @@ def open_submission_unlock(request, share_id, sub_id):
         sub.save(update_fields=['status', 'anti_cheat_events', 'updated_at'])
         messages.success(request, f'Đã mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
     return redirect('lms:open_share_detail', share_id=share.id)
+
+
+# ===========================================================================
+# 3. OPEN ACCESS QR ENDPOINTS FOR ENGLISH SPEAKING & MULTI-PART LISTENING
+# ===========================================================================
+
+@require_POST
+def open_api_speaking_draw(request, code):
+    """Draw & lock a Speaking topic card onto the guest/student's active OpenSubmission."""
+    import random
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không hợp lệ hoặc đã kết thúc.'}, status=403)
+    if share.effective_handler_code != 'english_speaking':
+        return JsonResponse({'ok': False, 'error': 'Học liệu mở này không phải Bài thi Nói.'}, status=400)
+
+    ver = sub.resource_version or share.effective_version
+    prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
+    if not prompts:
+        return JsonResponse({'ok': False, 'error': 'Chưa có phiếu đề nói nào.'}, status=400)
+
+    snap = dict(sub.attempt_snapshot or {})
+    cfg = dict((share.resource.config or {}) if share.resource_id else {})
+    if not snap.get('drawn_prompt'):
+        draw_mode = cfg.get('draw_mode', 'random')
+        chosen = prompts[0] if (draw_mode == 'fixed' or len(prompts) == 1) else random.choice(prompts)
+        snap['drawn_prompt'] = chosen
+        snap['drawn_at'] = timezone.now().isoformat()
+        sub.attempt_snapshot = snap
+        sub.save(update_fields=['attempt_snapshot', 'updated_at'])
+
+    ans = sub.answers or {}
+    return JsonResponse({
+        'ok': True,
+        'drawn_prompt': snap['drawn_prompt'],
+        'prep_seconds': int(snap.get('prep_seconds', cfg.get('prep_seconds', 60))),
+        'speak_seconds': int(snap.get('speak_seconds', cfg.get('speak_seconds', 120))),
+        'warn_seconds': int(snap.get('warn_seconds', cfg.get('warn_seconds', 15))),
+        'outline_text': ans.get('outline_text', ''),
+        'has_audio': bool(ans.get('audio_path')),
+        'audio_url': reverse('lms:open_speaking_audio', args=[share.access_code, sub.id]),
+    })
+
+
+@require_POST
+def open_api_speaking_upload(request, code):
+    """Upload guest/student Speaking audio recording + outline_text for an active OpenSubmission."""
+    from lms.services.storage import AUDIO_ALLOWED_EXTS, MAX_AUDIO_UPLOAD_BYTES, save_uploaded_private_file
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không còn mở.'}, status=403)
+
+    audio_file = request.FILES.get('audio')
+    if not audio_file or getattr(audio_file, 'size', 0) < 64:
+        return JsonResponse({'ok': False, 'error': 'Bản ghi âm rỗng hoặc không hợp lệ.'}, status=400)
+
+    raw_ctype = (getattr(audio_file, 'content_type', '') or '').lower().split(';', 1)[0].strip()
+    if not os.path.splitext(audio_file.name or '')[1]:
+        if 'mp4' in raw_ctype or 'm4a' in raw_ctype or 'aac' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.m4a'
+        elif 'ogg' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.ogg'
+        elif 'wav' in raw_ctype:
+            audio_file.name = f'open_spk_{sub.id}.wav'
+        else:
+            audio_file.name = f'open_spk_{sub.id}.webm'
+
+    ext_final = os.path.splitext(audio_file.name)[1].lower()
+    mime_by_ext = {'.webm': 'audio/webm', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg'}
+    clean_mime = mime_by_ext.get(ext_final) or 'audio/webm'
+
+    try:
+        rel_path, orig_name = save_uploaded_private_file(
+            audio_file,
+            subdir=os.path.join('speaking_open', f'share_{share.id}'),
+            allowed_exts=AUDIO_ALLOWED_EXTS,
+            max_bytes=MAX_AUDIO_UPLOAD_BYTES,
+        )
+    except ValidationError as exc:
+        return JsonResponse({'ok': False, 'error': '; '.join(exc.messages)}, status=400)
+
+    try:
+        dur = max(0, int(round(float(request.POST.get('duration_sec') or 0))))
+    except (TypeError, ValueError):
+        dur = 0
+
+    ans = dict(sub.answers or {})
+    ans.update({
+        'audio_path': rel_path,
+        'original_filename': orig_name,
+        'audio_mime': clean_mime,
+        'duration_sec': dur,
+        'outline_text': (request.POST.get('outline_text') or '').strip()[:8000],
+        'audio_dsp': {
+            'gain': request.POST.get('dsp_gain') or '1.5',
+            'noise_filter': request.POST.get('dsp_noise_filter') != '0',
+        },
+    })
+    sub.answers = ans
+    sub.save(update_fields=['answers', 'updated_at'])
+
+    return JsonResponse({
+        'ok': True,
+        'duration_sec': dur,
+        'audio_url': reverse('lms:open_speaking_audio', args=[share.access_code, sub.id]),
+    })
+
+
+@require_POST
+def open_api_speaking_submit(request, code):
+    """Finalize Open Access Speaking submission and queue it for teacher manual grading."""
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub:
+        return JsonResponse({'ok': False, 'error': 'Không tìm thấy phiên làm bài.'}, status=403)
+    if sub.status != 'in_progress':
+        return JsonResponse({'ok': True, 'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id])})
+    if not (sub.answers or {}).get('audio_path'):
+        return JsonResponse({'ok': False, 'error': 'Chưa có bản ghi âm được lưu.'}, status=400)
+
+    data = _parse_json_body(request) or {}
+    if 'outline_text' in data:
+        ans = dict(sub.answers or {})
+        ans['outline_text'] = str(data.get('outline_text') or '').strip()[:8000]
+        sub.answers = ans
+
+    now = timezone.now()
+    dp = (sub.attempt_snapshot or {}).get('drawn_prompt') or {}
+    sub.status = 'submitted'
+    sub.submitted_at = now
+    sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
+    sub.progress_pct = Decimal('100.00')
+    sub.needs_manual_grading = True
+    sub.result_detail = {
+        'summary': f'Bài nói: {dp.get("title") or "Speaking"} ({(sub.answers or {}).get("duration_sec", 0)}s) — chờ GV chấm',
+    }
+    sub.save()
+    return JsonResponse({
+        'ok': True,
+        'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+    })
+
+
+@require_GET
+def open_speaking_audio(request, code, sub_id):
+    """Stream Open Access Speaking audio inline (only to session owner cookie OR share's teacher)."""
+    from lms.services.english_skills import stream_private_audio_response
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+
+    cookie_sub = _get_active_cookie_submission(request, share)
+    is_session_owner = bool(cookie_sub and cookie_sub.id == sub.id)
+    is_teacher_owner = False
+    if request.user.is_authenticated and is_lms_teacher(request.user):
+        prof = get_profile(request.user)
+        if request.user.is_superuser or (prof and share.owner_id == prof.id):
+            is_teacher_owner = True
+
+    if not (is_session_owner or is_teacher_owner):
+        raise PermissionDenied('Bạn không có quyền nghe bản ghi âm này.')
+
+    rel_path = ((sub.answers or {}).get('audio_path') or '').strip()
+    if not rel_path:
+        raise Http404('Chưa có tệp ghi âm.')
+    abs_path = safe_resolve_private_path(rel_path)
+    if not os.path.isfile(abs_path):
+        raise Http404('Không tìm thấy tệp ghi âm.')
+    return stream_private_audio_response(request, abs_path, mime_override=(sub.answers or {}).get('audio_mime') or '')
+
+
+@require_POST
+def open_api_listening_play_tick(request, code):
+    """Server-enforced max_plays counter per Part for Open Access Listening."""
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub or sub.status != 'in_progress':
+        return JsonResponse({'ok': False, 'error': 'Phiên làm bài không còn mở.'}, status=403)
+    data = _parse_json_body(request) or {}
+    part_id = str(data.get('part_id') or '').strip()
+    parts = (sub.attempt_snapshot or {}).get('parts') or []
+    part = next((p for p in parts if p.get('id') == part_id), None)
+    if not part:
+        return JsonResponse({'ok': False, 'error': 'Không tìm thấy Part.'}, status=404)
+
+    max_plays = int(part.get('max_plays') or 0)
+    ans = dict(sub.answers or {})
+    counts = dict(ans.get('play_counts') or {})
+    used = int(counts.get(part_id) or 0)
+    if max_plays > 0 and used >= max_plays:
+        return JsonResponse({
+            'ok': False, 'allowed': False, 'used': used, 'max_plays': max_plays, 'remaining': 0,
+            'error': f'Bạn đã nghe hết {max_plays}/{max_plays} lượt cho phép của {part["title"]}.',
+        }, status=400)
+
+    used += 1
+    counts[part_id] = used
+    ans['play_counts'] = counts
+    sub.answers = ans
+    sub.save(update_fields=['answers', 'updated_at'])
+    return JsonResponse({
+        'ok': True, 'allowed': True, 'used': used, 'max_plays': max_plays,
+        'remaining': max(0, max_plays - used) if max_plays > 0 else -1,
+    })
+
+
+@require_GET
+def open_listening_audio(request, code, part_id):
+    """Stream Open Access Listening Part audio inline to active session holder or share owner."""
+    from lms.services.english_skills import stream_private_audio_response
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    is_teacher_owner = False
+    if request.user.is_authenticated and is_lms_teacher(request.user):
+        prof = get_profile(request.user)
+        if request.user.is_superuser or (prof and share.owner_id == prof.id):
+            is_teacher_owner = True
+    if not (sub or is_teacher_owner):
+        raise PermissionDenied('Vui lòng check-in mã học liệu mở trước khi nghe.')
+
+    ver = (sub.resource_version if sub else None) or share.effective_version
+    parts = ((sub.attempt_snapshot or {}).get('parts') if sub else None) or (((ver.payload or {}).get('parts') or []) if ver else [])
+    part = next((p for p in parts if p.get('id') == part_id), None)
+    if not part or not part.get('audio_path'):
+        raise Http404('Part chưa có tệp nghe.')
+    abs_path = safe_resolve_private_path(part['audio_path'])
+    if not os.path.isfile(abs_path):
+        raise Http404('Không tìm thấy tệp nghe.')
+    return stream_private_audio_response(request, abs_path)

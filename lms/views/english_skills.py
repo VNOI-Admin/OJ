@@ -98,6 +98,7 @@ def api_speaking_draw(request, item_id):
         )
 
     snap = att.attempt_snapshot or {}
+    ans = att.answers or {}
     return JsonResponse({
         'ok': True,
         'attempt_id': att.id,
@@ -105,8 +106,9 @@ def api_speaking_draw(request, item_id):
         'prep_seconds': int(snap.get('prep_seconds', cfg.get('prep_seconds', 60))),
         'speak_seconds': int(snap.get('speak_seconds', cfg.get('speak_seconds', 120))),
         'warn_seconds': int(snap.get('warn_seconds', cfg.get('warn_seconds', 15))),
-        'has_audio': bool((att.answers or {}).get('audio_path')),
-        'audio_url': reverse('lms:secure_speaking_audio', args=[att.id]) if (att.answers or {}).get('audio_path') else '',
+        'outline_text': ans.get('outline_text', ''),
+        'has_audio': bool(ans.get('audio_path')),
+        'audio_url': reverse('lms:secure_speaking_audio', args=[att.id]) if ans.get('audio_path') else '',
     })
 
 
@@ -171,6 +173,7 @@ def api_speaking_upload(request, attempt_id):
     except (TypeError, ValueError):
         duration_sec = 0
 
+    outline_text = (request.POST.get('outline_text') or '').strip()[:8000]
     ans = dict(attempt.answers or {})
     ans.update({
         'audio_path': rel_path,
@@ -178,6 +181,7 @@ def api_speaking_upload(request, attempt_id):
         'audio_mime': clean_mime,
         'duration_sec': duration_sec,
         'file_size_bytes': int(getattr(audio_file, 'size', 0) or 0),
+        'outline_text': outline_text,
         'audio_dsp': {
             'gain': request.POST.get('dsp_gain') or '1.5',
             'noise_filter': request.POST.get('dsp_noise_filter') != '0',
@@ -211,10 +215,25 @@ def api_speaking_submit(request, attempt_id):
         return JsonResponse({'ok': False, 'error': 'Chưa có bản ghi âm nào được lưu trên máy chủ.'}, status=400)
 
     now = timezone.now()
+    # Allow final outline update if posted on submit as well
+    if request.content_type and 'application/json' in request.content_type:
+        try:
+            body = json.loads(request.body.decode('utf-8') or '{}')
+            if 'outline_text' in body:
+                ans = dict(attempt.answers or {})
+                ans['outline_text'] = str(body.get('outline_text') or '').strip()[:8000]
+                attempt.answers = ans
+        except Exception:
+            pass
+    elif 'outline_text' in request.POST:
+        ans = dict(attempt.answers or {})
+        ans['outline_text'] = (request.POST.get('outline_text') or '').strip()[:8000]
+        attempt.answers = ans
+
     attempt.status = 'submitted'
     attempt.submitted_at = now
     attempt.is_late = bool(attempt.course_item.due_at and now > attempt.course_item.due_at)
-    attempt.save(update_fields=['status', 'submitted_at', 'is_late', 'updated_at'])
+    attempt.save(update_fields=['answers', 'status', 'submitted_at', 'is_late', 'updated_at'])
     sync_attempts_to_grade_entry(attempt.course_item, profile)
 
     return JsonResponse({

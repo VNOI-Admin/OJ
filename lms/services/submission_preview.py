@@ -318,6 +318,7 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
         'link_embed_url': _build_embed_url(link_url),
         'audio_url': '',
         'speaking_prompt': None,
+        'speaking_outline': '',
         'speaking_duration_sec': 0,
     }
 
@@ -334,6 +335,7 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
             info['audio_url'] = reverse('lms:secure_speaking_audio', args=[attempt.id])
             info['download_url'] = ''  # Never expose raw download button for Speaking recordings
             info['speaking_prompt'] = (attempt.attempt_snapshot or {}).get('drawn_prompt')
+            info['speaking_outline'] = (answers.get('outline_text') or '').strip()
             info['speaking_duration_sec'] = int(answers.get('duration_sec') or 0)
             info['display_filename'] = f'Bài ghi âm nói ({info["speaking_duration_sec"]}s)'
             return info

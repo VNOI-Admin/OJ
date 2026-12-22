@@ -165,6 +165,20 @@
                         <div id="spk-prompt-vocab" style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;"></div>
                     </div>
 
+                    {# Speaking Outline Notepad (editable during Prep, read-only reference during Recording, saved for Teacher) #}
+                    <div class="lms-spk-prompt-card" style="border-left-color:#0284c7; padding:14px 18px; margin-bottom:16px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                            <label for="spk-outline-input" style="font-weight:700; font-size:0.96em; margin:0;">
+                                <i class="fa fa-pencil-square-o"></i> Dàn ý nhanh (Speaking Outline)
+                                <span id="spk-outline-mode-hint" class="lms-muted" style="font-weight:400; font-size:0.86em;">— Ghi ý chính khi chuẩn bị; tự lưu kèm bài nói gửi giáo viên</span>
+                            </label>
+                            <span id="spk-outline-wc" class="lms-badge lms-badge-info">0 từ</span>
+                        </div>
+                        <textarea id="spk-outline-input" rows="4"
+                                  placeholder="Ghi nhanh các ý chính, từ khóa, ví dụ, cấu trúc câu bạn dự định trình bày..."
+                                  style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid #475569; background:rgba(255,255,255,0.96); color:#0f172a; font-size:1em; line-height:1.5; box-sizing:border-box; resize:vertical;"></textarea>
+                    </div>
+
                     <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
                         <button type="button" id="spk-btn-start-rec-now" class="lms-btn lms-btn-danger" style="font-size:1.08em; padding:11px 24px !important; display:none;">
                             <i class="fa fa-microphone"></i> Bắt đầu ghi âm ngay
@@ -312,6 +326,23 @@
             var gainLabel = document.getElementById('spk-gain-label');
             var noiseChk = document.getElementById('spk-noise-chk');
             var micSelect = document.getElementById('spk-mic-select');
+            var outlineInput = document.getElementById('spk-outline-input');
+            var outlineWc = document.getElementById('spk-outline-wc');
+            var outlineHint = document.getElementById('spk-outline-mode-hint');
+
+            function updateOutlineWc() {
+                if (!outlineInput || !outlineWc) return;
+                var txt = (outlineInput.value || '').trim();
+                var words = txt ? txt.split(/\s+/).length : 0;
+                outlineWc.textContent = words + ' từ';
+            }
+            if (outlineInput) {
+                if (cfg.existing_attempt && cfg.existing_attempt.outline_text) {
+                    outlineInput.value = cfg.existing_attempt.outline_text;
+                }
+                outlineInput.addEventListener('input', updateOutlineWc);
+                updateOutlineWc();
+            }
 
             function updateGainBadge(val) {
                 var db = (20 * Math.log10(Math.max(0.5, val))).toFixed(1);
@@ -530,6 +561,11 @@
             function beginPrepPhase(promptObj, prepSec, speakSec) {
                 renderPromptCard(promptObj);
                 showStep('spk-step-active');
+                if (outlineInput) {
+                    outlineInput.readOnly = false;
+                    outlineInput.style.opacity = '1';
+                }
+                if (outlineHint) outlineHint.textContent = '— Ghi ý chính khi chuẩn bị; tự lưu kèm bài nói gửi giáo viên';
                 var pill = document.getElementById('spk-phase-pill');
                 pill.className = 'lms-spk-phase-pill lms-spk-phase-prep';
                 pill.innerHTML = '<i class="fa fa-hourglass-half"></i> THỜI GIAN CHUẨN BỊ DÀN Ý';
@@ -549,6 +585,11 @@
 
             function beginRecordingPhase(speakSec) {
                 beep(920, 260);
+                if (outlineInput) {
+                    outlineInput.readOnly = true;
+                    outlineInput.style.opacity = '0.92';
+                }
+                if (outlineHint) outlineHint.textContent = '— Chế độ xem dàn ý để nói (đã khóa chỉnh sửa)';
                 var pill = document.getElementById('spk-phase-pill');
                 pill.className = 'lms-spk-phase-pill lms-spk-phase-rec';
                 pill.innerHTML = '<span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI';
@@ -626,6 +667,7 @@
                 fd.append('duration_sec', String(durSec));
                 fd.append('dsp_gain', String(engine.gainValue));
                 fd.append('dsp_noise_filter', engine.noiseFilterOn ? '1' : '0');
+                fd.append('outline_text', outlineInput ? outlineInput.value : '');
 
                 fetch('/lms/api/speaking/attempt/' + currentAttemptId + '/upload/', {
                     method: 'POST',
@@ -668,7 +710,8 @@
                 }
                 fetch('/lms/api/speaking/attempt/' + currentAttemptId + '/submit/', {
                     method: 'POST',
-                    headers: { 'X-CSRFToken': csrf }
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                    body: JSON.stringify({ outline_text: outlineInput ? outlineInput.value : '' })
                 }).then(function (r) { return r.json(); }).then(function (data) {
                     if (data.ok) finishUi(data.message);
                     else { btn.disabled = false; alert(data.error || 'Không thể nộp bài.'); }

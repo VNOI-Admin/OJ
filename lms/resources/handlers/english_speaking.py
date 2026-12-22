@@ -184,6 +184,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
                 {
                     'id': in_progress_attempt.id,
                     'drawn_prompt': (in_progress_attempt.attempt_snapshot or {}).get('drawn_prompt'),
+                    'outline_text': (in_progress_attempt.answers or {}).get('outline_text', ''),
                     'has_audio': bool((in_progress_attempt.answers or {}).get('audio_path')),
                     'duration_sec': int((in_progress_attempt.answers or {}).get('duration_sec') or 0),
                 }

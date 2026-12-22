@@ -289,7 +289,24 @@
                                 <details>
                                     <summary class="lms-btn lms-btn-sm">Xem / Sửa</summary>
                                     <div style="margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; min-width:260px;">
-                                        {% if det.get('items') %}
+                                        {% if s.answers and s.answers.get('audio_path') %}
+                                            {% set dp = (s.attempt_snapshot or {}).get('drawn_prompt') %}
+                                            {% if dp %}
+                                                <div style="margin-bottom:6px; font-size:0.86em;">
+                                                    <strong><i class="fa fa-ticket"></i> Phiếu đề:</strong> {{ dp.get('title') }}
+                                                </div>
+                                            {% endif %}
+                                            {% if s.answers.get('outline_text') %}
+                                                <div style="margin-bottom:8px; font-size:0.85em;">
+                                                    <strong><i class="fa fa-pencil-square-o"></i> Dàn ý (Outline) của HS:</strong>
+                                                    <div style="white-space:pre-wrap; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; padding:6px 8px; margin-top:3px; max-height:140px; overflow-y:auto;">{{ s.answers.get('outline_text') }}</div>
+                                                </div>
+                                            {% endif %}
+                                            <div style="margin-bottom:8px;">
+                                                <strong><i class="fa fa-volume-up"></i> Bài ghi âm ({{ s.answers.get('duration_sec', 0) }}s):</strong>
+                                                <audio controls controlsList="nodownload" preload="none" src="{{ url('lms:open_speaking_audio', share.access_code, s.id) }}" style="width:100%; height:34px; margin-top:4px;"></audio>
+                                            </div>
+                                        {% elif det.get('items') %}
                                             <strong>Chi tiết từng câu:</strong>
                                             <ul style="margin:4px 0 8px 16px; padding:0; font-size:0.85em;">
                                                 {% for it in det.get('items') %}

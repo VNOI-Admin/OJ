@@ -73,6 +73,14 @@
                 {% endif %}
             </div>
         {% endif %}
+        {% if pv['speaking_outline'] %}
+            <div class="lms-card lms-card-subtle" style="border-left:4px solid #0284c7; margin-bottom:12px;">
+                <div class="lms-muted" style="font-size:0.84em; font-weight:700; margin-bottom:4px;">
+                    <i class="fa fa-pencil-square-o"></i> Dàn ý (Outline) học sinh chuẩn bị trước khi nói:
+                </div>
+                <div style="white-space:pre-wrap; font-size:0.93em; line-height:1.5; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; padding:10px;">{{ pv['speaking_outline'] }}</div>
+            </div>
+        {% endif %}
         <div class="lms-custom-audio" oncontextmenu="return false;" style="padding:14px; border:1px solid var(--lms-border); border-radius:10px; background:var(--lms-surface);">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <strong><i class="fa fa-volume-up" style="color:#e11d48;"></i> Bản ghi âm bài nói của học sinh</strong>

@@ -8,7 +8,7 @@
         <a href="{{ url('lms:preview_course_item', item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank">
             <i class="fa fa-eye"></i> Xem như học sinh
         </a>
-        {% if item.resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment') %}
+        {% if item.resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment', 'english_speaking', 'english_listening') %}
             <form action="{{ url('lms:open_share_quick_create') }}" method="post" style="display:inline;">
                 {% csrf_token %}
                 <input type="hidden" name="course_item_id" value="{{ item.id }}">

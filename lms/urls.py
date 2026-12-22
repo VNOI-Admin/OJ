@@ -160,6 +160,12 @@ urlpatterns = [
     path('open/<str:code>/api/anti-cheat/', open_access.open_api_anti_cheat, name='open_api_anti_cheat'),
     path('open/<str:code>/api/expire/', open_access.open_api_expire, name='open_api_expire'),
     path('open/<str:code>/api/reading-ping/', open_access.open_api_reading_ping, name='open_api_reading_ping'),
+    path('open/<str:code>/api/speaking/draw/', open_access.open_api_speaking_draw, name='open_api_speaking_draw'),
+    path('open/<str:code>/api/speaking/upload/', open_access.open_api_speaking_upload, name='open_api_speaking_upload'),
+    path('open/<str:code>/api/speaking/submit/', open_access.open_api_speaking_submit, name='open_api_speaking_submit'),
+    path('open/<str:code>/speaking-audio/<int:sub_id>/', open_access.open_speaking_audio, name='open_speaking_audio'),
+    path('open/<str:code>/api/listening/play-tick/', open_access.open_api_listening_play_tick, name='open_api_listening_play_tick'),
+    path('open/<str:code>/listening-audio/<str:part_id>/', open_access.open_listening_audio, name='open_listening_audio'),
 
     path('open-manage/', open_access.open_manage_dashboard, name='open_manage_dashboard'),
     path('open-manage/export.xlsx', open_access.open_share_export_xlsx, name='open_manage_export_xlsx'),

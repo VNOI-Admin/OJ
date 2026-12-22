@@ -122,7 +122,13 @@ class LmsEnglishSkillsTestCase(TestCase):
         fake_webm = SimpleUploadedFile('rec.webm', b'\x1a\x45\xdf\xa3' + b'0' * 128, content_type='audio/webm;codecs=opus')
         r_up = c_stu.post(
             reverse('lms:api_speaking_upload', args=[att_id]),
-            {'audio': fake_webm, 'duration_sec': '72', 'dsp_gain': '2.5', 'dsp_noise_filter': '1'},
+            {
+                'audio': fake_webm,
+                'duration_sec': '72',
+                'dsp_gain': '2.5',
+                'dsp_noise_filter': '1',
+                'outline_text': '- Intro: Green living\n- Point 1: Recycle plastic bottles',
+            },
         )
         self.assertEqual(r_up.status_code, 200)
         up_data = r_up.json()
@@ -131,6 +137,7 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(att_mid.answers['audio_mime'], 'audio/webm')
         self.assertEqual(att_mid.answers['audio_dsp']['gain'], '2.5')
         self.assertTrue(att_mid.answers['audio_dsp']['noise_filter'])
+        self.assertIn('Recycle plastic bottles', att_mid.answers['outline_text'])
 
         # 3. Anti-download inline stream + Range 206 support
         audio_url = up_data['audio_url']
@@ -165,6 +172,7 @@ class LmsEnglishSkillsTestCase(TestCase):
         r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att_id]))
         self.assertEqual(r_split.status_code, 200)
         self.assertContains(r_split, d1['drawn_prompt']['title'])
+        self.assertContains(r_split, 'Recycle plastic bottles')
         self.assertContains(r_split, 'Bản ghi âm bài nói của học sinh')
 
     def test_english_listening_multipart_play_limits_no_leak_and_autograde(self):
@@ -286,3 +294,102 @@ class LmsEnglishSkillsTestCase(TestCase):
 
         ge = GradeEntry.objects.get(course_item=ci, profile=self.prof_s1)
         self.assertEqual(ge.normalized_score, Decimal('10.00'))
+
+    def test_open_access_qr_for_speaking_with_outline_and_multipart_listening(self):
+        from lms.models import OpenAccessShare, OpenSubmission
+
+        # 1. Create Speaking & Listening resources and enable QR Open Access for BOTH
+        res_spk = Resource.objects.create(title='QR Speaking Test', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res_spk,
+            {
+                'prep_seconds': 30, 'speak_seconds': 60, 'warn_seconds': 10,
+                'draw_mode': 'random', 'allow_playback': True, 'allow_early_start': True,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': 'Topic A: AI in Daily Life\nExplain benefits of AI.\n- Education\n- Healthcare',
+            },
+            user=self.teacher,
+        )
+        res_lst = Resource.objects.create(title='QR Listening Test', owner=self.prof_gv, subject=self.subj, handler_code='english_listening')
+        get_handler('english_listening').on_save(
+            res_lst,
+            {
+                'default_max_score': Decimal('10.00'), 'suggested_minutes': 15,
+                'default_max_plays': 1, 'default_allow_seek': False,
+                'show_transcript_after': True, 'show_answers_after': True,
+                'parts_json': json.dumps({
+                    'parts': [{
+                        'id': 'p1', 'title': 'Part 1', 'max_plays': 1, 'transcript': 'OPEN_SECRET_TRANSCRIPT',
+                        'questions': [{'id': 'q1', 'type': 'fill_blank', 'prompt': 'Room ___', 'accepted_answers': ['204'], 'points': 1}],
+                    }]
+                }),
+            },
+            uploaded_files={'part_audio_p1': SimpleUploadedFile('open_p1.mp3', b'ID3' + b'\x00' * 80, content_type='audio/mpeg')},
+            user=self.teacher,
+        )
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        self.assertEqual(c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res_spk.id}).status_code, 302)
+        self.assertEqual(c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res_lst.id}).status_code, 302)
+
+        share_spk = OpenAccessShare.objects.get(resource=res_spk)
+        share_lst = OpenAccessShare.objects.get(resource=res_lst)
+
+        # 2. Anonymous Guest completes QR Speaking (Check-in -> Draw -> Upload Audio + Outline -> Submit)
+        g_spk = Client()
+        r_ci = g_spk.post(reverse('lms:open_share_checkin', args=[share_spk.access_code]), {'full_name': 'Nguyễn Minh', 'class_name': '11A2'})
+        self.assertEqual(r_ci.status_code, 302)
+        r_pl = g_spk.get(reverse('lms:open_share_play', args=[share_spk.access_code]))
+        self.assertEqual(r_pl.status_code, 200)
+        self.assertContains(r_pl, 'spk-outline-input')
+
+        r_dr = g_spk.post(reverse('lms:open_api_speaking_draw', args=[share_spk.access_code]))
+        self.assertEqual(r_dr.status_code, 200)
+        self.assertEqual(r_dr.json()['drawn_prompt']['title'], 'Topic A: AI in Daily Life')
+
+        fake_au = SimpleUploadedFile('guest.webm', b'\x1a\x45\xdf\xa3' + b'1' * 96, content_type='audio/webm')
+        r_up = g_spk.post(reverse('lms:open_api_speaking_upload', args=[share_spk.access_code]), {
+            'audio': fake_au, 'duration_sec': '44', 'outline_text': 'Outline guest: AI helps students learn faster.',
+        })
+        self.assertEqual(r_up.status_code, 200)
+        au_url = r_up.json()['audio_url']
+
+        # Session owner & teacher can stream audio; stranger without cookie gets 403!
+        self.assertEqual(g_spk.get(au_url).status_code, 200)
+        self.assertEqual(c_gv.get(au_url).status_code, 200)
+        self.assertEqual(Client().get(au_url).status_code, 403)
+
+        r_sub = g_spk.post(
+            reverse('lms:open_api_speaking_submit', args=[share_spk.access_code]),
+            data=json.dumps({'outline_text': 'Outline guest: AI helps students learn faster.'}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_sub.status_code, 200)
+        sub_spk = OpenSubmission.objects.get(share=share_spk)
+        self.assertEqual(sub_spk.status, 'submitted')
+        self.assertTrue(sub_spk.needs_manual_grading)
+
+        # Teacher sees Outline + Audio Player in Open Access Gradebook
+        r_det = c_gv.get(reverse('lms:open_share_detail', args=[share_spk.id]))
+        self.assertContains(r_det, 'Outline guest: AI helps students learn faster.')
+        self.assertContains(r_det, au_url)
+
+        # 3. Anonymous Guest completes QR Listening (No transcript leak -> Play limit enforced -> Auto-graded 10/10)
+        g_lst = Client()
+        g_lst.post(reverse('lms:open_share_checkin', args=[share_lst.access_code]), {'full_name': 'Trần Lan', 'class_name': '11A2'})
+        r_lpl = g_lst.get(reverse('lms:open_share_play', args=[share_lst.access_code]))
+        self.assertEqual(r_lpl.status_code, 200)
+        self.assertNotContains(r_lpl, 'OPEN_SECRET_TRANSCRIPT')
+
+        tick_u = reverse('lms:open_api_listening_play_tick', args=[share_lst.access_code])
+        self.assertEqual(g_lst.post(tick_u, data=json.dumps({'part_id': 'p1'}), content_type='application/json').status_code, 200)
+        self.assertEqual(g_lst.post(tick_u, data=json.dumps({'part_id': 'p1'}), content_type='application/json').status_code, 400)
+
+        r_lsub = g_lst.post(
+            reverse('lms:open_api_submit', args=[share_lst.access_code]),
+            data=json.dumps({'responses': {'q1': '204'}}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_lsub.status_code, 200)
+        self.assertEqual(r_lsub.json()['score'], '10.00')

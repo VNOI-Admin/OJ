@@ -13,7 +13,7 @@
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            {% if resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment') %}
+            {% if resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment', 'english_speaking', 'english_listening') %}
                 <form action="{{ url('lms:open_share_quick_create') }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="resource_id" value="{{ resource.id }}">
