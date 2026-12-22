@@ -62,7 +62,7 @@ class LmsSecurityAuditTestCase(TestCase):
         cls.teacher_b.user_permissions.add(perm)
         cls.profile_b = Profile.objects.create(user=cls.teacher_b)
 
-        # Teacher C (only has DepartmentMembership, no is_staff and no create_course perm -> tests frontend lms_is_teacher)
+        # Non-teacher user accidentally linked to DepartmentMembership (must NOT escalate to teacher!)
         cls.teacher_c = User.objects.create_user('sec_gv_c', 'sec_c@csoj.test', 'pass12345')
         cls.profile_c = Profile.objects.create(user=cls.teacher_c)
 
@@ -83,7 +83,7 @@ class LmsSecurityAuditTestCase(TestCase):
 
         cls.dept_a = Department.objects.create(name='Tổ A', slug='sec-dept-a', organization=cls.org_a)
         DepartmentMembership.objects.create(department=cls.dept_a, profile=cls.profile_a, role='head')
-        DepartmentMembership.objects.create(department=cls.dept_a, profile=cls.profile_c, role='member')
+        DepartmentMembership.objects.create(department=cls.dept_a, profile=cls.profile_c, role='head')
 
         cls.lang_py, _ = Language.objects.get_or_create(
             key='PY3', defaults={'name': 'Python 3', 'short_name': 'Py3', 'common_name': 'Python'},
@@ -316,8 +316,9 @@ class LmsSecurityAuditTestCase(TestCase):
         )
 
     def test_frontend_rbac_hides_join_code_and_syncs_teacher_nav(self):
-        """Frontend hides classroom join_code from students and renders teacher subnav via canonical lms_is_teacher."""
+        """Frontend hides classroom join_code & teacher nav from students and blocks DeptMembership escalation."""
         cls_a, _ = self._make_class('Lớp UI RBAC', self.profile_a, students=[self.stu1_prof])
+        cls_b, _ = self._make_class('Lớp B có GV A làm HS', self.profile_b, students=[self.profile_a])
 
         c_stu = Client()
         c_stu.force_login(self.stu1)
@@ -325,6 +326,8 @@ class LmsSecurityAuditTestCase(TestCase):
         self.assertEqual(r_stu.status_code, 200)
         self.assertNotContains(r_stu, cls_a.join_code)
         self.assertNotContains(r_stu, 'Kho học liệu')
+        self.assertNotContains(r_stu, 'Danh mục LMS')
+        self.assertNotContains(r_stu, 'Nhập / Xuất')
 
         c_ta = Client()
         c_ta.force_login(self.teacher_a)
@@ -332,11 +335,53 @@ class LmsSecurityAuditTestCase(TestCase):
         self.assertEqual(r_ta.status_code, 200)
         self.assertContains(r_ta, cls_a.join_code)
         self.assertContains(r_ta, 'Kho học liệu')
+        self.assertContains(r_ta, 'Danh mục LMS')
 
-        # Teacher C (via DepartmentMembership only, no is_staff/create_course) DOES see teacher subnav
+        # In classroom_list, Teacher A sees Builder/Gradebook for cls_a, NOT for cls_b where Teacher A is a student
+        r_list = c_ta.get(reverse('lms:classroom_list'))
+        self.assertEqual(r_list.status_code, 200)
+        self.assertContains(r_list, reverse('lms:course_builder', args=[cls_a.course_id]))
+        self.assertNotContains(r_list, reverse('lms:course_builder', args=[cls_b.course_id]))
+        self.assertNotContains(r_list, reverse('lms:classroom_gradebook', args=[cls_b.code]))
+
+        # Non-teacher user linked to DepartmentMembership (even role='head') MUST NOT gain teacher access!
         c_tc = Client()
         c_tc.force_login(self.teacher_c)
         r_tc = c_tc.get(reverse('lms:dashboard'))
         self.assertEqual(r_tc.status_code, 200)
-        self.assertContains(r_tc, 'Kho học liệu')
-        self.assertContains(r_tc, 'Danh mục LMS')
+        self.assertNotContains(r_tc, 'Kho học liệu')
+        self.assertNotContains(r_tc, 'Danh mục LMS')
+        self.assertNotContains(r_tc, 'Nhập / Xuất')
+        self.assertEqual(c_tc.get(reverse('lms:library_list')).status_code, 403)
+        self.assertEqual(c_tc.get(reverse('lms:organization_hub')).status_code, 403)
+        self.assertEqual(c_tc.get(reverse('lms:department_edit', args=[self.dept_a.id])).status_code, 403)
+        self.assertEqual(c_tc.get(reverse('lms:data_exchange_hub')).status_code, 403)
+        self.assertEqual(c_tc.get(reverse('lms:open_manage_dashboard')).status_code, 403)
+
+        # Department add_member rejects student accounts, and teacher lookup excludes students
+        c_ta.post(reverse('lms:department_add_member', args=[self.dept_a.id]), {
+            'username': self.stu1.username, 'role': 'member',
+        })
+        self.assertFalse(DepartmentMembership.objects.filter(department=self.dept_a, profile=self.stu1_prof).exists())
+
+        r_lkp = c_ta.get(reverse('lms:lookup_users'), {'role': 'teacher', 'q': 'sec_'})
+        self.assertEqual(r_lkp.status_code, 200)
+        ids = [o['id'] for o in r_lkp.json()['options']]
+        self.assertIn(self.teacher_a.username, ids)
+        self.assertNotIn(self.stu1.username, ids)
+        self.assertNotIn(self.teacher_c.username, ids)
+
+        # Removed student cannot self-rejoin via join_code
+        ClassEnrollment.objects.filter(classroom=cls_a, profile=self.stu1_prof).update(status='removed')
+        c_stu.post(reverse('lms:classroom_join'), {'join_code': cls_a.join_code})
+        enr = ClassEnrollment.objects.get(classroom=cls_a, profile=self.stu1_prof)
+        self.assertEqual(enr.status, 'removed')
+
+        # Non-owner teacher POST to public Rubric returns 403
+        pub_rb = Rubric.objects.create(title='Pub Rubric', owner=self.profile_a, share_scope='public_teachers')
+        c_tb = Client()
+        c_tb.force_login(self.teacher_b)
+        self.assertEqual(
+            c_tb.post(reverse('lms:rubric_detail', args=[pub_rb.id]), {'action': 'edit_rubric', 'title': 'Hacked'}).status_code,
+            403,
+        )

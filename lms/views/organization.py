@@ -207,6 +207,12 @@ def department_add_member(request, dept_id):
     profile = Profile.objects.select_related('user').filter(user__username__iexact=username).first()
     if not profile:
         messages.error(request, f'Không tìm thấy tài khoản "{username}".')
+    elif not is_lms_teacher(profile.user):
+        messages.error(
+            request,
+            f'Tài khoản "{profile.user.username}" chưa có quyền Giáo viên LMS (nhóm Giáo viên / quyền create_course). '
+            'Không thể thêm tài khoản học sinh vào Tổ chuyên môn.',
+        )
     else:
         DepartmentMembership.objects.update_or_create(
             department=dept,

@@ -121,7 +121,7 @@
                           style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
                         {% csrf_token %}
                         <div style="flex:1; min-width:180px;">
-                            <select name="username" required data-lms-select="1" data-remote-url="/lms/api/lookup/users/" data-placeholder="Gõ username/tên GV để tìm...">
+                            <select name="username" required data-lms-select="1" data-remote-url="/lms/api/lookup/users/?role=teacher" data-placeholder="Gõ username/tên giáo viên để tìm...">
                                 <option value="">-- Tìm giáo viên --</option>
                             </select>
                         </div>

@@ -74,10 +74,13 @@ def classroom_list(request):
         )
     ).order_by('-id')
     pagination = paginate_queryset(request, qs, default_per_page=12)
+    classrooms_page = pagination['items']
+    for cls_obj in classrooms_page:
+        cls_obj.can_manage = is_class_staff(request.user, cls_obj)
     return render(request, 'lms/classroom_list.html', {
         'title': 'Danh sách lớp học',
         'nav_tab': ['lms'],
-        'classrooms': pagination['items'],
+        'classrooms': classrooms_page,
         'pagination': pagination,
         'is_teacher': teacher_mode,
         'show_archived': show_archived,
@@ -296,7 +299,9 @@ def classroom_roster(request, code):
             if res['not_found']:
                 msg += f' Không tìm thấy: {", ".join(res["not_found"][:10])}.'
             messages.success(request, msg)
-        elif action == 'sync_org' and teacher_view:
+        elif action == 'sync_org':
+            if not teacher_view:
+                raise PermissionDenied('Chỉ giáo viên chính mới được đồng bộ từ Tổ chức CSOJ.')
             org_id = request.POST.get('organization_id') or classroom.organization_id
             org = Organization.objects.filter(pk=org_id).first() if org_id else None
             if org:
@@ -306,10 +311,14 @@ def classroom_roster(request, code):
                 messages.success(request, f'Đồng bộ từ "{org.name}": thêm {res["added"]} học sinh (bỏ qua {res["skipped"]}).')
             else:
                 messages.error(request, 'Vui lòng chọn Tổ chức CSOJ để đồng bộ.')
-        elif action == 'regenerate_code' and teacher_view:
+        elif action == 'regenerate_code':
+            if not teacher_view:
+                raise PermissionDenied('Chỉ giáo viên chính mới được đổi mã tham gia lớp.')
             new_code = classroom.regenerate_join_code()
             messages.success(request, f'Đã đổi mã tham gia lớp thành: {new_code}')
-        elif action == 'toggle_join_code' and teacher_view:
+        elif action == 'toggle_join_code':
+            if not teacher_view:
+                raise PermissionDenied('Chỉ giáo viên chính mới được bật/tắt mã tham gia lớp.')
             classroom.join_code_enabled = not classroom.join_code_enabled
             classroom.save(update_fields=['join_code_enabled', 'updated_at'])
             messages.success(request, 'Đã cập nhật trạng thái mã tham gia lớp.')
@@ -318,7 +327,9 @@ def classroom_roster(request, code):
             enr.status = 'active'
             enr.save(update_fields=['status'])
             messages.success(request, f'Đã duyệt {enr.profile.user.username} vào lớp.')
-        elif action == 'remove_enrollment' and teacher_view:
+        elif action == 'remove_enrollment':
+            if not teacher_view:
+                raise PermissionDenied('Chỉ giáo viên chính mới được xóa thành viên khỏi lớp.')
             enr = get_object_or_404(ClassEnrollment, pk=request.POST.get('enrollment_id'), classroom=classroom)
             enr.status = 'removed'
             enr.save(update_fields=['status'])

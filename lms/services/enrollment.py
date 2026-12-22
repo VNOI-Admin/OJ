@@ -25,6 +25,8 @@ def join_classroom_by_code(profile, raw_code):
             return classroom, 'Bạn đã là thành viên của lớp học này.'
         if existing.status == 'pending':
             return classroom, 'Yêu cầu tham gia lớp của bạn đang chờ giáo viên duyệt.'
+        if existing.status == 'removed':
+            return None, 'Tài khoản của bạn đã bị xóa khỏi lớp học này. Vui lòng liên hệ giáo viên để được thêm lại.'
         existing.status = 'pending' if classroom.require_join_approval else 'active'
         existing.save(update_fields=['status'])
         msg = 'Đã gửi lại yêu cầu chờ duyệt.' if existing.status == 'pending' else 'Đã tham gia lại lớp học.'

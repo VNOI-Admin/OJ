@@ -11,7 +11,11 @@ def get_profile(user):
 
 
 def is_lms_teacher(user):
-    """Global teacher capability: can create courses, classrooms, and library resources."""
+    """Global teacher capability: strictly requires explicit teacher/staff/admin authority.
+
+    NOTE: DepartmentMembership alone does NOT grant teacher privileges, preventing privilege
+    escalation if a student account is accidentally linked to a department.
+    """
     if not user or not user.is_authenticated:
         return False
     if user.is_superuser or user.is_staff:
@@ -23,9 +27,6 @@ def is_lms_teacher(user):
         allowed_ranks = getattr(settings, 'LMS_TEACHER_DISPLAY_RANKS', ('teacher', 'staff', 'admin'))
         if profile.display_rank in allowed_ranks:
             return True
-        from lms.models import DepartmentMembership
-        if DepartmentMembership.objects.filter(profile=profile).exists():
-            return True
     return False
 
 
@@ -36,6 +37,8 @@ def is_lms_admin(user):
 
 
 def get_user_department_ids(user):
+    if not is_lms_teacher(user):
+        return set()
     profile = get_profile(user)
     if not profile:
         return set()
@@ -48,6 +51,8 @@ def get_user_department_ids(user):
 def is_department_head(user, department):
     if is_lms_admin(user):
         return True
+    if not is_lms_teacher(user):
+        return False
     profile = get_profile(user)
     if not profile:
         return False
@@ -128,8 +133,8 @@ def can_view_resource(user, resource):
 
 
 def can_edit_resource(user, resource):
-    """Only owner, superuser, or head of a shared department may edit / publish new version."""
-    if not user or not user.is_authenticated:
+    """Only teacher owner, superuser, or head of a shared department may edit / publish new version."""
+    if not is_lms_teacher(user):
         return False
     if user.is_superuser:
         return True
@@ -183,9 +188,11 @@ def visible_topics_queryset(user, subject=None):
 
 
 def can_manage_official_catalog(user):
-    """Admin or any Department Head can manage official School/Department topics & tags."""
+    """Admin or any teacher who is a Department Head can manage official School/Department topics & tags."""
     if is_lms_admin(user):
         return True
+    if not is_lms_teacher(user):
+        return False
     profile = get_profile(user)
     if not profile:
         return False
@@ -275,7 +282,7 @@ def check_course_item_entry(user, course_item):
 
 def can_edit_topic(user, topic):
     """Centralized Topic edit/delete check shared by backend views and frontend templates."""
-    if not user or not user.is_authenticated:
+    if not is_lms_teacher(user):
         return False
     if user.is_superuser or is_lms_admin(user):
         return True

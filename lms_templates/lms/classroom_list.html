@@ -51,7 +51,7 @@
                     </div>
                     <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;">
                         <a href="{{ url('lms:classroom_detail', cls.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở lớp</a>
-                        {% if is_teacher %}
+                        {% if cls.can_manage %}
                             <a href="{{ url('lms:course_builder', cls.course_id) }}" class="lms-btn lms-btn-sm">Soạn nội dung</a>
                             <a href="{{ url('lms:classroom_gradebook', cls.code) }}" class="lms-btn lms-btn-sm">Sổ điểm</a>
                         {% endif %}

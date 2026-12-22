@@ -119,6 +119,7 @@ def lookup_users(request):
 
     q = (request.GET.get('q') or '').strip()
     classroom_code = (request.GET.get('classroom_code') or '').strip()
+    role_filter = (request.GET.get('role') or '').strip().lower()
     qs = Profile.objects.select_related('user').all()
     if classroom_code:
         cls = Classroom.objects.filter(code=classroom_code).first()
@@ -133,10 +134,15 @@ def lookup_users(request):
             | Q(user__email__icontains=q)
         )
     options = []
-    for p in qs.order_by('user__username')[:40]:
+    scan_limit = 200 if role_filter == 'teacher' else 40
+    for p in qs.order_by('user__username')[:scan_limit]:
+        if role_filter == 'teacher' and not is_lms_teacher(p.user):
+            continue
         full = p.user.get_full_name()
         label = f'{p.user.username} — {full}' if full else p.user.username
         options.append({'id': p.user.username, 'profile_id': str(p.id), 'text': label})
+        if len(options) >= 40:
+            break
     return JsonResponse({'ok': True, 'options': options})
 
 

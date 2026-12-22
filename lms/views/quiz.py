@@ -257,6 +257,9 @@ def question_ai_import(request):
         else:
             share_scope = request.POST.get('share_scope', 'private')
             dept_ids = request.POST.getlist('shared_departments')
+            if dept_ids and not is_lms_admin(request.user):
+                allowed_depts = get_user_department_ids(request.user)
+                dept_ids = [d for d in dept_ids if str(d).isdigit() and int(d) in allowed_depts]
             create_quiz_title = (request.POST.get('create_quiz_title') or '').strip()
             res = commit_imported_questions(
                 chosen,

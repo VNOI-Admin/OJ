@@ -103,7 +103,9 @@ def rubric_detail(request, rubric_id):
     profile = get_profile(request.user)
     can_edit = request.user.is_superuser or rubric.owner_id == profile.id
 
-    if request.method == 'POST' and can_edit:
+    if request.method == 'POST':
+        if not can_edit:
+            raise PermissionDenied('Bạn không có quyền chỉnh sửa Rubric của giáo viên khác.')
         action = request.POST.get('action')
         if action == 'add_criterion':
             ctitle = (request.POST.get('title') or '').strip()
