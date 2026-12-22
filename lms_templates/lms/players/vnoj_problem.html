@@ -85,34 +85,4 @@
 
 {% block lms_js %}
     {% include "mathjax-load.html" %}
-    {% if problem and can_submit %}
-        <script src="{{ ace_url }}/ace.js"></script>
-        <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var textarea = document.getElementById('lms-source-textarea');
-            var editorDiv = document.getElementById('lms-ace-editor');
-            var langSel = document.getElementById('lms-alias-lang');
-            var form = document.getElementById('lms-alias-submit-form');
-            if (window.ace && textarea && editorDiv) {
-                editorDiv.style.display = 'block';
-                textarea.style.display = 'none';
-                var editor = ace.edit('lms-ace-editor');
-                editor.setTheme('ace/theme/chrome');
-                editor.setOptions({ fontSize: '14px', showPrintMargin: false });
-                function applyMode() {
-                    var opt = langSel && langSel.options[langSel.selectedIndex];
-                    var mode = (opt && opt.getAttribute('data-ace')) || 'plain_text';
-                    editor.session.setMode('ace/mode/' + mode);
-                }
-                applyMode();
-                if (langSel) langSel.addEventListener('change', applyMode);
-                if (form) {
-                    form.addEventListener('submit', function () {
-                        textarea.value = editor.getValue();
-                    });
-                }
-            }
-        });
-        </script>
-    {% endif %}
 {% endblock %}

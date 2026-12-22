@@ -14,6 +14,7 @@ from lms.forms.core import (
 
 from lms.forms.widgets import (
     LmsGroupedTopicChoiceField,
+    LmsMonacoEditorWidget,
     LmsSearchableSelect,
     LmsSearchableSelectMultiple,
 )
@@ -22,6 +23,7 @@ __all__ = [
     'LmsSearchableSelect',
     'LmsSearchableSelectMultiple',
     'LmsGroupedTopicChoiceField',
+    'LmsMonacoEditorWidget',
     'ClassroomCreateForm',
     'ClassroomEditForm',
     'CourseBlueprintForm',

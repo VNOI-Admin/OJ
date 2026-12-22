@@ -111,3 +111,47 @@ class LmsGroupedTopicChoiceField(forms.ModelChoiceField):
             ),
         )
         super().__init__(*args, **kwargs)
+
+
+class LmsMonacoEditorWidget(forms.Textarea):
+    """Plug-and-play Django Form Widget powered by local offline Monaco Editor IDE.
+
+    Usage in any Django Form:
+        code = forms.CharField(widget=LmsMonacoEditorWidget(language='python', height=460))
+    """
+
+    def __init__(
+        self,
+        attrs=None,
+        *,
+        language='plaintext',
+        height=420,
+        read_only=False,
+        show_lang_picker=False,
+        lang_select='',
+        storage_key='',
+        filename='',
+        minimap=False,
+        compact=False,
+    ):
+        merged = dict(attrs or {})
+        merged.setdefault('rows', 14)
+        merged['data-lms-monaco'] = '1'
+        merged['data-monaco-lang'] = language
+        merged['data-monaco-height'] = str(int(height))
+        if read_only:
+            merged['readonly'] = 'readonly'
+            merged['data-monaco-readonly'] = '1'
+        if show_lang_picker:
+            merged['data-monaco-lang-picker'] = '1'
+        if lang_select:
+            merged['data-monaco-lang-select'] = lang_select
+        if storage_key:
+            merged['data-monaco-storage-key'] = storage_key
+        if filename:
+            merged['data-monaco-filename'] = filename
+        if minimap:
+            merged['data-monaco-minimap'] = '1'
+        if compact:
+            merged['data-monaco-compact'] = '1'
+        super().__init__(attrs=merged)

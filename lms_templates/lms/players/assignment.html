@@ -117,9 +117,39 @@
                 {% csrf_token %}
                 {% if item_config.allow_text_answer is not defined or item_config.allow_text_answer %}
                     <p>
-                        <label>Nội dung bài làm / Mã nguồn:</label>
-                        <textarea name="text_answer" rows="6" placeholder="Nhập câu trả lời hoặc dán mã nguồn..."></textarea>
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                            <label for="lms-asg-text-answer" style="margin:0;">Nội dung bài làm / Mã nguồn:</label>
+                            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" id="lms-asg-toggle-monaco"
+                                    onclick="lmsToggleAssignmentMonaco(this)">
+                                <i class="fa fa-code"></i> Mở trình soạn code (Monaco IDE)
+                            </button>
+                        </div>
+                        <textarea id="lms-asg-text-answer" name="text_answer" rows="6" placeholder="Nhập câu trả lời hoặc dán mã nguồn..."></textarea>
                     </p>
+                    <script>
+                    window.lmsToggleAssignmentMonaco = function (btn) {
+                        var ta = document.getElementById('lms-asg-text-answer');
+                        if (!ta || !window.LmsMonaco) return;
+                        var cur = window.LmsMonaco.get(ta);
+                        if (cur) {
+                            cur.dispose();
+                            btn.innerHTML = '<i class="fa fa-code"></i> Mở trình soạn code (Monaco IDE)';
+                            btn.classList.remove('lms-btn-primary');
+                            btn.classList.add('lms-btn-outline-primary');
+                        } else {
+                            window.LmsMonaco.mount(ta, {
+                                language: 'python',
+                                height: 420,
+                                readOnly: false,
+                                showLangPicker: true,
+                                storageKey: 'asg_{{ course_item.id|default(0) }}'
+                            });
+                            btn.innerHTML = '<i class="fa fa-align-left"></i> Quay lại ô văn bản thường';
+                            btn.classList.remove('lms-btn-outline-primary');
+                            btn.classList.add('lms-btn-primary');
+                        }
+                    };
+                    </script>
                 {% endif %}
                 {% if item_config.allow_link_url is not defined or item_config.allow_link_url %}
                     <p>

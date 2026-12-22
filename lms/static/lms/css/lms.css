@@ -2007,3 +2007,193 @@ body[data-theme="dark"] .lms-lst-audio-bar {
     border-color: var(--lms-primary);
     background: var(--lms-surface);
 }
+
+
+/* ==========================================================================
+ * UNIVERSAL MONACO EDITOR IDE SHELL (Light/Dark + Toolbar + Drag Resizer)
+ * ========================================================================== */
+.lms-monaco-shell {
+    border: 1px solid var(--lms-border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--lms-bg);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    margin-bottom: 6px;
+}
+.lms-monaco-shell.is-fullscreen {
+    position: fixed !important;
+    inset: 12px !important;
+    z-index: 9800 !important;
+    margin: 0 !important;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.45);
+    display: flex;
+    flex-direction: column;
+}
+.lms-monaco-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 10px;
+    background: var(--lms-surface);
+    border-bottom: 1px solid var(--lms-border);
+}
+.lms-monaco-tb-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.lms-monaco-select {
+    width: auto !important;
+    min-width: 120px;
+    min-height: 29px !important;
+    padding: 3px 8px !important;
+    font-size: 0.84em !important;
+    border: 1px solid var(--lms-border) !important;
+    border-radius: 6px !important;
+    background: var(--lms-bg) !important;
+    color: var(--lms-text) !important;
+    cursor: pointer;
+}
+.lms-monaco-lang-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.8em;
+    font-weight: 700;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+body[data-theme="dark"] .lms-monaco-lang-pill {
+    background: rgba(37, 99, 235, 0.22);
+    color: #93c5fd;
+    border-color: rgba(147, 197, 253, 0.35);
+}
+.lms-monaco-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--lms-border);
+    border-radius: 6px;
+    background: var(--lms-bg);
+    overflow: hidden;
+}
+.lms-monaco-stepper .lms-monaco-icon-btn {
+    border: none !important;
+    border-radius: 0 !important;
+    min-width: 26px;
+    height: 27px;
+}
+.lms-monaco-font-lbl {
+    font-size: 0.8em;
+    font-weight: 700;
+    padding: 0 7px;
+    min-width: 34px;
+    text-align: center;
+    color: var(--lms-text);
+    border-left: 1px solid var(--lms-border);
+    border-right: 1px solid var(--lms-border);
+    line-height: 27px;
+}
+.lms-monaco-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 29px;
+    height: 29px;
+    padding: 0 7px;
+    border: 1px solid var(--lms-border);
+    border-radius: 6px;
+    background: var(--lms-bg);
+    color: var(--lms-text);
+    font-size: 0.84em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.lms-monaco-icon-btn:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+}
+body[data-theme="dark"] .lms-monaco-icon-btn:hover {
+    background: #334155;
+    border-color: #64748b;
+}
+.lms-monaco-icon-btn.active {
+    background: var(--lms-primary);
+    border-color: var(--lms-primary);
+    color: #ffffff;
+}
+.lms-monaco-status {
+    font-size: 0.8em;
+    color: #059669;
+    font-weight: 600;
+}
+.lms-monaco-stage {
+    width: 100%;
+    position: relative;
+    min-height: 180px;
+}
+.lms-monaco-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 100%;
+    min-height: 180px;
+    color: var(--lms-muted);
+    font-size: 0.92em;
+}
+.lms-monaco-resizer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 5px 10px;
+    background: var(--lms-surface);
+    border-top: 1px solid var(--lms-border);
+    font-size: 0.8em;
+}
+.lms-monaco-drag-grip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--lms-muted);
+    font-weight: 600;
+    cursor: ns-resize;
+    user-select: none;
+    padding: 2px 6px;
+}
+.lms-monaco-drag-grip:hover {
+    color: var(--lms-primary);
+}
+.lms-monaco-height-presets {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.lms-monaco-height-presets button {
+    padding: 2px 8px;
+    border: 1px solid var(--lms-border);
+    border-radius: 5px;
+    background: var(--lms-bg);
+    color: var(--lms-text);
+    font-size: 0.92em;
+    font-weight: 600;
+    cursor: pointer;
+}
+.lms-monaco-height-presets button:hover {
+    border-color: var(--lms-primary);
+    color: var(--lms-primary);
+}
+.lms-monaco-height-presets button.active {
+    background: var(--lms-primary);
+    border-color: var(--lms-primary);
+    color: #ffffff;
+}

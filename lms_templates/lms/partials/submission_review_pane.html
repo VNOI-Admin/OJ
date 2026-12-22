@@ -298,7 +298,12 @@
                     {% for cf in pv['code_files'] %}
                         <div class="js-rv-code-panel-{{ pv['attempt_id'] }}" data-idx="{{ loop.index0 }}" {% if not loop.first %}style="display:none;"{% endif %}>
                             {% if cf['truncated'] %}<div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;">(Tệp dài, đang hiển thị 200KB đầu tiên)</div>{% endif %}
-                            <pre class="lms-review-code-box"><code>{{ cf['content'] }}</code></pre>
+                            <pre class="lms-review-code-box"
+                                 data-lms-monaco="1"
+                                 data-monaco-readonly="1"
+                                 data-monaco-lang="{{ cf['path'] }}"
+                                 data-monaco-filename="{{ cf['path'] }}"
+                                 data-monaco-height="460"><code>{{ cf['content'] }}</code></pre>
                         </div>
                     {% endfor %}
                 {% endif %}
@@ -331,7 +336,12 @@
         {% for cf in pv['code_files'] %}
             <div class="js-rv-code-panel-{{ pv['attempt_id'] }}" data-idx="{{ loop.index0 }}" {% if not loop.first %}style="display:none;"{% endif %}>
                 {% if cf['truncated'] %}<div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;">(Tệp dài, đang hiển thị 200KB đầu tiên)</div>{% endif %}
-                <pre class="lms-review-code-box"><code>{{ cf['content'] }}</code></pre>
+                <pre class="lms-review-code-box"
+                     data-lms-monaco="1"
+                     data-monaco-readonly="1"
+                     data-monaco-lang="{{ cf['path'] }}"
+                     data-monaco-filename="{{ cf['path'] }}"
+                     data-monaco-height="480"><code>{{ cf['content'] }}</code></pre>
             </div>
         {% endfor %}
 
@@ -397,6 +407,7 @@ if (!window.lmsSwitchHtmlReviewMode) {
             webPane.style.display = 'block';
             codePane.style.display = 'block';
         }
+        if (window.LmsMonaco) setTimeout(function () { window.LmsMonaco.layoutAll(); }, 30);
     };
     window.lmsSelectReviewCodeFile = function (aid, idx, btn) {
         document.querySelectorAll('.js-rv-file-tab-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
@@ -404,6 +415,7 @@ if (!window.lmsSwitchHtmlReviewMode) {
         document.querySelectorAll('.js-rv-code-panel-' + aid).forEach(function (p) {
             p.style.display = (String(p.getAttribute('data-idx')) === String(idx)) ? 'block' : 'none';
         });
+        if (window.LmsMonaco) setTimeout(function () { window.LmsMonaco.layoutAll(); }, 30);
     };
     window.lmsCopyReviewCode = function (aid) {
         var panels = document.querySelectorAll('.js-rv-code-panel-' + aid);

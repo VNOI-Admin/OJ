@@ -960,3 +960,52 @@ class LmsEnglishSkillsTestCase(TestCase):
         r_rcpt_pub = g.get(rcpt_url)
         self.assertContains(r_rcpt_pub, '9.25')
         self.assertContains(r_rcpt_pub, 'QR_SECRET_SUMMARY_925')
+
+    def test_reusable_monaco_ide_widget_and_code_views_integration(self):
+        from lms.forms.widgets import LmsMonacoEditorWidget
+
+        # 1. Reusable Django Form widget emits clean declarative data-lms-monaco attributes
+        w = LmsMonacoEditorWidget(language='python', height=500, show_lang_picker=True, storage_key='demo_py')
+        rendered = w.render('code', 'print("hello")')
+        self.assertIn('data-lms-monaco="1"', rendered)
+        self.assertIn('data-monaco-lang="python"', rendered)
+        self.assertIn('data-monaco-height="500"', rendered)
+        self.assertIn('data-monaco-lang-picker="1"', rendered)
+        self.assertIn('data-monaco-storage-key="demo_py"', rendered)
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 2. HTML+JS AI Resource edit renders Monaco IDE widget + global lazy loader in base_lms.html
+        res_html = Resource.objects.create(title='Monaco HTML Test', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            res_html,
+            {
+                'package_file': SimpleUploadedFile('index.html', b'<html><body>Hi</body></html>', content_type='text/html'),
+                'suggested_minutes': 15, 'default_max_score': Decimal('10.00'),
+            },
+            user=self.teacher,
+        )
+        r_edit_html = c_gv.get(reverse('lms:library_edit', args=[res_html.id]))
+        self.assertEqual(r_edit_html.status_code, 200)
+        self.assertContains(r_edit_html, 'lms_monaco.js')
+        self.assertContains(r_edit_html, 'LMS_MONACO_VS_URL')
+        self.assertContains(r_edit_html, 'data-lms-monaco="1"')
+        self.assertContains(r_edit_html, 'data-monaco-lang="html"')
+
+        # 3. Assignment player has 1-click Monaco IDE toggle & Split-Screen Review uses read-only Monaco viewer
+        res_asg = Resource.objects.create(title='Monaco Code Asg', owner=self.prof_gv, subject=self.subj, handler_code='assignment')
+        get_handler('assignment').on_save(res_asg, {'prompt_body': 'Write Python.', 'allow_text_answer': True, 'allow_file_upload': True}, user=self.teacher)
+        ci_asg = CourseItem.objects.create(module=self.mod, resource=res_asg, pinned_version=res_asg.current_version)
+        r_asg = c_stu.get(reverse('lms:course_item_play', args=[ci_asg.id]))
+        self.assertContains(r_asg, 'lmsToggleAssignmentMonaco')
+
+        py_file = SimpleUploadedFile('sol.py', b'def solve():\n    return 42\n', content_type='text/x-python')
+        c_stu.post(reverse('lms:assignment_submit', args=[ci_asg.id]), {'attachment': py_file})
+        att = Attempt.objects.filter(course_item=ci_asg, profile=self.prof_s1).first()
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertContains(r_split, 'data-lms-monaco="1"')
+        self.assertContains(r_split, 'data-monaco-readonly="1"')
+        self.assertContains(r_split, 'data-monaco-lang="sol.py"')

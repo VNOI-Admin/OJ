@@ -7,6 +7,7 @@ import shutil
 from django import forms
 from django.shortcuts import render
 
+from lms.forms.widgets import LmsMonacoEditorWidget
 from lms.models import ResourceTag
 from lms.permissions import get_profile, is_class_staff
 from lms.resources.base import BaseResourceHandler
@@ -28,11 +29,14 @@ class HtmlAiResourceForm(forms.Form):
     )
     html_source = forms.CharField(
         required=False,
-        widget=forms.Textarea(attrs={
-            'rows': 14,
-            'style': 'font-family:monospace; font-size:12.5px;',
-            'placeholder': 'Mã nguồn HTML+JS của bài học (chỉ cần chỉnh khi muốn sửa trực tiếp mà không upload tệp mới)...',
-        }),
+        widget=LmsMonacoEditorWidget(
+            language='html',
+            height=460,
+            filename='index.html',
+            attrs={
+                'placeholder': 'Mã nguồn HTML+JS của bài học (chỉ cần chỉnh khi muốn sửa trực tiếp mà không upload tệp mới)...',
+            },
+        ),
         label='Sửa trực tiếp mã nguồn HTML+JS (tùy chọn — bỏ qua nếu upload tệp mới bên dưới)',
     )
     suggested_minutes = forms.IntegerField(

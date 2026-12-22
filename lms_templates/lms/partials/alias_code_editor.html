@@ -61,7 +61,7 @@
                     <label for="lms-alias-lang" style="margin:0; font-weight:600;">Ngôn ngữ lập trình:</label>
                     <select id="lms-alias-lang" name="language" style="min-width:240px;">
                         {% for lang in languages %}
-                            <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}"
+                            <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}" data-monaco="{{ lang.ace or lang.key }}"
                                     {% if lang.key == default_lang_key %}selected{% endif %}>
                                 {{ lang.name }}
                             </option>
@@ -69,10 +69,18 @@
                     </select>
                 </div>
 
-                <div id="lms-ace-editor" style="width:100%; height:360px; border:1px solid var(--lms-border); border-radius:6px; display:none;"></div>
-                <textarea id="lms-source-textarea" name="source" rows="14"
-                          placeholder="Dán hoặc nhập mã nguồn tại đây..."
-                          style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid var(--lms-border); border-radius:6px;"></textarea>
+                {% with
+                    monaco_id="lms-source-textarea",
+                    monaco_name="source",
+                    monaco_lang=default_lang_key|default('cpp'),
+                    monaco_height=480,
+                    monaco_lang_select="#lms-alias-lang",
+                    monaco_storage_key=("alias_" ~ (alias.alias_slug or "preview") ~ "_" ~ problem.code),
+                    monaco_filename=(problem.code ~ ".cpp"),
+                    monaco_placeholder="Dán hoặc nhập mã nguồn tại đây..."
+                %}
+                    {% include "lms/partials/monaco_editor.html" %}
+                {% endwith %}
 
                 <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span class="lms-muted" style="font-size:0.88em;">
