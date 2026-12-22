@@ -1,0 +1,229 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:10px;">
+        <div>
+            <h3 style="margin:0;"><i class="fa fa-qrcode" style="color:#2563eb;"></i> Học liệu mở (QR / Link / Mã) &amp; Quản lý điểm</h3>
+            <div class="lms-muted">Bật chế độ mở cho bất kỳ học liệu HTML+JS, Đề kiểm tra CT 2018, PDF/Word/PPTX hay Liên kết nhúng — học sinh quét QR hoặc nhập mã là vào học ngay.</div>
+        </div>
+        <a href="{{ url('lms:open_code_portal') }}" class="lms-btn lms-btn-sm" target="_blank">
+            <i class="fa fa-external-link"></i> Mở cổng nhập mã (/lms/go/)
+        </a>
+    </div>
+
+    {# Quick-Create 1-Click Open Share Bar #}
+    <form action="{{ url('lms:open_share_quick_create') }}" method="post" class="lms-form"
+          style="padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:16px;">
+        {% csrf_token %}
+        <div style="font-weight:700; margin-bottom:8px; color:#1e3a8a;"><i class="fa fa-plus-circle"></i> Tạo nhanh phiên Học liệu mở + Mã QR mới</div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+            <div>
+                <label>Chọn Học liệu trong Kho:</label>
+                <select name="resource_id" data-lms-select="1" data-placeholder="-- Tìm học liệu HTML/PDF/Embed/Quiz... --">
+                    <option value="">-- Chọn học liệu --</option>
+                    {% for r in avail_resources %}
+                        <option value="{{ r.id }}">[{{ r.handler_code }}] {{ r.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label>Hoặc chọn Đề kiểm tra (Quiz):</label>
+                <select name="quiz_id" data-lms-select="1" data-placeholder="-- Tìm đề kiểm tra CT 2018... --">
+                    <option value="">-- Chọn đề Quiz --</option>
+                    {% for qz in avail_quizzes %}
+                        <option value="{{ qz.id }}">{{ qz.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label>Tên phiên (tùy chọn):</label>
+                <input type="text" name="title" placeholder="VD: Tiết 1 - Khối 10 - Tuần 12">
+            </div>
+            <div>
+                <label>Danh sách lớp gợi ý (để HS chọn nhanh):</label>
+                <input type="text" name="suggested_classes" placeholder="VD: 10A1, 10A2, 10A3">
+            </div>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="margin:0;"><input type="checkbox" name="require_login" value="1"> Bắt buộc đăng nhập CSOJ</label>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-qrcode"></i> Tạo mã &amp; Quản lý</button>
+            <button type="submit" name="open_projector" value="1" class="lms-btn lms-btn-success"><i class="fa fa-television"></i> Tạo &amp; Chiếu QR ngay</button>
+        </div>
+    </form>
+
+    {# List of Teacher's Open Shares #}
+    <h4>Các phiên Học liệu mở của bạn ({{ shares|length }})</h4>
+    {% if shares %}
+        <div style="overflow-x:auto;">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th>Mã</th>
+                        <th>Tên phiên / Học liệu</th>
+                        <th>Loại</th>
+                        <th>Trạng thái</th>
+                        <th>Đang làm / Đã nộp</th>
+                        <th>Thao tác nhanh</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sh in shares %}
+                        <tr>
+                            <td><strong style="font-size:1.05em; letter-spacing:1px;"><code>{{ sh.access_code }}</code></strong></td>
+                            <td>
+                                <a href="{{ url('lms:open_share_detail', sh.id) }}"><strong>{{ sh.display_title }}</strong></a>
+                                {% if sh.require_login %}<span class="lms-badge lms-badge-warning">Cần đăng nhập</span>{% endif %}
+                                {% if sh.passcode %}<span class="lms-badge">Có mật khẩu</span>{% endif %}
+                                <div class="lms-muted" style="font-size:0.84em;">Tạo lúc {{ sh.created_at.strftime('%d/%m/%Y %H:%M') }}</div>
+                            </td>
+                            <td><span class="lms-badge">{{ sh.effective_handler_code }}</span></td>
+                            <td>
+                                {% if sh.is_active %}
+                                    <span class="lms-badge lms-badge-success">Đang mở</span>
+                                {% else %}
+                                    <span class="lms-badge lms-badge-danger">Tạm đóng</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="lms-badge lms-badge-primary">{{ sh.active_now }} đang làm</span>
+                                <span class="lms-badge lms-badge-success">{{ sh.done_subs }} đã nộp</span>
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <a href="{{ url('lms:open_share_projector', sh.id) }}" class="lms-btn lms-btn-sm lms-btn-success" target="_blank" title="Chiếu QR lên bảng">
+                                    <i class="fa fa-television"></i> Chiếu QR
+                                </a>
+                                <a href="{{ url('lms:open_share_detail', sh.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                    <i class="fa fa-table"></i> Điểm &amp; Cài đặt
+                                </a>
+                                <form action="{{ url('lms:open_share_toggle', sh.id) }}" method="post" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.path }}">
+                                    <button type="submit" class="lms-btn lms-btn-sm">{% if sh.is_active %}Đóng{% else %}Mở{% endif %}</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="lms-muted">Bạn chưa tạo phiên Học liệu mở nào. Chọn học liệu ở trên hoặc bấm nút <strong>Bật Học liệu mở</strong> trong Kho học liệu / Đề kiểm tra.</p>
+    {% endif %}
+</div>
+
+{# Global Cross-Share Filterable Gradebook #}
+<div class="lms-card">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
+        <h3 style="margin:0;"><i class="fa fa-table"></i> Tổng hợp điểm Học liệu mở (Lọc đa chiều)</h3>
+        <a href="{{ url('lms:open_manage_export_xlsx') }}?{{ request.GET.urlencode() }}" class="lms-btn lms-btn-sm lms-btn-success">
+            <i class="fa fa-file-excel-o"></i> Xuất Excel (.xlsx) theo bộ lọc
+        </a>
+    </div>
+
+    <form method="get" class="lms-form" style="padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:14px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(165px, 1fr)); gap:8px;">
+            <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên, lớp, SBD, trường...">
+            <select name="share_id">
+                <option value="">-- Tất cả học liệu mở --</option>
+                {% for sh in shares %}
+                    <option value="{{ sh.id }}" {% if filters['share_id'] == sh.id|string %}selected{% endif %}>[{{ sh.access_code }}] {{ sh.display_title[:32] }}</option>
+                {% endfor %}
+            </select>
+            <select name="class_name">
+                <option value="">-- Tất cả lớp --</option>
+                {% for c in distinct_classes %}
+                    <option value="{{ c }}" {% if filters['class_name'] == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+            <select name="cohort">
+                <option value="">-- Tất cả đối tượng --</option>
+                {% for ch in distinct_cohorts %}
+                    <option value="{{ ch }}" {% if filters['cohort'] == ch %}selected{% endif %}>{{ ch }}</option>
+                {% endfor %}
+            </select>
+            <select name="date_preset">
+                <option value="">-- Mọi thời gian --</option>
+                <option value="today" {% if filters['date_preset'] == 'today' %}selected{% endif %}>Hôm nay</option>
+                <option value="7d" {% if filters['date_preset'] == '7d' %}selected{% endif %}>7 ngày qua</option>
+                <option value="30d" {% if filters['date_preset'] == '30d' %}selected{% endif %}>30 ngày qua</option>
+            </select>
+            <input type="date" name="date_from" value="{{ filters['date_from'] }}" title="Từ ngày">
+            <input type="date" name="date_to" value="{{ filters['date_to'] }}" title="Đến ngày">
+            <select name="account_type">
+                <option value="">-- Khách &amp; CSOJ --</option>
+                <option value="guest" {% if filters['account_type'] == 'guest' %}selected{% endif %}>Chỉ Khách</option>
+                <option value="csoj" {% if filters['account_type'] == 'csoj' %}selected{% endif %}>Chỉ TK CSOJ</option>
+            </select>
+            <select name="score_band">
+                <option value="">-- Mọi mức điểm --</option>
+                <option value="gte8" {% if filters['score_band'] == 'gte8' %}selected{% endif %}>Giỏi (≥ 8đ)</option>
+                <option value="5to8" {% if filters['score_band'] == '5to8' %}selected{% endif %}>Trung bình - Khá (5 - 8đ)</option>
+                <option value="lt5" {% if filters['score_band'] == 'lt5' %}selected{% endif %}>Dưới 5đ</option>
+            </select>
+            <select name="dedup">
+                <option value="all" {% if filters['dedup'] == 'all' %}selected{% endif %}>Hiện tất cả lượt làm</option>
+                <option value="highest" {% if filters['dedup'] == 'highest' %}selected{% endif %}>Gom theo HS: Điểm cao nhất</option>
+                <option value="latest" {% if filters['dedup'] == 'latest' %}selected{% endif %}>Gom theo HS: Lần nộp cuối</option>
+            </select>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="margin:0;"><input type="checkbox" name="cheat_only" value="1" {% if filters['cheat_only'] == '1' %}checked{% endif %}> Chỉ hiện lượt có vi phạm giám sát</label>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc dữ liệu</button>
+            <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+        </div>
+    </form>
+
+    {# Summary KPI Chips #}
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+        <span class="lms-badge lms-badge-primary">Tổng lượt: <strong>{{ stats['total_attempts'] }}</strong></span>
+        <span class="lms-badge">HS duy nhất: <strong>{{ stats['unique_students'] }}</strong></span>
+        <span class="lms-badge lms-badge-success">Điểm TB: <strong>{{ stats['avg_score'] if stats['avg_score'] is not none else '—' }}</strong></span>
+        <span class="lms-badge">Cao nhất: <strong>{{ stats['max_score'] if stats['max_score'] is not none else '—' }}</strong></span>
+        <span class="lms-badge lms-badge-danger">Cảnh báo vi phạm: <strong>{{ stats['cheated'] }}</strong></span>
+    </div>
+
+    {% if submissions %}
+        <div style="overflow-x:auto;">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th>Học liệu</th>
+                        <th>Học sinh</th>
+                        <th>Lớp / Đối tượng</th>
+                        <th>Trạng thái</th>
+                        <th>Điểm</th>
+                        <th>Thời gian</th>
+                        <th>Vi phạm</th>
+                        <th>Nộp lúc</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in submissions %}
+                        <tr>
+                            <td><a href="{{ url('lms:open_share_detail', s.share_id) }}"><code>{{ s.share.access_code }}</code></a></td>
+                            <td>
+                                <strong>{{ s.full_name }}</strong>
+                                {% if s.profile_id %}<span class="lms-badge lms-badge-primary">{{ s.profile.user.username }}</span>{% endif %}
+                                {% if s.student_code %}<div class="lms-muted">SBD: {{ s.student_code }}</div>{% endif %}
+                            </td>
+                            <td>
+                                <strong>{{ s.class_name or '—' }}</strong>
+                                {% if s.cohort_label %}<span class="lms-badge">{{ s.cohort_label }}</span>{% endif %}
+                                {% if s.school_name %}<div class="lms-muted">{{ s.school_name }}</div>{% endif %}
+                            </td>
+                            <td><span class="lms-badge {% if s.status == 'locked' %}lms-badge-danger{% elif s.status == 'graded' %}lms-badge-success{% endif %}">{{ s.get_status_display() }}</span></td>
+                            <td>{% if s.score is not none %}<strong>{{ s.score }} / {{ s.max_score }}</strong>{% else %}—{% endif %}</td>
+                            <td>{{ s.elapsed_seconds }}s <span class="lms-muted">({{ s.get_device_type_display() }})</span></td>
+                            <td>{% if s.violation_count %}<span class="lms-badge lms-badge-danger">{{ s.violation_count }}</span>{% else %}0{% endif %}</td>
+                            <td>{{ s.submitted_at.strftime('%d/%m %H:%M') if s.submitted_at else s.started_at.strftime('%d/%m %H:%M') }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="lms-muted">Chưa có bài làm nào khớp bộ lọc.</p>
+    {% endif %}
+</div>
+{% endblock %}

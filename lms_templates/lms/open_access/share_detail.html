@@ -1,0 +1,309 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:10px;">
+        <div>
+            <h3 style="margin:0;">
+                <i class="fa fa-qrcode" style="color:#2563eb;"></i>
+                Phiên mở <code>{{ share.access_code }}</code> — {{ share.display_title }}
+            </h3>
+            <div class="lms-muted">
+                Loại: <strong>{{ share.effective_handler_code }}</strong> ·
+                Trạng thái:
+                {% if share.is_active %}<span class="lms-badge lms-badge-success">Đang mở</span>{% else %}<span class="lms-badge lms-badge-danger">Tạm đóng</span>{% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:open_share_projector', share.id) }}" class="lms-btn lms-btn-success" target="_blank">
+                <i class="fa fa-television"></i> Chiếu QR toàn màn hình
+            </a>
+            <a href="{{ url('lms:open_share_qr_png', share.id) }}" class="lms-btn lms-btn-primary">
+                <i class="fa fa-download"></i> Tải ảnh QR (.png)
+            </a>
+            <form action="{{ url('lms:open_share_toggle', share.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="lms-btn {% if share.is_active %}lms-btn-warning{% else %}lms-btn-success{% endif %}">
+                    {% if share.is_active %}Tạm đóng{% else %}Mở lại{% endif %}
+                </button>
+            </form>
+            <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-btn">Quay lại danh sách</a>
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:200px 1fr; gap:18px; align-items:start;">
+        <div style="text-align:center; padding:12px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;">
+            <div style="width:168px; height:168px; margin:0 auto;">{{ qr_svg|safe }}</div>
+            <div style="font-size:1.3em; font-weight:800; letter-spacing:3px; color:#1d4ed8; margin-top:6px;">{{ share.access_code }}</div>
+            <form action="{{ url('lms:open_share_regen_code', share.id) }}" method="post" style="margin-top:8px;"
+                  onsubmit="return confirm('Đổi sang mã truy cập mới? Mã và QR cũ sẽ không còn sử dụng được.');">
+                {% csrf_token %}
+                <button type="submit" class="lms-btn lms-btn-sm"><i class="fa fa-refresh"></i> Đổi mã mới</button>
+            </form>
+        </div>
+
+        <div>
+            <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span>Link trực tiếp: <a href="{{ public_url }}" target="_blank"><code>{{ public_url }}</code></a></span>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                        onclick="navigator.clipboard && navigator.clipboard.writeText('{{ public_url }}'); this.textContent='Đã sao chép!';">
+                    <i class="fa fa-copy"></i> Sao chép link
+                </button>
+            </div>
+
+            <details style="border:1px solid var(--lms-border); border-radius:8px; padding:10px 14px; background:var(--lms-surface);">
+                <summary style="cursor:pointer; font-weight:700; color:#1e3a8a;">
+                    <i class="fa fa-sliders"></i> Cài đặt chi tiết phiên mở (thời gian, danh sách lớp gợi ý, trường thông tin HS, chống gian lận)
+                </summary>
+                <form method="post" class="lms-form" style="margin-top:12px;">
+                    {% csrf_token %}
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+                        <div><label>Tên phiên mở:</label><input type="text" name="title" value="{{ share.title }}" placeholder="{{ share.display_title }}"></div>
+                        <div><label>Mật khẩu phòng (để trống = không đặt):</label><input type="text" name="passcode" value="{{ share.passcode }}"></div>
+                        <div><label>Mở từ lúc:</label><input type="datetime-local" name="open_at" value="{{ share.open_at.strftime('%Y-%m-%dT%H:%M') if share.open_at else '' }}"></div>
+                        <div><label>Đóng lúc:</label><input type="datetime-local" name="close_at" value="{{ share.close_at.strftime('%Y-%m-%dT%H:%M') if share.close_at else '' }}"></div>
+                        <div><label>Thang điểm tối đa:</label><input type="number" step="0.5" name="max_score" value="{{ share.max_score }}"></div>
+                        <div><label>Thời gian làm bài (phút, 0 = KGH):</label><input type="number" min="0" name="time_limit_minutes" value="{{ share.time_limit_minutes }}"></div>
+                        <div><label>Số lần làm tối đa (0 = KGH):</label><input type="number" min="0" name="max_attempts" value="{{ share.max_attempts }}"></div>
+                        <div><label>Ngưỡng vi phạm tự khóa (0 = chỉ log):</label><input type="number" min="0" name="max_tab_switches" value="{{ share.max_tab_switches }}"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;">
+                        <div>
+                            <label>Danh sách lớp gợi ý (dấu phẩy):</label>
+                            <input type="text" name="suggested_classes" value="{{ share.suggested_classes }}" placeholder="10A1, 10A2, 10A3">
+                        </div>
+                        <div>
+                            <label>Danh sách đối tượng/nhóm gợi ý (dấu phẩy):</label>
+                            <input type="text" name="suggested_cohorts" value="{{ share.suggested_cohorts }}" placeholder="Đại trà, Đội tuyển, Khách mời">
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:10px;">
+                        <label><input type="checkbox" name="is_active" value="1" {% if share.is_active %}checked{% endif %}> Đang mở</label>
+                        <label><input type="checkbox" name="require_login" value="1" {% if share.require_login %}checked{% endif %}> Bắt buộc đăng nhập CSOJ</label>
+                        <label><input type="checkbox" name="collect_student_code" value="1" {% if share.collect_student_code %}checked{% endif %}> Bắt nhập Mã HS/SBD</label>
+                        <label><input type="checkbox" name="collect_school" value="1" {% if share.collect_school %}checked{% endif %}> Bắt nhập Trường</label>
+                        <label><input type="checkbox" name="collect_cohort" value="1" {% if share.collect_cohort %}checked{% endif %}> Bắt chọn Đối tượng</label>
+                        <label><input type="checkbox" name="require_fullscreen" value="1" {% if share.require_fullscreen %}checked{% endif %}> Toàn màn hình bắt buộc</label>
+                        <label><input type="checkbox" name="lockdown_anti_inspect" value="1" {% if share.lockdown_anti_inspect %}checked{% endif %}> Chống xem mã nguồn</label>
+                        <label><input type="checkbox" name="show_result_after_submit" value="1" {% if share.show_result_after_submit %}checked{% endif %}> Hiện điểm sau khi nộp</label>
+                    </div>
+                    <div style="margin-top:12px;">
+                        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình</button>
+                    </div>
+                </form>
+            </details>
+        </div>
+    </div>
+</div>
+
+{# KPI & Class Summary #}
+<div class="lms-grid-2">
+    <div class="lms-card">
+        <h4 style="margin-top:0;"><i class="fa fa-bar-chart"></i> Thống kê theo bộ lọc hiện tại</h4>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; text-align:center;">
+            <div style="padding:10px; background:var(--lms-surface); border-radius:8px;"><div style="font-size:1.5em; font-weight:800; color:#2563eb;">{{ stats['total_attempts'] }}</div><div class="lms-muted" style="font-size:0.82em;">Tổng lượt</div></div>
+            <div style="padding:10px; background:var(--lms-surface); border-radius:8px;"><div style="font-size:1.5em; font-weight:800;">{{ stats['unique_students'] }}</div><div class="lms-muted" style="font-size:0.82em;">HS duy nhất</div></div>
+            <div style="padding:10px; background:var(--lms-surface); border-radius:8px;"><div style="font-size:1.5em; font-weight:800; color:#059669;">{{ stats['avg_score'] if stats['avg_score'] is not none else '—' }}</div><div class="lms-muted" style="font-size:0.82em;">Điểm TB</div></div>
+            <div style="padding:10px; background:var(--lms-surface); border-radius:8px;"><div style="font-size:1.5em; font-weight:800; color:#dc2626;">{{ stats['cheated'] }}</div><div class="lms-muted" style="font-size:0.82em;">Vi phạm</div></div>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; font-size:0.86em;">
+            <span class="lms-badge lms-badge-success">≥ 8đ: {{ stats['dist']['gte8'] }}</span>
+            <span class="lms-badge lms-badge-primary">6.5–8đ: {{ stats['dist']['b65_8'] }}</span>
+            <span class="lms-badge lms-badge-warning">5–6.5đ: {{ stats['dist']['b5_65'] }}</span>
+            <span class="lms-badge lms-badge-danger">&lt; 5đ: {{ stats['dist']['lt5'] }}</span>
+        </div>
+    </div>
+
+    <div class="lms-card">
+        <h4 style="margin-top:0;"><i class="fa fa-graduation-cap"></i> Tổng hợp nhanh theo Lớp</h4>
+        {% if stats['class_summary'] %}
+            <table class="lms-table">
+                <thead><tr><th>Lớp</th><th>HS / Lượt</th><th>Điểm TB</th><th>Cao nhất</th><th>Vi phạm</th></tr></thead>
+                <tbody>
+                    {% for cr in stats['class_summary'] %}
+                        <tr>
+                            <td><strong>{{ cr['class_name'] }}</strong></td>
+                            <td>{{ cr['unique_count'] }} HS ({{ cr['count'] }} lượt)</td>
+                            <td><strong>{{ cr['avg_score'] if cr['avg_score'] is not none else '—' }}</strong></td>
+                            <td>{{ cr['max_score'] if cr['max_score'] is not none else '—' }}</td>
+                            <td>{{ cr['cheated'] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="lms-muted">Chưa có dữ liệu.</p>
+        {% endif %}
+    </div>
+</div>
+
+{# Detailed Filterable Student Scores Table #}
+<div class="lms-card">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
+        <h3 style="margin:0;"><i class="fa fa-list"></i> Bảng điểm chi tiết học sinh ({{ submissions|length }})</h3>
+        <a href="{{ url('lms:open_share_export_xlsx', share.id) }}?{{ query_string }}" class="lms-btn lms-btn-sm lms-btn-success">
+            <i class="fa fa-file-excel-o"></i> Xuất Excel (.xlsx)
+        </a>
+    </div>
+
+    <form method="get" class="lms-form" style="padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:14px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px;">
+            <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên, SBD, lớp, trường...">
+            <select name="class_name">
+                <option value="">-- Tất cả lớp --</option>
+                {% for c in distinct_classes %}<option value="{{ c }}" {% if filters['class_name'] == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+            </select>
+            <select name="cohort">
+                <option value="">-- Tất cả đối tượng --</option>
+                {% for ch in distinct_cohorts %}<option value="{{ ch }}" {% if filters['cohort'] == ch %}selected{% endif %}>{{ ch }}</option>{% endfor %}
+            </select>
+            <select name="school_name">
+                <option value="">-- Tất cả trường --</option>
+                {% for sc in distinct_schools %}<option value="{{ sc }}" {% if filters['school_name'] == sc %}selected{% endif %}>{{ sc }}</option>{% endfor %}
+            </select>
+            <select name="date_preset">
+                <option value="">-- Mọi thời gian --</option>
+                <option value="today" {% if filters['date_preset'] == 'today' %}selected{% endif %}>Hôm nay</option>
+                <option value="7d" {% if filters['date_preset'] == '7d' %}selected{% endif %}>7 ngày qua</option>
+                <option value="30d" {% if filters['date_preset'] == '30d' %}selected{% endif %}>30 ngày qua</option>
+            </select>
+            <input type="date" name="date_from" value="{{ filters['date_from'] }}" title="Từ ngày">
+            <input type="date" name="date_to" value="{{ filters['date_to'] }}" title="Đến ngày">
+            <select name="account_type">
+                <option value="">-- Khách &amp; CSOJ --</option>
+                <option value="guest" {% if filters['account_type'] == 'guest' %}selected{% endif %}>Chỉ Khách</option>
+                <option value="csoj" {% if filters['account_type'] == 'csoj' %}selected{% endif %}>Chỉ TK CSOJ</option>
+            </select>
+            <select name="status">
+                <option value="">-- Mọi trạng thái --</option>
+                <option value="graded" {% if filters['status'] == 'graded' %}selected{% endif %}>Đã chấm điểm</option>
+                <option value="submitted" {% if filters['status'] == 'submitted' %}selected{% endif %}>Chờ chấm tay</option>
+                <option value="in_progress" {% if filters['status'] == 'in_progress' %}selected{% endif %}>Đang làm bài</option>
+                <option value="locked" {% if filters['status'] == 'locked' %}selected{% endif %}>Bị khóa vi phạm</option>
+            </select>
+            <select name="score_band">
+                <option value="">-- Mọi mức điểm --</option>
+                <option value="gte8" {% if filters['score_band'] == 'gte8' %}selected{% endif %}>≥ 8đ</option>
+                <option value="5to8" {% if filters['score_band'] == '5to8' %}selected{% endif %}>5 – 8đ</option>
+                <option value="lt5" {% if filters['score_band'] == 'lt5' %}selected{% endif %}>&lt; 5đ</option>
+            </select>
+            <select name="dedup">
+                <option value="all" {% if filters['dedup'] == 'all' %}selected{% endif %}>Tất cả lượt làm</option>
+                <option value="highest" {% if filters['dedup'] == 'highest' %}selected{% endif %}>Gom HS: Điểm cao nhất</option>
+                <option value="latest" {% if filters['dedup'] == 'latest' %}selected{% endif %}>Gom HS: Lần nộp cuối</option>
+            </select>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="margin:0;"><input type="checkbox" name="cheat_only" value="1" {% if filters['cheat_only'] == '1' %}checked{% endif %}> Chỉ hiện có vi phạm</label>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Áp dụng lọc</button>
+            <a href="{{ url('lms:open_share_detail', share.id) }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+        </div>
+    </form>
+
+    {% if submissions %}
+        <div style="overflow-x:auto;">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th>Biên nhận</th>
+                        <th>Họ và tên</th>
+                        <th>Lớp / Đối tượng</th>
+                        <th>Trạng thái</th>
+                        <th>Điểm</th>
+                        <th>Thời gian</th>
+                        <th>Vi phạm</th>
+                        <th>Chi tiết / Chấm điểm</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in submissions %}
+                        {% set det = s.result_detail or {} %}
+                        <tr>
+                            <td>
+                                <code>{{ s.receipt_code }}</code>
+                                <div class="lms-muted" style="font-size:0.8em;">Lần #{{ s.attempt_number }}</div>
+                            </td>
+                            <td>
+                                <strong>{{ s.full_name }}</strong>
+                                {% if s.profile_id %}<span class="lms-badge lms-badge-primary">{{ s.profile.user.username }}</span>{% endif %}
+                                {% if s.student_code %}<div class="lms-muted">SBD: {{ s.student_code }}</div>{% endif %}
+                                {% if s.school_name %}<div class="lms-muted">{{ s.school_name }}</div>{% endif %}
+                            </td>
+                            <td>
+                                <strong>{{ s.class_name or '—' }}</strong>
+                                {% if s.cohort_label %}<div><span class="lms-badge">{{ s.cohort_label }}</span></div>{% endif %}
+                            </td>
+                            <td>
+                                <span class="lms-badge {% if s.status == 'locked' or s.cheat_flag %}lms-badge-danger{% elif s.status == 'graded' %}lms-badge-success{% elif s.status == 'submitted' %}lms-badge-warning{% endif %}">
+                                    {{ s.get_status_display() }}
+                                </span>
+                                <div class="lms-muted" style="font-size:0.8em;">{{ s.submitted_at.strftime('%d/%m %H:%M') if s.submitted_at else s.started_at.strftime('%d/%m %H:%M') }}</div>
+                            </td>
+                            <td>
+                                {% if s.score is not none %}
+                                    <strong>{{ s.score }} / {{ s.max_score }}</strong>
+                                {% else %}—{% endif %}
+                                {% if det.get('summary') %}<div class="lms-muted" style="font-size:0.82em;">{{ det.get('summary') }}</div>{% endif %}
+                            </td>
+                            <td>{{ s.elapsed_seconds }}s <div class="lms-muted" style="font-size:0.8em;">{{ s.get_device_type_display() }}</div></td>
+                            <td>
+                                {% if s.violation_count > 0 or s.cheat_flag %}
+                                    <span class="lms-badge lms-badge-danger">{{ s.violation_count }} vi phạm</span>
+                                {% else %}
+                                    <span class="lms-badge lms-badge-success">0</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <details>
+                                    <summary class="lms-btn lms-btn-sm">Xem / Sửa</summary>
+                                    <div style="margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; min-width:260px;">
+                                        {% if det.get('items') %}
+                                            <strong>Chi tiết từng câu:</strong>
+                                            <ul style="margin:4px 0 8px 16px; padding:0; font-size:0.85em;">
+                                                {% for it in det.get('items') %}
+                                                    <li>
+                                                        <strong>{{ it.get('label') or it.get('id') }}:</strong>
+                                                        <code>{{ it.get('student_answer', '-') }}</code>
+                                                        {% if it.get('is_correct') %}<span style="color:#059669;">✔</span>{% else %}<span style="color:#dc2626;">✘</span>{% endif %}
+                                                        ({{ it.get('score', 0) }}/{{ it.get('max_score', 1) }})
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% elif s.answers %}
+                                            <pre style="max-height:130px; overflow:auto; font-size:0.8em;">{{ s.answers|tojson(indent=2) }}</pre>
+                                        {% endif %}
+
+                                        {% if s.anti_cheat_events %}
+                                            <strong style="color:#b91c1c;">Nhật ký vi phạm ({{ s.anti_cheat_events|length }}):</strong>
+                                            <ul style="margin:4px 0 8px 16px; padding:0; font-size:0.84em; color:#991b1b;">
+                                                {% for ev in s.anti_cheat_events %}
+                                                    <li>{{ ev.get('time') }} — {{ ev.get('event_type') }}: {{ ev.get('detail') }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
+
+                                        <form action="{{ url('lms:open_submission_manual_grade', share.id, s.id) }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                                            {% csrf_token %}
+                                            <input type="number" step="0.01" min="0" max="{{ share.max_score }}" name="score" value="{{ s.score if s.score is not none else '' }}" placeholder="Điểm" required style="width:76px; padding:4px 6px;">
+                                            <input type="text" name="feedback" value="{{ det.get('teacher_feedback', '') }}" placeholder="Nhận xét..." style="flex:1; min-width:120px; padding:4px 6px;">
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu điểm</button>
+                                        </form>
+
+                                        <form action="{{ url('lms:open_submission_delete', share.id, s.id) }}" method="post" style="margin-top:6px;"
+                                              onsubmit="return confirm('Xóa lượt làm bài này?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa lượt spam/thử</button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="lms-muted">Chưa có học sinh nào tham gia phiên Học liệu mở này.</p>
+    {% endif %}
+</div>
+{% endblock %}

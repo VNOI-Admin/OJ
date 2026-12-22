@@ -13,6 +13,15 @@
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment') %}
+                <form action="{{ url('lms:open_share_quick_create') }}" method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="resource_id" value="{{ resource.id }}">
+                    <button type="submit" class="lms-btn lms-btn-success" title="Tạo mã mở & QR để học sinh quét vào học ngay">
+                        <i class="fa fa-qrcode"></i> Bật Học liệu mở / QR
+                    </button>
+                </form>
+            {% endif %}
             <a href="{{ url('lms:preview_resource', resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-warning" target="_blank">
                 <i class="fa fa-eye"></i> Xem như học sinh
             </a>

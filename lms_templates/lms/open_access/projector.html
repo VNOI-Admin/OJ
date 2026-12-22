@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261221b">
+    <script src="{{ static('lms/vendor/htmx.min.js') }}"></script>
+    <style>
+        body {
+            margin: 0;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .proj-topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 12px 22px;
+            background: rgba(15, 23, 42, 0.95);
+            border-bottom: 1px solid #1e293b;
+        }
+        .proj-main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: minmax(300px, 460px) minmax(320px, 1fr);
+            gap: 36px;
+            align-items: center;
+            max-width: 1280px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 24px 28px;
+            box-sizing: border-box;
+        }
+        @media (max-width: 860px) {
+            .proj-main { grid-template-columns: 1fr; }
+        }
+        .qr-box {
+            background: #ffffff;
+            padding: 22px;
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+            text-align: center;
+        }
+        .qr-svg-wrap {
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+        }
+        .code-pill {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 12px 28px;
+            border-radius: 14px;
+            background: #1d4ed8;
+            color: #ffffff;
+            font-size: 3.1em;
+            font-weight: 900;
+            letter-spacing: 10px;
+            box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45);
+        }
+    </style>
+</head>
+<body>
+    <div class="proj-topbar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="lms-badge {% if share.is_active %}lms-badge-success{% else %}lms-badge-danger{% endif %}" style="font-size:0.9em;">
+                {% if share.is_active %}● ĐANG MỞ NHẬN BÀI{% else %}■ ĐANG TẠM ĐÓNG{% endif %}
+            </span>
+            <strong style="font-size:1.15em;">{{ share.display_title }}</strong>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <form action="{{ url('lms:open_share_toggle', share.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="lms-btn lms-btn-sm {% if share.is_active %}lms-btn-warning{% else %}lms-btn-success{% endif %}">
+                    {% if share.is_active %}Tạm đóng phòng{% else %}Mở lại phòng{% endif %}
+                </button>
+            </form>
+            <a href="{{ url('lms:open_share_qr_png', share.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Tải ảnh QR (.png)</a>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()">
+                Toàn màn hình
+            </button>
+            <a href="{{ url('lms:open_share_detail', share.id) }}" class="lms-btn lms-btn-sm">Quản lý điểm</a>
+        </div>
+    </div>
+
+    <div class="proj-main">
+        <div class="qr-box">
+            <div class="qr-svg-wrap">{{ qr_svg|safe }}</div>
+            <div style="color:#0f172a; font-weight:700; margin-top:12px; font-size:1.05em;">
+                Quét mã QR bằng Camera điện thoại để vào ngay
+            </div>
+        </div>
+
+        <div>
+            <div style="color:#94a3b8; font-size:1.05em; margin-bottom:4px;">Hoặc truy cập <strong>{{ go_url }}</strong> và nhập mã:</div>
+            <div class="code-pill">{{ share.access_code }}</div>
+
+            <div style="margin:14px 0 22px 0; padding:10px 14px; background:rgba(255,255,255,0.07); border-radius:8px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <code id="proj-link" style="color:#93c5fd; font-size:1.05em; word-break:break-all;">{{ public_url }}</code>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                        onclick="navigator.clipboard && navigator.clipboard.writeText('{{ public_url }}'); this.textContent='Đã sao chép!';">
+                    Sao chép link
+                </button>
+            </div>
+
+            {% if share.passcode %}
+                <div style="margin-bottom:14px; font-size:1.1em; color:#fde68a;">
+                    Mật khẩu phòng: <strong style="letter-spacing:2px;">{{ share.passcode }}</strong>
+                </div>
+            {% endif %}
+
+            {% include "lms/open_access/partials/live_stats.html" %}
+        </div>
+    </div>
+</body>
+</html>

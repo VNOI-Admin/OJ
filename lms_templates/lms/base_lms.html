@@ -22,11 +22,14 @@
 {% block body %}
     {% include "messages.html" %}
 
+    {% if not is_open_minimal %}
     <div class="lms-subnav">
         <a href="{{ url('lms:dashboard') }}"><i class="fa fa-home"></i> Tổng quan LMS</a>
         <a href="{{ url('lms:classroom_list') }}"><i class="fa fa-graduation-cap"></i> Lớp học</a>
+        <a href="{{ url('lms:open_code_portal') }}"><i class="fa fa-qrcode"></i> Vào bằng mã</a>
         <a href="{{ url('lms:peer_review_inbox') }}"><i class="fa fa-comments-o"></i> Chấm chéo</a>
         {% if lms_is_teacher(request.user) %}
+            <a href="{{ url('lms:open_manage_dashboard') }}"><i class="fa fa-share-square-o"></i> Học liệu mở &amp; QR</a>
             <a href="{{ url('lms:library_list') }}"><i class="fa fa-archive"></i> Kho học liệu</a>
             <a href="{{ url('lms:question_bank_list') }}"><i class="fa fa-database"></i> Ngân hàng câu hỏi</a>
             <a href="{{ url('lms:quiz_list') }}"><i class="fa fa-check-square-o"></i> Đề kiểm tra</a>
@@ -35,6 +38,7 @@
             <a href="{{ url('lms:organization_hub') }}"><i class="fa fa-sitemap"></i> Danh mục LMS</a>
         {% endif %}
     </div>
+    {% endif %}
 
     {% include "lms/partials/preview_banner.html" %}
     {% block lms_body %}{% endblock %}

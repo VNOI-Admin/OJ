@@ -1,0 +1,320 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_media %}
+    {% if handler_code == 'quiz' %}
+        {% include "mathjax-load.html" %}
+    {% endif %}
+{% endblock %}
+
+{% block lms_body %}
+<div id="lms-shell-root" class="lms-card" style="padding:12px;">
+    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="lms-badge lms-badge-primary"><i class="fa fa-qrcode"></i> {{ share.access_code }}</span>
+            <h3 style="margin:0;">{{ share.display_title }}</h3>
+            <span class="lms-muted" style="font-size:0.88em;">
+                <strong>{{ sub.full_name }}</strong>{% if sub.class_name %} · {{ sub.class_name }}{% endif %}
+            </span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            {% if sub.expires_at and sub.status == 'in_progress' %}
+                <span class="lms-badge lms-badge-warning" style="font-size:0.95em;">
+                    <i class="fa fa-clock-o"></i> <span id="lms-timer-display">--:--</span>
+                </span>
+            {% endif %}
+            <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:none;">Vi phạm: 0</span>
+            <span id="lms-shell-status" class="lms-badge">{{ sub.get_status_display() }}</span>
+            {% if handler_code in ('html_ai', 'quiz', 'embed_url') or share.require_fullscreen %}
+                <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div id="lms-anticheat-banner" class="alert alert-danger lms-hide-in-fs" style="display:none; margin-bottom:10px;"></div>
+
+    {# === 1. HTML+JS (AI) === #}
+    {% if handler_code == 'html_ai' %}
+        {% set defer_fs = share.require_fullscreen %}
+        <iframe
+            id="lms-sandbox-iframe"
+            {% if defer_fs %}
+                data-src="{{ html_entry_url }}"
+                src="about:blank"
+            {% else %}
+                src="{{ html_entry_url }}"
+            {% endif %}
+            sandbox="allow-scripts allow-forms"
+            style="width:100%; height:720px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
+            referrerpolicy="no-referrer"
+        ></iframe>
+
+    {# === 2. QUIZ CT 2018 === #}
+    {% elif handler_code == 'quiz' %}
+        <div class="lms-muted" style="margin-bottom:10px; display:flex; justify-content:space-between;">
+            <span>Tổng điểm đề: <strong>{{ client_snapshot.total_points }}</strong> · Đáp án tự động lưu nháp.</span>
+            <span id="quiz-autosave-status" class="lms-badge">Sẵn sàng</span>
+        </div>
+        <form id="lms-quiz-form" action="{{ submit_url }}" method="post">
+            {% csrf_token %}
+            {% for q in client_snapshot.questions %}
+                {% set qid = q.question_id|string %}
+                {% set saved = saved_answers.get(qid) %}
+                <div class="lms-card" style="background:var(--lms-surface);">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                        <strong>Câu {{ q.display_index }} <span class="lms-badge">{{ q.points }}đ</span></strong>
+                        <span class="lms-muted">{{ q.cognitive_level }}{% if q.topic_name %} · {{ q.topic_name }}{% endif %}</span>
+                    </div>
+                    <div style="margin-bottom:10px; white-space:pre-line;">{{ q.stem }}</div>
+
+                    {% if q.question_type == 'mcq' %}
+                        {% for ch in q.choices %}
+                            <label style="display:block; padding:8px 12px; margin-bottom:6px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); cursor:pointer;">
+                                <input type="radio" name="q_{{ qid }}" value="{{ ch.key }}" {% if saved == ch.key %}checked{% endif %} onchange="scheduleOpenQuizAutosave()">
+                                <strong>{{ ch.key }}.</strong> {{ ch.text }}
+                            </label>
+                        {% endfor %}
+                    {% elif q.question_type == 'true_false' %}
+                        <table class="lms-table">
+                            <thead><tr><th>Phát biểu</th><th style="width:80px;">Đúng</th><th style="width:80px;">Sai</th></tr></thead>
+                            <tbody>
+                                {% for st in q.statements %}
+                                    {% set st_saved = saved.get(st.key) if (saved is mapping) else none %}
+                                    <tr>
+                                        <td><strong>{{ st.key }})</strong> {{ st.text }}</td>
+                                        <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
+                                        <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% elif q.question_type == 'short_answer' %}
+                        <input type="text" name="q_{{ qid }}" value="{{ saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
+                               style="width:100%; max-width:420px; padding:8px 10px; border:1px solid var(--lms-border); border-radius:6px;"
+                               oninput="scheduleOpenQuizAutosave()">
+                    {% elif q.question_type == 'essay' %}
+                        <textarea name="q_{{ qid }}" rows="5" placeholder="Nhập bài làm tự luận..."
+                                  style="width:100%; padding:8px; border:1px solid var(--lms-border); border-radius:6px;"
+                                  oninput="scheduleOpenQuizAutosave()">{{ saved or '' }}</textarea>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            <button type="submit" class="lms-btn lms-btn-primary" style="padding:10px 18px !important;" onclick="return confirm('Xác nhận nộp bài?');">
+                <i class="fa fa-paper-plane"></i> Nộp bài kiểm tra
+            </button>
+        </form>
+
+    {# === 3. DOC / PDF === #}
+    {% elif handler_code == 'doc_pdf' %}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="lms-badge lms-badge-primary">Tiến độ đọc: <strong id="lms-reading-pct">{{ sub.progress_pct }}%</strong></span>
+                <span class="lms-badge">Thời gian đọc: <strong id="lms-reading-time">{{ sub.reading_seconds // 60 }}p {{ sub.reading_seconds % 60 }}s</strong></span>
+            </div>
+            {% if version %}
+                <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm"><i class="fa fa-download"></i> Tải tệp gốc</a>
+            {% endif %}
+        </div>
+        {% if version and version.conversion_status == 'ready' %}
+            <div style="display:flex; gap:8px; align-items:center; justify-content:center; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px 6px 0 0;">
+                <button type="button" id="pdf-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> Trước</button>
+                <span>Trang <strong id="pdf-page-num">1</strong> / <strong id="pdf-page-count">?</strong></span>
+                <button type="button" id="pdf-next" class="lms-btn lms-btn-sm">Sau <i class="fa fa-chevron-right"></i></button>
+                <button type="button" id="pdf-zoom-out" class="lms-btn lms-btn-sm">-</button>
+                <button type="button" id="pdf-zoom-in" class="lms-btn lms-btn-sm">+</button>
+            </div>
+            <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:520px;">
+                <canvas id="lms-pdf-canvas" style="max-width:100%; background:#fff;"></canvas>
+            </div>
+        {% else %}
+            <div class="alert alert-info">Tài liệu đang xử lý PDF hoặc chỉ hỗ trợ tải tệp gốc ở nút bên trên.</div>
+        {% endif %}
+
+    {# === 4. EMBED URL === #}
+    {% elif handler_code == 'embed_url' %}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <a href="{{ embed_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm">
+                <i class="fa fa-external-link"></i> Mở liên kết trong tab mới
+            </a>
+            {% if allow_self_complete %}
+                <form action="{{ submit_url }}" method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
+                        <i class="fa fa-check-circle"></i> Xác nhận đã hoàn thành
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+        <iframe src="{{ embed_url }}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                style="width:100%; height:{{ iframe_height }}px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
+                referrerpolicy="no-referrer" allowfullscreen></iframe>
+
+    {# === 5. ASSIGNMENT === #}
+    {% elif handler_code == 'assignment' %}
+        {% if prompt_html %}
+            <div class="lms-card" style="background:var(--lms-surface);">{{ prompt_html }}</div>
+        {% endif %}
+        <form action="{{ submit_url }}" method="post" class="lms-form">
+            {% csrf_token %}
+            {% if allow_text_answer %}
+                <p><label>Nội dung bài làm:</label><textarea name="text_answer" rows="6" placeholder="Nhập bài làm của bạn..."></textarea></p>
+            {% endif %}
+            {% if allow_link_url %}
+                <p><label>Liên kết sản phẩm (tùy chọn):</label><input type="text" name="link_url" placeholder="https://..."></p>
+            {% endif %}
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> Nộp bài</button>
+        </form>
+    {% endif %}
+
+    {# Mandatory Fullscreen Gate & Exit-Fullscreen Warning Overlays #}
+    <div id="lms-fs-gate-overlay" class="lms-fs-overlay" style="display:none;">
+        <div class="lms-fs-overlay-card">
+            <div style="font-size:2.4em; color:#2563eb; margin-bottom:8px;"><i class="fa fa-arrows-alt"></i></div>
+            <h3>Bài học yêu cầu chế độ Toàn màn hình</h3>
+            <p style="color:#475569; line-height:1.55;">
+                Vui lòng bấm nút bên dưới để vào chế độ Toàn màn hình (Fullscreen Lockdown) và bắt đầu làm bài.
+                {% if share.max_tab_switches %}Hệ thống tự động khóa bài sau <strong>{{ share.max_tab_switches }}</strong> lần vi phạm.{% endif %}
+            </p>
+            <button type="button" id="lms-fs-enter-btn" class="lms-btn lms-btn-primary" style="padding:10px 20px !important;">
+                <i class="fa fa-play"></i> Bắt đầu Toàn màn hình ngay
+            </button>
+        </div>
+    </div>
+
+    <div id="lms-fs-warning-overlay" class="lms-fs-overlay" style="display:none;">
+        <div class="lms-fs-overlay-card" style="border:2px solid #dc2626;">
+            <div style="font-size:2.4em; color:#dc2626; margin-bottom:8px;"><i class="fa fa-exclamation-triangle"></i></div>
+            <h3 style="color:#b91c1c;">Cảnh báo: Bạn vừa thoát Toàn màn hình!</h3>
+            <p id="lms-fs-warning-text" style="color:#334155;">Hành vi này đã được ghi nhận vào hệ thống giám sát của giáo viên.</p>
+            <button type="button" id="lms-fs-resume-btn" class="lms-btn lms-btn-danger" style="padding:10px 20px !important;">
+                <i class="fa fa-arrows-alt"></i> Quay lại Toàn màn hình ngay
+            </button>
+        </div>
+    </div>
+</div>
+<input type="hidden" id="lms-shell-csrf" value="{{ csrf_token }}">
+{% endblock %}
+
+{% block lms_js %}
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221b"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    window.initLmsShell({
+        csrfToken: document.getElementById('lms-shell-csrf').value,
+        courseItemId: 0,
+        attemptId: {{ sub.id }},
+        attemptToken: "{{ sub.session_token }}",
+        maxScore: {{ share.max_score }},
+        savedState: {{ (sub.answers.get('saved_state')|tojson) if (sub.answers) else 'null' }},
+        isLocked: {{ 'true' if sub.status in ('locked', 'expired', 'graded', 'submitted') else 'false' }},
+        isStaffView: false,
+        previewMode: false,
+        remainingSeconds: {% if sub.expires_at and sub.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ sub.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
+        antiCheatEnabled: {{ 'true' if (share.require_fullscreen or share.max_tab_switches > 0) else 'false' }},
+        requireFullscreen: {{ 'true' if share.require_fullscreen else 'false' }},
+        lockdownAntiInspect: {{ 'true' if share.lockdown_anti_inspect else 'false' }},
+        autoSubmitOnTimeout: true,
+        antiCheatUrl: "{{ anti_cheat_url }}",
+        enablePostMessage: {{ 'true' if handler_code == 'html_ai' else 'false' }},
+        submitUrl: "{{ submit_url }}",
+        progressUrl: "{{ progress_url }}",
+        enableReadingHeartbeat: {{ 'true' if (handler_code == 'doc_pdf' and version and version.conversion_status == 'ready') else 'false' }},
+        readingPingUrl: "{{ reading_ping_url }}",
+        initialTotalPages: {{ version.page_count if (version and version.page_count) else 1 }},
+        onTimeUp: function () {
+            var qForm = document.getElementById('lms-quiz-form');
+            if (qForm) qForm.submit();
+        }
+    });
+
+    // Redirect cleanly to Receipt screen shortly after HTML+JS postMessage submit succeeds
+    {% if handler_code == 'html_ai' %}
+    window.addEventListener('message', function (ev) {
+        if (ev.data && ev.data.type === 'CSOJ_LMS_SUBMIT') {
+            setTimeout(function () {
+                var st = document.getElementById('lms-shell-status');
+                if (st && st.textContent && st.textContent.indexOf('Đã nộp:') !== -1) {
+                    window.location.href = "{{ receipt_url }}";
+                }
+            }, 1200);
+        }
+    });
+    {% endif %}
+});
+</script>
+
+{% if handler_code == 'quiz' %}
+<script>
+(function () {
+    var progressUrl = "{{ progress_url }}";
+    var token = "{{ sub.session_token }}";
+    var csrf = document.getElementById('lms-shell-csrf').value;
+    var statusEl = document.getElementById('quiz-autosave-status');
+    var timer = null;
+    function collect() {
+        var form = document.getElementById('lms-quiz-form');
+        var out = {};
+        if (!form) return out;
+        new FormData(form).forEach(function (val, key) {
+            if (!key.startsWith('q_')) return;
+            var parts = key.split('_');
+            if (parts.length === 2) out[parts[1]] = val;
+            else if (parts.length === 3) {
+                if (!out[parts[1]] || typeof out[parts[1]] !== 'object') out[parts[1]] = {};
+                out[parts[1]][parts[2]] = (val === 'true');
+            }
+        });
+        return out;
+    }
+    function save() {
+        if (statusEl) statusEl.textContent = 'Đang lưu...';
+        fetch(progressUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ attemptToken: token, answers: collect() })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp' : 'Hết phiên';
+        }).catch(function () {});
+    }
+    window.scheduleOpenQuizAutosave = function () {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(save, 1200);
+    };
+    setInterval(save, 20000);
+})();
+</script>
+{% elif handler_code == 'doc_pdf' and version and version.conversion_status == 'ready' %}
+<script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
+<script>
+(function () {
+    if (!window.pdfjsLib) return;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
+    var canvas = document.getElementById('lms-pdf-canvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var pdfDoc = null, pageNum = 1, scale = 1.25;
+    function renderPage(num) {
+        pdfDoc.getPage(num).then(function (page) {
+            var vp = page.getViewport({ scale: scale });
+            canvas.height = vp.height; canvas.width = vp.width;
+            page.render({ canvasContext: ctx, viewport: vp });
+            document.getElementById('pdf-page-num').textContent = num;
+            if (window.lmsReadingState) { window.lmsReadingState.currentPage = num; window.lmsReadingState.totalPages = pdfDoc.numPages; }
+            if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
+        });
+    }
+    pdfjsLib.getDocument("{{ pdf_file_url }}").promise.then(function (doc) {
+        pdfDoc = doc;
+        document.getElementById('pdf-page-count').textContent = doc.numPages;
+        if (window.lmsReadingState) window.lmsReadingState.totalPages = doc.numPages;
+        renderPage(pageNum);
+    });
+    document.getElementById('pdf-prev').addEventListener('click', function () { if (pdfDoc && pageNum > 1) { pageNum--; renderPage(pageNum); } });
+    document.getElementById('pdf-next').addEventListener('click', function () { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(pageNum); } });
+    document.getElementById('pdf-zoom-in').addEventListener('click', function () { scale = Math.min(2.5, scale + 0.2); if (pdfDoc) renderPage(pageNum); });
+    document.getElementById('pdf-zoom-out').addEventListener('click', function () { scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum); });
+})();
+</script>
+{% endif %}
+{% endblock %}

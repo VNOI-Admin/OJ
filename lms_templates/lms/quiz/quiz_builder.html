@@ -8,7 +8,14 @@
             {{ quiz_questions|length }} câu hỏi · Tổng điểm: <strong>{{ total_points }}</strong> · {{ quiz.get_tf_scoring_mode_display() }}
         </div>
     </div>
-    <div style="display:flex; gap:8px;">
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <form action="{{ url('lms:open_share_quick_create') }}" method="post" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="quiz_id" value="{{ quiz.id }}">
+            <button type="submit" class="lms-btn lms-btn-primary" title="Mở đề kiểm tra qua QR / mã học liệu">
+                <i class="fa fa-qrcode"></i> Bật Mở &amp; Tạo QR
+            </button>
+        </form>
         <a href="{{ url('lms:preview_quiz', quiz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-warning" target="_blank">
             <i class="fa fa-eye"></i> Xem như học sinh
         </a>

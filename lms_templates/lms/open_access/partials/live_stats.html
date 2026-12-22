@@ -1,0 +1,42 @@
+<div id="open-live-stats-box"
+     hx-get="{{ url('lms:open_share_live_stats', share.id) }}"
+     hx-trigger="every 5s"
+     hx-swap="outerHTML">
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-bottom:16px;">
+        <div style="background:rgba(59,130,246,0.18); border:1px solid rgba(147,197,253,0.4); border-radius:10px; padding:14px; text-align:center;">
+            <div style="font-size:2.2em; font-weight:800; color:#93c5fd;">{{ stats['in_progress'] }}</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">Đang làm bài</div>
+        </div>
+        <div style="background:rgba(16,185,129,0.18); border:1px solid rgba(110,231,183,0.4); border-radius:10px; padding:14px; text-align:center;">
+            <div style="font-size:2.2em; font-weight:800; color:#6ee7b7;">{{ stats['completed'] }}</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">Đã nộp bài</div>
+        </div>
+        <div style="background:rgba(245,158,11,0.18); border:1px solid rgba(252,211,77,0.4); border-radius:10px; padding:14px; text-align:center;">
+            <div style="font-size:2.2em; font-weight:800; color:#fcd34d;">{{ stats['avg_score'] if stats['avg_score'] is not none else '—' }}</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">Điểm trung bình</div>
+        </div>
+    </div>
+
+    {% if recent %}
+        <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); border-radius:10px; padding:12px 14px;">
+            <div style="font-size:0.86em; color:#94a3b8; margin-bottom:6px; font-weight:600;">
+                <i class="fa fa-bolt"></i> Hoạt động mới nhất (tự cập nhật mỗi 5 giây)
+            </div>
+            {% for r in recent %}
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:0.95em;">
+                    <span>
+                        <strong>{{ r.full_name }}</strong>
+                        {% if r.class_name %}<span style="color:#93c5fd;">({{ r.class_name }})</span>{% endif %}
+                    </span>
+                    <span>
+                        {% if r.score is not none %}
+                            <span style="background:#059669; color:#fff; padding:2px 8px; border-radius:999px; font-weight:700;">{{ r.score }}/{{ r.max_score }}</span>
+                        {% else %}
+                            <span style="background:#334155; color:#e2e8f0; padding:2px 8px; border-radius:999px;">{{ r.get_status_display() }}</span>
+                        {% endif %}
+                    </span>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

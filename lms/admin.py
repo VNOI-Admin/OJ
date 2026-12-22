@@ -16,6 +16,8 @@ from lms.models import (
     GradeEntry,
     JudgeAlias,
     Module,
+    OpenAccessShare,
+    OpenSubmission,
     PeerReviewAssignment,
     PeerReviewConfig,
     PeerReviewScore,
@@ -260,3 +262,19 @@ class AliasSubmissionAdmin(admin.ModelAdmin):
     list_display = ('id', 'alias', 'profile', 'problem', 'submission', 'is_late', 'submitted_at')
     list_filter = ('is_late',)
     raw_id_fields = ('alias', 'attempt', 'profile', 'problem', 'submission')
+
+
+@admin.register(OpenAccessShare)
+class OpenAccessShareAdmin(admin.ModelAdmin):
+    list_display = ('access_code', 'display_title', 'owner', 'is_active', 'require_login', 'open_at', 'close_at')
+    list_filter = ('is_active', 'require_login', 'require_fullscreen')
+    search_fields = ('access_code', 'title', 'resource__title', 'quiz__title', 'owner__user__username')
+    raw_id_fields = ('resource', 'quiz', 'pinned_version', 'owner')
+
+
+@admin.register(OpenSubmission)
+class OpenSubmissionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'share', 'full_name', 'class_name', 'cohort_label', 'status', 'score', 'max_score', 'violation_count', 'submitted_at')
+    list_filter = ('status', 'device_type', 'cheat_flag', 'needs_manual_grading')
+    search_fields = ('full_name', 'class_name', 'student_code', 'school_name', 'share__access_code')
+    raw_id_fields = ('share', 'resource_version', 'profile')

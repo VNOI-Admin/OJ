@@ -1,0 +1,51 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card" style="max-width:640px; margin:22px auto; padding:24px; text-align:center;">
+    {% if sub.status == 'locked' %}
+        <div style="font-size:2.8em; color:#dc2626;"><i class="fa fa-lock"></i></div>
+        <h2 style="color:#b91c1c; margin:8px 0;">Bài làm đã bị khóa do vi phạm quy chế</h2>
+    {% else %}
+        <div style="font-size:2.8em; color:#059669;"><i class="fa fa-check-circle"></i></div>
+        <h2 style="margin:8px 0;">Đã ghi nhận bài làm thành công!</h2>
+    {% endif %}
+
+    <div class="lms-muted" style="margin-bottom:16px;">
+        <strong>{{ share.display_title }}</strong> · Mã biên nhận: <code>{{ sub.receipt_code }}</code>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; text-align:left;
+                padding:14px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:16px;">
+        <div><div class="lms-muted" style="font-size:0.82em;">Họ và tên</div><strong>{{ sub.full_name }}</strong></div>
+        <div><div class="lms-muted" style="font-size:0.82em;">Lớp</div><strong>{{ sub.class_name or '—' }}</strong></div>
+        {% if sub.student_code %}<div><div class="lms-muted" style="font-size:0.82em;">Mã HS / SBD</div><strong>{{ sub.student_code }}</strong></div>{% endif %}
+        <div><div class="lms-muted" style="font-size:0.82em;">Thời gian làm</div><strong>{{ sub.elapsed_seconds // 60 }}p {{ sub.elapsed_seconds % 60 }}s</strong></div>
+        <div><div class="lms-muted" style="font-size:0.82em;">Trạng thái</div><strong>{{ sub.get_status_display() }}</strong></div>
+        {% if share.show_result_after_submit and sub.score is not none %}
+            <div>
+                <div class="lms-muted" style="font-size:0.82em;">Điểm số</div>
+                <strong style="font-size:1.35em; color:#059669;">{{ sub.score }} / {{ sub.max_score }}</strong>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if share.show_result_after_submit and sub.result_detail and sub.result_detail.get('summary') %}
+        <div class="alert alert-success" style="text-align:left;">
+            <strong>Tóm tắt kết quả:</strong> {{ sub.result_detail.get('summary') }}
+        </div>
+    {% elif not share.show_result_after_submit %}
+        <div class="alert alert-info">Bài làm đã được gửi tới giáo viên. Điểm chi tiết đang được ẩn theo cài đặt của giáo viên.</div>
+    {% endif %}
+
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
+        {% if can_retry %}
+            <a href="{{ url('lms:open_share_checkin', share.access_code) }}?new=1" class="lms-btn lms-btn-primary">
+                <i class="fa fa-repeat"></i> Làm lượt mới
+            </a>
+        {% endif %}
+        <a href="{{ url('lms:open_code_portal') }}" class="lms-btn">
+            <i class="fa fa-qrcode"></i> Nhập mã học liệu khác
+        </a>
+    </div>
+</div>
+{% endblock %}

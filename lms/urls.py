@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, organization, peer_review, player, preview, quiz
+from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz
 
 app_name = 'lms'
 
@@ -130,6 +130,31 @@ urlpatterns = [
     path('quiz/<int:attempt_id>/submit/', quiz.quiz_submit_view, name='quiz_submit'),
     path('quiz/item/<int:item_id>/grade/', quiz.quiz_manual_grade, name='quiz_manual_grade'),
     path('secure/quiz/attachment/<int:attachment_id>/', quiz.secure_essay_attachment, name='secure_essay_attachment'),
+
+    # Open Access Learning (QR / Link / Code — Guest & Student entry + Teacher Projector & Gradebook)
+    path('go/', open_access.open_code_portal, name='open_code_portal'),
+    path('open/<str:code>/', open_access.open_share_checkin, name='open_share_checkin'),
+    path('open/<str:code>/play/', open_access.open_share_play, name='open_share_play'),
+    path('open/<str:code>/receipt/<int:sub_id>/', open_access.open_share_receipt, name='open_share_receipt'),
+    path('open/<str:code>/html/<path:asset_path>', open_access.open_html_ai_asset, name='open_html_ai_asset'),
+    path('open/<str:code>/doc/<str:kind>/', open_access.open_doc_pdf_file, name='open_doc_pdf_file'),
+    path('open/<str:code>/api/submit/', open_access.open_api_submit, name='open_api_submit'),
+    path('open/<str:code>/api/progress/', open_access.open_api_progress, name='open_api_progress'),
+    path('open/<str:code>/api/anti-cheat/', open_access.open_api_anti_cheat, name='open_api_anti_cheat'),
+    path('open/<str:code>/api/reading-ping/', open_access.open_api_reading_ping, name='open_api_reading_ping'),
+
+    path('open-manage/', open_access.open_manage_dashboard, name='open_manage_dashboard'),
+    path('open-manage/export.xlsx', open_access.open_share_export_xlsx, name='open_manage_export_xlsx'),
+    path('open-manage/quick-create/', open_access.open_share_quick_create, name='open_share_quick_create'),
+    path('open-manage/<int:share_id>/', open_access.open_share_detail, name='open_share_detail'),
+    path('open-manage/<int:share_id>/projector/', open_access.open_share_projector, name='open_share_projector'),
+    path('open-manage/<int:share_id>/live-stats/', open_access.open_share_live_stats_partial, name='open_share_live_stats'),
+    path('open-manage/<int:share_id>/qr.png', open_access.open_share_qr_png, name='open_share_qr_png'),
+    path('open-manage/<int:share_id>/toggle/', open_access.open_share_toggle, name='open_share_toggle'),
+    path('open-manage/<int:share_id>/regen-code/', open_access.open_share_regen_code, name='open_share_regen_code'),
+    path('open-manage/<int:share_id>/export.xlsx', open_access.open_share_export_xlsx, name='open_share_export_xlsx'),
+    path('open-manage/<int:share_id>/grade/<int:sub_id>/', open_access.open_submission_manual_grade, name='open_submission_manual_grade'),
+    path('open-manage/<int:share_id>/delete-sub/<int:sub_id>/', open_access.open_submission_delete, name='open_submission_delete'),
 
     # Phase 4: Rubric, Anonymous Peer Review & Unified Gradebook
     path('rubrics/', peer_review.rubric_list, name='rubric_list'),
