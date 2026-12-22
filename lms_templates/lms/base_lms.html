@@ -11,13 +11,6 @@
     <script src="{{ static('lms/js/lms_select.js') }}?v=20261219b"></script>
     <script src="{{ static('lms/js/lms_quick_add.js') }}?v=20261219b"></script>
     <script src="{{ static('lms/js/lms_nav.js') }}?v=20261222d"></script>
-    <script>
-        document.body && document.body.addEventListener('htmx:configRequest', function (evt) {
-            var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
-            if (csrf) evt.detail.headers['X-CSRFToken'] = csrf.value;
-        });
-    </script>
-    {% block lms_js %}{% endblock %}
 {% endblock %}
 
 {% block body %}
@@ -136,4 +129,13 @@
 
     {% include "lms/partials/preview_banner.html" %}
     {% block lms_body %}{% endblock %}
+    <script>
+        if (document.body) {
+            document.body.addEventListener('htmx:configRequest', function (evt) {
+                var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
+                if (csrf) evt.detail.headers['X-CSRFToken'] = csrf.value;
+            });
+        }
+    </script>
+    {% block lms_js %}{% endblock %}
 {% endblock %}

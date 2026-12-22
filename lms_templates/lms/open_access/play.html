@@ -431,10 +431,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% if handler_code == 'quiz' %}
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     var progressUrl = "{{ progress_url }}";
     var token = "{{ sub.session_token }}";
-    var csrf = document.getElementById('lms-shell-csrf').value;
+    var csrfEl = document.getElementById('lms-shell-csrf');
+    var csrf = csrfEl ? csrfEl.value : '';
     var statusEl = document.getElementById('quiz-autosave-status');
     var timer = null;
     function collect() {
@@ -467,12 +468,12 @@ document.addEventListener('DOMContentLoaded', function () {
         timer = setTimeout(save, 1200);
     };
     setInterval(save, 20000);
-})();
+});
 </script>
 {% elif handler_code == 'doc_pdf' and version and version.conversion_status == 'ready' %}
 <script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     if (!window.pdfjsLib) return;
     pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
     var canvas = document.getElementById('lms-pdf-canvas');
@@ -499,15 +500,16 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('pdf-next').addEventListener('click', function () { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(pageNum); } });
     document.getElementById('pdf-zoom-in').addEventListener('click', function () { scale = Math.min(2.5, scale + 0.2); if (pdfDoc) renderPage(pageNum); });
     document.getElementById('pdf-zoom-out').addEventListener('click', function () { scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum); });
-})();
+});
 </script>
 {% elif handler_code == 'english_speaking' and speaking_mode != 'external_upload' %}
 <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222k"></script>
 <script type="application/json" id="open-speaking-cfg">{{ open_speaking_cfg_json|safe }}</script>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     var cfg = JSON.parse((document.getElementById('open-speaking-cfg') || {}).textContent || '{}');
-    var csrf = document.getElementById('lms-shell-csrf').value;
+    var csrfEl = document.getElementById('lms-shell-csrf');
+    var csrf = csrfEl ? csrfEl.value : '';
     var stage = document.getElementById('lms-spk-stage');
     if (!stage || !window.CsojAudioEngine) return;
     var engine = new window.CsojAudioEngine();
@@ -689,14 +691,15 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ outline_text: outlineInp ? outlineInp.value : '' }) })
             .then(function (r) { return r.json(); }).then(function (d) { if (d.ok) window.location.href = d.receipt_url || cfg.receipt_url; });
     });
-})();
+});
 </script>
 {% elif handler_code == 'english_listening' %}
 <script type="application/json" id="open-listening-cfg">{{ open_listening_cfg_json|safe }}</script>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     var cfg = JSON.parse((document.getElementById('open-listening-cfg') || {}).textContent || '{}');
-    var csrf = document.getElementById('lms-shell-csrf').value;
+    var csrfEl = document.getElementById('lms-shell-csrf');
+    var csrf = csrfEl ? csrfEl.value : '';
     var parts = cfg.parts || [], playCounts = Object.assign({}, cfg.play_counts || {}), responses = Object.assign({}, cfg.responses || {}), activeIdx = 0, audioEls = {};
     function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
     function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
@@ -766,7 +769,7 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(function (r) { return r.json(); }).then(function (d) { if (d.ok) window.location.href = d.receipt_url || cfg.receipt_url; });
     });
     renderTabs(); renderPart(); updCnt();
-})();
+});
 </script>
 {% endif %}
 {% endblock %}
