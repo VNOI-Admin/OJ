@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import AntiCheatLog, Attempt, CourseItem, GradeEntry, ReadingLog
 from lms.permissions import can_access_course_item, check_course_item_entry, get_profile, is_class_staff
+from lms.services.anti_cheat import COUNTED_VIOLATION_EVENTS, inject_html_anti_inspect_guard
 from lms.services.grading import (
     effective_item_config,
     submit_attempt_score,
@@ -468,25 +469,7 @@ def secure_html_ai_asset(request, item_id, asset_path):
     if ext in ('.html', '.htm') and lockdown_anti_inspect and not is_staff:
         with open(target_abs, 'rb') as fh:
             raw_html = fh.read().decode('utf-8', errors='replace')
-        guard_script = (
-            '\n<script>(function(){"use strict";'
-            'function report(ev,dt){try{window.parent.postMessage({type:"CSOJ_LMS_VIOLATION",eventType:ev,detail:dt},"*");}catch(e){}}'
-            'document.addEventListener("contextmenu",function(e){e.preventDefault();report("copy_paste","Chuột phải trong nội dung bài");});'
-            'document.addEventListener("dragstart",function(e){e.preventDefault();});'
-            'document.addEventListener("copy",function(e){var t=e.target&&e.target.tagName;if(t!=="INPUT"&&t!=="TEXTAREA"){e.preventDefault();report("copy_paste","Sao chép nội dung bài");}});'
-            'document.addEventListener("keydown",function(e){'
-            'var k=(e.key||"").toLowerCase();var mod=e.ctrlKey||e.metaKey;'
-            'if(e.keyCode===123||(mod&&e.shiftKey&&(k==="i"||k==="j"||k==="c"))||(mod&&(k==="u"||k==="s"||k==="p"))){'
-            'e.preventDefault();e.stopPropagation();report("copy_paste","Tổ hợp phím xem mã nguồn/DevTools: "+(e.key||e.keyCode));return false;}'
-            '},true);'
-            '})();</script>\n'
-        )
-        lower_html = raw_html.lower()
-        idx = lower_html.rfind('</body>')
-        if idx != -1:
-            injected = raw_html[:idx] + guard_script + raw_html[idx:]
-        else:
-            injected = raw_html + guard_script
+        injected = inject_html_anti_inspect_guard(raw_html)
         response = HttpResponse(injected, content_type='text/html; charset=utf-8')
     else:
         response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')

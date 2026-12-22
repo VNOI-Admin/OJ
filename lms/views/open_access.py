@@ -19,13 +19,21 @@ from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
-from lms.models import OpenAccessShare, OpenSubmission, Quiz, Resource
+from lms.models import CourseItem, OpenAccessShare, OpenSubmission, Quiz, Resource
 from lms.permissions import (
     can_view_resource,
     get_profile,
+    is_class_staff,
     is_lms_teacher,
     visible_quizzes_queryset,
     visible_resources_queryset,
+)
+from lms.services.anti_cheat import (
+    fold_vietnamese_identity,
+    inject_html_anti_inspect_guard,
+    normalize_open_share_defaults,
+    normalize_student_name,
+    resolve_open_share_policy,
 )
 from lms.services.judge_alias import can_user_link_resource
 from lms.services.open_access import (
@@ -135,10 +143,11 @@ def open_share_checkin(request, code):
         login_url = getattr(settings, 'LOGIN_URL', '/accounts/login/')
         return redirect(f'{login_url}?next={request.path}')
 
-    # Auto-resume in-progress session from HttpOnly cookie (prevents duplicate rows on F5 / phone refresh!)
+    policy = resolve_open_share_policy(share)
+
+    # Auto-resume in-progress session from HttpOnly cookie (ALWAYS enforced — never allow ?new=1 to reset timer/strikes!)
     existing = _get_active_cookie_submission(request, share)
-    force_new = request.GET.get('new') == '1'
-    if existing and existing.status == 'in_progress' and not force_new:
+    if existing and existing.status == 'in_progress':
         if existing.is_expired_server_side(grace_seconds=5):
             if share.effective_handler_code == 'quiz':
                 grade_open_quiz_submission(existing, existing.answers or {}, is_auto_expire=True)
@@ -162,12 +171,12 @@ def open_share_checkin(request, code):
             # Honeypot triggered by automated bot
             error = 'Yêu cầu không hợp lệ.'
         else:
-            full_name = (request.POST.get('full_name') or '').strip()[:150]
+            full_name = normalize_student_name(request.POST.get('full_name'))
             class_raw = (request.POST.get('class_name') or '').strip()
             class_norm = normalize_class_name(class_raw)
-            student_code = (request.POST.get('student_code') or '').strip()[:64]
-            school_name = (request.POST.get('school_name') or '').strip()[:150]
-            cohort_label = (request.POST.get('cohort_label') or '').strip()[:64]
+            student_code = (request.POST.get('student_code') or '').strip().upper()[:64]
+            school_name = normalize_student_name(request.POST.get('school_name'))[:150]
+            cohort_label = normalize_student_name(request.POST.get('cohort_label'))[:64]
             passcode_in = (request.POST.get('passcode') or '').strip()
 
             if share.passcode and passcode_in != share.passcode:
@@ -189,23 +198,38 @@ def open_share_checkin(request, code):
                 if recent_cnt >= 20:
                     error = 'Thiết bị này đang gửi quá nhiều lượt trong thời gian ngắn. Vui lòng đợi vài phút.'
                 else:
-                    # Enforce max_attempts per student identity
+                    # Enforce max_attempts & anti-cheat lock using accent- & case-folded Vietnamese identity
                     if profile:
-                        prev_qs = OpenSubmission.objects.filter(share=share, profile=profile)
+                        matched_subs = list(OpenSubmission.objects.filter(share=share, profile=profile).only('id', 'status'))
                     else:
-                        prev_qs = OpenSubmission.objects.filter(
-                            share=share,
-                            full_name__iexact=full_name,
-                            class_name__iexact=class_norm,
-                        )
-                    prev_count = prev_qs.count()
-                    if share.max_attempts > 0 and prev_count >= share.max_attempts:
+                        target_name_key = fold_vietnamese_identity(full_name)
+                        target_cls_key = fold_vietnamese_identity(class_norm)
+                        target_code_key = student_code.lower()
+                        matched_subs = []
+                        for cand in OpenSubmission.objects.filter(share=share).only('id', 'status', 'full_name', 'class_name', 'student_code'):
+                            if target_code_key and cand.student_code and cand.student_code.strip().lower() == target_code_key:
+                                matched_subs.append(cand)
+                            elif (
+                                fold_vietnamese_identity(cand.full_name) == target_name_key
+                                and fold_vietnamese_identity(cand.class_name) == target_cls_key
+                            ):
+                                matched_subs.append(cand)
+
+                    has_locked_attempt = (
+                        (existing is not None and existing.status == 'locked')
+                        or any(s.status == 'locked' for s in matched_subs)
+                    )
+                    prev_count = len(matched_subs)
+                    if has_locked_attempt:
+                        error = 'Lượt làm bài trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
+                    elif share.max_attempts > 0 and prev_count >= share.max_attempts:
                         error = f'Bạn đã dùng hết số lần làm bài cho phép ({share.max_attempts} lần).'
                     else:
                         now = timezone.now()
+                        eff_time = policy.time_limit_minutes
                         expires_at = (
-                            now + timedelta(minutes=share.time_limit_minutes)
-                            if share.time_limit_minutes > 0 else None
+                            now + timedelta(minutes=eff_time)
+                            if eff_time > 0 else None
                         )
                         snapshot = {}
                         if share.effective_handler_code == 'quiz':
@@ -292,12 +316,14 @@ def open_share_play(request, code):
     handler_code = share.effective_handler_code
     ver = sub.resource_version or share.effective_version
     cfg = dict((share.resource.config or {}) if share.resource_id else {})
+    policy = resolve_open_share_policy(share)
 
     ctx = {
         'title': share.display_title,
         'nav_tab': ['lms'],
         'share': share,
         'sub': sub,
+        'policy': policy,
         'handler_code': handler_code,
         'version': ver,
         'is_open_minimal': True,
@@ -305,6 +331,7 @@ def open_share_play(request, code):
         'submit_url': reverse('lms:open_api_submit', args=[share.access_code]),
         'progress_url': reverse('lms:open_api_progress', args=[share.access_code]),
         'anti_cheat_url': reverse('lms:open_api_anti_cheat', args=[share.access_code]),
+        'expire_url': reverse('lms:open_api_expire', args=[share.access_code]),
         'reading_ping_url': reverse('lms:open_api_reading_ping', args=[share.access_code]),
     }
 
@@ -344,7 +371,7 @@ def open_share_receipt(request, code, sub_id):
 
     can_retry = False
     is_open, _ = share.is_currently_open()
-    if is_open:
+    if is_open and sub.status != 'locked':
         if share.max_attempts == 0 or sub.attempt_number < share.max_attempts:
             can_retry = True
 
@@ -361,11 +388,13 @@ def open_share_receipt(request, code, sub_id):
 @require_GET
 @xframe_options_sameorigin
 def open_html_ai_asset(request, code, asset_path):
-    """Serve HTML+JS package assets for an active OpenSubmission with strict origin-locked CSP & anti-inspect guard."""
+    """Serve HTML+JS package assets strictly for an active in-progress OpenSubmission with origin-locked CSP & guard."""
     share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
     sub = _get_active_cookie_submission(request, share)
     if not sub:
         raise PermissionDenied('Phiên học liệu mở không hợp lệ hoặc đã hết hạn.')
+    if sub.status != 'in_progress' or sub.is_expired_server_side(grace_seconds=5):
+        raise PermissionDenied('Phiên làm bài đã kết thúc hoặc bị khóa — không thể truy cập lại mã nguồn bài tập.')
 
     ver = sub.resource_version or share.effective_version
     if not ver or not ver.file_path:
@@ -381,24 +410,11 @@ def open_html_ai_asset(request, code, asset_path):
 
     content_type, _ = mimetypes.guess_type(target_abs)
     ext = os.path.splitext(target_abs)[1].lower()
-    if ext in ('.html', '.htm') and share.lockdown_anti_inspect:
+    policy = resolve_open_share_policy(share)
+    if ext in ('.html', '.htm') and policy.lockdown_anti_inspect:
         with open(target_abs, 'rb') as fh:
             raw_html = fh.read().decode('utf-8', errors='replace')
-        guard_script = (
-            '\n<script>(function(){"use strict";'
-            'function report(ev,dt){try{window.parent.postMessage({type:"CSOJ_LMS_VIOLATION",eventType:ev,detail:dt},"*");}catch(e){}}'
-            'document.addEventListener("contextmenu",function(e){e.preventDefault();report("copy_paste","Chuột phải trong nội dung bài");});'
-            'document.addEventListener("dragstart",function(e){e.preventDefault();});'
-            'document.addEventListener("copy",function(e){var t=e.target&&e.target.tagName;if(t!=="INPUT"&&t!=="TEXTAREA"){e.preventDefault();report("copy_paste","Sao chép nội dung bài");}});'
-            'document.addEventListener("keydown",function(e){'
-            'var k=(e.key||"").toLowerCase();var mod=e.ctrlKey||e.metaKey;'
-            'if(e.keyCode===123||(mod&&e.shiftKey&&(k==="i"||k==="j"||k==="c"))||(mod&&(k==="u"||k==="s"||k==="p"))){'
-            'e.preventDefault();e.stopPropagation();report("copy_paste","Phím tắt xem mã nguồn/DevTools: "+(e.key||e.keyCode));return false;}'
-            '},true);'
-            '})();</script>\n'
-        )
-        idx = raw_html.lower().rfind('</body>')
-        injected = (raw_html[:idx] + guard_script + raw_html[idx:]) if idx != -1 else (raw_html + guard_script)
+        injected = inject_html_anti_inspect_guard(raw_html)
         response = HttpResponse(injected, content_type='text/html; charset=utf-8')
     else:
         response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
@@ -580,18 +596,50 @@ def open_api_progress(request, code):
 
 @require_POST
 def open_api_anti_cheat(request, code):
-    """Record anti-cheat violations for an OpenSubmission and auto-lock if exceeding max_tab_switches."""
+    """Record anti-cheat violations for an OpenSubmission and auto-lock per effective source+share policy."""
     share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
     sub = _get_active_cookie_submission(request, share)
     if not sub:
         return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
     data = _parse_json_body(request) or {}
+    req_tok = (data.get('attemptToken') or data.get('attempt_token') or '').strip()
+    if req_tok and req_tok != sub.session_token:
+        return JsonResponse({'ok': False, 'error': 'Invalid token'}, status=403)
     res = record_open_anticheat(
         sub,
         event_type=data.get('event_type', 'tab_switch'),
         detail=data.get('detail', ''),
     )
     return JsonResponse({'ok': True, **res})
+
+
+@require_POST
+def open_api_expire(request, code):
+    """Server-side timeout finalizer when client timer reaches 0 (fallback if HTML iframe ignores FORCE_SUBMIT)."""
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub:
+        return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+    data = _parse_json_body(request) or {}
+    req_tok = (data.get('attemptToken') or data.get('attempt_token') or '').strip()
+    if req_tok and req_tok != sub.session_token:
+        return JsonResponse({'ok': False, 'error': 'Invalid token'}, status=403)
+
+    if sub.status == 'in_progress' and sub.expires_at and timezone.now() >= (sub.expires_at - timedelta(seconds=5)):
+        if share.effective_handler_code == 'quiz':
+            grade_open_quiz_submission(sub, sub.answers or {}, is_auto_expire=True)
+        else:
+            now = timezone.now()
+            sub.status = 'expired'
+            sub.submitted_at = min(now, sub.expires_at)
+            sub.elapsed_seconds = max(0, int((sub.submitted_at - sub.started_at).total_seconds()))
+            sub.save(update_fields=['status', 'submitted_at', 'elapsed_seconds', 'updated_at'])
+
+    return JsonResponse({
+        'ok': True,
+        'status': sub.status,
+        'receipt_url': reverse('lms:open_share_receipt', args=[share.access_code, sub.id]),
+    })
 
 
 @require_POST
@@ -728,10 +776,26 @@ def open_share_quick_create(request):
 
     res_id = (request.POST.get('resource_id') or '').strip()
     quiz_id = (request.POST.get('quiz_id') or '').strip()
+    item_id = (request.POST.get('course_item_id') or '').strip()
     resource = None
     quiz = None
+    course_item = None
 
-    if res_id.isdigit():
+    if item_id.isdigit():
+        course_item = get_object_or_404(
+            CourseItem.objects.select_related('module__course__classroom', 'resource', 'pinned_version'),
+            pk=int(item_id),
+        )
+        cls = course_item.classroom
+        if cls and not is_class_staff(request.user, cls):
+            raise PermissionDenied('Bạn không có quyền mở QR cho bài học của lớp khác.')
+        if not cls and not (request.user.is_superuser or course_item.module.course.owner_id == profile.id):
+            raise PermissionDenied('Bạn không có quyền mở QR cho bài học này.')
+        resource = course_item.resource
+        if resource.handler_code not in GUEST_SUPPORTED_HANDLERS:
+            messages.error(request, 'Loại học liệu này không hỗ trợ chế độ Học liệu mở cho khách.')
+            return redirect('lms:course_builder', course_id=course_item.module.course_id)
+    elif res_id.isdigit():
         resource = get_object_or_404(Resource, pk=int(res_id))
         if not can_view_resource(request.user, resource):
             raise PermissionDenied('Bạn không có quyền mở chia sẻ học liệu này.')
@@ -746,25 +810,22 @@ def open_share_quick_create(request):
         messages.error(request, 'Vui lòng chọn Học liệu hoặc Đề kiểm tra để tạo mã mở.')
         return redirect('lms:open_manage_dashboard')
 
-    cfg = (resource.config or {}) if resource else {}
-    default_max = Decimal(str(cfg.get('default_max_score') or (quiz.total_points() if quiz else 10) or 10))
-    if default_max <= 0:
-        default_max = Decimal('10.00')
-
+    defaults = normalize_open_share_defaults(resource=resource, quiz=quiz, course_item=course_item)
     share = OpenAccessShare.objects.create(
         resource=resource,
         quiz=quiz,
-        pinned_version=resource.current_version if resource else None,
+        pinned_version=(course_item.effective_version if course_item else (resource.current_version if resource else None)),
         owner=profile,
-        title=(request.POST.get('title') or '').strip()[:255],
+        title=(request.POST.get('title') or (course_item.display_title if course_item else '')).strip()[:255],
         suggested_classes=(request.POST.get('suggested_classes') or '').strip(),
         suggested_cohorts=(request.POST.get('suggested_cohorts') or '').strip(),
         require_login=request.POST.get('require_login') in ('1', 'on', 'true'),
-        max_score=default_max,
-        time_limit_minutes=int(cfg.get('time_limit_minutes') or 0),
-        require_fullscreen=bool(cfg.get('require_fullscreen', False)),
-        lockdown_anti_inspect=bool(cfg.get('lockdown_anti_inspect', True)),
-        max_tab_switches=int(cfg.get('max_tab_switches') or 0),
+        max_score=defaults['max_score'],
+        time_limit_minutes=defaults['time_limit_minutes'],
+        max_attempts=defaults['max_attempts'],
+        require_fullscreen=defaults['require_fullscreen'],
+        lockdown_anti_inspect=defaults['lockdown_anti_inspect'],
+        max_tab_switches=defaults['max_tab_switches'],
     )
     messages.success(request, f'Đã bật Học liệu mở! Mã truy cập: {share.access_code}')
     if request.POST.get('open_projector') == '1':
@@ -823,11 +884,13 @@ def open_share_detail(request, share_id):
 
     public_url = _share_public_url(request, share)
     qr_svg = generate_qr_svg(public_url)
+    effective_policy = resolve_open_share_policy(share)
 
     return render(request, 'lms/open_access/share_detail.html', {
         'title': f'Học liệu mở [{share.access_code}] — {share.display_title}',
         'nav_tab': ['lms'],
         'share': share,
+        'effective_policy': effective_policy,
         'public_url': public_url,
         'qr_svg': qr_svg,
         'submissions': sub_pagination['items'],
@@ -919,6 +982,43 @@ def open_share_toggle(request, share_id):
 
 @login_required
 @require_POST
+def open_share_sync_source_policy(request, share_id):
+    """Explicitly sync anti-cheat & timing defaults from the source Resource into this OpenAccessShare."""
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'quiz', 'pinned_version'), pk=share_id)
+    _require_share_owner(request.user, share)
+    defaults = normalize_open_share_defaults(resource=share.resource, quiz=share.quiz)
+    share.time_limit_minutes = defaults['time_limit_minutes']
+    share.require_fullscreen = defaults['require_fullscreen']
+    share.lockdown_anti_inspect = defaults['lockdown_anti_inspect']
+    share.max_tab_switches = defaults['max_tab_switches']
+    share.save(update_fields=['time_limit_minutes', 'require_fullscreen', 'lockdown_anti_inspect', 'max_tab_switches', 'updated_at'])
+    messages.success(request, 'Đã đồng bộ đầy đủ cấu hình chống gian lận & thời gian từ học liệu gốc.')
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_submission_unlock(request, share_id, sub_id):
+    """Allow teacher to unlock a locked OpenSubmission (converting it to expired so the student may retry)."""
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+    if sub.status == 'locked':
+        sub.status = 'expired'
+        evts = list(sub.anti_cheat_events or [])
+        evts.append({
+            'time': timezone.localtime().strftime('%H:%M:%S'),
+            'event_type': 'teacher_unlocked',
+            'detail': f'Giáo viên {request.user.username} mở khóa cho phép làm lượt mới.',
+        })
+        sub.anti_cheat_events = evts[-50:]
+        sub.save(update_fields=['status', 'anti_cheat_events', 'updated_at'])
+        messages.success(request, f'Đã mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
 def open_share_regen_code(request, share_id):
     share = get_object_or_404(OpenAccessShare, pk=share_id)
     _require_share_owner(request.user, share)
@@ -1000,4 +1100,41 @@ def open_submission_delete(request, share_id, sub_id):
     nxt = (request.POST.get('next') or '').strip()
     if nxt.startswith('/lms/'):
         return redirect(nxt)
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_share_sync_source_policy(request, share_id):
+    """Explicitly sync anti-cheat & timing defaults from the source Resource into this OpenAccessShare."""
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'quiz', 'pinned_version'), pk=share_id)
+    _require_share_owner(request.user, share)
+    defaults = normalize_open_share_defaults(resource=share.resource, quiz=share.quiz)
+    share.time_limit_minutes = defaults['time_limit_minutes']
+    share.require_fullscreen = defaults['require_fullscreen']
+    share.lockdown_anti_inspect = defaults['lockdown_anti_inspect']
+    share.max_tab_switches = defaults['max_tab_switches']
+    share.save(update_fields=['time_limit_minutes', 'require_fullscreen', 'lockdown_anti_inspect', 'max_tab_switches', 'updated_at'])
+    messages.success(request, 'Đã đồng bộ đầy đủ cấu hình chống gian lận & thời gian từ học liệu gốc.')
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_submission_unlock(request, share_id, sub_id):
+    """Allow teacher to unlock a locked OpenSubmission (converting it to expired so the student may retry)."""
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+    if sub.status == 'locked':
+        sub.status = 'expired'
+        evts = list(sub.anti_cheat_events or [])
+        evts.append({
+            'time': timezone.localtime().strftime('%H:%M:%S'),
+            'event_type': 'teacher_unlocked',
+            'detail': f'Giáo viên {request.user.username} mở khóa cho phép làm lượt mới.',
+        })
+        sub.anti_cheat_events = evts[-50:]
+        sub.save(update_fields=['status', 'anti_cheat_events', 'updated_at'])
+        messages.success(request, f'Đã mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
     return redirect('lms:open_share_detail', share_id=share.id)

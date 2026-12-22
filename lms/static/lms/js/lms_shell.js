@@ -1,10 +1,18 @@
-/* CSOJ LMS Base Shell Engine: Server Timer, Fullscreen Lockdown, Anti-Inspect, postMessage Bridge, Reading Heartbeat */
+/* CSOJ LMS Unified Base Shell Engine (Classroom & Open QR/Link):
+   Server Timer, Fullscreen Lockdown (PC/Android + iOS fallback), Anti-Inspect, Anti-Copy, postMessage Bridge, Reading Heartbeat */
 (function () {
     'use strict';
+
+    function isEditableElement(el) {
+        if (!el) return false;
+        var tag = (el.tagName || '').toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+    }
 
     window.initLmsShell = function (cfg) {
         var csrfToken = cfg.csrfToken || '';
         var rootEl = document.getElementById('lms-shell-root');
+        var examContentEl = document.getElementById('lms-exam-content');
         var timerEl = document.getElementById('lms-timer-display');
         var alertBanner = document.getElementById('lms-anticheat-banner');
         var statusEl = document.getElementById('lms-shell-status');
@@ -12,6 +20,7 @@
         var iframe = document.getElementById('lms-sandbox-iframe');
         var isLocked = !!cfg.isLocked;
         var hasEnteredFullscreen = false;
+        var isSubmitting = false;
 
         function postJson(url, payload) {
             return fetch(url, {
@@ -31,6 +40,28 @@
             statusEl.className = 'lms-badge ' + (type ? 'lms-badge-' + type : '');
         }
 
+        function updateViolationBadge(count, maxSw) {
+            if (!violBadge) return;
+            if (count > 0) {
+                violBadge.style.display = 'inline-flex';
+                violBadge.textContent = 'Vi phạm: ' + count + (maxSw > 0 ? '/' + maxSw : '');
+            }
+        }
+
+        // Restore persisted violation counter immediately on F5 reload
+        if (cfg.initialViolationCount > 0) {
+            updateViolationBadge(cfg.initialViolationCount, cfg.maxTabSwitches || 0);
+        }
+
+        function maskExamContent(hidden) {
+            if (!examContentEl) return;
+            if (hidden) {
+                examContentEl.classList.add('lms-exam-masked');
+            } else {
+                examContentEl.classList.remove('lms-exam-masked');
+            }
+        }
+
         function loadDeferredIframe() {
             if (!iframe) return;
             var deferred = iframe.getAttribute('data-src');
@@ -39,19 +70,40 @@
             }
         }
 
+        var supportsNativeFs = !!(
+            (rootEl && (rootEl.requestFullscreen || rootEl.webkitRequestFullscreen))
+            || document.documentElement.requestFullscreen
+            || document.documentElement.webkitRequestFullscreen
+        );
+
         function requestShellFullscreen() {
             var target = rootEl || document.documentElement;
             if (target.requestFullscreen) {
-                return target.requestFullscreen().catch(function () {});
+                return target.requestFullscreen().then(function () { return true; }).catch(function () { return false; });
             } else if (target.webkitRequestFullscreen) {
-                target.webkitRequestFullscreen();
+                try {
+                    target.webkitRequestFullscreen();
+                    return Promise.resolve(true);
+                } catch (e) {
+                    return Promise.resolve(false);
+                }
             }
-            return Promise.resolve();
+            // iOS Safari fallback: CSS full-viewport lockdown mode
+            if (rootEl) rootEl.classList.add('lms-is-fullscreen');
+            document.body.classList.add('lms-lockdown-scroll');
+            return Promise.resolve(true);
         }
 
         function lockExamUI(reasonMsg) {
             isLocked = true;
-            if (iframe) iframe.setAttribute('src', 'about:blank');
+            if (iframe) {
+                iframe.setAttribute('src', 'about:blank');
+                iframe.removeAttribute('data-src');
+            }
+            if (examContentEl) {
+                examContentEl.innerHTML = '';
+                examContentEl.classList.add('lms-exam-masked');
+            }
             setStatus('Đã bị khóa', 'danger');
             if (alertBanner) {
                 alertBanner.style.display = 'block';
@@ -63,7 +115,17 @@
             if (warnOverlay) {
                 warnOverlay.style.display = 'flex';
                 if (warnText) warnText.textContent = reasonMsg;
-                if (resumeBtn) resumeBtn.style.display = 'none';
+                if (resumeBtn) {
+                    if (cfg.receiptUrl) {
+                        resumeBtn.style.display = 'inline-flex';
+                        resumeBtn.textContent = 'Xem biên nhận bài làm';
+                        resumeBtn.onclick = function () { window.location.href = cfg.receiptUrl; };
+                    } else {
+                        resumeBtn.style.display = 'none';
+                    }
+                }
+            } else if (cfg.receiptUrl) {
+                setTimeout(function () { window.location.href = cfg.receiptUrl; }, 1500);
             }
         }
 
@@ -97,13 +159,29 @@
                         } catch (e) {}
                     }
                     if (typeof cfg.onTimeUp === 'function') cfg.onTimeUp();
+                    // Guaranteed server-side expire fallback if HTML iframe didn't respond to FORCE_SUBMIT
+                    if (cfg.forceExpireUrl) {
+                        setTimeout(function () {
+                            if (isLocked || isSubmitting) return;
+                            postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
+                                isLocked = true;
+                                if (res && res.receipt_url) {
+                                    window.location.href = res.receipt_url;
+                                } else if (cfg.receiptUrl) {
+                                    window.location.href = cfg.receiptUrl;
+                                }
+                            }).catch(function () {
+                                if (cfg.receiptUrl) window.location.href = cfg.receiptUrl;
+                            });
+                        }, 2500);
+                    }
                 }
             }
             tick();
             var timerHandle = setInterval(tick, 1000);
         }
 
-        // 2. Fullscreen helper + Mandatory Fullscreen Exam Lockdown Gate & Exit Warning Overlay
+        // 2. Fullscreen Lockdown Gate (masks ALL exam types: HTML+JS, Quiz, Assignment, Embed until fullscreen active)
         var fsBtn = document.getElementById('lms-fullscreen-btn');
         var gateOverlay = document.getElementById('lms-fs-gate-overlay');
         var warnOverlay = document.getElementById('lms-fs-warning-overlay');
@@ -112,10 +190,19 @@
         var strictFs = !!(cfg.requireFullscreen && !cfg.isStaffView && !cfg.previewMode && !isLocked);
 
         function activateFullscreenSession() {
-            requestShellFullscreen().then(function () {
+            if (isLocked) return;
+            requestShellFullscreen().then(function (entered) {
+                if (supportsNativeFs && !entered && !document.fullscreenElement) {
+                    if (alertBanner) {
+                        alertBanner.style.display = 'block';
+                        alertBanner.textContent = 'Trình duyệt chưa cho phép Toàn màn hình. Vui lòng bấm lại nút Bắt đầu Toàn màn hình.';
+                    }
+                    return;
+                }
                 hasEnteredFullscreen = true;
                 if (gateOverlay) gateOverlay.style.display = 'none';
                 if (warnOverlay) warnOverlay.style.display = 'none';
+                maskExamContent(false);
                 loadDeferredIframe();
             });
         }
@@ -124,6 +211,9 @@
             fsBtn.addEventListener('click', function () {
                 if (document.fullscreenElement) {
                     document.exitFullscreen && document.exitFullscreen();
+                } else if (!supportsNativeFs && rootEl && rootEl.classList.contains('lms-is-fullscreen') && !strictFs) {
+                    rootEl.classList.remove('lms-is-fullscreen');
+                    document.body.classList.remove('lms-lockdown-scroll');
                 } else {
                     activateFullscreenSession();
                 }
@@ -137,12 +227,14 @@
         }
 
         if (strictFs && gateOverlay) {
+            maskExamContent(true);
             gateOverlay.style.display = 'flex';
         } else {
+            maskExamContent(false);
             loadDeferredIframe();
         }
 
-        // 3. Anti-Cheat & Anti-Inspect Telemetry
+        // 3. Anti-Cheat, Anti-Inspect & Anti-Copy Telemetry
         var lastEventMs = 0;
         function reportCheat(eventType, detail, forceImmediate) {
             if (isLocked || cfg.isStaffView || cfg.previewMode || !cfg.antiCheatUrl) return;
@@ -152,14 +244,12 @@
             postJson(cfg.antiCheatUrl, {
                 course_item_id: cfg.courseItemId,
                 attempt_id: cfg.attemptId || null,
+                attemptToken: cfg.attemptToken || '',
                 event_type: eventType,
                 detail: detail
             }).then(function (res) {
                 if (!res || !res.ok) return;
-                if (violBadge) {
-                    violBadge.style.display = 'inline-flex';
-                    violBadge.textContent = 'Vi phạm: ' + res.violation_count + (res.max_tab_switches > 0 ? '/' + res.max_tab_switches : '');
-                }
+                updateViolationBadge(res.violation_count, res.max_tab_switches || 0);
                 var msg = 'Cảnh báo giám sát: ' + detail + ' (Vi phạm lần ' + res.violation_count;
                 if (res.max_tab_switches > 0) msg += '/' + res.max_tab_switches;
                 msg += ').';
@@ -182,36 +272,70 @@
             var isFs = !!document.fullscreenElement;
             if (rootEl) rootEl.classList.toggle('lms-is-fullscreen', isFs);
             if (strictFs && hasEnteredFullscreen && !isFs && !isLocked) {
+                maskExamContent(true);
                 if (warnOverlay) warnOverlay.style.display = 'flex';
                 reportCheat('exit_fullscreen', 'Thoát chế độ toàn màn hình (ESC / Exit Fullscreen)', true);
             } else if (isFs && warnOverlay && !isLocked) {
                 warnOverlay.style.display = 'none';
+                maskExamContent(false);
             }
         });
 
         if (cfg.antiCheatEnabled && cfg.antiCheatUrl && !cfg.isStaffView && !cfg.previewMode && !isLocked) {
             document.addEventListener('visibilitychange', function () {
-                if (document.hidden) reportCheat('tab_switch', 'Chuyển tab hoặc thu nhỏ trình duyệt.');
+                if (document.hidden) {
+                    if (strictFs && !supportsNativeFs && hasEnteredFullscreen) {
+                        maskExamContent(true);
+                        if (warnOverlay) warnOverlay.style.display = 'flex';
+                    }
+                    reportCheat('tab_switch', 'Chuyển tab, chuyển ứng dụng hoặc thu nhỏ trình duyệt.');
+                }
+            });
+            window.addEventListener('pagehide', function () {
+                if (!isLocked && !isSubmitting) {
+                    reportCheat('tab_switch', 'Rời khỏi trang làm bài (pagehide).', true);
+                }
             });
             window.addEventListener('blur', function () {
                 var activeEl = document.activeElement;
                 if (activeEl && activeEl.id === 'lms-sandbox-iframe') return;
-                reportCheat('window_blur', 'Rời khỏi cửa sổ trình duyệt.');
+                reportCheat('window_blur', 'Rời khỏi cửa sổ thi / mở ứng dụng khác.');
             });
         }
 
-        // Anti-Inspect lockdown on outer shell (Right-Click, F12, Ctrl+U/S/P, Ctrl+Shift+I/J/C)
+        // Anti-Inspect & Anti-Copy lockdown on outer shell (protects Quiz, Assignment & HTML shell)
         if (cfg.lockdownAntiInspect && !cfg.isStaffView && !cfg.previewMode) {
             document.addEventListener('contextmenu', function (e) {
+                if (isEditableElement(e.target)) return;
                 e.preventDefault();
                 reportCheat('copy_paste', 'Nhấn chuột phải (bị chặn bởi chế độ chống xem mã nguồn).');
+            });
+            if (cfg.blockCopyPaste) {
+                document.addEventListener('selectstart', function (e) {
+                    if (!isEditableElement(e.target)) e.preventDefault();
+                });
+                document.addEventListener('copy', function (e) {
+                    if (!isEditableElement(e.target)) {
+                        e.preventDefault();
+                        reportCheat('copy_paste', 'Cố sao chép nội dung đề bài (Ctrl+C / Copy).');
+                    }
+                });
+                document.addEventListener('cut', function (e) {
+                    if (!isEditableElement(e.target)) {
+                        e.preventDefault();
+                        reportCheat('copy_paste', 'Cố cắt nội dung đề bài.');
+                    }
+                });
+            }
+            window.addEventListener('beforeprint', function () {
+                reportCheat('copy_paste', 'Cố in nội dung đề thi (Print).', true);
             });
             document.addEventListener('keydown', function (e) {
                 var k = (e.key || '').toLowerCase();
                 var mod = e.ctrlKey || e.metaKey;
                 if (
                     e.keyCode === 123
-                    || (mod && e.shiftKey && (k === 'i' || k === 'j' || k === 'c'))
+                    || (mod && e.shiftKey && (k === 'i' || k === 'j' || k === 'c' || k === 'k'))
                     || (mod && (k === 'u' || k === 's' || k === 'p'))
                 ) {
                     e.preventDefault();
@@ -222,7 +346,7 @@
             }, true);
         }
 
-        // 4. Standardized postMessage bridge for HTML+JS AI iframe (supports rich telemetry & Student Preview simulation)
+        // 4. Standardized postMessage bridge for HTML+JS AI iframe
         if (cfg.enablePostMessage && ((cfg.attemptId && cfg.attemptToken) || cfg.previewMode)) {
             var effectiveToken = cfg.attemptToken || 'LMS_PREVIEW_SIMULATION';
             if (iframe) {
@@ -250,7 +374,7 @@
                 }
 
                 if (msg.type === 'CSOJ_LMS_SUBMIT') {
-                    if (isLocked) return;
+                    if (isLocked || isSubmitting) return;
                     if (cfg.previewMode) {
                         var simMax = msg.maxScore || cfg.maxScore;
                         var summaryTxt = (msg.detail && msg.detail.summary) ? (' — ' + msg.detail.summary) : '';
@@ -264,6 +388,7 @@
                         } catch (e) {}
                         return;
                     }
+                    isSubmitting = true;
                     setStatus('Đang nộp kết quả...', 'warning');
                     var submitPayload = {
                         attemptToken: cfg.attemptToken,
@@ -276,19 +401,27 @@
                         if (msg[k] !== undefined) submitPayload[k] = msg[k];
                     });
                     postJson(cfg.submitUrl, submitPayload).then(function (res) {
+                        isSubmitting = false;
                         if (res && res.ok) {
                             isLocked = true;
                             setStatus('Đã nộp: ' + res.score + '/' + res.max_score, 'success');
                             if (document.fullscreenElement && document.exitFullscreen) {
                                 document.exitFullscreen().catch(function () {});
                             }
+                            document.body.classList.remove('lms-lockdown-scroll');
                             try {
                                 iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_SUBMIT_ACK', ok: true, result: res }, '*');
                             } catch (e) {}
+                            if (res.receipt_url || cfg.receiptUrl) {
+                                setTimeout(function () {
+                                    window.location.href = res.receipt_url || cfg.receiptUrl;
+                                }, 900);
+                            }
                         } else {
                             setStatus('Lỗi nộp bài: ' + ((res && res.error) || 'Không hợp lệ'), 'danger');
                         }
                     }).catch(function () {
+                        isSubmitting = false;
                         setStatus('Lỗi kết nối khi nộp bài', 'danger');
                     });
                 } else if (msg.type === 'CSOJ_LMS_PROGRESS' || msg.type === 'CSOJ_LMS_SAVE_STATE') {

@@ -703,8 +703,12 @@ body[data-theme="dark"] .lms-select-option.selected {
 #lms-shell-root:fullscreen,
 #lms-shell-root:-webkit-full-screen,
 #lms-shell-root.lms-is-fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99990 !important;
     width: 100vw !important;
     height: 100vh !important;
+    height: 100dvh !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -714,6 +718,28 @@ body[data-theme="dark"] .lms-select-option.selected {
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
+}
+
+#lms-shell-root.lms-is-fullscreen #lms-exam-content {
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px;
+}
+
+.lms-exam-masked {
+    display: none !important;
+    visibility: hidden !important;
+}
+
+body.lms-lockdown-scroll {
+    overflow: hidden !important;
+}
+
+@media print {
+    #lms-shell-root {
+        display: none !important;
+    }
 }
 
 #lms-shell-root:fullscreen > .lms-card-header,

@@ -538,3 +538,142 @@ class LmsOpenAccessTestCase(TestCase):
         resp_del = c_a.post(reverse('lms:open_submission_delete', args=[share.id, s1.id]))
         self.assertEqual(resp_del.status_code, 302)
         self.assertFalse(OpenSubmission.objects.filter(pk=s1.id).exists())
+
+    # ------------------------------------------------------------------
+    # 7. Monotonic Preservation of Source Anti-Cheat & Anti-Bypass Guards
+    # ------------------------------------------------------------------
+    def test_open_access_preserves_source_anticheat_and_blocks_bypass(self):
+        from lms.models import Classroom, Course, CourseItem, Module
+        from lms.services.anti_cheat import resolve_open_share_policy
+
+        # Source HTML resource with strict anti-cheat enabled
+        strict_res = Resource.objects.create(
+            title='Đề HTML Thi Nghiêm Ngặt',
+            owner=self.prof_a,
+            subject=self.subject,
+            handler_code='html_ai',
+        )
+        html_file = SimpleUploadedFile('index.html', b'<html><body><h1>Strict Exam</h1></body></html>', content_type='text/html')
+        get_handler('html_ai').on_save(
+            strict_res,
+            {
+                'package_file': html_file,
+                'suggested_minutes': 15,
+                'default_max_score': Decimal('10.00'),
+                'require_fullscreen': True,
+                'lockdown_anti_inspect': True,
+                'max_tab_switches': 2,
+            },
+            user=self.teacher_a,
+        )
+
+        # Even if a share was created with weaker flags (e.g. legacy share), monotonic policy preserves source rules!
+        weak_share = OpenAccessShare.objects.create(
+            resource=strict_res,
+            owner=self.prof_a,
+            require_fullscreen=False,
+            lockdown_anti_inspect=False,
+            max_tab_switches=0,
+            time_limit_minutes=0,
+        )
+        eff = resolve_open_share_policy(weak_share)
+        self.assertTrue(eff.require_fullscreen)
+        self.assertTrue(eff.lockdown_anti_inspect)
+        self.assertTrue(eff.block_copy_paste)
+        self.assertTrue(eff.monitor_tab_switches)
+        self.assertEqual(eff.max_tab_switches, 2)
+        self.assertEqual(eff.time_limit_minutes, 15)
+        self.assertTrue(eff.inherited_from_source)
+
+        # Guest checks in -> server enforces inherited 15-min timer
+        guest = Client()
+        checkin_url = reverse('lms:open_share_checkin', args=[weak_share.access_code])
+        guest.post(checkin_url, {'full_name': '  Đặng   Thị   Lan ', 'class_name': 'lớp 10 a 5'})
+        sub = OpenSubmission.objects.get(share=weak_share)
+        self.assertEqual(sub.full_name, 'Đặng Thị Lan')
+        self.assertEqual(sub.class_name, '10A5')
+        self.assertIsNotNone(sub.expires_at)
+
+        # ?new=1 MUST NOT reset an in_progress session/timer/strikes!
+        r_new = guest.get(checkin_url + '?new=1')
+        self.assertRedirects(r_new, reverse('lms:open_share_play', args=[weak_share.access_code]))
+        self.assertEqual(OpenSubmission.objects.filter(share=weak_share).count(), 1)
+
+        # Play page masks exam content until fullscreen & enforces anti-cheat flags
+        r_play = guest.get(reverse('lms:open_share_play', args=[weak_share.access_code]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'lms-exam-masked')
+        self.assertContains(r_play, 'requireFullscreen: true')
+        self.assertContains(r_play, 'antiCheatEnabled: true')
+        self.assertContains(r_play, 'blockCopyPaste: true')
+
+        # Anti-cheat with wrong attemptToken is rejected (403)
+        ac_url = reverse('lms:open_api_anti_cheat', args=[weak_share.access_code])
+        r_bad_tok = guest.post(
+            ac_url,
+            data=json.dumps({'attemptToken': 'FORGED', 'event_type': 'tab_switch'}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_bad_tok.status_code, 403)
+
+        # 2 violations auto-lock using inherited source threshold (2) even though weak_share.max_tab_switches==0!
+        guest.post(ac_url, data=json.dumps({'attemptToken': sub.session_token, 'event_type': 'tab_switch'}), content_type='application/json')
+        r_lock = guest.post(ac_url, data=json.dumps({'attemptToken': sub.session_token, 'event_type': 'exit_fullscreen'}), content_type='application/json')
+        self.assertTrue(r_lock.json()['locked'])
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, 'locked')
+
+        # Locked submission CANNOT access HTML asset anymore (403!)
+        asset_url = reverse('lms:open_html_ai_asset', args=[weak_share.access_code, 'index.html'])
+        self.assertEqual(guest.get(asset_url).status_code, 403)
+
+        # Clearing cookies (new incognito Client) & using extra spaces in name still blocked from bypassing lock!
+        incognito = Client()
+        r_bypass = incognito.post(checkin_url, {'full_name': 'đặng   thị lan', 'class_name': '10A5'})
+        self.assertEqual(r_bypass.status_code, 200)
+        self.assertContains(r_bypass, 'đã bị khóa do vi phạm')
+        self.assertEqual(OpenSubmission.objects.filter(share=weak_share).count(), 1)
+
+        # Teacher explicitly unlocks submission -> now student may retry
+        c_t = Client()
+        c_t.force_login(self.teacher_a)
+        r_unlock = c_t.post(reverse('lms:open_submission_unlock', args=[weak_share.id, sub.id]))
+        self.assertEqual(r_unlock.status_code, 302)
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, 'expired')
+
+        r_retry = incognito.post(checkin_url, {'full_name': 'Đặng Thị Lan', 'class_name': '10A5'})
+        self.assertRedirects(r_retry, reverse('lms:open_share_play', args=[weak_share.access_code]))
+        sub2 = OpenSubmission.objects.filter(share=weak_share).order_by('-id').first()
+        self.assertNotEqual(sub2.id, sub.id)
+
+        # Server-side expire endpoint finalizes expired session cleanly
+        OpenSubmission.objects.filter(pk=sub2.pk).update(expires_at=timezone.now() - timedelta(seconds=10))
+        r_exp = incognito.post(
+            reverse('lms:open_api_expire', args=[weak_share.access_code]),
+            data=json.dumps({'attemptToken': sub2.session_token}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_exp.status_code, 200)
+        self.assertEqual(r_exp.json()['status'], 'expired')
+        sub2.refresh_from_db()
+        self.assertEqual(sub2.status, 'expired')
+
+        # Quick-create QR directly from a Classroom CourseItem inherits CourseItem's anti-cheat overrides!
+        course = Course.objects.create(title='Lớp AntiCheat', owner=self.prof_a, subject=self.subject)
+        Classroom.objects.create(name='Lớp AntiCheat', course=course, created_by=self.prof_a)
+        mod = Module.objects.create(course=course, title='Chương 1')
+        ci = CourseItem.objects.create(
+            module=mod,
+            resource=strict_res,
+            pinned_version=strict_res.current_version,
+            max_score=Decimal('10.00'),
+            config={'time_limit_minutes': 25, 'max_attempts': 1, 'require_fullscreen': True, 'max_tab_switches': 3},
+        )
+        r_ci_qr = c_t.post(reverse('lms:open_share_quick_create'), {'course_item_id': ci.id})
+        self.assertEqual(r_ci_qr.status_code, 302)
+        ci_share = OpenAccessShare.objects.order_by('-id').first()
+        self.assertEqual(ci_share.time_limit_minutes, 25)
+        self.assertEqual(ci_share.max_attempts, 1)
+        self.assertTrue(ci_share.require_fullscreen)
+        self.assertEqual(ci_share.max_tab_switches, 3)

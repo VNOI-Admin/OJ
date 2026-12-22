@@ -8,6 +8,15 @@
         <a href="{{ url('lms:preview_course_item', item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank">
             <i class="fa fa-eye"></i> Xem như học sinh
         </a>
+        {% if item.resource.handler_code in ('html_ai', 'quiz', 'doc_pdf', 'embed_url', 'assignment') %}
+            <form action="{{ url('lms:open_share_quick_create') }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="course_item_id" value="{{ item.id }}">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Tạo mã QR / Link mở kế thừa nguyên vẹn cấu hình chống gian lận của bài này">
+                    <i class="fa fa-qrcode"></i> Mở QR / Link
+                </button>
+            </form>
+        {% endif %}
         {% if item.pinned_version %}
             <span class="lms-badge">Đang khóa v{{ item.pinned_version.version_number }}</span>
         {% endif %}

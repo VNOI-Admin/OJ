@@ -43,12 +43,36 @@
         </div>
 
         <div>
-            <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span>Link trực tiếp: <a href="{{ public_url }}" target="_blank"><code>{{ public_url }}</code></a></span>
                 <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
                         onclick="navigator.clipboard && navigator.clipboard.writeText('{{ public_url }}'); this.textContent='Đã sao chép!';">
                     <i class="fa fa-copy"></i> Sao chép link
                 </button>
+            </div>
+
+            {# Effective Anti-Cheat Protection Status Banner #}
+            <div class="lms-alert lms-alert-info" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                    <strong><i class="fa fa-shield"></i> Chống gian lận đang hiệu lực (bảo toàn từ bài gốc):</strong>
+                    <span class="lms-badge">{{ 'Bắt buộc Toàn màn hình' if effective_policy.require_fullscreen else 'Toàn màn hình tùy chọn' }}</span>
+                    <span class="lms-badge">{{ 'Chống xem mã / Copy' if effective_policy.lockdown_anti_inspect else 'Tắt chống inspect' }}</span>
+                    <span class="lms-badge">{% if effective_policy.max_tab_switches %}Tự khóa sau {{ effective_policy.max_tab_switches }} vi phạm{% else %}Ghi nhật ký chuyển tab{% endif %}</span>
+                    {% if effective_policy.time_limit_minutes %}<span class="lms-badge">{{ effective_policy.time_limit_minutes }} phút</span>{% endif %}
+                    {% if effective_policy.inherited_from_source %}
+                        <div class="lms-muted" style="margin-top:4px; font-size:0.86em;">
+                            <i class="fa fa-lock"></i> Đang tự động kế thừa bảo vệ từ học liệu gốc: <strong>{{ effective_policy.source_summary }}</strong>.
+                        </div>
+                    {% endif %}
+                </div>
+                {% if share.resource_id %}
+                    <form action="{{ url('lms:open_share_sync_source_policy', share.id) }}" method="post" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="lms-btn lms-btn-sm" title="Đồng bộ thông số chống gian lận & thời gian từ học liệu gốc">
+                            <i class="fa fa-refresh"></i> Đồng bộ từ bài gốc
+                        </button>
+                    </form>
+                {% endif %}
             </div>
 
             <details style="border:1px solid var(--lms-border); border-radius:8px; padding:10px 14px; background:var(--lms-surface);">
@@ -297,11 +321,20 @@
                                             <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu điểm</button>
                                         </form>
 
-                                        <form action="{{ url('lms:open_submission_delete', share.id, s.id) }}" method="post" style="margin-top:6px;"
-                                              onsubmit="return confirm('Xóa lượt làm bài này?');">
-                                            {% csrf_token %}
-                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa lượt spam/thử</button>
-                                        </form>
+                                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                                            {% if s.status == 'locked' %}
+                                                <form action="{{ url('lms:open_submission_unlock', share.id, s.id) }}" method="post"
+                                                      onsubmit="return confirm('Mở khóa cho học sinh này làm lượt mới?');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"><i class="fa fa-unlock"></i> Mở khóa cho làm lại</button>
+                                                </form>
+                                            {% endif %}
+                                            <form action="{{ url('lms:open_submission_delete', share.id, s.id) }}" method="post"
+                                                  onsubmit="return confirm('Xóa lượt làm bài này?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa lượt spam/thử</button>
+                                            </form>
+                                        </div>
                                     </div>
                                 </details>
                             </td>

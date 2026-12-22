@@ -16,6 +16,11 @@ from PIL import Image, ImageDraw, ImageFont
 import qrcode
 from qrcode.image.svg import SvgPathImage
 
+from lms.services.anti_cheat import (
+    COUNTED_VIOLATION_EVENTS,
+    resolve_open_share_policy,
+    sanitize_event_type,
+)
 from lms.services.scoring import (
     grade_mcq_question,
     grade_short_answer_question,
@@ -328,20 +333,24 @@ def grade_open_quiz_submission(sub, answers_dict, *, is_auto_expire=False):
 
 
 def record_open_anticheat(sub, event_type, detail=''):
-    """Log an anti-cheat event on OpenSubmission and auto-lock if exceeding share.max_tab_switches."""
+    """Log an anti-cheat event on OpenSubmission and auto-lock using monotonic source+share policy."""
     now = timezone.now()
+    clean_ev = sanitize_event_type(event_type)
     events = list(sub.anti_cheat_events or [])
     events.append({
         'time': now.strftime('%H:%M:%S'),
-        'event_type': event_type,
+        'event_type': clean_ev,
         'detail': str(detail or '')[:300],
     })
     sub.anti_cheat_events = events[-50:]  # cap to last 50 events
-    if event_type in ('tab_switch', 'window_blur', 'exit_fullscreen'):
+    if clean_ev in COUNTED_VIOLATION_EVENTS:
         sub.violation_count += 1
         sub.cheat_flag = True
+    elif clean_ev in ('copy_paste', 'suspicious_speed'):
+        sub.cheat_flag = True
 
-    max_sw = int(sub.share.max_tab_switches or 0)
+    policy = resolve_open_share_policy(sub.share)
+    max_sw = int(policy.max_tab_switches or 0)
     locked = False
     if sub.status == 'in_progress' and max_sw > 0 and sub.violation_count >= max_sw:
         sub.status = 'locked'

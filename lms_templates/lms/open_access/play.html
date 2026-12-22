@@ -22,9 +22,11 @@
                     <i class="fa fa-clock-o"></i> <span id="lms-timer-display">--:--</span>
                 </span>
             {% endif %}
-            <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:none;">Vi phạm: 0</span>
+            <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:{% if sub.violation_count %}inline-flex{% else %}none{% endif %};">
+                Vi phạm: {{ sub.violation_count }}{% if policy.max_tab_switches %}/{{ policy.max_tab_switches }}{% endif %}
+            </span>
             <span id="lms-shell-status" class="lms-badge">{{ sub.get_status_display() }}</span>
-            {% if handler_code in ('html_ai', 'quiz', 'embed_url') or share.require_fullscreen %}
+            {% if handler_code in ('html_ai', 'quiz', 'embed_url', 'assignment') or policy.require_fullscreen %}
                 <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
                     <i class="fa fa-arrows-alt"></i> Toàn màn hình
                 </button>
@@ -32,11 +34,21 @@
         </div>
     </div>
 
+    {% if policy.require_fullscreen or policy.lockdown_anti_inspect or policy.max_tab_switches %}
+    <div class="lms-hide-in-fs" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+        <span class="lms-badge lms-badge-primary"><i class="fa fa-shield"></i> Giám sát chống gian lận đang bật</span>
+        {% if policy.require_fullscreen %}<span class="lms-badge lms-badge-warning">Toàn màn hình bắt buộc</span>{% endif %}
+        {% if policy.lockdown_anti_inspect %}<span class="lms-badge">Chống sao chép / DevTools</span>{% endif %}
+        {% if policy.max_tab_switches %}<span class="lms-badge lms-badge-danger">Khóa tự động sau {{ policy.max_tab_switches }} vi phạm</span>{% endif %}
+    </div>
+    {% endif %}
+
     <div id="lms-anticheat-banner" class="alert alert-danger lms-hide-in-fs" style="display:none; margin-bottom:10px;"></div>
 
+    <div id="lms-exam-content" {% if policy.require_fullscreen %}class="lms-exam-masked"{% endif %}>
     {# === 1. HTML+JS (AI) === #}
     {% if handler_code == 'html_ai' %}
-        {% set defer_fs = share.require_fullscreen %}
+        {% set defer_fs = policy.require_fullscreen %}
         <iframe
             id="lms-sandbox-iframe"
             {% if defer_fs %}
@@ -166,6 +178,7 @@
             <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> Nộp bài</button>
         </form>
     {% endif %}
+    </div>{# /#lms-exam-content #}
 
     {# Mandatory Fullscreen Gate & Exit-Fullscreen Warning Overlays #}
     <div id="lms-fs-gate-overlay" class="lms-fs-overlay" style="display:none;">
@@ -174,7 +187,7 @@
             <h3>Bài học yêu cầu chế độ Toàn màn hình</h3>
             <p style="color:#475569; line-height:1.55;">
                 Vui lòng bấm nút bên dưới để vào chế độ Toàn màn hình (Fullscreen Lockdown) và bắt đầu làm bài.
-                {% if share.max_tab_switches %}Hệ thống tự động khóa bài sau <strong>{{ share.max_tab_switches }}</strong> lần vi phạm.{% endif %}
+                {% if policy.max_tab_switches %}Hệ thống tự động khóa bài sau <strong>{{ policy.max_tab_switches }}</strong> lần vi phạm.{% endif %}
             </p>
             <button type="button" id="lms-fs-enter-btn" class="lms-btn lms-btn-primary" style="padding:10px 20px !important;">
                 <i class="fa fa-play"></i> Bắt đầu Toàn màn hình ngay
@@ -197,7 +210,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221b"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261222b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     window.initLmsShell({
@@ -210,12 +223,17 @@ document.addEventListener('DOMContentLoaded', function () {
         isLocked: {{ 'true' if sub.status in ('locked', 'expired', 'graded', 'submitted') else 'false' }},
         isStaffView: false,
         previewMode: false,
+        initialViolationCount: {{ sub.violation_count }},
+        maxTabSwitches: {{ policy.max_tab_switches }},
         remainingSeconds: {% if sub.expires_at and sub.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ sub.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
-        antiCheatEnabled: {{ 'true' if (share.require_fullscreen or share.max_tab_switches > 0) else 'false' }},
-        requireFullscreen: {{ 'true' if share.require_fullscreen else 'false' }},
-        lockdownAntiInspect: {{ 'true' if share.lockdown_anti_inspect else 'false' }},
-        autoSubmitOnTimeout: true,
+        antiCheatEnabled: {{ 'true' if policy.monitor_tab_switches else 'false' }},
+        requireFullscreen: {{ 'true' if policy.require_fullscreen else 'false' }},
+        lockdownAntiInspect: {{ 'true' if policy.lockdown_anti_inspect else 'false' }},
+        blockCopyPaste: {{ 'true' if policy.block_copy_paste else 'false' }},
+        autoSubmitOnTimeout: {{ 'true' if policy.auto_submit_on_timeout else 'false' }},
         antiCheatUrl: "{{ anti_cheat_url }}",
+        forceExpireUrl: "{{ expire_url }}",
+        receiptUrl: "{{ receipt_url }}",
         enablePostMessage: {{ 'true' if handler_code == 'html_ai' else 'false' }},
         submitUrl: "{{ submit_url }}",
         progressUrl: "{{ progress_url }}",
@@ -227,20 +245,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (qForm) qForm.submit();
         }
     });
-
-    // Redirect cleanly to Receipt screen shortly after HTML+JS postMessage submit succeeds
-    {% if handler_code == 'html_ai' %}
-    window.addEventListener('message', function (ev) {
-        if (ev.data && ev.data.type === 'CSOJ_LMS_SUBMIT') {
-            setTimeout(function () {
-                var st = document.getElementById('lms-shell-status');
-                if (st && st.textContent && st.textContent.indexOf('Đã nộp:') !== -1) {
-                    window.location.href = "{{ receipt_url }}";
-                }
-            }, 1200);
-        }
-    });
-    {% endif %}
 });
 </script>
 

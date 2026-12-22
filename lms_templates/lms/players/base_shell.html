@@ -49,7 +49,9 @@
         </div>
     {% endif %}
 
-    {% block shell_content %}{% endblock %}
+    <div id="lms-exam-content">
+        {% block shell_content %}{% endblock %}
+    </div>
 
     {# Mandatory Fullscreen Gate Overlay (shown before entering fullscreen when require_fullscreen=True) #}
     <div id="lms-fs-gate-overlay" class="lms-fs-overlay" style="display:none;">
@@ -89,7 +91,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261221b"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261222b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -106,10 +108,13 @@ document.addEventListener('DOMContentLoaded', function () {
         isLocked: {{ 'true' if (attempt and attempt.status in ('locked', 'expired', 'graded')) else 'false' }},
         isStaffView: {{ 'true' if is_staff_view else 'false' }},
         previewMode: {{ 'true' if preview_mode else 'false' }},
+        initialViolationCount: {{ attempt.anti_cheat_logs.filter(event_type__in=('tab_switch','window_blur','exit_fullscreen')).count() if (attempt and attempt.pk) else 0 }},
+        maxTabSwitches: {{ item_config.max_tab_switches or 0 }},
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
-        antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat and (item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0)) else 'false' }},
+        antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat or item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0) else 'false' }},
         requireFullscreen: {{ 'true' if item_config.require_fullscreen else 'false' }},
         lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
+        blockCopyPaste: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if item_config.get('auto_submit_on_timeout', True) else 'false' }},
         antiCheatUrl: "{{ url('lms:api_anti_cheat') }}",
         enablePostMessage: {{ 'true' if enable_postmessage else 'false' }},

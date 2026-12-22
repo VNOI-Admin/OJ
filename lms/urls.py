@@ -141,6 +141,7 @@ urlpatterns = [
     path('open/<str:code>/api/submit/', open_access.open_api_submit, name='open_api_submit'),
     path('open/<str:code>/api/progress/', open_access.open_api_progress, name='open_api_progress'),
     path('open/<str:code>/api/anti-cheat/', open_access.open_api_anti_cheat, name='open_api_anti_cheat'),
+    path('open/<str:code>/api/expire/', open_access.open_api_expire, name='open_api_expire'),
     path('open/<str:code>/api/reading-ping/', open_access.open_api_reading_ping, name='open_api_reading_ping'),
 
     path('open-manage/', open_access.open_manage_dashboard, name='open_manage_dashboard'),
@@ -152,8 +153,10 @@ urlpatterns = [
     path('open-manage/<int:share_id>/qr.png', open_access.open_share_qr_png, name='open_share_qr_png'),
     path('open-manage/<int:share_id>/toggle/', open_access.open_share_toggle, name='open_share_toggle'),
     path('open-manage/<int:share_id>/regen-code/', open_access.open_share_regen_code, name='open_share_regen_code'),
+    path('open-manage/<int:share_id>/sync-policy/', open_access.open_share_sync_source_policy, name='open_share_sync_source_policy'),
     path('open-manage/<int:share_id>/export.xlsx', open_access.open_share_export_xlsx, name='open_share_export_xlsx'),
     path('open-manage/<int:share_id>/grade/<int:sub_id>/', open_access.open_submission_manual_grade, name='open_submission_manual_grade'),
+    path('open-manage/<int:share_id>/unlock/<int:sub_id>/', open_access.open_submission_unlock, name='open_submission_unlock'),
     path('open-manage/<int:share_id>/delete-sub/<int:sub_id>/', open_access.open_submission_delete, name='open_submission_delete'),
 
     # Phase 4: Rubric, Anonymous Peer Review & Unified Gradebook
