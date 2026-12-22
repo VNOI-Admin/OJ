@@ -20,9 +20,13 @@
 #}
 {% set _ide_id = ide_id|default('lms-ide-main') %}
 {% set _ide_ta_id = ide_textarea_id|default(_ide_id ~ '-source') %}
+{% set _runner_st = lms_ide_runner_status(request) %}
+{% set _runner_ok = _runner_st['allowed'] %}
 <div class="lms-ide-runner"
      id="{{ _ide_id }}-runner"
      data-lms-ide-runner="1"
+     data-runner-allowed="{{ '1' if _runner_ok else '0' }}"
+     data-runner-reason="{{ _runner_st['reason'] }}"
      data-run-url="{{ url('lms:api_ide_run') }}"
      data-textarea-id="{{ _ide_ta_id }}"
      data-lang-select="{{ ide_lang_select|default('') }}"
@@ -66,12 +70,18 @@
                 <span class="lms-ide-limits" title="Giới hạn thời gian và bộ nhớ">
                     <i class="fa fa-clock-o"></i> {{ ide_time_limit|default(1) }}s · {{ ide_memory_limit_mb|default(256) }}MB
                 </span>
-                <button type="button" class="lms-ide-btn lms-ide-btn-run js-ide-run-one" title="Chạy thử test đang chọn (phím tắt F9)">
-                    <i class="fa fa-play"></i> Chạy thử (F9)
-                </button>
-                <button type="button" class="lms-ide-btn lms-ide-btn-runall js-ide-run-all" title="Chạy toàn bộ các test mẫu / test tùy chọn">
-                    <i class="fa fa-play"></i> Chạy tất cả test mẫu
-                </button>
+                {% if _runner_ok %}
+                    <button type="button" class="lms-ide-btn lms-ide-btn-run js-ide-run-one" title="Chạy thử test đang chọn (phím tắt F9)">
+                        <i class="fa fa-play"></i> Chạy thử (F9)
+                    </button>
+                    <button type="button" class="lms-ide-btn lms-ide-btn-runall js-ide-run-all" title="Chạy toàn bộ các test mẫu / test tùy chọn">
+                        <i class="fa fa-play"></i> Chạy tất cả test mẫu
+                    </button>
+                {% else %}
+                    <span class="lms-ide-status-pill warn" title="{{ _runner_st['reason'] }}">
+                        <i class="fa fa-lock" style="margin-right:4px;"></i> Chạy thử (F9) đang tạm khóa
+                    </span>
+                {% endif %}
                 {% if ide_submit_form_selector %}
                     <button type="button" class="lms-ide-btn lms-ide-btn-submit js-ide-submit"
                             title="{{ ide_submit_title|default('Nộp bài chấm ngay lên máy chấm CSOJ') }}"
@@ -81,6 +91,11 @@
                 {% endif %}
             </div>
         </div>
+        {% if not _runner_ok %}
+            <div style="padding:8px 14px; background:#fffbeb; border-bottom:1px solid #fde68a; color:#92400e; font-size:0.85em;">
+                <i class="fa fa-info-circle"></i> {{ _runner_st['reason'] }}
+            </div>
+        {% endif %}
 
         <div class="lms-ide-io-bar">
             <span class="lms-ide-io-lbl"><i class="fa fa-file-text-o"></i> I/O chạy thử:</span>

@@ -122,6 +122,56 @@ def enqueue_office_conversion(version):
         return False
 
 
+IDE_JOB_CACHE_PREFIX = 'lms_ide_job_'
+IDE_JOB_CACHE_TTL = 180
+CELERY_ONLINE_CACHE_KEY = 'lms_ide_celery_online_v1'
+CELERY_ONLINE_CACHE_TTL = 30
+
+
+def is_celery_worker_online(force_refresh=False):
+    """Fast cached probe checking whether at least 1 Celery worker responds to ping (never blocks normal requests)."""
+    from django.conf import settings as dj_settings
+    from django.core.cache import cache
+
+    if getattr(dj_settings, 'CELERY_TASK_ALWAYS_EAGER', False):
+        return False
+    if not getattr(dj_settings, 'CELERY_BROKER_URL', ''):
+        return False
+    if not force_refresh:
+        cached = cache.get(CELERY_ONLINE_CACHE_KEY)
+        if cached is not None:
+            return bool(cached)
+    online = False
+    try:
+        from celery import current_app
+        ping_res = current_app.control.inspect(timeout=0.45).ping()
+        online = bool(ping_res)
+    except Exception:
+        online = False
+    cache.set(CELERY_ONLINE_CACHE_KEY, online, timeout=CELERY_ONLINE_CACHE_TTL)
+    return online
+
+
+@shared_task(bind=True, name='lms.run_ide_code', soft_time_limit=22, time_limit=28)
+def run_ide_code_task(self, job_id, owner_id, run_kwargs):
+    """Execute Monaco IDE try-run inside a Celery worker so uWSGI web workers stay 100% free."""
+    from django.core.cache import cache
+    from lms.services.code_runner import run_code_cases
+
+    cache_key = f'{IDE_JOB_CACHE_PREFIX}{job_id}'
+    try:
+        result = run_code_cases(**run_kwargs)
+    except Exception as exc:
+        logger.exception('Celery IDE code runner failed for job %s', job_id)
+        result = {'ok': False, 'error': f'Lỗi thực thi trên Celery worker: {exc}'}
+    cache.set(
+        cache_key,
+        {'owner_id': owner_id, 'done': True, 'result': result},
+        timeout=IDE_JOB_CACHE_TTL,
+    )
+    return result
+
+
 @shared_task(name='lms.finalize_expired_quiz_attempts')
 def finalize_expired_quiz_attempts_task():
     from lms.services.scoring import finalize_expired_quiz_attempts

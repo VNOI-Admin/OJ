@@ -55,6 +55,15 @@ def lms_pending_peer_count(user):
 
 
 @library.global_function
+def lms_ide_runner_status(request):
+    """Return authoritative Try-Run (F9) availability + live config for templates (CSOJ & LMS)."""
+    from lms.models.ide import is_ide_runner_allowed_for_request
+
+    allowed, reason, cfg = is_ide_runner_allowed_for_request(request)
+    return {'allowed': allowed, 'reason': reason, 'cfg': cfg}
+
+
+@library.global_function
 def lms_problem_ide_meta(problem):
     """Return sample test cases JSON, I/O mode (Standard/File IO), and limits for any CSOJ Problem."""
     from lms.services.code_runner import extract_problem_samples

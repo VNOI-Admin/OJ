@@ -7,7 +7,14 @@
             <h3 style="margin:0;"><i class="fa fa-code" style="color:#2563eb;"></i> Trình soạn thảo &amp; Chạy thử Code (Monaco IDE)</h3>
             <div class="lms-muted" style="font-size:0.86em;">Hỗ trợ biên dịch và chạy thử trực tiếp C++, C, Python 3, JavaScript (Standard IO &amp; File IO) — phím tắt <code>F9</code>.</div>
         </div>
-        <a href="{{ url('lms:dashboard') }}" class="lms-btn lms-btn-sm">Về Tổng quan LMS</a>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if lms_is_admin(request.user) %}
+                <a href="{{ url('lms:ide_runner_settings') }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-sliders"></i> Cấu hình IDE
+                </a>
+            {% endif %}
+            <a href="{{ url('lms:dashboard') }}" class="lms-btn lms-btn-sm">Về Tổng quan LMS</a>
+        </div>
     </div>
 
     <div style="display:none;">{% csrf_token %}</div>

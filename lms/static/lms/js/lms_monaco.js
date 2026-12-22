@@ -1251,8 +1251,76 @@
             }
         }
 
+        function finishRunUi() {
+            isRunning = false;
+            if (runOneBtn) runOneBtn.disabled = false;
+            if (runAllBtn) runAllBtn.disabled = false;
+        }
+
+        function applyRunResult(d, indices) {
+            if (!d || !d.ok) {
+                var pillText = d && d.busy ? 'Hệ thống đang bận' : (d && d.disabled ? 'Đang tạm khóa' : 'Không thể chạy');
+                var pillCls = d && d.busy ? 'warn' : 'err';
+                setStatusPill(pillText, pillCls);
+                if (outBox) outBox.textContent = (d && d.error) || 'Lỗi chạy thử mã nguồn.';
+                return;
+            }
+            if (d.compiled === false) {
+                indices.forEach(function (idx) {
+                    cases[idx].result = {
+                        status: 'CE',
+                        label: 'Lỗi biên dịch (CE)',
+                        output: '',
+                        compile_error: d.compile_error || 'Lỗi biên dịch.'
+                    };
+                });
+            } else {
+                (d.results || []).forEach(function (res, j) {
+                    var targetIdx = indices[j];
+                    if (cases[targetIdx]) cases[targetIdx].result = res;
+                });
+            }
+            renderTabs();
+            renderActiveCase();
+        }
+
+        function pollAsyncResult(pollUrl, indices, startedAt) {
+            if (Date.now() - startedAt > 45000) {
+                finishRunUi();
+                setStatusPill('Quá thời gian chờ', 'err');
+                if (outBox) outBox.textContent = 'Hệ thống chạy thử mất quá nhiều thời gian phản hồi. Vui lòng thử lại sau.';
+                return;
+            }
+            fetch(pollUrl, { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+                .then(function (resp) {
+                    var p = resp.data || {};
+                    if (!p.ok && p.done) {
+                        finishRunUi();
+                        applyRunResult(p, indices);
+                        return;
+                    }
+                    if (p.done) {
+                        finishRunUi();
+                        applyRunResult(p.result || p, indices);
+                        return;
+                    }
+                    setTimeout(function () { pollAsyncResult(pollUrl, indices, startedAt); }, 350);
+                })
+                .catch(function () {
+                    finishRunUi();
+                    setStatusPill('Lỗi kết nối', 'err');
+                    if (outBox) outBox.textContent = 'Mất kết nối khi lấy kết quả chạy thử.';
+                });
+        }
+
         function executeCases(indices) {
             if (isRunning) return;
+            if (root.getAttribute('data-runner-allowed') === '0') {
+                setStatusPill('Đang tạm khóa', 'warn');
+                if (outBox) outBox.textContent = root.getAttribute('data-runner-reason') || 'Chức năng Chạy thử (F9) đang tạm khóa.';
+                return;
+            }
             saveActiveInputs();
             var info = getSourceAndLang();
             if (!info.source.trim()) {
@@ -1287,36 +1355,17 @@
             }).then(function (r) {
                 return r.json().then(function (data) { return { status: r.status, data: data }; });
             }).then(function (resp) {
-                isRunning = false;
-                if (runOneBtn) runOneBtn.disabled = false;
-                if (runAllBtn) runAllBtn.disabled = false;
                 var d = resp.data || {};
-                if (!d.ok) {
-                    setStatusPill('Không thể chạy', 'err');
-                    if (outBox) outBox.textContent = d.error || 'Lỗi chạy thử mã nguồn.';
+                if (d.ok && d.queued && d.poll_url) {
+                    setStatusPill('Đang xếp hàng Celery...', 'running');
+                    if (outBox) outBox.textContent = 'Đang xử lý trên hàng đợi Celery worker...';
+                    pollAsyncResult(d.poll_url, indices, Date.now());
                     return;
                 }
-                if (d.compiled === false) {
-                    indices.forEach(function (idx) {
-                        cases[idx].result = {
-                            status: 'CE',
-                            label: 'Lỗi biên dịch (CE)',
-                            output: '',
-                            compile_error: d.compile_error || 'Lỗi biên dịch.'
-                        };
-                    });
-                } else {
-                    (d.results || []).forEach(function (res, j) {
-                        var targetIdx = indices[j];
-                        if (cases[targetIdx]) cases[targetIdx].result = res;
-                    });
-                }
-                renderTabs();
-                renderActiveCase();
+                finishRunUi();
+                applyRunResult(d, indices);
             }).catch(function () {
-                isRunning = false;
-                if (runOneBtn) runOneBtn.disabled = false;
-                if (runAllBtn) runAllBtn.disabled = false;
+                finishRunUi();
                 setStatusPill('Lỗi kết nối', 'err');
                 if (outBox) outBox.textContent = 'Không thể kết nối tới máy chủ chạy thử.';
             });

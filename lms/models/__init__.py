@@ -1,4 +1,5 @@
 from lms.models.alias import AliasSubmission, JudgeAlias
+from lms.models.ide import IdeRunnerSetting, is_ide_runner_allowed_for_request
 from lms.models.open_access import OpenAccessShare, OpenSubmission
 from lms.models.prompts import AI_PROMPT_CATEGORY_CHOICES, AiPromptTemplate
 from lms.models.teaching import (
@@ -86,6 +87,8 @@ __all__ = [
     'EssayAttachment',
     'JudgeAlias',
     'AliasSubmission',
+    'IdeRunnerSetting',
+    'is_ide_runner_allowed_for_request',
     'OpenAccessShare',
     'OpenSubmission',
     'AI_PROMPT_CATEGORY_CHOICES',

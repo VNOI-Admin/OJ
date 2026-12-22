@@ -60,6 +60,11 @@
                     <a href="{{ url('lms:data_exchange_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/data/') %}active{% endif %}">
                         <i class="fa fa-exchange"></i> <span class="lms-nav-lbl">Nhập / Xuất</span>
                     </a>
+                    {% if lms_is_admin(request.user) %}
+                        <a href="{{ url('lms:ide_runner_settings') }}" class="lms-nav-item {% if _p.startswith('/lms/ide/') %}active{% endif %}">
+                            <i class="fa fa-sliders"></i> <span class="lms-nav-lbl">Cấu hình IDE</span>
+                        </a>
+                    {% endif %}
                     {% if request.user.is_superuser %}
                         <a href="{{ url('lms:ai_prompt_list') }}" class="lms-nav-item {% if _p.startswith('/lms/ai-prompts/') %}active{% endif %}">
                             <i class="fa fa-magic"></i> <span class="lms-nav-lbl">Prompt AI</span>
@@ -132,7 +137,7 @@
     <script>
         window.LMS_MONACO_VS_URL = "{{ static('lms/vendor/monaco/vs') }}";
     </script>
-    <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222d"></script>
+    <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222e"></script>
     <script>
         if (document.body) {
             document.body.addEventListener('htmx:configRequest', function (evt) {

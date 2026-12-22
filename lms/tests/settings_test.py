@@ -42,4 +42,5 @@ PASSWORD_HASHERS = [
 ]
 
 COMPRESS_ENABLED = False
+CELERY_TASK_ALWAYS_EAGER = True
 LMS_PRIVATE_STORAGE_ROOT = os.path.join(BASE_DIR, 'tmp', 'lms_test_private')

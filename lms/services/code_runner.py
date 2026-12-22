@@ -18,13 +18,18 @@ import tempfile
 import time
 
 from django.conf import settings
+from django.core.cache import cache
 
 
 MAX_SOURCE_BYTES = 64 * 1024
 MAX_STDIN_BYTES = 64 * 1024
 MAX_OUTPUT_CHARS = 65536
 MAX_CASES_PER_BATCH = 10
-MAX_TIME_LIMIT_SEC = 5.0
+DEFAULT_MAX_TIME_LIMIT_SEC = 2.0
+DEFAULT_MAX_CONCURRENT = 3
+DEFAULT_CPP_OPT_LEVEL = '-O0'
+SLOT_CACHE_PREFIX = 'lms_ide_run_slot_'
+SLOT_TTL_SEC = 25
 
 SAFE_FILENAME_RE = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
 
@@ -225,6 +230,37 @@ def _clean_env(tmpdir=''):
     return env
 
 
+def acquire_runner_slot(max_slots=DEFAULT_MAX_CONCURRENT, wait_sec=1.2):
+    """Acquire an atomic numbered concurrency slot via Django cache (works on Redis & LocMemCache)."""
+    cap = max(1, min(16, int(max_slots or DEFAULT_MAX_CONCURRENT)))
+    deadline = time.monotonic() + max(0.0, float(wait_sec or 0.0))
+    while True:
+        for i in range(cap):
+            key = f'{SLOT_CACHE_PREFIX}{i}'
+            if cache.add(key, 1, timeout=SLOT_TTL_SEC):
+                return key
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.15)
+
+
+def release_runner_slot(slot_key):
+    if slot_key:
+        try:
+            cache.delete(slot_key)
+        except Exception:
+            pass
+
+
+def count_active_runner_slots(max_slots=DEFAULT_MAX_CONCURRENT):
+    cap = max(1, min(16, int(max_slots or DEFAULT_MAX_CONCURRENT)))
+    active = 0
+    for i in range(cap):
+        if cache.get(f'{SLOT_CACHE_PREFIX}{i}') is not None:
+            active += 1
+    return active
+
+
 def run_code_cases(
     source,
     language,
@@ -235,6 +271,11 @@ def run_code_cases(
     output_file='',
     time_limit_sec=2.0,
     memory_limit_mb=256,
+    cpp_opt_level=DEFAULT_CPP_OPT_LEVEL,
+    max_time_limit_sec=DEFAULT_MAX_TIME_LIMIT_SEC,
+    max_concurrent=DEFAULT_MAX_CONCURRENT,
+    use_slot_cap=True,
+    slot_wait_sec=1.2,
 ):
     """Compile (if C/C++) and execute code against 1..N test cases inside an ephemeral sandbox directory."""
     if getattr(settings, 'LMS_CODE_RUNNER_BACKEND', 'auto') == 'disabled':
@@ -261,9 +302,11 @@ def run_code_cases(
         cases = [{'name': 'Sample 1', 'input': '', 'expected': ''}]
     cases = cases[:MAX_CASES_PER_BATCH]
 
-    tl = max(0.5, min(MAX_TIME_LIMIT_SEC, float(time_limit_sec or 2.0)))
+    tl_cap = max(0.5, min(5.0, float(max_time_limit_sec or DEFAULT_MAX_TIME_LIMIT_SEC)))
+    tl = max(0.5, min(tl_cap, float(time_limit_sec or tl_cap)))
     cpu_lim = max(1, int(tl + 1))
     mem_mb = max(64, min(512, int(memory_limit_mb or 256)))
+    opt_flag = cpp_opt_level if cpp_opt_level in ('-O0', '-O1', '-O2') else DEFAULT_CPP_OPT_LEVEL
     io_mode = 'file' if str(io_mode).lower() == 'file' else 'stdio'
     in_fname = _clean_io_filename(input_file, 'input.txt')
     out_fname = _clean_io_filename(output_file, 'output.txt')
@@ -277,6 +320,17 @@ def run_code_cases(
     if not compiler_bin:
         return {'ok': False, 'error': f'Máy chủ chưa cài đặt trình biên dịch/thực thi cho ngôn ngữ {lang.upper()}.'}
 
+    slot_key = None
+    if use_slot_cap:
+        slot_key = acquire_runner_slot(max_slots=max_concurrent, wait_sec=slot_wait_sec)
+        if not slot_key:
+            cap_n = max(1, min(16, int(max_concurrent or DEFAULT_MAX_CONCURRENT)))
+            return {
+                'ok': False,
+                'busy': True,
+                'error': f'Hệ thống chạy thử đang xử lý tối đa ({cap_n}/{cap_n} luồng). Vui lòng đợi 2–3 giây rồi bấm Chạy thử lại (nút Nộp bài CSOJ vẫn hoạt động bình thường).',
+            }
+
     tmpdir = tempfile.mkdtemp(prefix='csoj_ide_')
     try:
         # 1. Write source & compile if needed
@@ -288,24 +342,24 @@ def run_code_cases(
                 fh.write(src)
 
             compile_cmd = (
-                [compiler_bin, '-O2', '-std=c++17', src_path, '-o', bin_path]
+                [compiler_bin, opt_flag, '-std=c++17', src_path, '-o', bin_path]
                 if lang == 'cpp'
-                else [compiler_bin, '-O2', '-std=c11', src_path, '-o', bin_path, '-lm']
+                else [compiler_bin, opt_flag, '-std=c11', src_path, '-o', bin_path, '-lm']
             )
             c_rc, _c_out, c_err, c_timed_out = _run_isolated_subprocess(
                 compile_cmd,
                 stdin_bytes=b'',
                 cwd=tmpdir,
                 env=_clean_env(tmpdir),
-                timeout_sec=15,
-                preexec_fn=_make_rlimit_preexec(12, 0, enforce_as=False, fsize_bytes=32 * 1024 * 1024, nofile=256),
+                timeout_sec=12,
+                preexec_fn=_make_rlimit_preexec(10, 0, enforce_as=False, fsize_bytes=32 * 1024 * 1024, nofile=256),
             )
             if c_timed_out:
                 return {
                     'ok': True,
                     'compiled': False,
                     'status': 'CE',
-                    'compile_error': 'Quá thời gian biên dịch (15s).',
+                    'compile_error': 'Quá thời gian biên dịch (12s).',
                     'results': [],
                 }
             if c_rc != 0:
@@ -414,6 +468,7 @@ def run_code_cases(
             'ok': True,
             'compiled': True,
             'language': lang,
+            'opt_level': opt_flag if lang in ('cpp', 'c') else '',
             'io_mode': io_mode,
             'input_file': in_fname if io_mode == 'file' else '',
             'output_file': out_fname if io_mode == 'file' else '',
@@ -421,6 +476,7 @@ def run_code_cases(
         }
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+        release_runner_slot(slot_key)
 
 
 def extract_problem_samples(problem):

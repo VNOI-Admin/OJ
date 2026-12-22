@@ -346,3 +346,20 @@ class AiPromptTemplateAdmin(admin.ModelAdmin):
         if obj and obj.is_system:
             return False
         return True
+
+
+from lms.models.ide import IdeRunnerSetting as _IdeRunnerSetting
+
+
+@admin.register(_IdeRunnerSetting)
+class IdeRunnerSettingAdmin(admin.ModelAdmin):
+    list_display = (
+        'enabled', 'disable_in_contest', 'execution_mode',
+        'max_concurrent', 'cpp_opt_level', 'max_time_limit_sec', 'rate_limit_per_min', 'updated_at',
+    )
+
+    def has_add_permission(self, request):
+        return not _IdeRunnerSetting.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False

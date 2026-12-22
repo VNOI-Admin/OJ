@@ -232,9 +232,11 @@ urlpatterns = [
     path('polls/<int:poll_id>/toggle/', teaching.quick_poll_toggle, name='quick_poll_toggle'),
     path('poll/<str:code>/', teaching.quick_poll_vote, name='quick_poll_vote'),
 
-    # Universal Monaco IDE Runner API & Standalone Practice Playground
+    # Universal Monaco IDE Runner API, Admin Control Panel & Standalone Practice Playground
     path('ide/', ide.ide_playground, name='ide_playground'),
+    path('ide/settings/', ide.ide_runner_settings, name='ide_runner_settings'),
     path('api/ide/run/', ide.api_ide_run, name='api_ide_run'),
+    path('api/ide/result/<str:job_id>/', ide.api_ide_result, name='api_ide_result'),
 
     # Super Admin AI Prompt Manager
     path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),

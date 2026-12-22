@@ -1225,3 +1225,118 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertContains(r_src, 'data-lms-monaco="1"')
         self.assertContains(r_src, 'data-monaco-readonly="1"')
         self.assertContains(r_src, 'int main(){return 0;}')
+
+    def test_ide_runner_opt_o0_concurrency_cap_celery_offload_and_admin_toggle(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from lms.models.ide import IdeRunnerSetting, is_ide_runner_allowed_for_request
+        from lms.services.code_runner import SLOT_CACHE_PREFIX, run_code_cases
+        from lms.tasks import run_ide_code_task
+
+        settings_url = reverse('lms:ide_runner_settings')
+        run_url = reverse('lms:api_ide_run')
+
+        # 1. Default settings use -O0, 2.0s cap, max_concurrent=3, celery mode, contest auto-lock
+        cfg = IdeRunnerSetting.get_solo()
+        self.assertTrue(cfg.enabled)
+        self.assertTrue(cfg.disable_in_contest)
+        self.assertEqual(cfg.cpp_opt_level, '-O0')
+        self.assertEqual(cfg.max_concurrent, 3)
+        self.assertEqual(cfg.max_time_limit_sec, 2.0)
+
+        # Verify C++ run reports opt_level='-O0'
+        res_cpp = run_code_cases(
+            '#include <iostream>\nint main(){ std::cout << 123; }\n',
+            'cpp',
+            [{'name': 'S1', 'input': '', 'expected': '123'}],
+            cpp_opt_level='-O0',
+        )
+        self.assertTrue(res_cpp['ok'])
+        self.assertEqual(res_cpp['opt_level'], '-O0')
+        self.assertEqual(res_cpp['results'][0]['status'], 'AC')
+
+        # 2. Global concurrency slot cap blocks cleanly with busy=True when all slots are occupied
+        slot0 = f'{SLOT_CACHE_PREFIX}0'
+        cache.set(slot0, 1, timeout=30)
+        try:
+            res_busy = run_code_cases(
+                'print(1)', 'python', [{'name': 'S1', 'input': ''}],
+                max_concurrent=1, use_slot_cap=True, slot_wait_sec=0.0,
+            )
+            self.assertFalse(res_busy['ok'])
+            self.assertTrue(res_busy.get('busy'))
+        finally:
+            cache.delete(slot0)
+
+        # 3. Contest auto-lock check (server-side request.in_contest=True)
+        allowed_c, reason_c, _ = is_ide_runner_allowed_for_request(SimpleNamespace(in_contest=True))
+        self.assertFalse(allowed_c)
+        self.assertIn('Contest CSOJ', reason_c)
+
+        # 4. RBAC on /lms/ide/settings/ + Admin 1-click toggle disables Try-Run globally (403 + UI banner)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        c_stu2 = Client()
+        c_stu2.force_login(self.outsider)
+        self.teacher.is_superuser = True
+        self.teacher.save(update_fields=['is_superuser'])
+        c_adm = Client()
+        c_adm.force_login(self.teacher)
+
+        self.assertEqual(c_stu.get(settings_url).status_code, 403)
+        self.assertEqual(c_adm.get(settings_url).status_code, 200)
+
+        r_off = c_adm.post(settings_url, {'action': 'toggle_enabled'})
+        self.assertEqual(r_off.status_code, 302)
+        self.assertFalse(IdeRunnerSetting.get_cached()['enabled'])
+
+        r_blocked = c_stu.post(
+            run_url,
+            data=json.dumps({'language': 'python', 'source': 'print(1)', 'cases': [{'name': 'S1', 'input': ''}]}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_blocked.status_code, 403)
+        self.assertTrue(r_blocked.json().get('disabled'))
+        self.assertContains(c_stu.get(reverse('lms:ide_playground')), 'Chạy thử (F9) đang tạm khóa')
+
+        # Re-enable
+        c_adm.post(settings_url, {'action': 'toggle_enabled'})
+        self.assertTrue(IdeRunnerSetting.get_cached()['enabled'])
+
+        # 5. Async Celery offload + anti-IDOR polling endpoint
+        dispatched = {}
+        def fake_delay(job_id, owner_id, run_kwargs):
+            dispatched['args'] = (job_id, owner_id, run_kwargs)
+
+        with patch('lms.views.ide.is_celery_worker_online', return_value=True), \
+             patch('lms.views.ide.run_ide_code_task.delay', side_effect=fake_delay):
+            r_q = c_stu.post(
+                run_url,
+                data=json.dumps({
+                    'language': 'python',
+                    'source': 'print(int(input()) * 2)',
+                    'cases': [{'name': 'S1', 'input': '21\n', 'expected': '42'}],
+                }),
+                content_type='application/json',
+            )
+        self.assertEqual(r_q.status_code, 202)
+        qd = r_q.json()
+        self.assertTrue(qd['ok'])
+        self.assertTrue(qd['queued'])
+        poll_url = qd['poll_url']
+
+        # Before Celery worker runs: owner gets done=False, another student gets 403 (anti-IDOR!)
+        self.assertEqual(c_stu2.get(poll_url).status_code, 403)
+        r_pend = c_stu.get(poll_url)
+        self.assertEqual(r_pend.status_code, 200)
+        self.assertFalse(r_pend.json()['done'])
+
+        # Execute Celery task -> owner immediately gets done=True with AC result!
+        run_ide_code_task.apply(args=list(dispatched['args']))
+        r_done = c_stu.get(poll_url)
+        self.assertEqual(r_done.status_code, 200)
+        dd = r_done.json()
+        self.assertTrue(dd['done'])
+        self.assertEqual(dd['result']['results'][0]['status'], 'AC')
+        self.assertEqual(dd['result']['results'][0]['output'].strip(), '42')
