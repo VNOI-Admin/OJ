@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222j">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222k">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -132,7 +132,7 @@
     <script>
         window.LMS_MONACO_VS_URL = "{{ static('lms/vendor/monaco/vs') }}";
     </script>
-    <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222b"></script>
+    <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261222c"></script>
     <script>
         if (document.body) {
             document.body.addEventListener('htmx:configRequest', function (evt) {

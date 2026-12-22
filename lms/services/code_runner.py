@@ -157,28 +157,59 @@ def _run_isolated_subprocess(cmd, *, stdin_bytes, cwd, env, timeout_sec, preexec
     return rc, out_b or b'', err_b or b'', timed_out
 
 
+_BWRAP_PROBE_CACHE = None
+
+
+def _bwrap_is_usable():
+    """Probe once whether bwrap unprivileged namespaces actually work on this host (Ubuntu 24.04 AppArmor may block it)."""
+    global _BWRAP_PROBE_CACHE
+    if _BWRAP_PROBE_CACHE is not None:
+        return _BWRAP_PROBE_CACHE
+    bwrap = shutil.which('bwrap')
+    if not bwrap:
+        _BWRAP_PROBE_CACHE = False
+        return False
+    try:
+        probe = [
+            bwrap,
+            '--unshare-net',
+            '--ro-bind', '/usr', '/usr',
+            '--ro-bind', '/lib', '/lib',
+            '--ro-bind', '/bin', '/bin',
+            '--dev', '/dev',
+        ]
+        if os.path.isdir('/lib64'):
+            probe.extend(['--ro-bind', '/lib64', '/lib64'])
+        probe.extend(['--', '/bin/true'])
+        res = subprocess.run(probe, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+        _BWRAP_PROBE_CACHE = (res.returncode == 0)
+    except Exception:
+        _BWRAP_PROBE_CACHE = False
+    return _BWRAP_PROBE_CACHE
+
+
 def _wrap_with_bwrap_if_available(cmd, workdir):
     backend = getattr(settings, 'LMS_CODE_RUNNER_BACKEND', 'auto')
     bwrap = shutil.which('bwrap')
-    if backend == 'bwrap' or (backend == 'auto' and bwrap):
-        if bwrap:
-            wrapped = [
-                bwrap,
-                '--unshare-net',
-                '--die-with-parent',
-                '--ro-bind', '/usr', '/usr',
-                '--ro-bind', '/lib', '/lib',
-                '--ro-bind', '/bin', '/bin',
-                '--proc', '/proc',
-                '--dev', '/dev',
-                '--bind', workdir, '/work',
-                '--chdir', '/work',
-            ]
-            if os.path.isdir('/lib64'):
-                wrapped.extend(['--ro-bind', '/lib64', '/lib64'])
-            wrapped.append('--')
-            wrapped.extend(cmd)
-            return wrapped, True
+    use_bwrap = (backend == 'bwrap' and bool(bwrap)) or (backend == 'auto' and _bwrap_is_usable())
+    if use_bwrap and bwrap:
+        wrapped = [
+            bwrap,
+            '--unshare-net',
+            '--die-with-parent',
+            '--ro-bind', '/usr', '/usr',
+            '--ro-bind', '/lib', '/lib',
+            '--ro-bind', '/bin', '/bin',
+            '--proc', '/proc',
+            '--dev', '/dev',
+            '--bind', workdir, '/work',
+            '--chdir', '/work',
+        ]
+        if os.path.isdir('/lib64'):
+            wrapped.extend(['--ro-bind', '/lib64', '/lib64'])
+        wrapped.append('--')
+        wrapped.extend(cmd)
+        return wrapped, True
     return cmd, False
 
 

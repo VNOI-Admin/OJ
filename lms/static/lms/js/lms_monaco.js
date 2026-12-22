@@ -46,8 +46,302 @@
     };
 
     var monacoLoadPromise = null;
+    var completionsRegistered = false;
     var registry = new Map();
     var seqId = 1;
+
+    /**
+     * Register rich offline IntelliSense / Autocomplete providers for all OJ & LMS languages.
+     * (HTML, CSS, JS, TS, JSON already have Monaco's built-in workers; this adds full completion
+     * for C++, C, Python, Java, Pascal, SQL, plus CP snippets for JS.)
+     */
+    function registerLanguageCompletions(monaco) {
+        if (completionsRegistered || !monaco || !monaco.languages) return;
+        completionsRegistered = true;
+
+        var K = monaco.languages.CompletionItemKind;
+        var SNIP = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+
+        function makeItems(specs, range) {
+            return specs.map(function (it) {
+                return {
+                    label: it[0],
+                    kind: it[1],
+                    insertText: it[2],
+                    detail: it[3] || '',
+                    insertTextRules: it[4] ? SNIP : undefined,
+                    range: range
+                };
+            });
+        }
+
+        function registerSpec(langId, triggerChars, specs) {
+            try {
+                monaco.languages.registerCompletionItemProvider(langId, {
+                    triggerCharacters: triggerChars,
+                    provideCompletionItems: function (model, position) {
+                        var word = model.getWordUntilPosition(position);
+                        var linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+                        var startCol = word.startColumn;
+                        // Allow #include replacement when user typed '#' before 'inc'
+                        if (startCol > 1 && linePrefix.charAt(startCol - 2) === '#') {
+                            startCol = startCol - 1;
+                        }
+                        var range = {
+                            startLineNumber: position.lineNumber,
+                            endLineNumber: position.lineNumber,
+                            startColumn: startCol,
+                            endColumn: word.endColumn
+                        };
+                        return { suggestions: makeItems(specs, range) };
+                    }
+                });
+            } catch (e) {}
+        }
+
+        // 1. C++ (STL + Competitive Programming + I/O + Keywords)
+        registerSpec('cpp', ['.', ':', '#', '<'], [
+            ['#include <bits/stdc++.h>', K.Module, '#include <bits/stdc++.h>\n', 'Toàn bộ thư viện chuẩn C++ (GCC)', false],
+            ['#include <iostream>', K.Module, '#include <iostream>\n', 'Nhập xuất cin/cout', false],
+            ['#include <vector>', K.Module, '#include <vector>\n', 'Mảng động std::vector', false],
+            ['#include <algorithm>', K.Module, '#include <algorithm>\n', 'sort, lower_bound, min, max...', false],
+            ['#include <string>', K.Module, '#include <string>\n', 'Chuỗi std::string', false],
+            ['#include <cmath>', K.Module, '#include <cmath>\n', 'Hàm toán học sqrt, pow, abs...', false],
+            ['#include <iomanip>', K.Module, '#include <iomanip>\n', 'Định dạng số setprecision, fixed', false],
+            ['#include <map>', K.Module, '#include <map>\n', 'Cây ánh xạ có thứ tự std::map', false],
+            ['#include <unordered_map>', K.Module, '#include <unordered_map>\n', 'Bảng băm O(1) std::unordered_map', false],
+            ['#include <set>', K.Module, '#include <set>\n', 'Tập hợp có thứ tự std::set', false],
+            ['#include <queue>', K.Module, '#include <queue>\n', 'Hàng đợi queue & priority_queue', false],
+            ['#include <stack>', K.Module, '#include <stack>\n', 'Ngăn xếp std::stack', false],
+            ['#include <cstdio>', K.Module, '#include <cstdio>\n', 'freopen, scanf, printf', false],
+            ['using namespace std;', K.Keyword, 'using namespace std;\n', 'Dùng không gian tên chuẩn std', false],
+            ['main', K.Snippet, 'int main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    ${1}\n    return 0;\n}', 'Khung hàm main() Fast I/O', true],
+            ['fastio', K.Snippet, 'ios::sync_with_stdio(false);\ncin.tie(nullptr);', 'Tăng tốc cin/cout', true],
+            ['fileio', K.Snippet, 'freopen("${1:BAI}.INP", "r", stdin);\nfreopen("${1:BAI}.OUT", "w", stdout);', 'Đọc/ghi File IO (.INP/.OUT)', true],
+            ['fori', K.Snippet, 'for (int ${1:i} = 0; ${1:i} < ${2:n}; ++${1:i}) {\n    ${3}\n}', 'Vòng lặp for 0..n-1', true],
+            ['for1', K.Snippet, 'for (int ${1:i} = 1; ${1:i} <= ${2:n}; ++${1:i}) {\n    ${3}\n}', 'Vòng lặp for 1..n', true],
+            ['forr', K.Snippet, 'for (int ${1:i} = ${2:n} - 1; ${1:i} >= 0; --${1:i}) {\n    ${3}\n}', 'Vòng lặp ngược n-1..0', true],
+            ['fora', K.Snippet, 'for (auto &${1:x} : ${2:a}) {\n    ${3}\n}', 'Range-based for loop', true],
+            ['while', K.Snippet, 'while (${1:cond}) {\n    ${2}\n}', 'Vòng lặp while', true],
+            ['if', K.Snippet, 'if (${1:cond}) {\n    ${2}\n}', 'Câu lệnh rẽ nhánh if', true],
+            ['ifelse', K.Snippet, 'if (${1:cond}) {\n    ${2}\n} else {\n    ${3}\n}', 'Câu lệnh if ... else', true],
+            ['struct', K.Snippet, 'struct ${1:Node} {\n    ${2:int x;}\n};', 'Khai báo struct', true],
+            ['vector', K.Class, 'vector<${1:int}> ${2:a}(${3:n});', 'Mảng động STL vector', true],
+            ['pair', K.Class, 'pair<${1:int}, ${2:int}>', 'Cặp giá trị std::pair', true],
+            ['map', K.Class, 'map<${1:int}, ${2:int}> ${3:mp};', 'Ánh xạ std::map', true],
+            ['unordered_map', K.Class, 'unordered_map<${1:int}, ${2:int}> ${3:mp};', 'Bảng băm unordered_map', true],
+            ['set', K.Class, 'set<${1:int}> ${2:s};', 'Tập hợp std::set', true],
+            ['multiset', K.Class, 'multiset<${1:int}> ${2:ms};', 'Tập đa phần tử std::multiset', true],
+            ['queue', K.Class, 'queue<${1:int}> ${2:q};', 'Hàng đợi FIFO', true],
+            ['priority_queue', K.Class, 'priority_queue<${1:int}> ${2:pq};', 'Hàng đợi ưu tiên (max-heap)', true],
+            ['stack', K.Class, 'stack<${1:int}> ${2:st};', 'Ngăn xếp LIFO', true],
+            ['deque', K.Class, 'deque<${1:int}> ${2:dq};', 'Hàng đợi hai đầu', true],
+            ['string', K.Class, 'string ${1:s};', 'Chuỗi ký tự std::string', true],
+            ['cin', K.Function, 'cin >> ${1:n};', 'Đọc dữ liệu chuẩn', true],
+            ['cout', K.Function, 'cout << ${1:ans} << "\\n";', 'In dữ liệu chuẩn', true],
+            ['getline', K.Function, 'getline(cin, ${1:s});', 'Đọc cả dòng có dấu cách', true],
+            ['setprecision', K.Function, 'fixed << setprecision(${1:2})', 'Làm tròn chữ số thập phân', true],
+            ['sort', K.Function, 'sort(${1:a}.begin(), ${1:a}.end());', 'Sắp xếp tăng dần O(n log n)', true],
+            ['reverse', K.Function, 'reverse(${1:a}.begin(), ${1:a}.end());', 'Đảo ngược dãy', true],
+            ['lower_bound', K.Function, 'lower_bound(${1:a}.begin(), ${1:a}.end(), ${2:x})', 'Tìm vị trí đầu tiên >= x', true],
+            ['upper_bound', K.Function, 'upper_bound(${1:a}.begin(), ${1:a}.end(), ${2:x})', 'Tìm vị trí đầu tiên > x', true],
+            ['binary_search', K.Function, 'binary_search(${1:a}.begin(), ${1:a}.end(), ${2:x})', 'Tìm kiếm nhị phân (bool)', true],
+            ['min', K.Function, 'min(${1:a}, ${2:b})', 'Giá trị nhỏ hơn', true],
+            ['max', K.Function, 'max(${1:a}, ${2:b})', 'Giá trị lớn hơn', true],
+            ['swap', K.Function, 'swap(${1:a}, ${2:b});', 'Hoán đổi 2 biến', true],
+            ['gcd', K.Function, 'gcd(${1:a}, ${2:b})', 'Ước chung lớn nhất (C++17)', true],
+            ['__gcd', K.Function, '__gcd(${1:a}, ${2:b})', 'Ước chung lớn nhất (GCC)', true],
+            ['abs', K.Function, 'abs(${1:x})', 'Giá trị tuyệt đối', true],
+            ['sqrt', K.Function, 'sqrt(${1:x})', 'Căn bậc hai', true],
+            ['pow', K.Function, 'pow(${1:a}, ${2:b})', 'Lũy thừa a^b', true],
+            ['push_back', K.Method, 'push_back(${1:x})', 'Thêm phần tử vào cuối', true],
+            ['emplace_back', K.Method, 'emplace_back(${1:x})', 'Tạo và thêm vào cuối', true],
+            ['pop_back', K.Method, 'pop_back()', 'Xóa phần tử cuối', false],
+            ['push', K.Method, 'push(${1:x})', 'Đẩy phần tử vào stack/queue', true],
+            ['pop', K.Method, 'pop()', 'Lấy phần tử ra khỏi stack/queue', false],
+            ['front', K.Method, 'front()', 'Phần tử đầu tiên', false],
+            ['back', K.Method, 'back()', 'Phần tử cuối cùng', false],
+            ['top', K.Method, 'top()', 'Phần tử đỉnh stack/pq', false],
+            ['size', K.Method, 'size()', 'Số phần tử', false],
+            ['length', K.Method, 'length()', 'Độ dài chuỗi', false],
+            ['empty', K.Method, 'empty()', 'Kiểm tra rỗng', false],
+            ['clear', K.Method, 'clear()', 'Xóa sạch phần tử', false],
+            ['begin', K.Method, 'begin()', 'Iterator đầu', false],
+            ['end', K.Method, 'end()', 'Iterator cuối', false],
+            ['insert', K.Method, 'insert(${1:x})', 'Chèn phần tử', true],
+            ['erase', K.Method, 'erase(${1:it})', 'Xóa phần tử', true],
+            ['find', K.Method, 'find(${1:x})', 'Tìm phần tử', true],
+            ['count', K.Method, 'count(${1:x})', 'Đếm số lần xuất hiện', true],
+            ['substr', K.Method, 'substr(${1:pos}, ${2:len})', 'Cắt chuỗi con', true],
+            ['memset', K.Function, 'memset(${1:a}, ${2:0}, sizeof(${1:a}));', 'Khởi tạo mảng byte', true],
+            ['long long', K.Keyword, 'long long ', 'Số nguyên 64-bit', false],
+            ['unsigned long long', K.Keyword, 'unsigned long long ', 'Số nguyên 64-bit không dấu', false],
+            ['double', K.Keyword, 'double ', 'Số thực dấu phẩy động 64-bit', false],
+            ['bool', K.Keyword, 'bool ', 'Kiểu logic true/false', false],
+            ['const', K.Keyword, 'const ', 'Hằng số', false],
+            ['auto', K.Keyword, 'auto ', 'Tự suy luận kiểu dữ liệu', false],
+            ['return', K.Keyword, 'return ${1:0};', 'Trả về giá trị', true],
+            ['break', K.Keyword, 'break;', 'Thoát vòng lặp', false],
+            ['continue', K.Keyword, 'continue;', 'Chuyển sang lượt lặp tiếp', false],
+            ['INT_MAX', K.Constant, 'INT_MAX', '2147483647', false],
+            ['INT_MIN', K.Constant, 'INT_MIN', '-2147483648', false],
+            ['LLONG_MAX', K.Constant, 'LLONG_MAX', '9223372036854775807LL', false]
+        ]);
+
+        // 2. C (C11 standard library & snippets)
+        registerSpec('c', ['#', '<', '.'], [
+            ['#include <stdio.h>', K.Module, '#include <stdio.h>\n', 'Nhập xuất chuẩn printf/scanf', false],
+            ['#include <stdlib.h>', K.Module, '#include <stdlib.h>\n', 'malloc, qsort, abs...', false],
+            ['#include <string.h>', K.Module, '#include <string.h>\n', 'strlen, strcmp, memset...', false],
+            ['#include <math.h>', K.Module, '#include <math.h>\n', 'sqrt, pow, fabs...', false],
+            ['#include <stdbool.h>', K.Module, '#include <stdbool.h>\n', 'Kiểu bool true/false', false],
+            ['#include <limits.h>', K.Module, '#include <limits.h>\n', 'INT_MAX, LLONG_MAX', false],
+            ['main', K.Snippet, 'int main(void) {\n    ${1}\n    return 0;\n}', 'Khung hàm main() C', true],
+            ['fileio', K.Snippet, 'freopen("${1:BAI}.INP", "r", stdin);\nfreopen("${1:BAI}.OUT", "w", stdout);', 'Đọc/ghi File IO', true],
+            ['fori', K.Snippet, 'for (int ${1:i} = 0; ${1:i} < ${2:n}; ++${1:i}) {\n    ${3}\n}', 'Vòng lặp for 0..n-1', true],
+            ['printf', K.Function, 'printf("${1:%d\\n}", ${2:x});', 'In định dạng', true],
+            ['scanf', K.Function, 'scanf("${1:%d}", &${2:x});', 'Đọc định dạng', true],
+            ['fgets', K.Function, 'fgets(${1:buf}, sizeof(${1:buf}), stdin);', 'Đọc một dòng an toàn', true],
+            ['freopen', K.Function, 'freopen("${1:input.txt}", "${2:r}", ${3:stdin});', 'Chuyển hướng luồng file', true],
+            ['malloc', K.Function, 'malloc(${1:n} * sizeof(${2:int}))', 'Cấp phát bộ nhớ động', true],
+            ['free', K.Function, 'free(${1:ptr});', 'Giải phóng bộ nhớ', true],
+            ['memset', K.Function, 'memset(${1:a}, ${2:0}, sizeof(${1:a}));', 'Đặt giá trị bộ nhớ', true],
+            ['strlen', K.Function, 'strlen(${1:s})', 'Độ dài chuỗi C', true],
+            ['strcmp', K.Function, 'strcmp(${1:a}, ${2:b})', 'So sánh 2 chuỗi', true],
+            ['strcpy', K.Function, 'strcpy(${1:dst}, ${2:src})', 'Sao chép chuỗi', true],
+            ['qsort', K.Function, 'qsort(${1:a}, ${2:n}, sizeof(${1:a}[0]), ${3:cmp});', 'Sắp xếp mảng', true],
+            ['struct', K.Snippet, 'typedef struct {\n    ${1:int x;}\n} ${2:Node};', 'Khai báo typedef struct', true]
+        ]);
+
+        // 3. Python 3 (Keywords, Builtins, Stdlib CP & Methods)
+        registerSpec('python', ['.'], [
+            ['main', K.Snippet, 'import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    ${1}\n\nif __name__ == "__main__":\n    solve()\n', 'Khung giải bài Python Fast I/O', true],
+            ['fastio', K.Snippet, 'import sys\ninput = sys.stdin.readline', 'Tăng tốc đọc từng dòng', true],
+            ['fileio', K.Snippet, 'with open("${1:BAI}.INP", "r", encoding="utf-8") as fin:\n    ${2:data = fin.read().split()}\nwith open("${1:BAI}.OUT", "w", encoding="utf-8") as fout:\n    fout.write(str(${3:ans}) + "\\n")', 'Đọc/ghi File IO (.INP/.OUT)', true],
+            ['def', K.Snippet, 'def ${1:func}(${2:args}):\n    ${3:pass}', 'Định nghĩa hàm', true],
+            ['class', K.Snippet, 'class ${1:Name}:\n    def __init__(self${2:}):\n        ${3:pass}', 'Định nghĩa lớp', true],
+            ['fori', K.Snippet, 'for ${1:i} in range(${2:n}):\n    ${3}', 'Vòng lặp for i in range(n)', true],
+            ['forin', K.Snippet, 'for ${1:x} in ${2:items}:\n    ${3}', 'Duyệt từng phần tử', true],
+            ['if', K.Snippet, 'if ${1:cond}:\n    ${2}', 'Câu lệnh if', true],
+            ['ifelse', K.Snippet, 'if ${1:cond}:\n    ${2}\nelse:\n    ${3}', 'Câu lệnh if ... else', true],
+            ['while', K.Snippet, 'while ${1:cond}:\n    ${2}', 'Vòng lặp while', true],
+            ['tryexcept', K.Snippet, 'try:\n    ${1}\nexcept ${2:Exception} as e:\n    ${3:pass}', 'Bắt ngoại lệ try/except', true],
+            ['print', K.Function, 'print(${1:x})', 'In ra màn hình', true],
+            ['input', K.Function, 'input()', 'Đọc 1 dòng từ bàn phím', false],
+            ['int', K.Function, 'int(${1:x})', 'Chuyển sang số nguyên', true],
+            ['float', K.Function, 'float(${1:x})', 'Chuyển sang số thực', true],
+            ['str', K.Function, 'str(${1:x})', 'Chuyển sang chuỗi', true],
+            ['list', K.Function, 'list(${1:it})', 'Tạo danh sách', true],
+            ['dict', K.Function, 'dict()', 'Tạo từ điển', false],
+            ['set', K.Function, 'set(${1:it})', 'Tạo tập hợp', true],
+            ['tuple', K.Function, 'tuple(${1:it})', 'Tạo bộ giá trị bất biến', true],
+            ['len', K.Function, 'len(${1:a})', 'Độ dài / số phần tử', true],
+            ['range', K.Function, 'range(${1:n})', 'Dãy số nguyên', true],
+            ['enumerate', K.Function, 'enumerate(${1:a})', 'Duyệt kèm chỉ số (i, val)', true],
+            ['zip', K.Function, 'zip(${1:a}, ${2:b})', 'Ghép song song các dãy', true],
+            ['map', K.Function, 'map(${1:int}, ${2:input().split()})', 'Ánh xạ hàm lên từng phần tử', true],
+            ['filter', K.Function, 'filter(${1:fn}, ${2:it})', 'Lọc phần tử thỏa điều kiện', true],
+            ['sorted', K.Function, 'sorted(${1:a})', 'Trả về bản sao đã sắp xếp', true],
+            ['reversed', K.Function, 'reversed(${1:a})', 'Duyệt ngược', true],
+            ['sum', K.Function, 'sum(${1:a})', 'Tính tổng', true],
+            ['min', K.Function, 'min(${1:a}, ${2:b})', 'Giá trị nhỏ nhất', true],
+            ['max', K.Function, 'max(${1:a}, ${2:b})', 'Giá trị lớn nhất', true],
+            ['abs', K.Function, 'abs(${1:x})', 'Giá trị tuyệt đối', true],
+            ['pow', K.Function, 'pow(${1:a}, ${2:b}, ${3:mod})', 'Lũy thừa (có hỗ trợ modulo)', true],
+            ['round', K.Function, 'round(${1:x}, ${2:2})', 'Làm tròn số', true],
+            ['any', K.Function, 'any(${1:it})', 'True nếu có ít nhất 1 phần tử đúng', true],
+            ['all', K.Function, 'all(${1:it})', 'True nếu mọi phần tử đều đúng', true],
+            ['open', K.Function, 'open("${1:file.txt}", "${2:r}", encoding="utf-8")', 'Mở tệp tin', true],
+            ['sys.stdin.read()', K.Method, 'sys.stdin.read().split()', 'Đọc toàn bộ token đầu vào', false],
+            ['sys.stdin.readline()', K.Method, 'sys.stdin.readline()', 'Đọc nhanh 1 dòng', false],
+            ['sys.setrecursionlimit', K.Function, 'sys.setrecursionlimit(10**6)', 'Tăng giới hạn đệ quy', false],
+            ['math.gcd', K.Function, 'math.gcd(${1:a}, ${2:b})', 'Ước chung lớn nhất', true],
+            ['math.lcm', K.Function, 'math.lcm(${1:a}, ${2:b})', 'Bội chung nhỏ nhất', true],
+            ['math.isqrt', K.Function, 'math.isqrt(${1:n})', 'Căn bậc hai nguyên chính xác', true],
+            ['math.sqrt', K.Function, 'math.sqrt(${1:x})', 'Căn bậc hai thực', true],
+            ['collections.deque', K.Class, 'from collections import deque', 'Hàng đợi 2 đầu O(1)', false],
+            ['collections.Counter', K.Class, 'from collections import Counter', 'Đếm tần suất phần tử', false],
+            ['collections.defaultdict', K.Class, 'from collections import defaultdict', 'Từ điển có giá trị mặc định', false],
+            ['heapq.heappush', K.Function, 'heapq.heappush(${1:h}, ${2:x})', 'Thêm phần tử vào min-heap', true],
+            ['heapq.heappop', K.Function, 'heapq.heappop(${1:h})', 'Lấy phần tử nhỏ nhất từ heap', true],
+            ['bisect.bisect_left', K.Function, 'bisect.bisect_left(${1:a}, ${2:x})', 'Tìm kiếm nhị phân lower_bound', true],
+            ['bisect.bisect_right', K.Function, 'bisect.bisect_right(${1:a}, ${2:x})', 'Tìm kiếm nhị phân upper_bound', true],
+            ['append', K.Method, 'append(${1:x})', 'Thêm vào cuối list', true],
+            ['extend', K.Method, 'extend(${1:items})', 'Nối thêm nhiều phần tử', true],
+            ['pop', K.Method, 'pop()', 'Lấy và xóa phần tử cuối', false],
+            ['sort', K.Method, 'sort()', 'Sắp xếp list tại chỗ', false],
+            ['split', K.Method, 'split()', 'Tách chuỗi thành danh sách', false],
+            ['join', K.Method, 'join(${1:items})', 'Nối danh sách thành chuỗi', true],
+            ['strip', K.Method, 'strip()', 'Xóa khoảng trắng 2 đầu', false],
+            ['replace', K.Method, 'replace(${1:old}, ${2:new})', 'Thay thế chuỗi con', true],
+            ['return', K.Keyword, 'return ', 'Trả về giá trị', false],
+            ['import', K.Keyword, 'import ', 'Nạp module', false],
+            ['from', K.Keyword, 'from ${1:module} import ${2:name}', 'Nạp thành phần từ module', true],
+            ['lambda', K.Keyword, 'lambda ${1:x}: ${2:x}', 'Hàm ẩn danh', true],
+            ['True', K.Constant, 'True', 'Giá trị đúng', false],
+            ['False', K.Constant, 'False', 'Giá trị sai', false],
+            ['None', K.Constant, 'None', 'Giá trị rỗng', false]
+        ]);
+
+        // 4. Java
+        registerSpec('java', ['.'], [
+            ['main', K.Snippet, 'import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        ${1}\n    }\n}', 'Khung class Main + Scanner', true],
+            ['fastio', K.Snippet, 'BufferedReader br = new BufferedReader(new InputStreamReader(System.in));\nStringTokenizer st = new StringTokenizer(br.readLine());', 'Đọc nhanh BufferedReader', true],
+            ['fori', K.Snippet, 'for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n    ${3}\n}', 'Vòng lặp for', true],
+            ['sout', K.Snippet, 'System.out.println(${1:ans});', 'In ra màn hình + xuống dòng', true],
+            ['System.out.println', K.Method, 'System.out.println(${1:x});', 'In dòng', true],
+            ['ArrayList', K.Class, 'ArrayList<${1:Integer}> ${2:list} = new ArrayList<>();', 'Danh sách động', true],
+            ['HashMap', K.Class, 'HashMap<${1:Integer}, ${2:Integer}> ${3:map} = new HashMap<>();', 'Bảng băm', true],
+            ['HashSet', K.Class, 'HashSet<${1:Integer}> ${2:set} = new HashSet<>();', 'Tập hợp', true],
+            ['PriorityQueue', K.Class, 'PriorityQueue<${1:Integer}> ${2:pq} = new PriorityQueue<>();', 'Hàng đợi ưu tiên', true],
+            ['Arrays.sort', K.Function, 'Arrays.sort(${1:a});', 'Sắp xếp mảng', true],
+            ['Collections.sort', K.Function, 'Collections.sort(${1:list});', 'Sắp xếp danh sách', true],
+            ['StringBuilder', K.Class, 'StringBuilder ${1:sb} = new StringBuilder();', 'Xây chuỗi tốc độ cao', true],
+            ['Integer.parseInt', K.Function, 'Integer.parseInt(${1:s})', 'Chuyển String sang int', true],
+            ['Long.parseLong', K.Function, 'Long.parseLong(${1:s})', 'Chuyển String sang long', true]
+        ]);
+
+        // 5. Pascal (Free Pascal)
+        registerSpec('pascal', ['.'], [
+            ['program', K.Snippet, 'program ${1:Main};\nvar\n    ${2:n: longint;}\nbegin\n    ${3}\nend.', 'Khung chương trình Pascal', true],
+            ['fileio', K.Snippet, 'assign(input, \'${1:BAI}.INP\'); reset(input);\nassign(output, \'${1:BAI}.OUT\'); rewrite(output);', 'Đọc/ghi File IO Pascal', true],
+            ['fori', K.Snippet, 'for ${1:i} := 1 to ${2:n} do\nbegin\n    ${3}\nend;', 'Vòng lặp for tiến', true],
+            ['fordown', K.Snippet, 'for ${1:i} := ${2:n} downto 1 do\nbegin\n    ${3}\nend;', 'Vòng lặp for lùi', true],
+            ['while', K.Snippet, 'while ${1:cond} do\nbegin\n    ${2}\nend;', 'Vòng lặp while', true],
+            ['if', K.Snippet, 'if ${1:cond} then\nbegin\n    ${2}\nend;', 'Câu lệnh if ... then', true],
+            ['readln', K.Function, 'readln(${1:n});', 'Đọc dữ liệu và xuống dòng', true],
+            ['writeln', K.Function, 'writeln(${1:ans});', 'In dữ liệu và xuống dòng', true],
+            ['procedure', K.Snippet, 'procedure ${1:Solve};\nbegin\n    ${2}\nend;', 'Thủ tục', true],
+            ['function', K.Snippet, 'function ${1:Calc}(${2:x: longint}): longint;\nbegin\n    ${1:Calc} := ${3:0};\nend;', 'Hàm trả về giá trị', true],
+            ['longint', K.Keyword, 'longint', 'Số nguyên 32-bit', false],
+            ['int64', K.Keyword, 'int64', 'Số nguyên 64-bit', false],
+            ['extended', K.Keyword, 'extended', 'Số thực độ chính xác cao', false],
+            ['string', K.Keyword, 'string', 'Chuỗi ký tự', false],
+            ['boolean', K.Keyword, 'boolean', 'Kiểu logic', false],
+            ['array', K.Keyword, 'array[1..${1:100000}] of ${2:longint}', 'Mảng tĩnh', true]
+        ]);
+
+        // 6. JavaScript / Node.js CP snippets (supplements Monaco's built-in TS/JS IntelliSense)
+        registerSpec('javascript', [], [
+            ['fastio', K.Snippet, 'const fs = require("fs");\nconst tokens = fs.readFileSync(0, "utf8").trim().split(/\\s+/);\n', 'Đọc toàn bộ stdin (Node.js)', true],
+            ['fileio', K.Snippet, 'const fs = require("fs");\nconst raw = fs.readFileSync("${1:BAI}.INP", "utf8");\nfs.writeFileSync("${1:BAI}.OUT", String(${2:ans}) + "\\n");', 'Đọc/ghi File IO (Node.js)', true],
+            ['fori', K.Snippet, 'for (let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n    ${3}\n}', 'Vòng lặp for', true],
+            ['clg', K.Snippet, 'console.log(${1:ans});', 'In ra stdout', true]
+        ]);
+
+        // 7. SQL
+        registerSpec('sql', [], [
+            ['SELECT', K.Snippet, 'SELECT ${1:*}\nFROM ${2:table_name}\nWHERE ${3:condition};', 'Truy vấn dữ liệu', true],
+            ['INSERT INTO', K.Snippet, 'INSERT INTO ${1:table_name} (${2:cols}) VALUES (${3:vals});', 'Chèn bản ghi', true],
+            ['UPDATE', K.Snippet, 'UPDATE ${1:table_name} SET ${2:col = val} WHERE ${3:condition};', 'Cập nhật bản ghi', true],
+            ['DELETE FROM', K.Snippet, 'DELETE FROM ${1:table_name} WHERE ${2:condition};', 'Xóa bản ghi', true],
+            ['CREATE TABLE', K.Snippet, 'CREATE TABLE ${1:table_name} (\n    id INT PRIMARY KEY,\n    ${2:name VARCHAR(100)}\n);', 'Tạo bảng mới', true],
+            ['INNER JOIN', K.Keyword, 'INNER JOIN ${1:t2} ON ${2:t1.id = t2.id}', 'Nối bảng trong', true],
+            ['LEFT JOIN', K.Keyword, 'LEFT JOIN ${1:t2} ON ${2:t1.id = t2.id}', 'Nối bảng trái', true],
+            ['GROUP BY', K.Keyword, 'GROUP BY ', 'Nhóm kết quả', false],
+            ['ORDER BY', K.Keyword, 'ORDER BY ${1:col} ${2:ASC}', 'Sắp xếp kết quả', true]
+        ]);
+    }
 
     function loadPrefs() {
         var isDark = document.body && document.body.getAttribute('data-theme') === 'dark';
@@ -199,8 +493,12 @@
                 }
                 amdReq.config({ paths: { vs: vsUrl } });
                 amdReq(['vs/editor/editor.main'], function () {
-                    if (global.monaco && global.monaco.editor) resolve(global.monaco);
-                    else reject(new Error('Monaco failed to initialize'));
+                    if (global.monaco && global.monaco.editor) {
+                        registerLanguageCompletions(global.monaco);
+                        resolve(global.monaco);
+                    } else {
+                        reject(new Error('Monaco failed to initialize'));
+                    }
                 }, function (err) {
                     reject(err || new Error('Failed to load Monaco editor.main'));
                 });
@@ -308,11 +606,18 @@
         var builtInLangSel = null;
         var langBadge = null;
         if (externalLangSel && opts.embedLangSelect && !opts.readOnly) {
+            // If lms_select.js already wrapped this <select> in .lms-select-wrap, hide/remove the duplicate wrapper!
+            var oldSearchWrap = externalLangSel.closest('.lms-select-wrap');
+            externalLangSel.setAttribute('data-lms-no-search', '1');
             externalLangSel.classList.add('lms-monaco-select');
             externalLangSel.style.display = '';
             leftGroup.appendChild(externalLangSel);
+            if (oldSearchWrap && oldSearchWrap.parentNode) {
+                oldSearchWrap.parentNode.removeChild(oldSearchWrap);
+            }
         } else if (opts.showLangPicker && !externalLangSel && !opts.readOnly) {
             builtInLangSel = document.createElement('select');
+            builtInLangSel.setAttribute('data-lms-no-search', '1');
             builtInLangSel.className = 'lms-monaco-select';
             builtInLangSel.title = 'Ngôn ngữ lập trình';
             DEFAULT_LANG_OPTIONS.forEach(function (item) {
@@ -332,6 +637,7 @@
 
         // Theme selector
         var themeSel = document.createElement('select');
+        themeSel.setAttribute('data-lms-no-search', '1');
         themeSel.className = 'lms-monaco-select';
         themeSel.title = 'Giao diện trình soạn thảo';
         [
@@ -380,7 +686,7 @@
 
         var btnWrap = makeToolBtn('fa-quote-right', 'Bật/Tắt tự xuống dòng (Word Wrap)');
         if (prefs.wordWrap) btnWrap.classList.add('active');
-        var btnMinimap = makeToolBtn('fa-map-o', 'Bật/Tắt bản đồ code (Minimap)');
+        var btnMinimap = makeToolBtn('fa-columns', 'Bật/Tắt bản đồ code (Minimap)');
         if (prefs.minimap) btnMinimap.classList.add('active');
         var btnFormat = !opts.readOnly ? makeToolBtn('fa-indent', 'Định dạng đẹp mã nguồn (Shift+Alt+F)') : null;
         var btnStarter = (opts.starter && !opts.readOnly) ? makeToolBtn('fa-file-code-o', 'Chèn khung code mẫu (Boilerplate)', 'Mẫu code') : null;
@@ -470,6 +776,24 @@
                 bracketPairColorization: { enabled: true },
                 autoClosingBrackets: 'always',
                 autoClosingQuotes: 'always',
+                autoIndent: 'full',
+                quickSuggestions: opts.readOnly ? false : { other: true, comments: false, strings: true },
+                quickSuggestionsDelay: 80,
+                suggestOnTriggerCharacters: !opts.readOnly,
+                acceptSuggestionOnEnter: 'on',
+                tabCompletion: 'on',
+                snippetSuggestions: 'top',
+                wordBasedSuggestions: 'currentDocument',
+                parameterHints: { enabled: !opts.readOnly },
+                suggest: {
+                    showKeywords: true,
+                    showSnippets: true,
+                    showFunctions: true,
+                    showClasses: true,
+                    showModules: true,
+                    showMethods: true,
+                    showWords: true
+                },
                 padding: { top: 8, bottom: 8 }
             });
 

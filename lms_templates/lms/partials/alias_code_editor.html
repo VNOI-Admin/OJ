@@ -58,7 +58,7 @@
                 <input type="hidden" name="problem_code" value="{{ problem.code }}">
 
                 {# Embedded directly into Monaco's top toolbar by LmsMonaco (stays inside form for submission!) #}
-                <select id="lms-alias-lang" name="language" style="display:none;">
+                <select id="lms-alias-lang" name="language" data-lms-no-search="1" style="display:none;">
                     {% for lang in languages %}
                         <option value="{{ lang.key }}" data-ace="{{ lang.ace or 'plain_text' }}" data-monaco="{{ lang.ace or lang.key }}"
                                 {% if lang.key == default_lang_key %}selected{% endif %}>
