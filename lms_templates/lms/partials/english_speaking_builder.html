@@ -6,11 +6,16 @@
             <i class="fa fa-sliders"></i> Bước 2: Hình thức thi Nói, Rubric chấm điểm &amp; Thời gian
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
             <div>
                 <label for="{{ handler_form.speaking_mode.id_for_label }}"><strong>Hình thức tổ chức thi / nộp bài Nói:</strong></label>
                 {{ handler_form.speaking_mode }}
                 {{ handler_form.speaking_mode.errors }}
+            </div>
+            <div>
+                <label for="{{ handler_form.max_attempts.id_for_label }}"><strong>Số lần làm bài tối đa (0 = không giới hạn):</strong></label>
+                {{ handler_form.max_attempts }}
+                {{ handler_form.max_attempts.errors }}
             </div>
             <div>
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">

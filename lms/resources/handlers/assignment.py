@@ -21,6 +21,10 @@ class AssignmentResourceForm(forms.Form):
     allow_file_upload = forms.BooleanField(required=False, initial=True, label='Cho phép nộp tệp đính kèm')
     allow_text_answer = forms.BooleanField(required=False, initial=True, label='Cho phép nhập văn bản / mã nguồn')
     allow_link_url = forms.BooleanField(required=False, initial=True, label='Cho phép nộp liên kết (GitHub/Drive...)')
+    max_attempts = forms.IntegerField(
+        min_value=0, max_value=50, initial=0, required=False,
+        label='Số lần nộp bài tối đa (0 = không giới hạn)',
+    )
 
 
 @register_handler
@@ -33,6 +37,7 @@ class AssignmentHandler(BaseResourceHandler):
     color = '#2563eb'
 
     supports_timer = False
+    supports_attempts = True
     supports_anti_cheat = False
     supports_auto_grade = False
     supports_reading_track = False
@@ -49,6 +54,7 @@ class AssignmentHandler(BaseResourceHandler):
             'allow_file_upload': bool(cfg.get('allow_file_upload', True)),
             'allow_text_answer': bool(cfg.get('allow_text_answer', True)),
             'allow_link_url': bool(cfg.get('allow_link_url', True)),
+            'max_attempts': int(cfg.get('max_attempts', 0)),
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -57,6 +63,7 @@ class AssignmentHandler(BaseResourceHandler):
             'allow_file_upload': bool(cleaned_data.get('allow_file_upload', True)),
             'allow_text_answer': bool(cleaned_data.get('allow_text_answer', True)),
             'allow_link_url': bool(cleaned_data.get('allow_link_url', True)),
+            'max_attempts': int(cleaned_data.get('max_attempts') or 0),
         })
         resource.config = cfg
         resource.save(update_fields=['config', 'updated_at'])
@@ -123,6 +130,10 @@ class AssignmentHandler(BaseResourceHandler):
                     ).order_by('status', 'anonymous_label', 'id')
                 )
 
+        max_attempts = int(cfg.get('max_attempts') or 0)
+        attempts_used = len(my_attempts)
+        can_submit_new = bool(preview_mode or max_attempts == 0 or attempts_used < max_attempts)
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
@@ -132,6 +143,9 @@ class AssignmentHandler(BaseResourceHandler):
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'item_config': cfg,
             'my_attempts': my_attempts,
+            'max_attempts': max_attempts,
+            'attempts_used': attempts_used,
+            'can_submit_new': can_submit_new,
             'latest_attempt': my_attempts[0] if my_attempts else None,
             'grade_entry': grade_entry,
             'all_submissions': all_submissions,

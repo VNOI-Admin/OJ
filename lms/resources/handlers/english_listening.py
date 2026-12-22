@@ -39,6 +39,10 @@ class EnglishListeningResourceForm(forms.Form):
         min_value=0, max_value=20, initial=2,
         label='Số lượt nghe tối đa mặc định mỗi Part (0 = không giới hạn)',
     )
+    max_attempts = forms.IntegerField(
+        min_value=0, max_value=50, initial=1, required=False,
+        label='Số lần làm bài tối đa (0 = không giới hạn)',
+    )
     default_allow_seek = forms.BooleanField(
         required=False, initial=False,
         label='Cho phép tua thanh thời gian âm thanh (tắt khi thi thật, bật khi luyện tập)',
@@ -86,6 +90,7 @@ class EnglishListeningHandler(BaseResourceHandler):
     color = '#0284c7'
 
     supports_timer = True
+    supports_attempts = True
     supports_anti_cheat = True
     supports_auto_grade = True
     supports_reading_track = False
@@ -106,6 +111,7 @@ class EnglishListeningHandler(BaseResourceHandler):
             'default_max_score': Decimal(str(cfg.get('default_max_score', '10.00'))),
             'suggested_minutes': int(cfg.get('suggested_minutes', 20)),
             'default_max_plays': int(cfg.get('default_max_plays', 2)),
+            'max_attempts': int(cfg.get('max_attempts', 0)),
             'default_allow_seek': bool(cfg.get('default_allow_seek', False)),
             'show_transcript_after': bool(cfg.get('show_transcript_after', True)),
             'show_answers_after': bool(cfg.get('show_answers_after', True)),
@@ -163,6 +169,7 @@ class EnglishListeningHandler(BaseResourceHandler):
             'default_max_score': str(cleaned_data.get('default_max_score') or '10.00'),
             'suggested_minutes': int(cleaned_data.get('suggested_minutes') or 0),
             'default_max_plays': default_max_plays,
+            'max_attempts': int(cleaned_data.get('max_attempts') or 0),
             'default_allow_seek': default_allow_seek,
             'show_transcript_after': bool(cleaned_data.get('show_transcript_after', True)),
             'show_answers_after': bool(cleaned_data.get('show_answers_after', True)),

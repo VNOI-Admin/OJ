@@ -192,6 +192,7 @@ class CourseItemConfigForm(forms.ModelForm):
         handler = obj.resource.get_handler()
         if handler and handler.supports_timer:
             cfg['time_limit_minutes'] = self.cleaned_data.get('time_limit_minutes') or 0
+        if handler and (handler.supports_attempts or handler.supports_timer):
             cfg['max_attempts'] = self.cleaned_data.get('max_attempts') or 0
         if handler and handler.supports_anti_cheat:
             cfg['require_fullscreen'] = bool(self.cleaned_data.get('require_fullscreen'))

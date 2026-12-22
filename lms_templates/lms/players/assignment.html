@@ -86,13 +86,25 @@
         {% endif %}
 
         <div class="lms-card">
-            <h4 style="margin-top:0;">Nộp bài tập của bạn</h4>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h4 style="margin:0;">Nộp bài tập của bạn</h4>
+                {% if max_attempts and not preview_mode %}
+                    <span class="lms-badge lms-badge-info">
+                        <i class="fa fa-repeat"></i> Số lượt nộp: <strong>{{ attempts_used }} / {{ max_attempts }}</strong>
+                    </span>
+                {% endif %}
+            </div>
             {% if grade_entry and grade_entry.final_score is not none %}
                 <div class="lms-alert lms-alert-success" style="margin-bottom:12px;">
                     Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
                 </div>
             {% endif %}
 
+            {% if not can_submit_new %}
+                <div class="lms-alert lms-alert-info">
+                    <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ <strong>{{ max_attempts }} / {{ max_attempts }}</strong> lượt nộp bài cho phép.
+                </div>
+            {% else %}
             <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:assignment_submit', course_item.id) }}{% endif %}"
                   method="post" enctype="multipart/form-data" class="lms-form"
                   {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event);"{% endif %}>
@@ -117,6 +129,7 @@
                 {% endif %}
                 <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> Nộp bài</button>
             </form>
+            {% endif %}
         </div>
 
         {% if my_attempts %}

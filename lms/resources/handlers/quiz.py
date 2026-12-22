@@ -33,6 +33,13 @@ class QuizResourceForm(forms.Form):
         initial=45,
         label='Thời gian làm bài mặc định (phút, 0 = không giới hạn)',
     )
+    max_attempts = forms.IntegerField(
+        min_value=0,
+        max_value=50,
+        required=False,
+        initial=1,
+        label='Số lần làm bài tối đa mặc định (0 = không giới hạn)',
+    )
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -52,6 +59,7 @@ class QuizHandler(BaseResourceHandler):
     color = '#ea580c'
 
     supports_timer = True
+    supports_attempts = True
     supports_anti_cheat = True
     supports_auto_grade = True
     supports_reading_track = False
@@ -67,6 +75,7 @@ class QuizHandler(BaseResourceHandler):
         return {
             'quiz': quiz_id,
             'time_limit_minutes': int(cfg.get('time_limit_minutes', 45)),
+            'max_attempts': int(cfg.get('max_attempts', 0)),
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -80,6 +89,7 @@ class QuizHandler(BaseResourceHandler):
         cfg.update({
             'quiz_id': quiz.id,
             'time_limit_minutes': int(cleaned_data.get('time_limit_minutes') or 0),
+            'max_attempts': int(cleaned_data.get('max_attempts') or 0),
         })
         resource.config = cfg
         resource.save(update_fields=['content_type', 'object_id', 'config', 'updated_at'])

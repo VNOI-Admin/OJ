@@ -40,8 +40,20 @@
             </div>
         {% endif %}
 
-        {# === MODE 4: EXTERNAL AUDIO FILE UPLOAD (NO MIC CHECK / NO FULLSCREEN REQUIRED) === #}
-        {% if speaking_mode == 'external_upload' %}
+        {% if max_attempts and not preview_mode %}
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <span class="lms-badge lms-badge-info">
+                    <i class="fa fa-repeat"></i> Số lượt làm bài: <strong>{{ attempts_used }} / {{ max_attempts }}</strong>
+                </span>
+            </div>
+        {% endif %}
+
+        {% if not can_start_new %}
+            <div class="lms-alert lms-alert-info" style="margin-bottom:14px;">
+                <i class="fa fa-check-circle"></i> <strong>Bạn đã hoàn thành đủ {{ max_attempts }} / {{ max_attempts }} lượt làm bài thi Nói cho phép.</strong>
+                Xem lại trạng thái và điểm bài đã nộp ở bảng lịch sử bên dưới.
+            </div>
+        {% elif speaking_mode == 'external_upload' %}
             <div class="lms-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                     <h3 style="margin:0;"><i class="fa fa-upload" style="color:#e11d48;"></i> Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)</h3>

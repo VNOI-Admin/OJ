@@ -19,6 +19,7 @@ class BaseResourceHandler:
 
     # Capability flags: dynamically drive Course Builder's Slide-over Config Panel
     supports_timer = False
+    supports_attempts = False
     supports_anti_cheat = False
     supports_auto_grade = False
     supports_reading_track = False
@@ -68,6 +69,7 @@ class BaseResourceHandler:
             'icon': self.icon,
             'color': self.color,
             'supports_timer': self.supports_timer,
+            'supports_attempts': self.supports_attempts,
             'supports_anti_cheat': self.supports_anti_cheat,
             'supports_auto_grade': self.supports_auto_grade,
             'supports_reading_track': self.supports_reading_track,

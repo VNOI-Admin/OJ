@@ -62,6 +62,7 @@ class VnojContestHandler(BaseResourceHandler):
     color = '#d97706'
 
     supports_timer = True
+    supports_attempts = True
     supports_anti_cheat = True
     supports_auto_grade = True
     supports_reading_track = False

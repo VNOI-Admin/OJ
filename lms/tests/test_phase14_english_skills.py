@@ -775,3 +775,68 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(res_doc.current_version.version_number, 2)
         self.assertEqual(res_doc.current_version.original_filename, 'slides.pdf')
         self.assertEqual(res_doc.config['min_reading_minutes'], 8)
+
+    def test_max_attempts_config_and_enforcement_for_speaking_assignment_and_qr(self):
+        from lms.models import OpenAccessShare
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. Speaking Resource with max_attempts=1 (set on Resource, inherited by CourseItem & QR!)
+        res_spk = Resource.objects.create(title='Speaking 1-Try', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res_spk,
+            {
+                'speaking_mode': 'random_draw',
+                'max_attempts': 1,
+                'prep_seconds': 30,
+                'speak_seconds': 60,
+                'warn_seconds': 10,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': '[T01] One Try Topic\nSpeak once only.',
+            },
+            user=self.teacher,
+        )
+        ci_spk = CourseItem.objects.create(module=self.mod, resource=res_spk, pinned_version=res_spk.current_version)
+
+        # Course Builder Slide-over Panel MUST expose max_attempts for Speaking (even though supports_timer=False!)
+        r_panel_spk = c_gv.get(reverse('lms:item_config_panel', args=[ci_spk.id]))
+        self.assertEqual(r_panel_spk.status_code, 200)
+        self.assertContains(r_panel_spk, 'name="max_attempts"')
+
+        # Quick QR inherits max_attempts=1 from Resource!
+        c_gv.post(reverse('lms:open_share_quick_create'), {'resource_id': res_spk.id})
+        share_spk = OpenAccessShare.objects.get(resource=res_spk)
+        self.assertEqual(share_spk.max_attempts, 1)
+
+        # Student completes 1 attempt -> 2nd draw blocked (400) & player shows quota exhausted banner
+        d1 = c_stu.post(reverse('lms:api_speaking_draw', args=[ci_spk.id])).json()
+        att_id = d1['attempt_id']
+        c_stu.post(
+            reverse('lms:api_speaking_upload', args=[att_id]),
+            {'audio': SimpleUploadedFile('a.wav', b'RIFF' + b'\x00' * 128, content_type='audio/wav'), 'duration_sec': '12'},
+        )
+        c_stu.post(reverse('lms:api_speaking_submit', args=[att_id]))
+
+        self.assertEqual(c_stu.post(reverse('lms:api_speaking_draw', args=[ci_spk.id])).status_code, 400)
+        r_after_spk = c_stu.get(reverse('lms:course_item_play', args=[ci_spk.id]))
+        self.assertContains(r_after_spk, 'Bạn đã hoàn thành đủ 1 / 1 lượt làm bài thi Nói')
+
+        # 2. Assignment with max_attempts=1: exposed in Slide-over Panel AND enforced server-side & UI!
+        res_asg = Resource.objects.create(title='Asg 1-Try', owner=self.prof_gv, subject=self.subj, handler_code='assignment')
+        get_handler('assignment').on_save(
+            res_asg,
+            {'prompt_body': 'Submit once.', 'allow_text_answer': True, 'max_attempts': 1},
+            user=self.teacher,
+        )
+        ci_asg = CourseItem.objects.create(module=self.mod, resource=res_asg, pinned_version=res_asg.current_version)
+        self.assertContains(c_gv.get(reverse('lms:item_config_panel', args=[ci_asg.id])), 'name="max_attempts"')
+
+        # 1st submit succeeds; 2nd submit is rejected (Attempt count stays 1!)
+        c_stu.post(reverse('lms:assignment_submit', args=[ci_asg.id]), {'text_answer': 'First answer'})
+        self.assertEqual(Attempt.objects.filter(course_item=ci_asg, profile=self.prof_s1).count(), 1)
+        c_stu.post(reverse('lms:assignment_submit', args=[ci_asg.id]), {'text_answer': 'Second answer blocked'})
+        self.assertEqual(Attempt.objects.filter(course_item=ci_asg, profile=self.prof_s1).count(), 1)
+        self.assertContains(c_stu.get(reverse('lms:course_item_play', args=[ci_asg.id])), 'lượt nộp bài cho phép')

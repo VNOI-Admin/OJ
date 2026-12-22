@@ -105,6 +105,11 @@ class EnglishSpeakingResourceForm(forms.Form):
         max_digits=6, decimal_places=2, initial=Decimal('10.00'), min_value=Decimal('1.00'),
         label='Thang điểm tối đa mặc định',
     )
+    max_attempts = forms.IntegerField(
+        min_value=0, max_value=50, initial=1, required=False,
+        label='Số lần làm bài tối đa (0 = không giới hạn)',
+        help_text='VD: 1 lần cho bài thi chính thức; 0 cho luyện tập nhiều lần.',
+    )
     prompts_raw = forms.CharField(
         widget=forms.Textarea(attrs={
             'rows': 10,
@@ -147,6 +152,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
     color = '#e11d48'
 
     supports_timer = False
+    supports_attempts = True
     supports_anti_cheat = True
     supports_auto_grade = False
     supports_reading_track = False
@@ -169,6 +175,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'allow_playback': bool(cfg.get('allow_playback', True)),
             'allow_early_start': bool(cfg.get('allow_early_start', True)),
             'default_max_score': Decimal(str(cfg.get('default_max_score', '10.00'))),
+            'max_attempts': int(cfg.get('max_attempts', 0)),
             'prompts_raw': prompts_raw,
         }
 
@@ -189,6 +196,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'allow_playback': bool(cleaned_data.get('allow_playback', True)),
             'allow_early_start': bool(cleaned_data.get('allow_early_start', True)),
             'default_max_score': str(cleaned_data.get('default_max_score') or '10.00'),
+            'max_attempts': int(cleaned_data.get('max_attempts') or 0),
             'require_fullscreen': speaking_mode != 'external_upload',
         })
         resource.config = cfg
@@ -257,6 +265,9 @@ class EnglishSpeakingHandler(BaseResourceHandler):
         rubric = resolve_speaking_rubric(course_item=course_item if is_real_item else None, resource=course_item.resource)
         rubric_matrix = build_rubric_matrix(rubric) if rubric else None
         available_rubrics = list(visible_rubrics_for_user(request.user)[:50]) if staff_view else []
+        max_attempts = int(cfg.get('max_attempts') or 0)
+        attempts_used = len(submitted_attempts)
+        can_start_new = bool(preview_mode or in_progress_attempt or max_attempts == 0 or attempts_used < max_attempts)
 
         speaking_client_cfg = {
             'item_id': course_item.id if is_real_item else 0,
@@ -295,6 +306,9 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'rubric_matrix': rubric_matrix,
             'available_rubrics': available_rubrics,
             'submitted_attempts': submitted_attempts,
+            'max_attempts': max_attempts,
+            'attempts_used': attempts_used,
+            'can_start_new': can_start_new,
             'grade_entry': grade_entry,
             'all_submissions': all_submissions,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),

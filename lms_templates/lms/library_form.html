@@ -134,6 +134,11 @@
                             {{ handler_form.max_tab_switches }}
                             {{ handler_form.max_tab_switches.errors }}
                         </div>
+                        <div>
+                            <label for="{{ handler_form.max_attempts.id_for_label }}">Số lần làm bài tối đa (0 = không giới hạn):</label>
+                            {{ handler_form.max_attempts }}
+                            {{ handler_form.max_attempts.errors }}
+                        </div>
                     </div>
                     <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;">
                         <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">

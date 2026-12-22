@@ -65,6 +65,13 @@ class HtmlAiResourceForm(forms.Form):
         initial=3,
         label='Ngưỡng vi phạm tự khóa bài (chuyển tab / thoát fullscreen; 0 = chỉ ghi nhận)',
     )
+    max_attempts = forms.IntegerField(
+        min_value=0,
+        max_value=50,
+        required=False,
+        initial=0,
+        label='Số lần làm tối đa mặc định (0 = không giới hạn)',
+    )
 
     def __init__(self, *args, is_edit=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -84,6 +91,7 @@ class HtmlAiHandler(BaseResourceHandler):
     color = '#7c3aed'
 
     supports_timer = True
+    supports_attempts = True
     supports_anti_cheat = True
     supports_auto_grade = True
     supports_reading_track = False
@@ -112,6 +120,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'require_fullscreen': bool(cfg.get('require_fullscreen', False)),
             'lockdown_anti_inspect': bool(cfg.get('lockdown_anti_inspect', True)),
             'max_tab_switches': int(cfg.get('max_tab_switches', 3)),
+            'max_attempts': int(cfg.get('max_attempts', 0)),
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -195,6 +204,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'require_fullscreen': bool(cleaned_data.get('require_fullscreen', False)),
             'lockdown_anti_inspect': bool(cleaned_data.get('lockdown_anti_inspect', True)),
             'max_tab_switches': int(cleaned_data.get('max_tab_switches') or 0),
+            'max_attempts': int(cleaned_data.get('max_attempts') or 0),
             'auto_submit_on_timeout': True,
             'manifest': manifest,
         })

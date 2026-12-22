@@ -64,11 +64,15 @@
         <p><label>{{ form.is_visible }} Hiển thị cho học sinh</label></p>
 
         {# Dynamic capability-driven sections #}
-        {% if handler and handler.supports_timer %}
+        {% if handler and (handler.supports_timer or handler.supports_attempts) %}
             <hr>
-            <strong>Cấu hình thời gian &amp; lượt làm</strong>
-            <p><label>Giới hạn phút:</label>{{ form.time_limit_minutes }}</p>
-            <p><label>Số lần làm tối đa:</label>{{ form.max_attempts }}</p>
+            <strong>Cấu hình thời gian &amp; lượt làm bài</strong>
+            {% if handler.supports_timer %}
+                <p><label>Giới hạn phút (0 = không giới hạn):</label>{{ form.time_limit_minutes }}</p>
+            {% endif %}
+            {% if handler.supports_attempts or handler.supports_timer %}
+                <p><label>Số lần làm tối đa (0 = không giới hạn):</label>{{ form.max_attempts }}</p>
+            {% endif %}
         {% endif %}
 
         {% if handler and handler.supports_anti_cheat %}

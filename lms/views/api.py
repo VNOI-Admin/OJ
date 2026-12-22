@@ -346,6 +346,12 @@ def assignment_submit_view(request, item_id):
 
     profile = get_profile(request.user)
     cfg = effective_item_config(course_item)
+    max_attempts = int(cfg.get('max_attempts') or 0)
+    used_count = Attempt.objects.filter(course_item=course_item, profile=profile).count()
+    if max_attempts > 0 and used_count >= max_attempts:
+        messages.error(request, f'Bạn đã hết số lần nộp bài cho phép ({max_attempts} lần).')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
     text_answer = (request.POST.get('text_answer') or '').strip() if cfg.get('allow_text_answer', True) else ''
     link_url = (request.POST.get('link_url') or '').strip() if cfg.get('allow_link_url', True) else ''
     uploaded = request.FILES.get('attachment') if cfg.get('allow_file_upload', True) else None
