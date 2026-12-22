@@ -1,0 +1,21 @@
+{# Shared Import/Export button group. Set `ex_slug`, optional `ex_can_import` (default true), `ex_qs` (default current GET) #}
+{% set _qs = ex_qs if ex_qs is defined else request.GET.urlencode() %}
+{% set _qmark = ('?' ~ _qs) if _qs else '' %}
+<div class="lms-exchange-bar">
+    {% if ex_can_import is not defined or ex_can_import %}
+        <a href="{{ url('lms:data_exchange_import', ex_slug) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Nhập dữ liệu từ Excel, JSON hoặc Prompt AI">
+            <i class="fa fa-upload"></i> Nhập Excel / JSON / AI
+        </a>
+    {% endif %}
+    <div class="lms-btn-group" role="group" aria-label="Xuất dữ liệu">
+        <a href="{{ url('lms:data_exchange_export', ex_slug, 'xlsx') }}{{ _qmark }}" class="lms-btn lms-btn-sm lms-btn-success" title="Xuất file Excel (.xlsx)">
+            <i class="fa fa-file-excel-o"></i> Excel
+        </a>
+        <a href="{{ url('lms:data_exchange_export', ex_slug, 'csv') }}{{ _qmark }}" class="lms-btn lms-btn-sm" title="Xuất file CSV (UTF-8)">
+            <i class="fa fa-file-text-o"></i> CSV
+        </a>
+        <a href="{{ url('lms:data_exchange_export', ex_slug, 'pdf') }}{{ _qmark }}" class="lms-btn lms-btn-sm lms-btn-danger" title="Xuất tài liệu PDF in ấn">
+            <i class="fa fa-file-pdf-o"></i> PDF
+        </a>
+    </div>
+</div>

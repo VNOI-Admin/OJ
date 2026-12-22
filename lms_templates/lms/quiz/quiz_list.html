@@ -3,9 +3,24 @@
 {% block lms_body %}
 <div class="lms-grid-2">
     <div class="lms-card">
-        <div class="lms-card-header">
-            <h3><i class="fa fa-check-square-o"></i> Danh sách Đề kiểm tra (Quiz)</h3>
+        <div class="lms-page-header">
+            <h3><i class="fa fa-check-square-o"></i> Danh sách Đề kiểm tra ({{ pagination['total_count'] }})</h3>
+            {% set ex_slug = 'quizzes' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
         </div>
+
+        <form method="get" class="lms-filter-bar">
+            <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên đề..." class="lms-filter-grow">
+            <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+                <option value="">Tất cả môn</option>
+                {% for s in subjects %}<option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select></div>
+            <div class="lms-filter-field"><select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
+                <option value="">Tất cả khối</option>
+                {% for gval, glabel in grade_choices %}<option value="{{ gval }}" {% if filters['grade'] == gval|string %}selected{% endif %}>{{ glabel }}</option>{% endfor %}
+            </select></div>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        </form>
+
         {% if quizzes %}
             {% for qz in quizzes %}
                 <div class="lms-item-row">
@@ -13,9 +28,10 @@
                         <strong>{{ qz.title }}</strong>
                         <div class="lms-muted">
                             {{ qz.question_count }} câu · {{ qz.get_tf_scoring_mode_display() }}
+                            {% if qz.subject %} · {{ qz.subject.name }}{% endif %}
                         </div>
                     </div>
-                    <div style="display:flex; gap:6px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <a href="{{ url('lms:preview_quiz', qz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem trước đề như học sinh">
                             <i class="fa fa-eye"></i> Xem như HS
                         </a>
@@ -28,8 +44,9 @@
                     </div>
                 </div>
             {% endfor %}
+            {% include "lms/partials/pagination.html" %}
         {% else %}
-            <p class="lms-muted">Chưa có đề kiểm tra nào.</p>
+            <p class="lms-muted">Chưa có đề kiểm tra nào khớp bộ lọc.</p>
         {% endif %}
     </div>
 
@@ -41,10 +58,10 @@
             {% csrf_token %}
             <p><label>Tên đề kiểm tra:</label><input type="text" name="title" required placeholder="VD: Kiểm tra 15 phút Tin 10 - Chương 3"></p>
             <p><label>Mô tả:</label><textarea name="description" rows="2"></textarea></p>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="lms-form-grid-2">
                 <p>
                     <label>Môn học:</label>
-                    <select name="subject">
+                    <select name="subject" data-lms-select="1" data-placeholder="Chọn môn">
                         <option value="">-- Chọn môn --</option>
                         {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
                     </select>
@@ -68,8 +85,8 @@
                     {% for val, label in review_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
                 </select>
             </p>
-            <p><label><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label></p>
-            <p><label><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label></p>
+            <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label></p>
+            <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label></p>
             <button type="submit" class="lms-btn lms-btn-primary">Tạo đề &amp; Chọn câu hỏi</button>
         </form>
     </div>

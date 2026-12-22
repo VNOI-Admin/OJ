@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import alias, api, classroom, course_builder, dashboard, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz
+from lms.views import alias, api, classroom, course_builder, dashboard, data_exchange, gradebook, library, lookups, open_access, organization, peer_review, player, preview, quiz
 
 app_name = 'lms'
 
@@ -166,4 +166,11 @@ urlpatterns = [
     path('classes/<slug:code>/gradebook/', gradebook.classroom_gradebook, name='classroom_gradebook'),
     path('classes/<slug:code>/gradebook/override/', gradebook.gradebook_override, name='gradebook_override'),
     path('classes/<slug:code>/gradebook/export.xlsx', gradebook.gradebook_export_xlsx, name='gradebook_export_xlsx'),
+    path('classes/<slug:code>/gradebook/export.<str:fmt>', gradebook.gradebook_export_format, name='gradebook_export_format'),
+
+    # Unified Reusable Data Exchange (Excel / JSON / AI Prompt Import + Excel / CSV / PDF Export)
+    path('data/', data_exchange.data_exchange_hub, name='data_exchange_hub'),
+    path('data/<slug:slug>/import/', data_exchange.data_exchange_import, name='data_exchange_import'),
+    path('data/<slug:slug>/template/<str:fmt>/', data_exchange.data_exchange_template, name='data_exchange_template'),
+    path('data/<slug:slug>/export/<str:fmt>/', data_exchange.data_exchange_export, name='data_exchange_export'),
 ]

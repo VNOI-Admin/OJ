@@ -1,0 +1,270 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa {{ spec.icon }}"></i> Nhập dữ liệu: {{ spec.label }}</h3>
+            <div class="lms-muted">{{ spec.description }}</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:data_exchange_template', spec.slug, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-download"></i> Tải mẫu Excel (.xlsx)
+            </a>
+            <a href="{{ url('lms:data_exchange_template', spec.slug, 'json') }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-code"></i> Tải mẫu JSON
+            </a>
+            <a href="{{ back_url }}" class="lms-btn lms-btn-sm"><i class="fa fa-arrow-left"></i> Quay lại</a>
+        </div>
+    </div>
+
+    {% if commit_stats %}
+        <div class="lms-alert lms-alert-success" style="margin-bottom:14px;">
+            <strong><i class="fa fa-check-circle"></i> Kết quả nhập dữ liệu:</strong>
+            Tạo mới <strong>{{ commit_stats['created'] }}</strong> · Cập nhật <strong>{{ commit_stats['updated'] }}</strong> · Bỏ qua <strong>{{ commit_stats['skipped'] }}</strong>.
+            {% if commit_stats['errors'] %}
+                <ul style="margin:6px 0 0 18px; color:var(--lms-danger);">
+                    {% for e in commit_stats['errors'] %}<li>{{ e }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if parse_errors %}
+        <div class="lms-alert lms-alert-danger" style="margin-bottom:14px;">
+            <strong><i class="fa fa-exclamation-triangle"></i> Phát hiện {{ parse_errors|length }} lỗi định dạng:</strong>
+            <ul style="margin:6px 0 0 18px; max-height:180px; overflow-y:auto;">
+                {% for e in parse_errors %}<li>{{ e }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <!-- 3-Tab Switcher -->
+    <div class="lms-tabs" role="tablist">
+        <button type="button" class="lms-tab-btn {% if active_tab == 'ai' %}active{% endif %}" onclick="switchExTab('ai', this)">
+            <i class="fa fa-magic"></i> 1. Tạo bằng Prompt AI → Dán JSON
+        </button>
+        <button type="button" class="lms-tab-btn {% if active_tab == 'excel' %}active{% endif %}" onclick="switchExTab('excel', this)">
+            <i class="fa fa-file-excel-o"></i> 2. Upload file Excel (.xlsx)
+        </button>
+        <button type="button" class="lms-tab-btn {% if active_tab == 'json' %}active{% endif %}" onclick="switchExTab('json', this)">
+            <i class="fa fa-code"></i> 3. Upload / Dán file JSON
+        </button>
+    </div>
+
+    <!-- TAB 1: AI PROMPT -> JSON -->
+    <div id="ex-tab-ai" class="ex-tab-pane" style="display:{% if active_tab == 'ai' %}block{% else %}none{% endif %};">
+        <div class="lms-grid-2">
+            <div class="lms-card lms-card-subtle" style="margin:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-sparkles"></i> Bước A: Tùy chỉnh &amp; Sao chép Prompt cho AI</h4>
+                <form method="get" class="lms-form" style="margin-bottom:10px;">
+                    <input type="hidden" name="tab" value="ai">
+                    <div class="lms-form-grid-2">
+                        <p>
+                            <label>Số lượng bản ghi muốn AI tạo:</label>
+                            <input type="number" name="prompt_count" min="1" max="50" value="{{ prompt_count }}">
+                        </p>
+                        <p>
+                            <label>Yêu cầu cụ thể (chủ đề, khối, bộ sách...):</label>
+                            <input type="text" name="user_note" value="{{ user_note }}" placeholder="VD: Chủ đề Tin học 10 sách Kết nối tri thức">
+                        </p>
+                    </div>
+                    <button type="submit" class="lms-btn lms-btn-sm">Cập nhật Prompt</button>
+                </form>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label style="font-weight:600;">Prompt chuẩn (dán vào ChatGPT / Gemini / Claude):</label>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyAiPrompt()">
+                        <i class="fa fa-copy"></i> <span id="copy-prompt-lbl">Sao chép Prompt</span>
+                    </button>
+                </div>
+                <textarea id="lms-ai-prompt-text" rows="12" readonly style="width:100%; font-family:monospace; font-size:0.84em; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; padding:10px; box-sizing:border-box;">{{ ai_prompt }}</textarea>
+            </div>
+
+            <div class="lms-card lms-card-subtle" style="margin:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-paste"></i> Bước B: Dán kết quả JSON từ AI &amp; Kiểm tra</h4>
+                <form method="post" class="lms-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="active_tab" value="ai">
+                    <input type="hidden" name="action" value="preview_json">
+                    <input type="hidden" name="prompt_count" value="{{ prompt_count }}">
+                    <input type="hidden" name="user_note" value="{{ user_note }}">
+                    <p>
+                        <label>Dán nguyên văn câu trả lời của AI (tự động lọc bỏ dấu ```json):</label>
+                        <textarea name="raw_json" rows="12" placeholder='[{"...": "..."}]' required style="font-family:monospace; font-size:0.86em;">{{ raw_json }}</textarea>
+                    </p>
+                    <p>
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-weight:500;">
+                            <input type="checkbox" name="update_existing" value="1" {% if update_existing %}checked{% endif %}>
+                            Tự động cập nhật nếu bản ghi trùng mã/tên đã tồn tại
+                        </label>
+                    </p>
+                    <button type="submit" class="lms-btn lms-btn-primary">
+                        <i class="fa fa-search"></i> Kiểm tra &amp; Xem trước dữ liệu
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: EXCEL UPLOAD -->
+    <div id="ex-tab-excel" class="ex-tab-pane" style="display:{% if active_tab == 'excel' %}block{% else %}none{% endif %};">
+        <div class="lms-card lms-card-subtle" style="margin:0;">
+            <p class="lms-muted" style="margin-top:0;">
+                Tải <a href="{{ url('lms:data_exchange_template', spec.slug, 'xlsx') }}"><strong>file mẫu Excel (.xlsx)</strong></a>, điền dữ liệu từ dòng 3 trở xuống (hệ thống tự nhận diện cột theo mã cột dòng 1 hoặc tên tiếng Việt).
+            </p>
+            <form method="post" enctype="multipart/form-data" class="lms-form">
+                {% csrf_token %}
+                <input type="hidden" name="active_tab" value="excel">
+                <input type="hidden" name="action" value="preview_excel">
+                <p>
+                    <label>Chọn file Excel (.xlsx, tối đa 10MB):</label>
+                    <input type="file" name="excel_file" accept=".xlsx" required>
+                </p>
+                <p>
+                    <label style="display:inline-flex; align-items:center; gap:6px; font-weight:500;">
+                        <input type="checkbox" name="update_existing" value="1" {% if update_existing %}checked{% endif %}>
+                        Tự động cập nhật nếu bản ghi đã tồn tại
+                    </label>
+                </p>
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-search"></i> Đọc &amp; Xem trước Excel</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- TAB 3: JSON FILE UPLOAD -->
+    <div id="ex-tab-json" class="ex-tab-pane" style="display:{% if active_tab == 'json' %}block{% else %}none{% endif %};">
+        <div class="lms-card lms-card-subtle" style="margin:0;">
+            <form method="post" enctype="multipart/form-data" class="lms-form">
+                {% csrf_token %}
+                <input type="hidden" name="active_tab" value="json">
+                <input type="hidden" name="action" value="preview_json">
+                <p>
+                    <label>Upload file <code>.json</code>:</label>
+                    <input type="file" name="json_file" accept=".json,application/json">
+                </p>
+                <p>
+                    <label>Hoặc dán trực tiếp nội dung JSON:</label>
+                    <textarea name="raw_json" rows="8" style="font-family:monospace; font-size:0.86em;">{{ raw_json }}</textarea>
+                </p>
+                <p>
+                    <label style="display:inline-flex; align-items:center; gap:6px; font-weight:500;">
+                        <input type="checkbox" name="update_existing" value="1" {% if update_existing %}checked{% endif %}>
+                        Tự động cập nhật nếu bản ghi đã tồn tại
+                    </label>
+                </p>
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-search"></i> Kiểm tra &amp; Xem trước JSON</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- PREVIEW TABLE & CONFIRM COMMIT -->
+    {% if preview_rows %}
+        <div class="lms-card" style="margin-top:18px; border-color:var(--lms-success);">
+            <div class="lms-page-header">
+                <div>
+                    <h4 style="margin:0; color:var(--lms-success);"><i class="fa fa-check-square-o"></i> Xem trước {{ preview_rows|length }} dòng hợp lệ sẵn sàng nhập</h4>
+                    <div class="lms-muted">Kiểm tra lại dữ liệu bên dưới rồi bấm Xác nhận nhập vào hệ thống.</div>
+                </div>
+                <form method="post" style="display:flex; gap:8px; flex-wrap:wrap;">
+                    {% csrf_token %}
+                    <input type="hidden" name="active_tab" value="{{ active_tab }}">
+                    <input type="hidden" name="action" value="commit">
+                    <input type="hidden" name="validated_json" value="{{ preview_json }}">
+                    <input type="hidden" name="update_existing" value="{% if update_existing %}1{% else %}0{% endif %}">
+                    <button type="submit" class="lms-btn lms-btn-success">
+                        <i class="fa fa-check"></i> Xác nhận nhập {{ preview_rows|length }} bản ghi
+                    </button>
+                </form>
+            </div>
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            {% for f in spec.import_fields %}
+                                <th>{{ f.label }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in preview_rows[:50] %}
+                            <tr>
+                                <td>{{ loop.index }}</td>
+                                {% for f in spec.import_fields %}
+                                    <td>
+                                        {% set val = r.get(f.name, '') %}
+                                        {% if val is sameas true %}
+                                            <span class="lms-badge lms-badge-success">Có</span>
+                                        {% elif val is sameas false %}
+                                            <span class="lms-badge">Không</span>
+                                        {% else %}
+                                            <span style="word-break:break-word;">{{ val|string|truncate(120) }}</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if preview_rows|length > 50 %}
+                <p class="lms-muted" style="margin-top:8px;">(Đang xem trước 50/{{ preview_rows|length }} dòng đầu tiên; toàn bộ {{ preview_rows|length }} dòng sẽ được nhập khi xác nhận.)</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- Field Schema Reference -->
+    <details style="margin-top:16px;">
+        <summary class="lms-btn lms-btn-sm"><i class="fa fa-info-circle"></i> Xem đặc tả các cột dữ liệu của "{{ spec.label }}"</summary>
+        <div class="lms-table-wrap" style="margin-top:10px;">
+            <table class="lms-table">
+                <thead>
+                    <tr><th>Mã cột</th><th>Tên tiếng Việt</th><th>Bắt buộc</th><th>Kiểu</th><th>Giá trị hợp lệ / Ghi chú</th></tr>
+                </thead>
+                <tbody>
+                    {% for f in spec.import_fields %}
+                        <tr>
+                            <td><code>{{ f.name }}</code></td>
+                            <td><strong>{{ f.label }}</strong></td>
+                            <td>{% if f.required %}<span class="lms-badge lms-badge-danger">Bắt buộc</span>{% else %}<span class="lms-muted">Tùy chọn</span>{% endif %}</td>
+                            <td><code>{{ f.field_type }}</code></td>
+                            <td class="lms-muted">
+                                {% if f.choices %}Chọn: <code>{{ f.choices|join(', ') }}</code>. {% endif %}
+                                {{ f.description }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</div>
+{% endblock %}
+
+{% block lms_js %}
+<script>
+function switchExTab(tab, btn) {
+    document.querySelectorAll('.ex-tab-pane').forEach(function (el) { el.style.display = 'none'; });
+    document.querySelectorAll('.lms-tab-btn').forEach(function (b) { b.classList.remove('active'); });
+    var pane = document.getElementById('ex-tab-' + tab);
+    if (pane) pane.style.display = 'block';
+    if (btn) btn.classList.add('active');
+}
+function copyAiPrompt() {
+    var ta = document.getElementById('lms-ai-prompt-text');
+    if (!ta) return;
+    ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value);
+    } else {
+        document.execCommand('copy');
+    }
+    var lbl = document.getElementById('copy-prompt-lbl');
+    if (lbl) {
+        lbl.textContent = 'Đã sao chép!';
+        setTimeout(function () { lbl.textContent = 'Sao chép Prompt'; }, 1800);
+    }
+}
+</script>
+{% endblock %}

@@ -2,44 +2,66 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
-        <h3>Danh sách lớp học {% if show_archived %}(Đã lưu trữ){% endif %}</h3>
-        <div style="display:flex; gap:8px;">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-graduation-cap"></i> Danh sách lớp học {% if show_archived %}(Đã lưu trữ){% endif %}</h3>
+            <div class="lms-muted">Tổng cộng {{ pagination['total_count'] }} lớp học.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if is_teacher %}
+                {% set ex_slug = 'classrooms' %}{% set ex_can_import = false %}{% include "lms/partials/exchange_toolbar.html" %}
+            {% endif %}
             {% if show_archived %}
-                <a href="{{ url('lms:classroom_list') }}" class="lms-btn">Lớp đang hoạt động</a>
+                <a href="{{ url('lms:classroom_list') }}" class="lms-btn lms-btn-sm">Lớp đang hoạt động</a>
             {% else %}
-                <a href="{{ url('lms:classroom_list') }}?archived=1" class="lms-btn">Xem lớp đã lưu trữ</a>
+                <a href="{{ url('lms:classroom_list') }}?archived=1" class="lms-btn lms-btn-sm">Xem lớp đã lưu trữ</a>
             {% endif %}
             {% if is_teacher %}
-                <a href="{{ url('lms:classroom_create') }}" class="lms-btn lms-btn-primary"><i class="fa fa-plus"></i> Tạo lớp mới</a>
+                <a href="{{ url('lms:classroom_create') }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-plus"></i> Tạo lớp mới</a>
             {% endif %}
         </div>
     </div>
 
+    <form method="get" class="lms-filter-bar">
+        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên lớp, mã lớp..." class="lms-filter-grow">
+        <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+            <option value="">Tất cả môn</option>
+            {% for s in subjects %}<option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select></div>
+        <input type="text" name="academic_year" value="{{ filters['academic_year'] }}" placeholder="Năm học (VD: 2026-2027)" class="lms-filter-field">
+        {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:classroom_list') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+    </form>
+
     {% if classrooms %}
         <div class="lms-grid">
             {% for cls in classrooms %}
-                <div class="lms-card" style="margin:0;">
-                    <h4 style="margin:0 0 6px 0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
-                    <div class="lms-muted">
-                        {% if cls.course.subject %}{{ cls.course.subject.name }} · {% endif %}
-                        {% if cls.academic_year %}{{ cls.academic_year }} · {% endif %}
-                        {{ cls.student_count }} học sinh
+                <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <h4 style="margin:0 0 6px 0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
+                        <div class="lms-muted">
+                            {% if cls.course.subject %}{{ cls.course.subject.name }} · {% endif %}
+                            {% if cls.academic_year %}{{ cls.academic_year }} · {% endif %}
+                            {{ cls.student_count }} học sinh
+                        </div>
+                        {% if cls.description %}
+                            <p style="margin:8px 0 0 0; font-size:0.9em;">{{ cls.description[:120] }}</p>
+                        {% endif %}
                     </div>
-                    {% if cls.description %}
-                        <p style="margin:8px 0 0 0; font-size:0.9em;">{{ cls.description[:120] }}</p>
-                    {% endif %}
-                    <div style="margin-top:10px; display:flex; gap:6px;">
+                    <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;">
                         <a href="{{ url('lms:classroom_detail', cls.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở lớp</a>
                         {% if is_teacher %}
                             <a href="{{ url('lms:course_builder', cls.course_id) }}" class="lms-btn lms-btn-sm">Soạn nội dung</a>
+                            <a href="{{ url('lms:classroom_gradebook', cls.code) }}" class="lms-btn lms-btn-sm">Sổ điểm</a>
                         {% endif %}
                     </div>
                 </div>
             {% endfor %}
         </div>
+        {% include "lms/partials/pagination.html" %}
     {% else %}
-        <p class="lms-muted">Chưa có lớp học nào.</p>
+        <p class="lms-muted">Chưa có lớp học nào khớp bộ lọc.</p>
     {% endif %}
 </div>
 {% endblock %}

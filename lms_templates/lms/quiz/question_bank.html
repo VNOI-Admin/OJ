@@ -2,87 +2,97 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
-        <h3><i class="fa fa-database"></i> Ngân hàng câu hỏi ({{ total_count }} câu)</h3>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="{{ url('lms:question_ai_import') }}" class="lms-btn lms-btn-success">
-                <i class="fa fa-magic"></i> Nhập bằng Prompt AI → JSON
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-database"></i> Ngân hàng câu hỏi ({{ total_count }} câu)</h3>
+            <div class="lms-muted">Hỗ trợ 4 dạng câu hỏi CT 2018 · Nhập nhanh bằng AI / Excel / Word / JSON · Xuất Excel / CSV / PDF.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% set ex_slug = 'questions' %}{% set ex_can_import = false %}{% include "lms/partials/exchange_toolbar.html" %}
+            <a href="{{ url('lms:question_ai_import') }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-magic"></i> Prompt AI → JSON
             </a>
-            <a href="{{ url('lms:question_file_import') }}" class="lms-btn">
-                <i class="fa fa-file-excel-o"></i> Nhập Excel / Word
+            <a href="{{ url('lms:question_file_import') }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-file-excel-o"></i> Excel / Word
             </a>
-            <a href="{{ url('lms:question_create') }}" class="lms-btn lms-btn-primary">
+            <a href="{{ url('lms:data_exchange_import', 'questions') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-upload"></i> Nhập chuẩn JSON/Excel
+            </a>
+            <a href="{{ url('lms:question_create') }}" class="lms-btn lms-btn-sm lms-btn-primary">
                 <i class="fa fa-plus"></i> Thêm câu hỏi
             </a>
         </div>
     </div>
 
-    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm nội dung câu hỏi, thẻ..."
-               style="flex:1; min-width:180px; padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px;">
-        <div style="min-width:170px;"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+    <form method="get" class="lms-filter-bar">
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Tìm nội dung câu hỏi, thẻ..." class="lms-filter-grow">
+        <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
             <option value="">Tất cả môn</option>
             {% for s in subjects %}
                 <option value="{{ s.id }}" {% if filters.subject == s.id|string %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
         </select></div>
-        <div style="min-width:150px;"><select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
+        <div class="lms-filter-field"><select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
             <option value="">Tất cả khối</option>
             {% for gval, glabel in grade_choices %}
                 <option value="{{ gval }}" {% if filters.grade == gval|string %}selected{% endif %}>{{ glabel }}</option>
             {% endfor %}
         </select></div>
-        <div style="min-width:150px;"><select name="level" data-lms-select="1" data-placeholder="Mức độ">
+        <div class="lms-filter-field"><select name="level" data-lms-select="1" data-placeholder="Mức độ">
             <option value="">Mức độ</option>
             {% for lval, llabel in level_choices %}
                 <option value="{{ lval }}" {% if filters.level == lval %}selected{% endif %}>{{ llabel }}</option>
             {% endfor %}
         </select></div>
-        <div style="min-width:190px;"><select name="type" data-lms-select="1" data-placeholder="Dạng câu hỏi">
+        <div class="lms-filter-field"><select name="type" data-lms-select="1" data-placeholder="Dạng câu hỏi">
             <option value="">Dạng câu hỏi</option>
             {% for tval, tlabel in type_choices %}
                 <option value="{{ tval }}" {% if filters.type == tval %}selected{% endif %}>{{ tlabel }}</option>
             {% endfor %}
         </select></div>
-        <button type="submit" class="lms-btn lms-btn-primary">Lọc</button>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:question_bank_list') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
     </form>
 
     {% if questions %}
-        <table class="lms-table">
-            <thead>
-                <tr><th>#</th><th>Dạng / Mức</th><th>Nội dung câu hỏi</th><th>Môn / Chủ đề</th><th>Điểm</th><th>Thao tác</th></tr>
-            </thead>
-            <tbody>
-                {% for q in questions %}
-                    <tr>
-                        <td>#{{ q.id }}</td>
-                        <td>
-                            <span class="lms-badge lms-badge-primary">{{ q.question_type }}</span>
-                            <span class="lms-badge">{{ q.cognitive_level }}</span>
-                        </td>
-                        <td>
-                            <div style="max-width:480px;">{{ q.stem[:160] }}{% if q.stem|length > 160 %}...{% endif %}</div>
-                            <div class="lms-muted">Tác giả: {{ q.owner.user.username }} · {{ q.get_share_scope_display() }}</div>
-                        </td>
-                        <td>
-                            {{ q.subject.name if q.subject else '-' }}
-                            {% if q.topic %}<div class="lms-muted">{{ q.topic.name }}</div>{% endif %}
-                        </td>
-                        <td>{{ q.default_points }}</td>
-                        <td style="white-space:nowrap;">
-                            <a href="{{ url('lms:question_edit', q.id) }}" class="lms-btn lms-btn-sm">Sửa</a>
-                            <form action="{{ url('lms:question_archive', q.id) }}" method="post" style="display:inline;"
-                                  onsubmit="return confirm('Lưu trữ (ẩn khỏi ngân hàng) câu hỏi này?');">
-                                {% csrf_token %}
-                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Lưu trữ"><i class="fa fa-archive"></i></button>
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="lms-table-wrap">
+            <table class="lms-table">
+                <thead>
+                    <tr><th>#</th><th>Dạng / Mức</th><th>Nội dung câu hỏi</th><th>Môn / Chủ đề</th><th>Điểm</th><th>Thao tác</th></tr>
+                </thead>
+                <tbody>
+                    {% for q in questions %}
+                        <tr>
+                            <td>#{{ q.id }}</td>
+                            <td style="white-space:nowrap;">
+                                <span class="lms-badge lms-badge-primary">{{ q.question_type }}</span>
+                                <span class="lms-badge">{{ q.cognitive_level }}</span>
+                            </td>
+                            <td>
+                                <div style="max-width:480px;">{{ q.stem[:160] }}{% if q.stem|length > 160 %}...{% endif %}</div>
+                                <div class="lms-muted">Tác giả: {{ q.owner.user.username }} · {{ q.get_share_scope_display() }}</div>
+                            </td>
+                            <td>
+                                {{ q.subject.name if q.subject else '-' }}
+                                {% if q.topic %}<div class="lms-muted">{{ q.topic.name }}</div>{% endif %}
+                            </td>
+                            <td>{{ q.default_points }}</td>
+                            <td style="white-space:nowrap;">
+                                <a href="{{ url('lms:question_edit', q.id) }}" class="lms-btn lms-btn-sm">Sửa</a>
+                                <form action="{{ url('lms:question_archive', q.id) }}" method="post" style="display:inline;"
+                                      onsubmit="return confirm('Lưu trữ (ẩn khỏi ngân hàng) câu hỏi này?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Lưu trữ"><i class="fa fa-archive"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "lms/partials/pagination.html" %}
     {% else %}
-        <p class="lms-muted">Chưa có câu hỏi nào. Dùng nút <strong>Nhập bằng Prompt AI → JSON</strong> để số hóa nhanh bộ đề của bạn!</p>
+        <p class="lms-muted">Chưa có câu hỏi nào. Dùng nút <strong>Prompt AI → JSON</strong> để số hóa nhanh bộ đề của bạn!</p>
     {% endif %}
 </div>
 {% endblock %}

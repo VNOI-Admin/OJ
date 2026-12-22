@@ -3,9 +3,26 @@
 {% block lms_body %}
 <div class="lms-grid-2">
     <div class="lms-card">
-        <div class="lms-card-header">
-            <h3><i class="fa fa-list-alt"></i> Danh sách Rubric</h3>
+        <div class="lms-page-header">
+            <h3><i class="fa fa-list-alt"></i> Danh sách Rubric ({{ pagination['total_count'] }})</h3>
+            {% set ex_slug = 'rubrics' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
         </div>
+
+        <form method="get" class="lms-filter-bar">
+            <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên Rubric..." class="lms-filter-grow">
+            <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+                <option value="">Tất cả môn</option>
+                {% for s in subjects %}<option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select></div>
+            <select name="scope" class="lms-filter-field">
+                <option value="">Mọi phạm vi</option>
+                <option value="private" {% if filters['scope'] == 'private' %}selected{% endif %}>Cá nhân</option>
+                <option value="department" {% if filters['scope'] == 'department' %}selected{% endif %}>Tổ chuyên môn</option>
+                <option value="public_teachers" {% if filters['scope'] == 'public_teachers' %}selected{% endif %}>Cộng đồng GV</option>
+            </select>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        </form>
+
         {% for rb in rubrics %}
             <div class="lms-item-row">
                 <div>
@@ -15,8 +32,9 @@
                 <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Quản lý tiêu chí</a>
             </div>
         {% else %}
-            <p class="lms-muted">Chưa có Rubric nào.</p>
+            <p class="lms-muted">Chưa có Rubric nào khớp bộ lọc.</p>
         {% endfor %}
+        {% include "lms/partials/pagination.html" %}
     </div>
 
     <div class="lms-card">
@@ -29,7 +47,7 @@
             <p><label>Mô tả:</label><textarea name="description" rows="2"></textarea></p>
             <p>
                 <label>Môn học:</label>
-                <select name="subject">
+                <select name="subject" data-lms-select="1" data-placeholder="Chọn môn">
                     <option value="">-- Chung --</option>
                     {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
                 </select>

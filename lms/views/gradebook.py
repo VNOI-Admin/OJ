@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from judge.models import Profile
 from lms.models import Classroom, CourseItem, GradeEntry
 from lms.permissions import is_class_staff
+from lms.services.data_exchange.exporters import export_tabular_csv, export_tabular_pdf
 from lms.services.export_excel import build_gradebook_matrix, export_gradebook_xlsx
 
 
@@ -106,4 +107,63 @@ def gradebook_export_xlsx(request, code):
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     )
     resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return resp
+
+
+@login_required
+@require_GET
+def gradebook_export_format(request, code, fmt):
+    """Export Classroom Gradebook as CSV (UTF-8 BOM) or Unicode Vietnamese PDF via shared exporter engine."""
+    classroom = get_object_or_404(Classroom.objects.select_related('course', 'course__subject', 'organization'), code=code)
+    if not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Không có quyền xuất Sổ điểm lớp này.')
+
+    fmt = fmt.lower()
+    if fmt == 'xlsx':
+        return gradebook_export_xlsx(request, code)
+    if fmt not in ('csv', 'pdf'):
+        raise Http404('Định dạng không hỗ trợ.')
+
+    matrix = build_gradebook_matrix(
+        classroom,
+        group_id=request.GET.get('group', ''),
+        module_id=request.GET.get('module', ''),
+        category=request.GET.get('category', ''),
+    )
+    items = matrix['items']
+    headers = ['STT', 'Tài khoản', 'Họ tên'] + [it.display_title for it in items] + ['ĐTB TX', 'Tổng kết']
+    rows = []
+    for idx, row in enumerate(matrix['rows'], start=1):
+        cells_txt = []
+        for cell in row['cells']:
+            if cell['is_excused']:
+                cells_txt.append('Miễn')
+            elif cell['score'] is not None:
+                cells_txt.append(str(cell['score']))
+            else:
+                cells_txt.append('-')
+        rows.append([
+            idx,
+            row['profile'].user.username,
+            row['profile'].user.get_full_name() or '',
+            *cells_txt,
+            str(row['regular_avg']) if row['regular_avg'] is not None else '-',
+            str(row['weighted_avg']) if row['weighted_avg'] is not None else '-',
+        ])
+
+    if fmt == 'csv':
+        data = export_tabular_csv(headers, rows)
+        resp = HttpResponse(data, content_type='text/csv; charset=utf-8')
+        resp['Content-Disposition'] = f'attachment; filename="SoDiem_{classroom.code}.csv"'
+        return resp
+
+    data = export_tabular_pdf(
+        f'SỔ ĐIỂM LỚP HỌC: {classroom.name}',
+        headers,
+        rows,
+        subtitle=f'Mã lớp: {classroom.code} · Năm học: {classroom.academic_year or "-"} · Sĩ số: {len(rows)} HS',
+        force_landscape=True,
+    )
+    resp = HttpResponse(data, content_type='application/pdf')
+    resp['Content-Disposition'] = f'attachment; filename="SoDiem_{classroom.code}.pdf"'
     return resp

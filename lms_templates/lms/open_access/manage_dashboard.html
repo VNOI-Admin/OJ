@@ -114,11 +114,19 @@
 
 {# Global Cross-Share Filterable Gradebook #}
 <div class="lms-card">
-    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
+    <div class="lms-page-header">
         <h3 style="margin:0;"><i class="fa fa-table"></i> Tổng hợp điểm Học liệu mở (Lọc đa chiều)</h3>
-        <a href="{{ url('lms:open_manage_export_xlsx') }}?{{ request.GET.urlencode() }}" class="lms-btn lms-btn-sm lms-btn-success">
-            <i class="fa fa-file-excel-o"></i> Xuất Excel (.xlsx) theo bộ lọc
-        </a>
+        <div class="lms-btn-group">
+            <a href="{{ url('lms:open_manage_export_xlsx') }}?{{ request.GET.urlencode() }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-file-excel-o"></i> Excel
+            </a>
+            <a href="{{ url('lms:data_exchange_export', 'open_submissions', 'csv') }}?{{ request.GET.urlencode() }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-file-text-o"></i> CSV
+            </a>
+            <a href="{{ url('lms:data_exchange_export', 'open_submissions', 'pdf') }}?{{ request.GET.urlencode() }}" class="lms-btn lms-btn-sm lms-btn-danger">
+                <i class="fa fa-file-pdf-o"></i> PDF
+            </a>
+        </div>
     </div>
 
     <form method="get" class="lms-form" style="padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:14px;">
@@ -222,6 +230,7 @@
                 </tbody>
             </table>
         </div>
+        {% include "lms/partials/pagination.html" %}
     {% else %}
         <p class="lms-muted">Chưa có bài làm nào khớp bộ lọc.</p>
     {% endif %}

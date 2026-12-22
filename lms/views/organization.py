@@ -6,6 +6,7 @@ import json
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -36,6 +37,7 @@ from lms.services.catalogs import (
     find_or_create_topic_smart,
     grouped_topics_for_user,
 )
+from lms.services.pagination import paginate_queryset
 
 
 def _can_edit_topic(user, topic):
@@ -44,26 +46,72 @@ def _can_edit_topic(user, topic):
 
 @login_required
 def organization_hub(request):
-    """Central Catalog Management Hub separating Official (School/Dept) vs Personal Teacher catalogs."""
+    """Central Catalog Management Hub with per-catalog filters, pagination & unified Import/Export."""
     if not is_lms_teacher(request.user):
         raise PermissionDenied('Chỉ giáo viên mới được truy cập trang Quản trị danh mục LMS.')
 
     admin_view = is_lms_admin(request.user)
     official_manager = can_manage_official_catalog(request.user)
-    departments = Department.objects.select_related('organization').prefetch_related(
+
+    active_tab = (request.GET.get('tab') or 'all').strip()
+    if active_tab not in ('all', 'departments', 'subjects', 'topics', 'tags'):
+        active_tab = 'all'
+
+    q = (request.GET.get('q') or '').strip()
+    subj_filter = (request.GET.get('subject') or '').strip()
+    grade_filter = (request.GET.get('grade') or '').strip()
+    scope_filter = (request.GET.get('scope') or '').strip()
+    tag_cat_filter = (request.GET.get('category') or '').strip()
+
+    departments_qs = Department.objects.select_related('organization').prefetch_related(
         'subjects', 'memberships__profile__user',
-    )
+    ).order_by('name')
+    if q and active_tab in ('all', 'departments'):
+        departments_qs = departments_qs.filter(Q(name__icontains=q) | Q(description__icontains=q))
+    dept_pag = paginate_queryset(request, departments_qs, default_per_page=10, page_param='dept_page')
     dept_rows = [
         {'dept': d, 'can_manage': is_department_head(request.user, d)}
-        for d in departments
+        for d in dept_pag['items']
     ]
-    subjects = Subject.objects.prefetch_related('topics').order_by('order', 'name')
-    grouped = grouped_topics_for_user(request.user)
+
+    all_subjects = Subject.objects.order_by('order', 'name')
+    subjects_qs = Subject.objects.prefetch_related('topics').order_by('order', 'name')
+    if q and active_tab in ('all', 'subjects'):
+        subjects_qs = subjects_qs.filter(Q(code__icontains=q) | Q(name__icontains=q))
+    subject_pag = paginate_queryset(request, subjects_qs, default_per_page=15, page_param='subj_page')
+
+    profile = get_profile(request.user)
+    topics_base = visible_topics_queryset(request.user).select_related('subject', 'owner__user', 'department')
+    if active_tab in ('all', 'topics'):
+        if q:
+            topics_base = topics_base.filter(Q(name__icontains=q) | Q(code__icontains=q))
+        if subj_filter.isdigit():
+            topics_base = topics_base.filter(subject_id=int(subj_filter))
+        if grade_filter.isdigit():
+            topics_base = topics_base.filter(grade_level=int(grade_filter))
+
+    official_qs = topics_base.filter(scope='official')
+    personal_qs = topics_base.filter(scope='personal', owner=profile) if profile else Topic.objects.none()
+    if active_tab in ('all', 'topics'):
+        if scope_filter == 'official':
+            personal_qs = Topic.objects.none()
+        elif scope_filter == 'personal':
+            official_qs = Topic.objects.none()
+
+    official_topic_pag = paginate_queryset(request, official_qs, default_per_page=15, page_param='off_page')
+    personal_topic_pag = paginate_queryset(request, personal_qs, default_per_page=15, page_param='per_page_topic')
     official_topic_rows = [
         {'topic': t, 'can_edit': can_edit_topic(request.user, t)}
-        for t in grouped['official']
+        for t in official_topic_pag['items']
     ]
-    tags = ResourceTag.objects.all().order_by('-is_official', 'category', 'name')
+
+    tags_qs = ResourceTag.objects.all().order_by('-is_official', 'category', 'name')
+    if active_tab in ('all', 'tags'):
+        if q:
+            tags_qs = tags_qs.filter(name__icontains=q)
+        if tag_cat_filter:
+            tags_qs = tags_qs.filter(category=tag_cat_filter)
+    tag_pag = paginate_queryset(request, tags_qs, default_per_page=30, page_param='tag_page')
 
     topic_form = TopicForm()
     if not official_manager:
@@ -74,18 +122,38 @@ def organization_hub(request):
         'nav_tab': ['lms'],
         'admin_view': admin_view,
         'official_manager': official_manager,
-        'departments': departments,
+        'active_tab': active_tab,
+        'departments': dept_pag['items'],
         'dept_rows': dept_rows,
-        'subjects': subjects,
-        'official_topics': grouped['official'],
+        'dept_pagination': dept_pag,
+        'subjects': subject_pag['items'],
+        'all_subjects': all_subjects,
+        'subject_pagination': subject_pag,
+        'official_topics': official_topic_pag['items'],
         'official_topic_rows': official_topic_rows,
-        'personal_topics': grouped['personal'],
-        'tags': tags,
+        'official_topic_pagination': official_topic_pag,
+        'personal_topics': personal_topic_pag['items'],
+        'personal_topic_pagination': personal_topic_pag,
+        'tags': tag_pag['items'],
+        'tag_pagination': tag_pag,
         'dept_form': DepartmentForm(),
         'subject_form': SubjectForm(),
         'topic_form': topic_form,
         'tag_form': ResourceTagForm(),
         'grade_choices': GRADE_LEVEL_CHOICES,
+        'counts': {
+            'departments': dept_pag['total_count'],
+            'subjects': subject_pag['total_count'],
+            'topics': official_topic_pag['total_count'] + personal_topic_pag['total_count'],
+            'tags': tag_pag['total_count'],
+        },
+        'filters': {
+            'q': q,
+            'subject': subj_filter,
+            'grade': grade_filter,
+            'scope': scope_filter,
+            'category': tag_cat_filter,
+        },
     })
 
 

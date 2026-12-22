@@ -43,6 +43,7 @@ from lms.permissions import (
     visible_topics_queryset,
 )
 from lms.services.catalogs import grouped_topics_for_user
+from lms.services.pagination import paginate_queryset
 from lms.services.ai_question_import import (
     build_ai_question_prompt,
     commit_imported_questions,
@@ -97,11 +98,14 @@ def question_bank_list(request):
     if qtype:
         qs = qs.filter(question_type=qtype)
 
+    pagination = paginate_queryset(request, qs.order_by('-id'), default_per_page=20)
+
     return render(request, 'lms/quiz/question_bank.html', {
         'title': 'Ngân hàng câu hỏi (Chuẩn CT 2018)',
         'nav_tab': ['lms'],
-        'questions': qs[:100],
-        'total_count': qs.count(),
+        'questions': pagination['items'],
+        'total_count': pagination['total_count'],
+        'pagination': pagination,
         'subjects': Subject.objects.filter(is_active=True),
         'topics': visible_topics_queryset(request.user),
         'grade_choices': GRADE_LEVEL_CHOICES,
@@ -399,19 +403,32 @@ def download_excel_template(request):
 @login_required
 def quiz_list(request):
     _require_teacher(request.user)
-    quizzes = (
+    qs = (
         visible_quizzes_queryset(request.user)
         .select_related('subject', 'owner__user')
         .annotate(question_count=Count('quiz_questions'))
     )
+    q = (request.GET.get('q') or '').strip()
+    subject_id = (request.GET.get('subject') or '').strip()
+    grade = (request.GET.get('grade') or '').strip()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
+    if subject_id.isdigit():
+        qs = qs.filter(subject_id=int(subject_id))
+    if grade.isdigit():
+        qs = qs.filter(grade_level=int(grade))
+
+    pagination = paginate_queryset(request, qs.order_by('-updated_at', '-id'), default_per_page=15)
     return render(request, 'lms/quiz/quiz_list.html', {
         'title': 'Quản lý Đề kiểm tra (Quiz)',
         'nav_tab': ['lms'],
-        'quizzes': quizzes,
+        'quizzes': pagination['items'],
+        'pagination': pagination,
         'subjects': Subject.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,
         'tf_choices': Quiz.TF_SCORING_CHOICES,
         'review_choices': Quiz.REVIEW_POLICY_CHOICES,
+        'filters': {'q': q, 'subject': subject_id, 'grade': grade},
     })
 
 

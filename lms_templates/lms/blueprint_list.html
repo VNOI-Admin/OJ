@@ -2,14 +2,32 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
-        <h3><i class="fa fa-clone"></i> Khóa học mẫu (Master Course Blueprints)</h3>
-        <a href="{{ url('lms:blueprint_create') }}" class="lms-btn lms-btn-primary"><i class="fa fa-plus"></i> Tạo khóa mẫu mới</a>
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-clone"></i> Khóa học mẫu (Master Course Blueprints)</h3>
+            <div class="lms-muted">Thiết kế 1 lần, áp dụng cấu trúc cho nhiều lớp học độc lập ({{ pagination['total_count'] }} khóa mẫu).</div>
+        </div>
+        <a href="{{ url('lms:blueprint_create') }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-plus"></i> Tạo khóa mẫu mới</a>
     </div>
+
+    <form method="get" class="lms-filter-bar">
+        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên khóa học mẫu..." class="lms-filter-grow">
+        <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+            <option value="">Tất cả môn</option>
+            {% for s in subjects %}<option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select></div>
+        <div class="lms-filter-field"><select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
+            <option value="">Tất cả khối</option>
+            {% for gval, glabel in grade_choices %}<option value="{{ gval }}" {% if filters['grade'] == gval|string %}selected{% endif %}>{{ glabel }}</option>{% endfor %}
+        </select></div>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:blueprint_list') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+    </form>
+
     {% if blueprints %}
         <div class="lms-grid">
             {% for bp in blueprints %}
-                <div class="lms-card" style="margin:0;">
+                <div class="lms-card lms-card-compact" style="margin:0;">
                     <h4 style="margin:0 0 6px 0;">{{ bp.title }}</h4>
                     <div class="lms-muted">
                         {% if bp.subject %}{{ bp.subject.name }} · {% endif %}
@@ -27,8 +45,9 @@
                 </div>
             {% endfor %}
         </div>
+        {% include "lms/partials/pagination.html" %}
     {% else %}
-        <p class="lms-muted">Chưa có khóa học mẫu nào.</p>
+        <p class="lms-muted">Chưa có khóa học mẫu nào khớp bộ lọc.</p>
     {% endif %}
 </div>
 {% endblock %}

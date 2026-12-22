@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from judge.models import Organization
 from lms.forms import AnnouncementForm, ClassroomCreateForm, ClassroomEditForm, CourseBlueprintForm
 from lms.models import (
+    GRADE_LEVEL_CHOICES,
     ClassAnnouncement,
     ClassEnrollment,
     ClassGroup,
@@ -18,6 +19,7 @@ from lms.models import (
     Course,
     GradeEntry,
     ReadingLog,
+    Subject,
 )
 from lms.permissions import (
     can_manage_organization,
@@ -35,6 +37,7 @@ from lms.services.enrollment import (
     join_classroom_by_code,
     sync_students_from_organization,
 )
+from lms.services.pagination import paginate_queryset
 from lms.services.prerequisites import check_item_unlocked
 
 
@@ -53,19 +56,33 @@ def classroom_list(request):
         ).distinct()
 
     qs = qs.filter(is_archived=show_archived).select_related('course', 'course__subject', 'department', 'organization')
+    q = (request.GET.get('q') or '').strip()
+    subject_id = (request.GET.get('subject') or '').strip()
+    year = (request.GET.get('academic_year') or '').strip()
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(description__icontains=q))
+    if subject_id.isdigit():
+        qs = qs.filter(course__subject_id=int(subject_id))
+    if year:
+        qs = qs.filter(academic_year__icontains=year)
+
     qs = qs.annotate(
         student_count=Count(
             'enrollments',
             filter=Q(enrollments__role='student', enrollments__status='active'),
             distinct=True,
         )
-    )
+    ).order_by('-id')
+    pagination = paginate_queryset(request, qs, default_per_page=12)
     return render(request, 'lms/classroom_list.html', {
         'title': 'Danh sách lớp học',
         'nav_tab': ['lms'],
-        'classrooms': qs,
+        'classrooms': pagination['items'],
+        'pagination': pagination,
         'is_teacher': teacher_mode,
         'show_archived': show_archived,
+        'subjects': Subject.objects.filter(is_active=True),
+        'filters': {'q': q, 'subject': subject_id, 'academic_year': year},
     })
 
 
@@ -340,15 +357,30 @@ def classroom_roster(request, code):
 def blueprint_list(request):
     if not is_lms_teacher(request.user):
         raise PermissionDenied('Chỉ giáo viên mới được xem danh sách Khóa học mẫu.')
-    blueprints = (
+    qs = (
         visible_blueprints_queryset(request.user)
         .select_related('owner__user', 'subject')
         .annotate(module_count=Count('modules', distinct=True))
     )
+    q = (request.GET.get('q') or '').strip()
+    subject_id = (request.GET.get('subject') or '').strip()
+    grade = (request.GET.get('grade') or '').strip()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
+    if subject_id.isdigit():
+        qs = qs.filter(subject_id=int(subject_id))
+    if grade.isdigit():
+        qs = qs.filter(grade_level=int(grade))
+
+    pagination = paginate_queryset(request, qs.order_by('-updated_at', '-id'), default_per_page=12)
     return render(request, 'lms/blueprint_list.html', {
         'title': 'Khóa học mẫu (Master Blueprints)',
         'nav_tab': ['lms'],
-        'blueprints': blueprints,
+        'blueprints': pagination['items'],
+        'pagination': pagination,
+        'subjects': Subject.objects.filter(is_active=True),
+        'grade_choices': GRADE_LEVEL_CHOICES,
+        'filters': {'q': q, 'subject': subject_id, 'grade': grade},
     })
 
 

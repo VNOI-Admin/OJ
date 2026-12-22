@@ -1,28 +1,94 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-card" style="margin-bottom:16px;">
-    <div class="lms-card-header">
+<div class="lms-card">
+    <div class="lms-page-header">
         <div>
             <h3><i class="fa fa-sitemap"></i> Quản trị Danh mục LMS</h3>
             <div class="lms-muted">
-                Môn học &amp; Tổ chuyên môn dùng chuẩn chung cấp Trường/Hệ thống; Chủ đề (Topic) &amp; Thẻ tách rõ
-                <strong>Chuẩn Trường/Tổ</strong> và <strong>Cá nhân giáo viên</strong> (tự động đối chiếu chống trùng).
+                Quản lý tập trung Tổ chuyên môn, Môn học, Chủ đề CT 2018 (Chuẩn Trường/Tổ vs Cá nhân GV) &amp; Thẻ. Hỗ trợ lọc, phân trang, nhập Excel/JSON/AI và xuất Excel/CSV/PDF.
             </div>
         </div>
+        <div>
+            <a href="{{ url('lms:data_exchange_hub') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-exchange"></i> Trung tâm Nhập / Xuất toàn hệ thống
+            </a>
+        </div>
     </div>
+
+    <!-- Category Switch Tabs -->
+    <div class="lms-cat-tabs">
+        <a href="?tab=all" class="lms-cat-tab {% if active_tab == 'all' %}active{% endif %}">
+            <i class="fa fa-th-large"></i> Tất cả
+        </a>
+        <a href="?tab=departments" class="lms-cat-tab {% if active_tab == 'departments' %}active{% endif %}">
+            <i class="fa fa-users"></i> Tổ chuyên môn ({{ counts['departments'] }})
+        </a>
+        <a href="?tab=subjects" class="lms-cat-tab {% if active_tab == 'subjects' %}active{% endif %}">
+            <i class="fa fa-book"></i> Môn học ({{ counts['subjects'] }})
+        </a>
+        <a href="?tab=topics" class="lms-cat-tab {% if active_tab == 'topics' %}active{% endif %}">
+            <i class="fa fa-list-ul"></i> Chủ đề CT 2018 ({{ counts['topics'] }})
+        </a>
+        <a href="?tab=tags" class="lms-cat-tab {% if active_tab == 'tags' %}active{% endif %}">
+            <i class="fa fa-tags"></i> Thẻ ({{ counts['tags'] }})
+        </a>
+    </div>
+
+    <!-- Unified Filter Bar -->
+    <form method="get" class="lms-filter-bar">
+        <input type="hidden" name="tab" value="{{ active_tab }}">
+        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm theo tên, mã, mô tả..." class="lms-filter-grow">
+        {% if active_tab in ('all', 'topics') %}
+            <div class="lms-filter-field">
+                <select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
+                    <option value="">Tất cả môn</option>
+                    {% for s in all_subjects %}
+                        <option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="lms-filter-field">
+                <select name="grade" data-lms-select="1" data-placeholder="Tất cả khối">
+                    <option value="">Tất cả khối</option>
+                    {% for gval, glabel in grade_choices %}
+                        <option value="{{ gval }}" {% if filters['grade'] == gval|string %}selected{% endif %}>{{ glabel }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <select name="scope" class="lms-filter-field">
+                <option value="">Mọi phạm vi chủ đề</option>
+                <option value="official" {% if filters['scope'] == 'official' %}selected{% endif %}>Chuẩn Trường / Tổ</option>
+                <option value="personal" {% if filters['scope'] == 'personal' %}selected{% endif %}>Cá nhân của tôi</option>
+            </select>
+        {% endif %}
+        {% if active_tab in ('all', 'tags') %}
+            <select name="category" class="lms-filter-field">
+                <option value="">Mọi nhóm thẻ</option>
+                <option value="general" {% if filters['category'] == 'general' %}selected{% endif %}>Chung</option>
+                <option value="topic" {% if filters['category'] == 'topic' %}selected{% endif %}>Chủ đề</option>
+                <option value="grade" {% if filters['category'] == 'grade' %}selected{% endif %}>Khối lớp</option>
+                <option value="level" {% if filters['category'] == 'level' %}selected{% endif %}>Mức độ</option>
+            </select>
+        {% endif %}
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:organization_hub') }}?tab={{ active_tab }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+    </form>
 </div>
 
-<div class="lms-grid-2">
+{% if active_tab in ('all', 'departments', 'subjects', 'tags') %}
+<div class="{% if active_tab == 'all' %}lms-grid-2{% endif %}">
     <!-- 1. Tổ chuyên môn (Departments) -->
+    {% if active_tab in ('all', 'departments') %}
     <div class="lms-card">
-        <div class="lms-card-header">
-            <h3><i class="fa fa-users"></i> Tổ chuyên môn (Departments)</h3>
+        <div class="lms-page-header">
+            <h3><i class="fa fa-users"></i> Tổ chuyên môn ({{ dept_pagination['total_count'] }})</h3>
+            {% set ex_slug = 'departments' %}{% set ex_can_import = admin_view %}{% include "lms/partials/exchange_toolbar.html" %}
         </div>
         {% for drow in dept_rows %}
             {% set dept = drow['dept'] %}
-            <div style="border:1px solid var(--lms-border); border-radius:6px; padding:10px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="border:1px solid var(--lms-border); border-radius:8px; padding:11px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                     <div>
                         <strong>{{ dept.name }}</strong>
                         {% if not dept.is_active %}<span class="lms-badge lms-badge-warning">Tạm tắt</span>{% endif %}
@@ -54,12 +120,12 @@
                     <form action="{{ url('lms:department_add_member', dept.id) }}" method="post"
                           style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
                         {% csrf_token %}
-                        <div style="flex:1; min-width:200px;">
+                        <div style="flex:1; min-width:180px;">
                             <select name="username" required data-lms-select="1" data-remote-url="/lms/api/lookup/users/" data-placeholder="Gõ username/tên GV để tìm...">
                                 <option value="">-- Tìm giáo viên --</option>
                             </select>
                         </div>
-                        <select name="role" style="padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                        <select name="role" style="padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px;">
                             <option value="member">Giáo viên</option>
                             <option value="head">Tổ trưởng</option>
                         </select>
@@ -68,11 +134,13 @@
                 {% endif %}
             </div>
         {% else %}
-            <p class="lms-muted">Chưa có Tổ chuyên môn nào.</p>
+            <p class="lms-muted">Chưa có Tổ chuyên môn nào khớp bộ lọc.</p>
         {% endfor %}
 
+        {% set pagination = dept_pagination %}{% include "lms/partials/pagination.html" %}
+
         {% if admin_view %}
-            <details style="margin-top:10px;">
+            <details style="margin-top:12px;">
                 <summary class="lms-btn lms-btn-sm lms-btn-primary">+ Tạo Tổ chuyên môn mới</summary>
                 <form action="{{ url('lms:department_create') }}" method="post" class="lms-form" style="margin-top:10px;">
                     {% csrf_token %}
@@ -82,32 +150,40 @@
             </details>
         {% endif %}
     </div>
+    {% endif %}
 
     <!-- 2. Môn học (Subjects) & Thẻ (Tags) -->
+    {% if active_tab in ('all', 'subjects', 'tags') %}
     <div>
+        {% if active_tab in ('all', 'subjects') %}
         <div class="lms-card">
-            <div class="lms-card-header">
-                <h3><i class="fa fa-book"></i> Danh mục Môn học (Chuẩn Trường)</h3>
+            <div class="lms-page-header">
+                <h3><i class="fa fa-book"></i> Danh mục Môn học ({{ subject_pagination['total_count'] }})</h3>
+                {% set ex_slug = 'subjects' %}{% set ex_can_import = admin_view %}{% include "lms/partials/exchange_toolbar.html" %}
             </div>
-            <table class="lms-table" style="margin-bottom:10px;">
-                <thead><tr><th>Mã</th><th>Tên môn</th><th>Trạng thái</th>{% if admin_view %}<th>Sửa</th>{% endif %}</tr></thead>
-                <tbody>
-                    {% for s in subjects %}
-                        <tr>
-                            <td><span class="lms-badge" style="border-color:{{ s.color }}; color:{{ s.color }};"><i class="fa {{ s.icon }}"></i> {{ s.code }}</span></td>
-                            <td><strong>{{ s.name }}</strong></td>
-                            <td>{% if s.is_active %}<span class="lms-badge lms-badge-success">Bật</span>{% else %}<span class="lms-badge lms-badge-warning">Tắt</span>{% endif %}</td>
-                            {% if admin_view %}
-                                <td><a href="{{ url('lms:subject_edit', s.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i></a></td>
-                            {% endif %}
-                        </tr>
-                    {% else %}
-                        <tr><td colspan="4" class="lms-muted">Chưa có môn học.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead><tr><th>Mã</th><th>Tên môn</th><th>Trạng thái</th>{% if admin_view %}<th>Sửa</th>{% endif %}</tr></thead>
+                    <tbody>
+                        {% for s in subjects %}
+                            <tr>
+                                <td><span class="lms-badge" style="border-color:{{ s.color }}; color:{{ s.color }};"><i class="fa {{ s.icon }}"></i> {{ s.code }}</span></td>
+                                <td><strong>{{ s.name }}</strong></td>
+                                <td>{% if s.is_active %}<span class="lms-badge lms-badge-success">Bật</span>{% else %}<span class="lms-badge lms-badge-warning">Tắt</span>{% endif %}</td>
+                                {% if admin_view %}
+                                    <td><a href="{{ url('lms:subject_edit', s.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i></a></td>
+                                {% endif %}
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="4" class="lms-muted">Chưa có môn học khớp bộ lọc.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% set pagination = subject_pagination %}{% include "lms/partials/pagination.html" %}
+
             {% if admin_view %}
-                <details>
+                <details style="margin-top:12px;">
                     <summary class="lms-btn lms-btn-sm lms-btn-primary">+ Thêm môn học mới</summary>
                     <form action="{{ url('lms:subject_create') }}" method="post" class="lms-form" style="margin-top:10px;">
                         {% csrf_token %}
@@ -117,10 +193,13 @@
                 </details>
             {% endif %}
         </div>
+        {% endif %}
 
+        {% if active_tab in ('all', 'tags') %}
         <div class="lms-card">
-            <div class="lms-card-header">
-                <h3><i class="fa fa-tags"></i> Danh mục Thẻ (Tags)</h3>
+            <div class="lms-page-header">
+                <h3><i class="fa fa-tags"></i> Danh mục Thẻ ({{ tag_pagination['total_count'] }})</h3>
+                {% set ex_slug = 'tags' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
                 {% for tg in tags %}
@@ -135,93 +214,106 @@
                         {% endif %}
                     </span>
                 {% else %}
-                    <span class="lms-muted">Chưa có thẻ nào.</span>
+                    <span class="lms-muted">Chưa có thẻ nào khớp bộ lọc.</span>
                 {% endfor %}
             </div>
-            <form action="{{ url('lms:tag_create') }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            {% set pagination = tag_pagination %}{% include "lms/partials/pagination.html" %}
+
+            <form action="{{ url('lms:tag_create') }}" method="post" class="lms-filter-bar" style="margin-top:12px; margin-bottom:0;">
                 {% csrf_token %}
-                <input type="text" name="name" placeholder="Tên thẻ mới (vd: CT2018, HSG)..." required style="flex:1; min-width:160px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px;">
-                <select name="category" style="padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px;">
+                <input type="text" name="name" placeholder="Tên thẻ mới (vd: CT2018, HSG)..." required class="lms-filter-grow">
+                <select name="category" class="lms-filter-field">
                     <option value="general">Chung</option>
                     <option value="topic">Chủ đề</option>
                     <option value="grade">Khối lớp</option>
                     <option value="level">Mức độ</option>
                 </select>
                 {% if official_manager %}
-                    <label style="font-size:0.88em;"><input type="checkbox" name="is_official" checked> Nhãn chuẩn</label>
+                    <label style="font-size:0.88em; white-space:nowrap;"><input type="checkbox" name="is_official" checked> Nhãn chuẩn</label>
                 {% endif %}
                 <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">+ Thêm thẻ</button>
             </form>
         </div>
+        {% endif %}
     </div>
+    {% endif %}
 </div>
+{% endif %}
 
 <!-- 3. Chủ đề CT 2018: Tách rõ Chuẩn Trường/Tổ vs Cá nhân GV -->
+{% if active_tab in ('all', 'topics') %}
 <div class="lms-card">
-    <div class="lms-card-header">
-        <h3><i class="fa fa-list-ul"></i> Danh mục Chủ đề / Chuyên đề (Topics CT 2018)</h3>
+    <div class="lms-page-header">
+        <h3><i class="fa fa-list-ul"></i> Danh mục Chủ đề / Chuyên đề CT 2018 ({{ counts['topics'] }})</h3>
+        {% set ex_slug = 'topics' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
     </div>
 
     <div class="lms-grid-2">
         <div>
-            <h4 style="margin-top:0;"><span class="lms-badge lms-badge-primary">Chuẩn Trường / Tổ</span> ({{ official_topics|length }})</h4>
+            <h4 style="margin-top:0;"><span class="lms-badge lms-badge-primary">Chuẩn Trường / Tổ</span> ({{ official_topic_pagination['total_count'] }})</h4>
             {% if official_topics %}
-                <table class="lms-table">
-                    <thead><tr><th>Môn/Khối</th><th>Mã</th><th>Tên chủ đề</th><th>Thao tác</th></tr></thead>
-                    <tbody>
-                        {% for trow in official_topic_rows %}
-                            {% set t = trow['topic'] %}
-                            <tr>
-                                <td>{{ t.subject.code }} · {{ t.get_grade_level_display() }}</td>
-                                <td><code>{{ t.code }}</code></td>
-                                <td><strong>{{ t.name }}</strong> <div class="lms-muted">{{ t.scope_badge }}</div></td>
-                                <td style="white-space:nowrap;">
-                                    {% if trow['can_edit'] %}
-                                        <a href="{{ url('lms:topic_edit', t.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i></a>
-                                        <form action="{{ url('lms:topic_delete', t.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa chủ đề chuẩn này?');">
-                                            {% csrf_token %}
-                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
-                                        </form>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead><tr><th>Môn/Khối</th><th>Mã</th><th>Tên chủ đề</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                            {% for trow in official_topic_rows %}
+                                {% set t = trow['topic'] %}
+                                <tr>
+                                    <td>{{ t.subject.code }} · {{ t.get_grade_level_display() }}</td>
+                                    <td><code>{{ t.code }}</code></td>
+                                    <td><strong>{{ t.name }}</strong> <div class="lms-muted">{{ t.scope_badge }}</div></td>
+                                    <td style="white-space:nowrap;">
+                                        {% if trow['can_edit'] %}
+                                            <a href="{{ url('lms:topic_edit', t.id) }}" class="lms-btn lms-btn-sm"><i class="fa fa-pencil"></i></a>
+                                            <form action="{{ url('lms:topic_delete', t.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa chủ đề chuẩn này?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
+                                            </form>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% set pagination = official_topic_pagination %}{% include "lms/partials/pagination.html" %}
             {% else %}
-                <p class="lms-muted">Chưa có chủ đề chuẩn Trường/Tổ nào.</p>
+                <p class="lms-muted">Chưa có chủ đề chuẩn Trường/Tổ nào khớp bộ lọc.</p>
             {% endif %}
         </div>
 
         <div>
-            <h4 style="margin-top:0;"><span class="lms-badge lms-badge-warning">Chủ đề cá nhân của tôi</span> ({{ personal_topics|length }})</h4>
+            <h4 style="margin-top:0;"><span class="lms-badge lms-badge-warning">Chủ đề cá nhân của tôi</span> ({{ personal_topic_pagination['total_count'] }})</h4>
             {% if personal_topics %}
-                <table class="lms-table">
-                    <thead><tr><th>Môn/Khối</th><th>Tên chủ đề</th><th>Thao tác</th></tr></thead>
-                    <tbody>
-                        {% for t in personal_topics %}
-                            <tr>
-                                <td>{{ t.subject.code }} · {{ t.get_grade_level_display() }}</td>
-                                <td><strong>{{ t.name }}</strong> <div class="lms-muted"><code>{{ t.code }}</code></div></td>
-                                <td style="white-space:nowrap;">
-                                    <a href="{{ url('lms:topic_edit', t.id) }}" class="lms-btn lms-btn-sm" title="Sửa"><i class="fa fa-pencil"></i></a>
-                                    {% if official_manager %}
-                                        <form action="{{ url('lms:topic_promote', t.id) }}" method="post" style="display:inline;" title="Đưa lên chuẩn Trường/Tổ">
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead><tr><th>Môn/Khối</th><th>Tên chủ đề</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                            {% for t in personal_topics %}
+                                <tr>
+                                    <td>{{ t.subject.code }} · {{ t.get_grade_level_display() }}</td>
+                                    <td><strong>{{ t.name }}</strong> <div class="lms-muted"><code>{{ t.code }}</code></div></td>
+                                    <td style="white-space:nowrap;">
+                                        <a href="{{ url('lms:topic_edit', t.id) }}" class="lms-btn lms-btn-sm" title="Sửa"><i class="fa fa-pencil"></i></a>
+                                        {% if official_manager %}
+                                            <form action="{{ url('lms:topic_promote', t.id) }}" method="post" style="display:inline;" title="Đưa lên chuẩn Trường/Tổ">
+                                                {% csrf_token %}
+                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-arrow-up"></i> Chuẩn hóa</button>
+                                            </form>
+                                        {% endif %}
+                                        <form action="{{ url('lms:topic_delete', t.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa chủ đề cá nhân này?');">
                                             {% csrf_token %}
-                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-arrow-up"></i> Chuẩn hóa</button>
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
                                         </form>
-                                    {% endif %}
-                                    <form action="{{ url('lms:topic_delete', t.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa chủ đề cá nhân này?');">
-                                        {% csrf_token %}
-                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
-                                    </form>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% set pagination = personal_topic_pagination %}{% include "lms/partials/pagination.html" %}
             {% else %}
-                <p class="lms-muted">Bạn chưa tạo chủ đề cá nhân nào.</p>
+                <p class="lms-muted">Bạn chưa tạo chủ đề cá nhân nào khớp bộ lọc.</p>
             {% endif %}
         </div>
     </div>
@@ -236,4 +328,5 @@
         </form>
     </details>
 </div>
+{% endif %}
 {% endblock %}

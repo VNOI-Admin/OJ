@@ -2,43 +2,49 @@
 
 {% block lms_body %}
 <div class="lms-card">
-    <div class="lms-card-header">
+    <div class="lms-page-header">
         <div>
             <h3><i class="fa fa-table"></i> Sổ điểm tổng hợp: {{ classroom.name }}</h3>
             <div class="lms-muted">Tổng hợp điểm từ VNOI Contest/Problem, HTML AI, Quiz/Tự luận, Đọc tài liệu PDF và Đánh giá chéo.</div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="{{ url('lms:gradebook_export_xlsx', classroom.code) }}?group={{ filters.group }}&module={{ filters.module }}&category={{ filters.category }}"
-               class="lms-btn lms-btn-success">
-                <i class="fa fa-file-excel-o"></i> Xuất Excel (.xlsx)
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            {% set _gb_qs = 'group=' ~ filters.group ~ '&module=' ~ filters.module ~ '&category=' ~ filters.category %}
+            <a href="{{ url('lms:gradebook_export_xlsx', classroom.code) }}?{{ _gb_qs }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-file-excel-o"></i> Excel
             </a>
-            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">Quay lại lớp</a>
+            <a href="{{ url('lms:gradebook_export_format', classroom.code, 'csv') }}?{{ _gb_qs }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-file-text-o"></i> CSV
+            </a>
+            <a href="{{ url('lms:gradebook_export_format', classroom.code, 'pdf') }}?{{ _gb_qs }}" class="lms-btn lms-btn-sm lms-btn-danger">
+                <i class="fa fa-file-pdf-o"></i> PDF
+            </a>
+            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">Quay lại lớp</a>
         </div>
     </div>
 
-    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <div style="min-width:190px;"><select name="group" data-lms-select="1" data-placeholder="Tất cả học sinh">
+    <form method="get" class="lms-filter-bar">
+        <div class="lms-filter-field"><select name="group" data-lms-select="1" data-placeholder="Tất cả học sinh">
             <option value="">Tất cả học sinh</option>
             {% for g in groups %}
                 <option value="{{ g.id }}" {% if filters.group == g.id|string %}selected{% endif %}>Nhóm: {{ g.name }}</option>
             {% endfor %}
         </select></div>
-        <div style="min-width:190px;"><select name="module" data-lms-select="1" data-placeholder="Tất cả chương">
+        <div class="lms-filter-field"><select name="module" data-lms-select="1" data-placeholder="Tất cả chương">
             <option value="">Tất cả chương</option>
             {% for m in modules %}
                 <option value="{{ m.id }}" {% if filters.module == m.id|string %}selected{% endif %}>{{ m.title }}</option>
             {% endfor %}
         </select></div>
-        <div style="min-width:190px;"><select name="category" data-lms-select="1" data-placeholder="Tất cả nhóm điểm (TT 22)">
+        <div class="lms-filter-field"><select name="category" data-lms-select="1" data-placeholder="Tất cả nhóm điểm (TT 22)">
             <option value="">Tất cả nhóm điểm (TT 22)</option>
             {% for val, label in category_choices %}
                 <option value="{{ val }}" {% if filters.category == val %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </select></div>
-        <button type="submit" class="lms-btn lms-btn-primary">Lọc bảng điểm</button>
+        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc bảng điểm</button>
     </form>
 
-    <div style="overflow-x:auto;">
+    <div class="lms-table-wrap">
         <table class="lms-table">
             <thead>
                 <tr>

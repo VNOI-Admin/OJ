@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261221b">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261222a">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -23,21 +23,23 @@
     {% include "messages.html" %}
 
     {% if not is_open_minimal %}
-    <div class="lms-subnav">
-        <a href="{{ url('lms:dashboard') }}"><i class="fa fa-home"></i> Tổng quan LMS</a>
-        <a href="{{ url('lms:classroom_list') }}"><i class="fa fa-graduation-cap"></i> Lớp học</a>
-        <a href="{{ url('lms:open_code_portal') }}"><i class="fa fa-qrcode"></i> Vào bằng mã</a>
-        <a href="{{ url('lms:peer_review_inbox') }}"><i class="fa fa-comments-o"></i> Chấm chéo</a>
+    {% set _p = request.path %}
+    <nav class="lms-subnav" aria-label="Điều hướng LMS">
+        <a href="{{ url('lms:dashboard') }}" class="{% if _p == '/lms/' %}active{% endif %}"><i class="fa fa-home"></i> Tổng quan</a>
+        <a href="{{ url('lms:classroom_list') }}" class="{% if _p.startswith('/lms/classes/') or _p.startswith('/lms/builder/') %}active{% endif %}"><i class="fa fa-graduation-cap"></i> Lớp học</a>
+        <a href="{{ url('lms:open_code_portal') }}" class="{% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}"><i class="fa fa-qrcode"></i> Vào bằng mã</a>
+        <a href="{{ url('lms:peer_review_inbox') }}" class="{% if _p.startswith('/lms/peer-review/') %}active{% endif %}"><i class="fa fa-comments-o"></i> Chấm chéo</a>
         {% if lms_is_teacher(request.user) %}
-            <a href="{{ url('lms:open_manage_dashboard') }}"><i class="fa fa-share-square-o"></i> Học liệu mở &amp; QR</a>
-            <a href="{{ url('lms:library_list') }}"><i class="fa fa-archive"></i> Kho học liệu</a>
-            <a href="{{ url('lms:question_bank_list') }}"><i class="fa fa-database"></i> Ngân hàng câu hỏi</a>
-            <a href="{{ url('lms:quiz_list') }}"><i class="fa fa-check-square-o"></i> Đề kiểm tra</a>
-            <a href="{{ url('lms:rubric_list') }}"><i class="fa fa-list-alt"></i> Rubric</a>
-            <a href="{{ url('lms:blueprint_list') }}"><i class="fa fa-clone"></i> Khóa học mẫu</a>
-            <a href="{{ url('lms:organization_hub') }}"><i class="fa fa-sitemap"></i> Danh mục LMS</a>
+            <a href="{{ url('lms:open_manage_dashboard') }}" class="{% if _p.startswith('/lms/open-manage/') %}active{% endif %}"><i class="fa fa-share-square-o"></i> Học liệu mở &amp; QR</a>
+            <a href="{{ url('lms:library_list') }}" class="{% if _p.startswith('/lms/library/') %}active{% endif %}"><i class="fa fa-archive"></i> Kho học liệu</a>
+            <a href="{{ url('lms:question_bank_list') }}" class="{% if _p.startswith('/lms/questions/') %}active{% endif %}"><i class="fa fa-database"></i> Ngân hàng câu hỏi</a>
+            <a href="{{ url('lms:quiz_list') }}" class="{% if _p.startswith('/lms/quizzes/') %}active{% endif %}"><i class="fa fa-check-square-o"></i> Đề kiểm tra</a>
+            <a href="{{ url('lms:rubric_list') }}" class="{% if _p.startswith('/lms/rubrics/') %}active{% endif %}"><i class="fa fa-list-alt"></i> Rubric</a>
+            <a href="{{ url('lms:blueprint_list') }}" class="{% if _p.startswith('/lms/blueprints/') %}active{% endif %}"><i class="fa fa-clone"></i> Khóa mẫu</a>
+            <a href="{{ url('lms:organization_hub') }}" class="{% if _p.startswith('/lms/organization/') %}active{% endif %}"><i class="fa fa-sitemap"></i> Danh mục LMS</a>
+            <a href="{{ url('lms:data_exchange_hub') }}" class="{% if _p.startswith('/lms/data/') %}active{% endif %}"><i class="fa fa-exchange"></i> Nhập / Xuất</a>
         {% endif %}
-    </div>
+    </nav>
     {% endif %}
 
     {% include "lms/partials/preview_banner.html" %}

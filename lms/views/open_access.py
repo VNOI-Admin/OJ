@@ -42,6 +42,7 @@ from lms.services.open_access import (
     record_open_anticheat,
     submit_open_html_score,
 )
+from lms.services.pagination import paginate_queryset
 from lms.services.scoring import build_quiz_attempt_snapshot, sanitize_snapshot_for_client
 from lms.services.shortcodes import render_lms_shortcodes
 from lms.services.storage import build_html_ai_csp, safe_resolve_private_path
@@ -677,8 +678,9 @@ def open_manage_dashboard(request):
 
     filtered_qs = filter_open_submissions(subs_qs, request.GET).order_by('-submitted_at', '-started_at', '-id')
     dedup_mode = request.GET.get('dedup', 'all')
-    subs_list = deduplicate_open_submissions(list(filtered_qs[:500]), mode=dedup_mode)
-    stats = compute_open_stats(subs_list)
+    subs_all = deduplicate_open_submissions(list(filtered_qs[:2000]), mode=dedup_mode)
+    stats = compute_open_stats(subs_all)
+    sub_pagination = paginate_queryset(request, subs_all, default_per_page=25)
 
     # Available resources & quizzes for quick-create dropdown
     avail_resources = visible_resources_queryset(request.user).filter(
@@ -690,7 +692,8 @@ def open_manage_dashboard(request):
         'title': 'Học liệu mở (QR / Link / Mã) & Quản lý điểm',
         'nav_tab': ['lms'],
         'shares': shares,
-        'submissions': subs_list,
+        'submissions': sub_pagination['items'],
+        'pagination': sub_pagination,
         'stats': stats,
         'distinct_classes': distinct_classes,
         'distinct_schools': distinct_schools,
@@ -814,8 +817,9 @@ def open_share_detail(request, share_id):
 
     filtered_qs = filter_open_submissions(base_qs, request.GET).order_by('-submitted_at', '-started_at', '-id')
     dedup_mode = request.GET.get('dedup', 'all')
-    subs_list = deduplicate_open_submissions(list(filtered_qs[:500]), mode=dedup_mode)
-    stats = compute_open_stats(subs_list)
+    subs_all = deduplicate_open_submissions(list(filtered_qs[:2000]), mode=dedup_mode)
+    stats = compute_open_stats(subs_all)
+    sub_pagination = paginate_queryset(request, subs_all, default_per_page=25)
 
     public_url = _share_public_url(request, share)
     qr_svg = generate_qr_svg(public_url)
@@ -826,7 +830,8 @@ def open_share_detail(request, share_id):
         'share': share,
         'public_url': public_url,
         'qr_svg': qr_svg,
-        'submissions': subs_list,
+        'submissions': sub_pagination['items'],
+        'pagination': sub_pagination,
         'stats': stats,
         'distinct_classes': distinct_classes,
         'distinct_schools': distinct_schools,

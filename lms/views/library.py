@@ -20,6 +20,7 @@ from lms.permissions import (
 )
 from lms.resources.registry import get_handler, list_handlers
 from lms.services.judge_alias import can_user_link_resource
+from lms.services.pagination import paginate_queryset
 
 
 def _build_handler_form(handler, *args, user=None, **kwargs):
@@ -68,8 +69,9 @@ def library_list(request):
     if scope:
         qs = qs.filter(share_scope=scope)
 
+    pagination = paginate_queryset(request, qs.order_by('-updated_at', '-id'), default_per_page=20)
     rows = []
-    for r in qs[:100]:
+    for r in pagination['items']:
         rows.append({
             'resource': r,
             'handler': r.get_handler(),
@@ -81,6 +83,7 @@ def library_list(request):
         'title': 'Kho học liệu gốc',
         'nav_tab': ['lms'],
         'rows': rows,
+        'pagination': pagination,
         'handlers': list_handlers(),
         'subjects': Subject.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,

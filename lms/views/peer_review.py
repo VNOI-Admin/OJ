@@ -25,6 +25,7 @@ from lms.permissions import (
     is_class_staff,
     is_lms_teacher,
 )
+from lms.services.pagination import paginate_queryset
 from lms.services.peer_review import (
     assign_peer_reviews,
     reassign_peer_review,
@@ -49,14 +50,27 @@ def _visible_rubrics_qs(user):
 def rubric_list(request):
     if not is_lms_teacher(request.user):
         raise PermissionDenied('Chỉ giáo viên mới được quản lý Rubric.')
-    rubrics = _visible_rubrics_qs(request.user).select_related('subject', 'owner__user').annotate(
+    qs = _visible_rubrics_qs(request.user).select_related('subject', 'owner__user').annotate(
         criteria_count=Count('criteria'),
     )
+    q = (request.GET.get('q') or '').strip()
+    subject_id = (request.GET.get('subject') or '').strip()
+    scope = (request.GET.get('scope') or '').strip()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
+    if subject_id.isdigit():
+        qs = qs.filter(subject_id=int(subject_id))
+    if scope:
+        qs = qs.filter(share_scope=scope)
+
+    pagination = paginate_queryset(request, qs.order_by('-id'), default_per_page=15)
     return render(request, 'lms/peer_review/rubric_list.html', {
         'title': 'Quản lý Bảng tiêu chí (Rubric)',
         'nav_tab': ['lms'],
-        'rubrics': rubrics,
+        'rubrics': pagination['items'],
+        'pagination': pagination,
         'subjects': Subject.objects.filter(is_active=True),
+        'filters': {'q': q, 'subject': subject_id, 'scope': scope},
     })
 
 

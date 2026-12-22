@@ -1,0 +1,52 @@
+{# Shared pagination component: expects `pagination` dict from `paginate_queryset()` #}
+{% if pagination and pagination['total_count'] > 0 %}
+<div class="lms-pagination">
+    <div class="lms-pagination-info">
+        Hiển thị <strong>{{ pagination['start_index'] }}–{{ pagination['end_index'] }}</strong> / <strong>{{ pagination['total_count'] }}</strong> mục
+    </div>
+
+    <div class="lms-pagination-controls">
+        {% if pagination['paginator'].num_pages > 1 %}
+            <nav class="lms-page-links" aria-label="Phân trang">
+                {% set p_param = pagination['page_param'] %}
+                {% set b_qs = pagination['base_qs'] %}
+                {% if pagination['page_obj'].has_previous() %}
+                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].previous_page_number() }}" aria-label="Trang trước">&laquo;</a>
+                {% else %}
+                    <span class="lms-page-btn disabled">&laquo;</span>
+                {% endif %}
+
+                {% for num in pagination['page_range'] %}
+                    {% if num == pagination['paginator'].ELLIPSIS or num == '…' %}
+                        <span class="lms-page-btn ellipsis">&hellip;</span>
+                    {% elif num == pagination['page_obj'].number %}
+                        <span class="lms-page-btn active">{{ num }}</span>
+                    {% else %}
+                        <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ num }}">{{ num }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if pagination['page_obj'].has_next() %}
+                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].next_page_number() }}" aria-label="Trang sau">&raquo;</a>
+                {% else %}
+                    <span class="lms-page-btn disabled">&raquo;</span>
+                {% endif %}
+            </nav>
+        {% endif %}
+
+        <form method="get" class="lms-perpage-form">
+            {% for k, v in request.GET.items() %}
+                {% if k != pagination['page_param'] and k != pagination['per_page_param'] %}
+                    <input type="hidden" name="{{ k }}" value="{{ v }}">
+                {% endif %}
+            {% endfor %}
+            <label class="lms-muted" style="font-size:0.84em; white-space:nowrap;">Hiển thị:</label>
+            <select name="{{ pagination['per_page_param'] }}" onchange="this.form.submit()" class="lms-perpage-select">
+                {% for pp in pagination['allowed_per_page'] %}
+                    <option value="{{ pp }}" {% if pagination['per_page'] == pp %}selected{% endif %}>{{ pp }} / trang</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+</div>
+{% endif %}
