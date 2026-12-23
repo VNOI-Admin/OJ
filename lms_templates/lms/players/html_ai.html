@@ -3,18 +3,13 @@
 {% block shell_content %}
     {% if attempt_error %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
-    {% elif version %}
+    {% elif show_active_iframe %}
         <div class="lms-muted lms-hide-in-fs" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <span>
                 <i class="fa fa-shield"></i> Học liệu chạy cô lập trong iframe sandbox an toàn (v{{ version.version_number }}).
                 {% if item_config.require_fullscreen %}<span class="lms-badge lms-badge-warning">Toàn màn hình bắt buộc</span>{% endif %}
                 {% if item_config.get('lockdown_anti_inspect', True) %}<span class="lms-badge lms-badge-primary">Chống xem mã nguồn</span>{% endif %}
             </span>
-            {% if attempt and attempt.status in ('graded', 'submitted', 'expired') and not preview_mode %}
-                <a href="{{ url('lms:course_item_play', course_item.id) }}?new_attempt=1" class="lms-btn lms-btn-sm lms-btn-primary">
-                    <i class="fa fa-repeat"></i> Làm lượt mới
-                </a>
-            {% endif %}
         </div>
 
         {% set defer_fs = (item_config.require_fullscreen and not is_staff_view and not preview_mode and (not attempt or attempt.status == 'in_progress')) %}
@@ -30,6 +25,21 @@
             style="width:100%; height:680px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
             referrerpolicy="no-referrer"
         ></iframe>
+    {% elif version and past_attempts %}
+        <div class="lms-card lms-card-subtle" style="text-align:center; padding:20px;">
+            <div style="font-size:2.2em; color:#059669; margin-bottom:6px;"><i class="fa fa-check-circle"></i></div>
+            <h4 style="margin:4px 0 8px 0;">Bạn đã hoàn thành bài làm này!</h4>
+            <p class="lms-muted" style="margin-bottom:12px;">
+                Nội dung đề bài đã được đóng lại để đảm bảo tính bảo mật sau khi nộp bài.
+            </p>
+            {% if can_start_new and not preview_mode %}
+                <a href="{{ url('lms:course_item_play', course_item.id) }}?new_attempt=1" class="lms-btn lms-btn-primary">
+                    <i class="fa fa-repeat"></i> Làm lượt mới
+                </a>
+            {% elif max_attempts %}
+                <span class="lms-badge lms-badge-info">Đã sử dụng hết {{ past_attempts|length }} / {{ max_attempts }} lượt làm bài</span>
+            {% endif %}
+        </div>
     {% else %}
         <div class="alert alert-warning">Học liệu chưa có tệp HTML+JS.</div>
     {% endif %}

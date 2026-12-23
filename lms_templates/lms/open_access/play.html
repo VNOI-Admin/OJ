@@ -391,13 +391,15 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261222b"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261223a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    var openLockKey = "open_{{ sub.id }}";
     window.initLmsShell({
         csrfToken: document.getElementById('lms-shell-csrf').value,
         courseItemId: 0,
         attemptId: {{ sub.id }},
+        lockKey: openLockKey,
         attemptToken: "{{ sub.session_token }}",
         maxScore: {{ share.max_score }},
         savedState: {{ (sub.answers.get('saved_state')|tojson) if (sub.answers) else 'null' }},
@@ -422,9 +424,17 @@ document.addEventListener('DOMContentLoaded', function () {
         readingPingUrl: "{{ reading_ping_url }}",
         initialTotalPages: {{ version.page_count if (version and version.page_count) else 1 }},
         onTimeUp: function () {
+            if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
             var qForm = document.getElementById('lms-quiz-form');
             if (qForm) qForm.submit();
         }
+    });
+
+    // Mark session submitted on any native POST form submit (Quiz, Assignment, Embed, External Speaking)
+    document.querySelectorAll('#lms-exam-content form').forEach(function (f) {
+        f.addEventListener('submit', function () {
+            if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
+        });
     });
 });
 </script>
@@ -689,7 +699,12 @@ document.addEventListener('DOMContentLoaded', function () {
         this.disabled = true; engine.destroy(); stage.classList.remove('is-fs');
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ outline_text: outlineInp ? outlineInp.value : '' }) })
-            .then(function (r) { return r.json(); }).then(function (d) { if (d.ok) window.location.href = d.receipt_url || cfg.receipt_url; });
+            .then(function (r) { return r.json(); }).then(function (d) {
+                if (d.ok) {
+                    if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted('open_{{ sub.id }}');
+                    window.location.replace(d.receipt_url || cfg.receipt_url);
+                }
+            });
     });
 });
 </script>
@@ -766,7 +781,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!confirm('Xác nhận nộp bài Nghe?')) return;
         this.disabled = true;
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ responses: responses }) })
-            .then(function (r) { return r.json(); }).then(function (d) { if (d.ok) window.location.href = d.receipt_url || cfg.receipt_url; });
+            .then(function (r) { return r.json(); }).then(function (d) {
+                if (d.ok) {
+                    if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted('open_{{ sub.id }}');
+                    window.location.replace(d.receipt_url || cfg.receipt_url);
+                }
+            });
     });
     renderTabs(); renderPart(); updCnt();
 });

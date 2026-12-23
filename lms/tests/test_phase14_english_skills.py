@@ -1340,3 +1340,130 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertTrue(dd['done'])
         self.assertEqual(dd['result']['results'][0]['status'], 'AC')
         self.assertEqual(dd['result']['results'][0]['output'].strip(), '42')
+
+    def test_post_submit_no_back_cache_and_exam_lock_all_resource_types(self):
+        from lms.models import OpenAccessShare, OpenSubmission, Question, Quiz, QuizQuestion
+
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. HTML+JS AI (Classroom): iframe & asset served ONLY while in_progress; blocked after submit even with unlimited attempts!
+        res_html = Resource.objects.create(title='Sec HTML Exam', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            res_html,
+            {
+                'package_file': SimpleUploadedFile('index.html', b'<html><body>SECRET_HTML_EXAM_Q1</body></html>', content_type='text/html'),
+                'suggested_minutes': 15, 'default_max_score': Decimal('10.00'), 'max_attempts': 0,
+            },
+            user=self.teacher,
+        )
+        ci_html = CourseItem.objects.create(module=self.mod, resource=res_html, pinned_version=res_html.current_version)
+        play_html_url = reverse('lms:course_item_play', args=[ci_html.id])
+        asset_html_url = reverse('lms:secure_html_ai_asset', args=[ci_html.id, 'index.html'])
+
+        r_h1 = c_stu.get(play_html_url)
+        self.assertEqual(r_h1.status_code, 200)
+        self.assertIn('no-store', r_h1['Cache-Control'])
+        self.assertEqual(r_h1['Pragma'], 'no-cache')
+        self.assertContains(r_h1, 'id="lms-sandbox-iframe"')
+        self.assertEqual(c_stu.get(asset_html_url).status_code, 200)
+
+        # Submit HTML attempt
+        att_h = Attempt.objects.get(course_item=ci_html, profile=self.prof_s1, status='in_progress')
+        r_hsub = c_stu.post(
+            reverse('lms:api_attempt_submit', args=[att_h.id]),
+            data=json.dumps({'attemptToken': att_h.attempt_token, 'score': 9, 'maxScore': 10}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_hsub.status_code, 200)
+
+        # Hit Back / reload play URL -> NO iframe rendered & direct asset fetch returns 403!
+        r_h_after = c_stu.get(play_html_url)
+        self.assertEqual(r_h_after.status_code, 200)
+        self.assertIn('no-store', r_h_after['Cache-Control'])
+        self.assertNotContains(r_h_after, 'id="lms-sandbox-iframe"')
+        self.assertEqual(c_stu.get(asset_html_url).status_code, 403)
+
+        # 2. Quiz (Classroom): hitting Back onto ?start=1 after submit MUST NOT reopen or auto-create Attempt #2!
+        q1 = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, question_type='mcq',
+            stem='SECRET_QUIZ_STEM_NEVER_ON_BACK',
+            payload={'choices': [{'key': 'A', 'text': 'Ans A'}, {'key': 'B', 'text': 'Ans B'}], 'correct': 'A'},
+        )
+        quiz = Quiz.objects.create(title='Sec Quiz', owner=self.prof_gv, subject=self.subj, review_policy='never')
+        QuizQuestion.objects.create(quiz=quiz, question=q1, order=1, points=Decimal('10.00'))
+        res_q = Resource.objects.create(title='Sec Quiz Res', owner=self.prof_gv, subject=self.subj, handler_code='quiz')
+        get_handler('quiz').on_save(res_q, {'quiz': quiz, 'time_limit_minutes': 15, 'max_attempts': 0}, user=self.teacher)
+        ci_q = CourseItem.objects.create(module=self.mod, resource=res_q, pinned_version=res_q.current_version)
+        play_q_url = reverse('lms:course_item_play', args=[ci_q.id])
+
+        r_q_start = c_stu.get(play_q_url + '?start=1')
+        self.assertEqual(r_q_start.status_code, 200)
+        self.assertIn('no-store', r_q_start['Cache-Control'])
+        self.assertContains(r_q_start, 'SECRET_QUIZ_STEM_NEVER_ON_BACK')
+        att_q = Attempt.objects.get(course_item=ci_q, profile=self.prof_s1, status='in_progress')
+
+        # Submit quiz
+        r_q_sub = c_stu.post(reverse('lms:quiz_submit', args=[att_q.id]), {f'q_{q1.id}': 'A'})
+        self.assertEqual(r_q_sub.status_code, 302)
+
+        # Simulate pressing Browser Back to ?start=1 -> MUST NOT show stem & MUST NOT create Attempt #2!
+        r_q_back = c_stu.get(play_q_url + '?start=1')
+        self.assertEqual(r_q_back.status_code, 200)
+        self.assertIn('no-store', r_q_back['Cache-Control'])
+        self.assertNotContains(r_q_back, 'SECRET_QUIZ_STEM_NEVER_ON_BACK')
+        self.assertEqual(Attempt.objects.filter(course_item=ci_q, profile=self.prof_s1).count(), 1)
+
+        # 3. English Listening (Classroom + QR): ZERO questions leaked before start/after submit & audio 403!
+        res_lst = Resource.objects.create(title='Sec Listening', owner=self.prof_gv, subject=self.subj, handler_code='english_listening')
+        parts_json = json.dumps({
+            'parts': [{
+                'id': 'part1', 'title': 'Part 1', 'max_plays': 2, 'allow_seek': False, 'transcript': 'TR1',
+                'questions': [{'id': 'q1', 'number': 1, 'type': 'mcq', 'prompt': 'SECRET_LISTENING_Q1_PROMPT', 'choices': [{'key': 'A', 'text': 'One'}], 'correct': 'A', 'points': 10}],
+            }]
+        })
+        get_handler('english_listening').on_save(
+            res_lst,
+            {
+                'parts_json': parts_json,
+                'max_attempts': 1, 'default_max_score': Decimal('10.00'),
+            },
+            uploaded_files={'part_audio_part1': SimpleUploadedFile('p1.mp3', b'ID3' + b'\x00' * 128, content_type='audio/mpeg')},
+            user=self.teacher,
+        )
+        ci_lst = CourseItem.objects.create(module=self.mod, resource=res_lst, pinned_version=res_lst.current_version)
+        play_lst_url = reverse('lms:course_item_play', args=[ci_lst.id])
+        au_lst_url = reverse('lms:secure_listening_audio', args=[ci_lst.id, 'part1'])
+
+        # Before starting: NO question prompt in HTML & audio blocked (403)
+        r_lst_pre = c_stu.get(play_lst_url)
+        self.assertNotContains(r_lst_pre, 'SECRET_LISTENING_Q1_PROMPT')
+        self.assertEqual(c_stu.get(au_lst_url).status_code, 403)
+
+        # Start -> audio allowed (200) -> Submit -> audio blocked again (403) & NO prompt in HTML!
+        att_l_id = c_stu.post(reverse('lms:api_listening_start', args=[ci_lst.id])).json()['attempt_id']
+        self.assertEqual(c_stu.get(au_lst_url).status_code, 200)
+        c_stu.post(reverse('lms:api_listening_submit', args=[att_l_id]), data=json.dumps({'responses': {'q1': 'A'}}), content_type='application/json')
+        self.assertEqual(c_stu.get(au_lst_url).status_code, 403)
+        self.assertNotContains(c_stu.get(play_lst_url), 'SECRET_LISTENING_Q1_PROMPT')
+
+        # 4. Open Access QR (Listening): play/receipt have no-store, audio blocked 403 after submit, Back to /play/ redirects 302!
+        sh = OpenAccessShare.objects.create(resource=res_lst, owner=self.prof_gv, title='QR Sec Listening', max_attempts=1)
+        g = Client()
+        r_ci = g.get(reverse('lms:open_share_checkin', args=[sh.access_code]))
+        self.assertIn('no-store', r_ci['Cache-Control'])
+        g.post(reverse('lms:open_share_checkin', args=[sh.access_code]), {'full_name': 'Học Sinh A', 'class_name': '11A1'})
+        r_op = g.get(reverse('lms:open_share_play', args=[sh.access_code]))
+        self.assertEqual(r_op.status_code, 200)
+        self.assertIn('no-store', r_op['Cache-Control'])
+        self.assertEqual(g.get(reverse('lms:open_listening_audio', args=[sh.access_code, 'part1'])).status_code, 200)
+
+        g.post(reverse('lms:open_api_submit', args=[sh.access_code]), data=json.dumps({'responses': {'q1': 'A'}}), content_type='application/json')
+        sub = OpenSubmission.objects.get(share=sh)
+        # Back to /play/ -> 302 redirect to receipt; audio -> 403; receipt -> no-store + sessionStorage lock!
+        self.assertEqual(g.get(reverse('lms:open_share_play', args=[sh.access_code])).status_code, 302)
+        self.assertEqual(g.get(reverse('lms:open_listening_audio', args=[sh.access_code, 'part1'])).status_code, 403)
+        r_rc = g.get(reverse('lms:open_share_receipt', args=[sh.access_code, sub.id]))
+        self.assertEqual(r_rc.status_code, 200)
+        self.assertIn('no-store', r_rc['Cache-Control'])
+        self.assertContains(r_rc, f'lms_exam_done_open_{sub.id}')

@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 
 from lms.models import CourseItem
-from lms.permissions import can_access_course_item, get_profile, is_class_staff
+from lms.permissions import apply_no_store_headers, can_access_course_item, get_profile, is_class_staff
 from lms.services.prerequisites import check_item_unlocked
 
 
@@ -42,4 +42,4 @@ def course_item_play(request, item_id):
             return redirect('lms:classroom_detail', code=classroom.code)
         return redirect('lms:dashboard')
 
-    return handler.render_player(request, course_item)
+    return apply_no_store_headers(handler.render_player(request, course_item))

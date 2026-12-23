@@ -129,6 +129,10 @@ class QuizHandler(BaseResourceHandler):
         client_snapshot = {'questions': [], 'total_points': '0.00'}
         quiz_preview_active = False
 
+        max_attempts = int(cfg.get('max_attempts') or 0)
+        can_start_new = False
+        has_locked_attempt = False
+
         if preview_mode:
             attempt = None
             past_attempts = []
@@ -140,21 +144,6 @@ class QuizHandler(BaseResourceHandler):
                 quiz_preview_active = True
             review_policy = {'show_score': False, 'show_answers': False}
         else:
-            if quiz and profile and not staff_view and is_real_item:
-                if request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1':
-                    attempt, attempt_error = get_or_create_attempt(
-                        course_item, profile, force_new=(request.GET.get('new_attempt') == '1'),
-                    )
-                else:
-                    attempt = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
-
-                if attempt and attempt.status == 'in_progress':
-                    if not (attempt.attempt_snapshot or {}).get('questions'):
-                        snap = build_quiz_attempt_snapshot(quiz)
-                        attempt.attempt_snapshot = snap
-                        attempt.save(update_fields=['attempt_snapshot', 'updated_at'])
-                    client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
-
             past_attempts = (
                 list(
                     course_item.attempts.filter(profile=profile)
@@ -164,6 +153,31 @@ class QuizHandler(BaseResourceHandler):
                 )
                 if (profile and is_real_item) else []
             )
+            has_locked_attempt = any(a.status == 'locked' for a in past_attempts)
+            can_start_new = (not has_locked_attempt) and (max_attempts == 0 or len(past_attempts) < max_attempts)
+
+            if quiz and profile and not staff_view and is_real_item:
+                active = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
+                if active:
+                    attempt = active
+                elif has_locked_attempt and (request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1'):
+                    attempt = None
+                    attempt_error = 'Lượt làm bài trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
+                elif request.GET.get('new_attempt') == '1':
+                    attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=True)
+                elif request.GET.get('start') == '1' and len(past_attempts) == 0:
+                    # Only auto-create on ?start=1 when student has 0 completed attempts;
+                    # pressing browser Back onto ?start=1 after submitting will NOT reopen a new exam!
+                    attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=False)
+                else:
+                    attempt = None
+
+                if attempt and attempt.status == 'in_progress':
+                    if not (attempt.attempt_snapshot or {}).get('questions'):
+                        snap = build_quiz_attempt_snapshot(quiz)
+                        attempt.attempt_snapshot = snap
+                        attempt.save(update_fields=['attempt_snapshot', 'updated_at'])
+                    client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
 
             review_attempt = None
             review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view) if is_real_item else {'show_score': False, 'show_answers': False}
@@ -185,6 +199,9 @@ class QuizHandler(BaseResourceHandler):
             'version': version,
             'attempt': attempt,
             'attempt_error': attempt_error,
+            'can_start_new': can_start_new,
+            'has_locked_attempt': has_locked_attempt,
+            'max_attempts': max_attempts,
             'quiz_preview_active': quiz_preview_active,
             'client_snapshot': client_snapshot,
             'saved_answers': (attempt.answers or {}) if attempt else {},

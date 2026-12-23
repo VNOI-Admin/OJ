@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from judge.models import ContestProblem, Language, Problem, SubmissionTestCase
 from lms.models import AliasSubmission, Attempt, GradeEntry, JudgeAlias
-from lms.permissions import can_access_course_item, get_profile, is_class_staff
+from lms.permissions import apply_no_store_headers, can_access_course_item, get_profile, is_class_staff
 from lms.services.grading import effective_item_config, get_or_create_attempt
 from lms.services.judge_alias import (
     build_alias_contest_scoreboard,
@@ -100,7 +100,7 @@ def alias_entry(request, alias_slug):
     if not handler:
         messages.error(request, 'Không tìm thấy handler cho học liệu này.')
         return redirect('lms:dashboard')
-    return handler.render_player(request, course_item)
+    return apply_no_store_headers(handler.render_player(request, course_item))
 
 
 @login_required
@@ -239,7 +239,7 @@ def alias_contest_problem(request, alias_slug, problem_code):
         'poll_url': f'/lms/a/{alias.alias_slug}/submissions/partial/?problem={problem.code}' if not preview_mode else '',
     }
     ctx.update(pstate)
-    return render(request, 'lms/alias/contest_problem.html', ctx)
+    return apply_no_store_headers(render(request, 'lms/alias/contest_problem.html', ctx))
 
 
 @login_required

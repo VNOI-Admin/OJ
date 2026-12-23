@@ -254,19 +254,55 @@ class HtmlAiHandler(BaseResourceHandler):
         entry_file = (version.payload or {}).get('entry_file', 'index.html') if version else 'index.html'
 
         attempt_error = None
+        can_start_new = False
+        max_attempts = int(cfg.get('max_attempts') or 0)
         if preview_mode:
             attempt = None
             past_attempts = []
+            can_start_new = True
+        elif pstate['is_staff_view']:
+            attempt = None
+            past_attempts = []
+            can_start_new = True
         else:
-            if not attempt and profile:
-                force_new = request.GET.get('new_attempt') == '1'
-                attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
             past_attempts = (
-                course_item.attempts.filter(profile=profile).order_by('-attempt_number')[:10]
+                list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
                 if profile else []
             )
+            has_locked = any(a.status == 'locked' for a in past_attempts)
+            if not attempt and profile:
+                active = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
+                if active and active.is_expired_server_side(grace_seconds=5):
+                    active.status = 'expired'
+                    active.submitted_at = active.expires_at
+                    active.save(update_fields=['status', 'submitted_at', 'updated_at'])
+                    past_attempts = list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
+                    active = None
 
-        if version:
+                force_new = request.GET.get('new_attempt') == '1'
+                if active:
+                    attempt = active
+                elif has_locked:
+                    attempt = None
+                    attempt_error = 'Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
+                elif force_new or len(past_attempts) == 0:
+                    # Only auto-create on very first visit (0 past attempts) or explicit ?new_attempt=1!
+                    # Never resurrect the exam iframe after student already submitted & hits Back/Reload.
+                    attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
+                else:
+                    attempt = None
+
+            can_start_new = (not has_locked) and (max_attempts == 0 or len(past_attempts) < max_attempts)
+
+        show_active_iframe = bool(
+            version and (
+                preview_mode
+                or pstate['is_staff_view']
+                or (attempt and attempt.status == 'in_progress')
+            )
+        )
+
+        if show_active_iframe:
             if getattr(course_item, 'pk', None):
                 html_entry_url = reverse('lms:secure_html_ai_asset', args=[course_item.id, entry_file])
             else:
@@ -291,6 +327,9 @@ class HtmlAiHandler(BaseResourceHandler):
             'version': version,
             'entry_file': entry_file,
             'html_entry_url': html_entry_url,
+            'show_active_iframe': show_active_iframe,
+            'can_start_new': can_start_new,
+            'max_attempts': max_attempts,
             'attempt': attempt,
             'attempt_error': attempt_error,
             'past_attempts': past_attempts,
@@ -298,7 +337,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'handler': self,
-            'enable_postmessage': True,
+            'enable_postmessage': show_active_iframe,
             'enable_reading_heartbeat': False,
         }
         ctx.update(pstate)

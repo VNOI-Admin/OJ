@@ -91,7 +91,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261222b"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261223a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -102,6 +102,8 @@ document.addEventListener('DOMContentLoaded', function () {
         csrfToken: document.getElementById('lms-shell-csrf').value,
         courseItemId: {{ course_item.id or 0 }},
         attemptId: {{ attempt.id if attempt else 'null' }},
+        lockKey: "{% if attempt and attempt.status == 'in_progress' %}attempt_{{ attempt.id }}{% endif %}",
+        postSubmitUrl: "{% if course_item.id %}{{ url('lms:course_item_play', course_item.id) }}{% endif %}",
         attemptToken: "{{ attempt.attempt_token if attempt else '' }}",
         maxScore: {{ course_item.max_score }},
         savedState: {{ (attempt.answers.get('saved_state')|tojson) if (attempt and attempt.answers) else 'null' }},

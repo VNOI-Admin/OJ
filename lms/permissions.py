@@ -10,6 +10,18 @@ def get_profile(user):
     return getattr(user, 'profile', None)
 
 
+def apply_no_store_headers(response):
+    """Enforce strict no-store headers so browser Back/BFCache can never resurrect submitted exam content."""
+    if response is not None:
+        response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
+        response['Pragma'] = 'no-cache'
+        response['Expires'] = '0'
+        vary = response.get('Vary', '')
+        if 'Cookie' not in vary:
+            response['Vary'] = f'{vary}, Cookie'.strip(', ') if vary else 'Cookie'
+    return response
+
+
 def is_lms_teacher(user):
     """Global teacher capability: strictly requires explicit teacher/staff/admin authority.
 

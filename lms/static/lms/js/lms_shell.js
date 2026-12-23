@@ -9,6 +9,51 @@
         return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
     }
 
+    function wipeExamDomImmediately() {
+        var iframeEl = document.getElementById('lms-sandbox-iframe');
+        if (iframeEl) {
+            try { iframeEl.setAttribute('src', 'about:blank'); } catch (e) {}
+            iframeEl.removeAttribute('data-src');
+        }
+        var examEl = document.getElementById('lms-exam-content');
+        if (examEl) {
+            examEl.innerHTML = '<div class="alert alert-info" style="margin:12px 0;"><i class="fa fa-lock"></i> Bài làm đã được nộp hoặc kết thúc. Đang tải lại trạng thái mới nhất...</div>';
+        }
+    }
+
+    window.lmsMarkExamSubmitted = function (lockKey) {
+        if (!lockKey) return;
+        try { sessionStorage.setItem('lms_exam_done_' + lockKey, '1'); } catch (e) {}
+    };
+
+    window.lmsInstallNoBackGuard = function (lockKey, redirectUrl) {
+        function checkAndBounce(ev) {
+            var isBfCache = !!(ev && ev.persisted);
+            var isBackNav = false;
+            try {
+                var navs = window.performance && window.performance.getEntriesByType && window.performance.getEntriesByType('navigation');
+                if (navs && navs[0] && navs[0].type === 'back_forward') isBackNav = true;
+            } catch (e) {}
+            var markedDone = false;
+            if (lockKey) {
+                try { markedDone = sessionStorage.getItem('lms_exam_done_' + lockKey) === '1'; } catch (e) {}
+            }
+            if (markedDone || isBfCache || isBackNav) {
+                wipeExamDomImmediately();
+                window.location.replace(redirectUrl || window.location.pathname);
+            }
+        }
+        window.addEventListener('pageshow', checkAndBounce);
+        if (lockKey) {
+            try {
+                if (sessionStorage.getItem('lms_exam_done_' + lockKey) === '1') {
+                    wipeExamDomImmediately();
+                    window.location.replace(redirectUrl || window.location.pathname);
+                }
+            } catch (e) {}
+        }
+    };
+
     window.initLmsShell = function (cfg) {
         var csrfToken = cfg.csrfToken || '';
         var rootEl = document.getElementById('lms-shell-root');
@@ -21,6 +66,13 @@
         var isLocked = !!cfg.isLocked;
         var hasEnteredFullscreen = false;
         var isSubmitting = false;
+        var shellLockKey = cfg.lockKey || (cfg.attemptId ? ('attempt_' + cfg.attemptId) : '');
+        var postSubmitTarget = cfg.receiptUrl || cfg.postSubmitUrl || window.location.pathname;
+
+        // Install universal Back-button / BFCache protection for all student exam sessions
+        if (!cfg.isStaffView && !cfg.previewMode) {
+            window.lmsInstallNoBackGuard(shellLockKey, postSubmitTarget);
+        }
 
         function postJson(url, payload) {
             return fetch(url, {
@@ -96,6 +148,7 @@
 
         function lockExamUI(reasonMsg) {
             isLocked = true;
+            window.lmsMarkExamSubmitted(shellLockKey);
             if (iframe) {
                 iframe.setAttribute('src', 'about:blank');
                 iframe.removeAttribute('data-src');
@@ -119,13 +172,13 @@
                     if (cfg.receiptUrl) {
                         resumeBtn.style.display = 'inline-flex';
                         resumeBtn.textContent = 'Xem biên nhận bài làm';
-                        resumeBtn.onclick = function () { window.location.href = cfg.receiptUrl; };
+                        resumeBtn.onclick = function () { window.location.replace(cfg.receiptUrl); };
                     } else {
                         resumeBtn.style.display = 'none';
                     }
                 }
             } else if (cfg.receiptUrl) {
-                setTimeout(function () { window.location.href = cfg.receiptUrl; }, 1500);
+                setTimeout(function () { window.location.replace(cfg.receiptUrl); }, 1200);
             }
         }
 
@@ -166,12 +219,17 @@
                             postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
                                 isLocked = true;
                                 if (res && res.receipt_url) {
-                                    window.location.href = res.receipt_url;
+                                    window.lmsMarkExamSubmitted(shellLockKey);
+                                    window.location.replace(res.receipt_url);
                                 } else if (cfg.receiptUrl) {
-                                    window.location.href = cfg.receiptUrl;
+                                    window.lmsMarkExamSubmitted(shellLockKey);
+                                    window.location.replace(cfg.receiptUrl);
                                 }
                             }).catch(function () {
-                                if (cfg.receiptUrl) window.location.href = cfg.receiptUrl;
+                                if (cfg.receiptUrl) {
+                                    window.lmsMarkExamSubmitted(shellLockKey);
+                                    window.location.replace(cfg.receiptUrl);
+                                }
                             });
                         }, 2500);
                     }
@@ -404,6 +462,7 @@
                         isSubmitting = false;
                         if (res && res.ok) {
                             isLocked = true;
+                            window.lmsMarkExamSubmitted(shellLockKey);
                             setStatus('Đã nộp: ' + res.score + '/' + res.max_score, 'success');
                             if (document.fullscreenElement && document.exitFullscreen) {
                                 document.exitFullscreen().catch(function () {});
@@ -412,11 +471,13 @@
                             try {
                                 iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_SUBMIT_ACK', ok: true, result: res }, '*');
                             } catch (e) {}
-                            if (res.receipt_url || cfg.receiptUrl) {
-                                setTimeout(function () {
-                                    window.location.href = res.receipt_url || cfg.receiptUrl;
-                                }, 900);
-                            }
+                            var nextDest = res.receipt_url || cfg.receiptUrl || cfg.postSubmitUrl;
+                            setTimeout(function () {
+                                wipeExamDomImmediately();
+                                if (nextDest) {
+                                    window.location.replace(nextDest);
+                                }
+                            }, 700);
                         } else {
                             setStatus('Lỗi nộp bài: ' + ((res && res.error) || 'Không hợp lệ'), 'danger');
                         }

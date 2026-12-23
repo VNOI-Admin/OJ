@@ -286,7 +286,12 @@
                     body: JSON.stringify({ responses: responses })
                 }).then(function (r) { return r.json(); }).then(function (data) {
                     if (!data.ok) { alert(data.error || 'Lỗi nộp bài.'); btn.disabled = false; return; }
-                    document.getElementById('lms-lst-workspace').style.display = 'none';
+                    if (window.lmsMarkExamSubmitted && attemptId) window.lmsMarkExamSubmitted('attempt_' + attemptId);
+                    Object.keys(audioEls).forEach(function (k) {
+                        if (audioEls[k]) { audioEls[k].pause(); audioEls[k].removeAttribute('src'); }
+                    });
+                    var ws = document.getElementById('lms-lst-workspace');
+                    if (ws) { ws.innerHTML = ''; ws.style.display = 'none'; }
                     var resBox = document.getElementById('lms-lst-result');
                     if (data.scores_published === false) {
                         resBox.innerHTML = '<h3 style="margin-top:0; color:#0284c7;"><i class="fa fa-lock"></i> ' +

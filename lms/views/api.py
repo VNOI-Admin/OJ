@@ -16,7 +16,13 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import AntiCheatLog, Attempt, CourseItem, GradeEntry, ReadingLog
-from lms.permissions import can_access_course_item, check_course_item_entry, get_profile, is_class_staff
+from lms.permissions import (
+    apply_no_store_headers,
+    can_access_course_item,
+    check_course_item_entry,
+    get_profile,
+    is_class_staff,
+)
 from lms.services.anti_cheat import COUNTED_VIOLATION_EVENTS, inject_html_anti_inspect_guard
 from lms.services.grading import (
     effective_item_config,
@@ -451,9 +457,21 @@ def secure_html_ai_asset(request, item_id, asset_path):
         CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
         pk=item_id,
     )
-    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    allowed, reason, is_staff = check_course_item_entry(request.user, course_item)
     if not allowed:
         raise PermissionDenied(reason)
+
+    # Strict post-submit exam protection: students can ONLY fetch HTML+JS exam assets while they have an active in-progress Attempt!
+    if not is_staff:
+        profile = get_profile(request.user)
+        active_att = (
+            Attempt.objects.filter(course_item=course_item, profile=profile, status='in_progress')
+            .order_by('-started_at')
+            .first()
+            if profile else None
+        )
+        if not active_att or active_att.is_expired_server_side(grace_seconds=5):
+            raise PermissionDenied('Phiên làm bài đã kết thúc hoặc bị khóa — không thể truy cập lại đề bài.')
 
     version = course_item.effective_version
     if not version or not version.file_path:
@@ -487,9 +505,7 @@ def secure_html_ai_asset(request, item_id, asset_path):
     # Allow opaque-origin ("null") sandboxed iframe to fetch sibling assets (JSON/CSS/JS) inside zip packages
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
-    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'
-    response['Pragma'] = 'no-cache'
-    return response
+    return apply_no_store_headers(response)
 
 
 @require_GET
@@ -567,7 +583,7 @@ def secure_doc_pdf_file(request, item_id, kind='pdf'):
     content_type = 'application/pdf' if kind == 'pdf' else (mimetypes.guess_type(abs_path)[0] or 'application/octet-stream')
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_attachment, filename=filename, content_type=content_type)
     resp['X-Content-Type-Options'] = 'nosniff'
-    return resp
+    return apply_no_store_headers(resp)
 
 
 @login_required

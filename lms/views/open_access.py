@@ -21,6 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import CourseItem, OpenAccessShare, OpenSubmission, Quiz, Resource
 from lms.permissions import (
+    apply_no_store_headers,
     can_view_resource,
     get_profile,
     is_class_staff,
@@ -296,7 +297,7 @@ def open_share_checkin(request, code):
                         )
                         return resp
 
-    return render(request, 'lms/open_access/checkin.html', {
+    return apply_no_store_headers(render(request, 'lms/open_access/checkin.html', {
         'title': share.display_title,
         'nav_tab': ['lms'],
         'share': share,
@@ -309,7 +310,7 @@ def open_share_checkin(request, code):
         'existing_submission': existing,
         'error': error,
         'is_open_minimal': not request.user.is_authenticated,
-    })
+    }))
 
 
 def open_share_play(request, code):
@@ -431,7 +432,7 @@ def open_share_play(request, code):
             'show_answers_after': bool(cfg.get('show_answers_after', True)),
         }, ensure_ascii=False)
 
-    return render(request, 'lms/open_access/play.html', ctx)
+    return apply_no_store_headers(render(request, 'lms/open_access/play.html', ctx))
 
 
 def open_share_receipt(request, code, sub_id):
@@ -452,14 +453,14 @@ def open_share_receipt(request, code, sub_id):
         if share.max_attempts == 0 or sub.attempt_number < share.max_attempts:
             can_retry = True
 
-    return render(request, 'lms/open_access/receipt.html', {
+    return apply_no_store_headers(render(request, 'lms/open_access/receipt.html', {
         'title': f'Kết quả: {share.display_title}',
         'nav_tab': ['lms'],
         'share': share,
         'sub': sub,
         'can_retry': can_retry,
         'is_open_minimal': not request.user.is_authenticated,
-    })
+    }))
 
 
 @require_GET
@@ -499,8 +500,7 @@ def open_html_ai_asset(request, code, asset_path):
     response['Content-Security-Policy'] = build_html_ai_csp(request)
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
-    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'
-    return response
+    return apply_no_store_headers(response)
 
 
 @require_GET
@@ -511,6 +511,8 @@ def open_doc_pdf_file(request, code, kind='pdf'):
     sub = _get_active_cookie_submission(request, share)
     if not sub:
         raise PermissionDenied('Phiên học liệu mở không hợp lệ.')
+    if sub.status == 'locked':
+        raise PermissionDenied('Phiên làm bài đã bị khóa do vi phạm quy chế.')
 
     ver = sub.resource_version or share.effective_version
     if not ver:
@@ -531,7 +533,7 @@ def open_doc_pdf_file(request, code, kind='pdf'):
     ctype = 'application/pdf' if kind == 'pdf' else (mimetypes.guess_type(abs_path)[0] or 'application/octet-stream')
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_att, filename=filename, content_type=ctype)
     resp['X-Content-Type-Options'] = 'nosniff'
-    return resp
+    return apply_no_store_headers(resp)
 
 
 @require_POST
@@ -1444,6 +1446,8 @@ def open_listening_audio(request, code, part_id):
             is_teacher_owner = True
     if not (sub or is_teacher_owner):
         raise PermissionDenied('Vui lòng check-in mã học liệu mở trước khi nghe.')
+    if not is_teacher_owner and (sub.status != 'in_progress' or sub.is_expired_server_side(grace_seconds=5)):
+        raise PermissionDenied('Phiên làm bài Nghe đã kết thúc hoặc bị khóa — không thể phát lại tệp âm thanh.')
 
     ver = (sub.resource_version if sub else None) or share.effective_version
     parts = ((sub.attempt_snapshot or {}).get('parts') if sub else None) or (((ver.payload or {}).get('parts') or []) if ver else [])
@@ -1925,6 +1929,8 @@ def open_listening_audio(request, code, part_id):
             is_teacher_owner = True
     if not (sub or is_teacher_owner):
         raise PermissionDenied('Vui lòng check-in mã học liệu mở trước khi nghe.')
+    if not is_teacher_owner and (sub.status != 'in_progress' or sub.is_expired_server_side(grace_seconds=5)):
+        raise PermissionDenied('Phiên làm bài Nghe đã kết thúc hoặc bị khóa — không thể phát lại tệp âm thanh.')
 
     ver = (sub.resource_version if sub else None) or share.effective_version
     parts = ((sub.attempt_snapshot or {}).get('parts') if sub else None) or (((ver.payload or {}).get('parts') or []) if ver else [])

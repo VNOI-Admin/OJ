@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import Attempt, CourseItem, PeerReviewConfig, Resource, Rubric, RubricCriterion
 from lms.permissions import (
+    apply_no_store_headers,
     can_edit_resource,
     check_course_item_entry,
     get_profile,
@@ -696,17 +697,27 @@ def _serve_part_audio(request, parts, part_id):
 @login_required
 @require_GET
 def secure_listening_audio(request, item_id, part_id):
-    """Stream Listening Part audio track inline after strict CourseItem RBAC check."""
+    """Stream Listening Part audio track inline after strict CourseItem RBAC & active-attempt check."""
     course_item = get_object_or_404(
         CourseItem.objects.select_related('module__course__classroom', 'resource', 'pinned_version'),
         pk=item_id,
     )
-    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    allowed, reason, is_staff = check_course_item_entry(request.user, course_item)
     if not allowed:
         raise PermissionDenied(reason)
+    if not is_staff:
+        profile = get_profile(request.user)
+        active_att = (
+            Attempt.objects.filter(course_item=course_item, profile=profile, status='in_progress')
+            .order_by('-id')
+            .first()
+            if profile else None
+        )
+        if not active_att or active_att.is_expired_server_side(grace_seconds=5):
+            raise PermissionDenied('Phiên làm bài Nghe đã kết thúc hoặc chưa bắt đầu — không thể phát tệp âm thanh đề thi.')
     version = course_item.effective_version
     parts = ((version.payload or {}).get('parts') or []) if version else []
-    return _serve_part_audio(request, parts, part_id)
+    return apply_no_store_headers(_serve_part_audio(request, parts, part_id))
 
 
 @login_required

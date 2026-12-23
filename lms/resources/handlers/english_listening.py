@@ -241,10 +241,11 @@ class EnglishListeningHandler(BaseResourceHandler):
         attempts_used = len(past_attempts)
         can_start_new = (max_attempts == 0) or (attempts_used < max_attempts)
 
+        expose_questions_in_html = bool(staff_view or preview_mode or active_attempt)
         listening_client_cfg = {
             'item_id': course_item.id if is_real_item else 0,
             'preview_mode': preview_mode,
-            'parts': safe_parts,
+            'parts': safe_parts if expose_questions_in_html else [],
             'active_attempt_id': active_attempt.id if active_attempt else None,
             'play_counts': (active_attempt.answers or {}).get('play_counts', {}) if active_attempt else {},
             'saved_answers': (active_attempt.answers or {}).get('responses', {}) if active_attempt else {},

@@ -101,9 +101,25 @@
                     Thời gian: {{ item_config.time_limit_minutes or 'Không giới hạn' }} phút ·
                     Thang điểm: {{ course_item.max_score }}đ
                 </p>
-                <a href="{{ url('lms:course_item_play', course_item.id) }}?start=1" class="lms-btn lms-btn-primary">
-                    <i class="fa fa-play"></i> Bắt đầu làm bài
-                </a>
+                {% if has_locked_attempt %}
+                    <div class="alert alert-danger" style="max-width:540px; margin:10px auto;">
+                        <i class="fa fa-lock"></i> Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.
+                    </div>
+                {% elif can_start_new %}
+                    {% if past_attempts %}
+                        <a href="{{ url('lms:course_item_play', course_item.id) }}?new_attempt=1" class="lms-btn lms-btn-primary">
+                            <i class="fa fa-repeat"></i> Làm lượt mới
+                        </a>
+                    {% else %}
+                        <a href="{{ url('lms:course_item_play', course_item.id) }}?start=1" class="lms-btn lms-btn-primary">
+                            <i class="fa fa-play"></i> Bắt đầu làm bài
+                        </a>
+                    {% endif %}
+                {% else %}
+                    <div class="alert alert-info" style="max-width:540px; margin:10px auto;">
+                        <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ {{ max_attempts }} lượt làm bài cho phép.
+                    </div>
+                {% endif %}
             {% else %}
                 <div class="alert alert-warning">Chưa liên kết đề kiểm tra cho bài học này.</div>
             {% endif %}
@@ -211,7 +227,26 @@
         timer = setTimeout(doAutosave, 1200);
     };
     setInterval(doAutosave, 20000);
+
+    // Strip ?start=1 / ?new_attempt=1 from history so hitting Back after submit never re-triggers start!
+    try {
+        if (window.location.search && window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', "{{ url('lms:course_item_play', course_item.id) }}");
+        }
+    } catch (e) {}
+
+    // Mark attempt submitted in sessionStorage on form submit to defeat browser Back/BFCache
+    var qForm = document.getElementById('lms-quiz-form');
+    if (qForm) {
+        qForm.addEventListener('submit', function () {
+            if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted('attempt_{{ attempt.id }}');
+        });
+    }
 })();
+</script>
+{% elif review_attempt %}
+<script>
+try { sessionStorage.setItem('lms_exam_done_attempt_{{ review_attempt.id }}', '1'); } catch (e) {}
 </script>
 {% endif %}
 {% endblock %}

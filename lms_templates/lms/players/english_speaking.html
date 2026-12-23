@@ -909,6 +909,12 @@
 
                 function finishUi(msg) {
                     exitFullscreen();
+                    if (window.lmsMarkExamSubmitted && currentAttemptId) window.lmsMarkExamSubmitted('attempt_' + currentAttemptId);
+                    ['spk-prompt-title', 'spk-prompt-body', 'spk-prompt-cues'].forEach(function (id) {
+                        var n = document.getElementById(id);
+                        if (n) n.innerHTML = '';
+                    });
+                    if (outlineInput) outlineInput.value = '';
                     if (msg) document.getElementById('spk-done-msg').textContent = msg;
                     showStep('spk-step-done');
                 }
