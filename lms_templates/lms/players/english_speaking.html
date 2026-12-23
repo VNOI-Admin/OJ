@@ -710,13 +710,21 @@
             function renderPromptCard(p) {
                 var codeTag = (p && p.code) ? ('[' + p.code + '] ') : '';
                 document.getElementById('spk-prompt-title').textContent = codeTag + ((p && p.title) || 'Phiếu đề Speaking');
-                document.getElementById('spk-prompt-body').textContent = (p && p.body) || '';
+                var bodyEl = document.getElementById('spk-prompt-body');
+                if (p && p.body_html) bodyEl.innerHTML = '<div class="lms-md-body">' + p.body_html + '</div>';
+                else bodyEl.textContent = (p && p.body) || '';
                 var cuesEl = document.getElementById('spk-prompt-cues');
                 cuesEl.innerHTML = '';
-                ((p && p.cue_points) || []).forEach(function (c) { var li = document.createElement('li'); li.textContent = c; cuesEl.appendChild(li); });
+                ((p && p.cue_points) || []).forEach(function (c, i) {
+                    var li = document.createElement('li');
+                    if (p && p.cue_points_html && p.cue_points_html[i]) li.innerHTML = p.cue_points_html[i];
+                    else li.textContent = c;
+                    cuesEl.appendChild(li);
+                });
                 var vocEl = document.getElementById('spk-prompt-vocab');
                 vocEl.innerHTML = '';
                 ((p && p.sample_vocab) || []).forEach(function (v) { var sp = document.createElement('span'); sp.className = 'lms-badge lms-badge-info'; sp.textContent = v; vocEl.appendChild(sp); });
+                if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(bodyEl);
             }
 
             function runGiantCountdown(totalSec, warnSec, onDone) {

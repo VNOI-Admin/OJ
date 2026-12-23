@@ -155,3 +155,18 @@ class LmsMonacoEditorWidget(forms.Textarea):
         if compact:
             merged['data-monaco-compact'] = '1'
         super().__init__(attrs=merged)
+
+
+class LmsMarkdownWidget(forms.Textarea):
+    """Reusable CSOJ Martor-style Markdown + LaTeX Editor widget with live Preview & Image Upload."""
+
+    def __init__(self, attrs=None, *, compact=False, rows=None, placeholder=''):
+        merged = dict(attrs or {})
+        merged['data-lms-md'] = 'compact' if compact else '1'
+        if rows is not None:
+            merged['rows'] = int(rows)
+        else:
+            merged.setdefault('rows', 3 if compact else 6)
+        if placeholder:
+            merged.setdefault('placeholder', placeholder)
+        super().__init__(attrs=merged)

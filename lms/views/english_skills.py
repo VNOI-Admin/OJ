@@ -27,10 +27,12 @@ from lms.permissions import (
 )
 from lms.resources.handlers.english_speaking import resolve_speaking_mode, visible_rubrics_for_user
 from lms.services.english_skills import (
+    enrich_speaking_prompt_html,
     grade_listening_submission,
     sanitize_listening_parts_for_student,
     stream_private_audio_response,
 )
+from lms.services.markdown_render import render_lms_markdown
 from lms.services.rubric_matrix import build_default_levels_for_criterion
 from lms.services.grading import effective_item_config, sync_attempts_to_grade_entry
 from lms.services.storage import (
@@ -138,7 +140,7 @@ def api_speaking_draw(request, item_id):
     return JsonResponse({
         'ok': True,
         'attempt_id': att.id,
-        'drawn_prompt': snap.get('drawn_prompt'),
+        'drawn_prompt': enrich_speaking_prompt_html(snap.get('drawn_prompt')),
         'prep_seconds': int(snap.get('prep_seconds', cfg.get('prep_seconds', 60))),
         'speak_seconds': int(snap.get('speak_seconds', cfg.get('speak_seconds', 120))),
         'warn_seconds': int(snap.get('warn_seconds', cfg.get('warn_seconds', 15))),
@@ -675,7 +677,15 @@ def api_listening_submit(request, attempt_id):
         'accuracy_pct': detail.get('accuracy_pct', 0),
         'items': detail.get('items', []) if show_answers else [],
         'transcripts': (
-            [{'part_id': p['id'], 'title': p['title'], 'transcript': p.get('transcript', '')} for p in parts if p.get('transcript')]
+            [
+                {
+                    'part_id': p['id'],
+                    'title': p['title'],
+                    'transcript': p.get('transcript', ''),
+                    'transcript_html': str(render_lms_markdown(p.get('transcript', ''), inline=False)),
+                }
+                for p in parts if p.get('transcript')
+            ]
             if show_transcript else []
         ),
     })

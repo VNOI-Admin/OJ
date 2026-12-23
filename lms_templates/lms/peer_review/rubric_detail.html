@@ -23,7 +23,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="edit_rubric">
                     <p><label>Tên Rubric:</label><input type="text" name="title" value="{{ rubric.title }}" required></p>
-                    <p><label>Mô tả:</label><textarea name="description" rows="2">{{ rubric.description }}</textarea></p>
+                    <p><label>Mô tả:</label><textarea name="description" rows="2" data-lms-md="compact">{{ rubric.description }}</textarea></p>
                     <div class="lms-grid-2">
                         <p>
                             <label>Môn học:</label>

@@ -380,6 +380,7 @@ def open_share_play(request, code):
         ctx['allow_link_url'] = cfg.get('allow_link_url', True)
     elif handler_code == 'english_speaking':
         from lms.resources.handlers.english_speaking import resolve_speaking_mode
+        from lms.services.english_skills import enrich_speaking_prompt_html
         prompts = ((ver.payload or {}).get('prompts') or []) if ver else []
         speaking_mode = resolve_speaking_mode(cfg)
         available_codes = [
@@ -407,7 +408,7 @@ def open_share_play(request, code):
             'allow_early_start': bool(cfg.get('allow_early_start', True)),
             'prompt_count': len(prompts),
             'available_codes': available_codes,
-            'drawn_prompt': snap.get('drawn_prompt'),
+            'drawn_prompt': enrich_speaking_prompt_html(snap.get('drawn_prompt')),
             'outline_text': ans.get('outline_text', ''),
             'has_audio': bool(ans.get('audio_path')),
             'duration_sec': int(ans.get('duration_sec') or 0),

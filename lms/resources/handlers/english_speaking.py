@@ -269,6 +269,8 @@ class EnglishSpeakingHandler(BaseResourceHandler):
         attempts_used = len(submitted_attempts)
         can_start_new = bool(preview_mode or in_progress_attempt or max_attempts == 0 or attempts_used < max_attempts)
 
+        from lms.services.english_skills import enrich_speaking_prompt_html
+
         speaking_client_cfg = {
             'item_id': course_item.id if is_real_item else 0,
             'preview_mode': preview_mode,
@@ -280,11 +282,11 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'allow_early_start': bool(cfg.get('allow_early_start', True)),
             'prompt_count': len(prompts),
             'available_codes': available_codes,
-            'preview_prompts': prompts if preview_mode else [],
+            'preview_prompts': [enrich_speaking_prompt_html(p) for p in prompts] if preview_mode else [],
             'existing_attempt': (
                 {
                     'id': in_progress_attempt.id,
-                    'drawn_prompt': (in_progress_attempt.attempt_snapshot or {}).get('drawn_prompt'),
+                    'drawn_prompt': enrich_speaking_prompt_html((in_progress_attempt.attempt_snapshot or {}).get('drawn_prompt')),
                     'outline_text': (in_progress_attempt.answers or {}).get('outline_text', ''),
                     'has_audio': bool((in_progress_attempt.answers or {}).get('audio_path')),
                     'duration_sec': int((in_progress_attempt.answers or {}).get('duration_sec') or 0),

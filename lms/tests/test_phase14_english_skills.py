@@ -1529,3 +1529,84 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(r_edit.status_code, 200)
         self.assertContains(r_edit, 'lms-lib-html-preview-pane')
         self.assertContains(r_edit, 'lms-lib-html-fs-rv')
+
+    def test_csoj_style_markdown_editor_preview_upload_and_viewer_rendering(self):
+        from lms.models import Question, Quiz, QuizQuestion
+        from lms.services.markdown_render import render_lms_markdown
+        from lms.services.shortcodes import render_lms_shortcodes
+
+        # 1. Unified Markdown + LaTeX renderer: formats Markdown, preserves LaTeX, strips XSS!
+        raw = '### Đề **quan trọng**\n\nCho $x_1 < x_2$ và `a + b`.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n<script>alert("xss")</script>'
+        out = str(render_lms_markdown(raw))
+        self.assertIn('<h3>', out)
+        self.assertIn('<strong>quan trọng</strong>', out)
+        self.assertIn('$x_1 &lt; x_2$', out)
+        self.assertIn('<code>a + b</code>', out)
+        self.assertIn('<table>', out)
+        self.assertNotIn('<script>', out)
+
+        # Inline mode strips outer <p>
+        out_in = str(render_lms_markdown('**Đáp án** $x^2$', inline=True))
+        self.assertNotIn('<p>', out_in)
+        self.assertIn('<strong>Đáp án</strong>', out_in)
+
+        # Shortcode renderer also supports Markdown + LaTeX
+        sc_html = str(render_lms_shortcodes('**Lưu ý:** dùng $O(n \\log n)$', self.teacher, self.classroom))
+        self.assertIn('<strong>Lưu ý:</strong>', sc_html)
+        self.assertIn('$O(n \\log n)$', sc_html)
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 2. Preview API & Image Upload API (rejects fake PNG, accepts valid PNG magic bytes)
+        r_prev = c_gv.post(
+            reverse('lms:api_markdown_preview'),
+            data=json.dumps({'text': '**Xin chào** `$100` và $a_1 + b_1$', 'inline': False}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_prev.status_code, 200)
+        self.assertIn('<strong>Xin chào</strong>', r_prev.json()['html'])
+
+        r_bad_img = c_gv.post(
+            reverse('lms:api_markdown_upload_image'),
+            {'image': SimpleUploadedFile('evil.png', b'not-a-real-png', content_type='image/png')},
+        )
+        self.assertEqual(r_bad_img.status_code, 400)
+
+        tiny_png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32
+        r_ok_img = c_gv.post(
+            reverse('lms:api_markdown_upload_image'),
+            {'image': SimpleUploadedFile('diagram.png', tiny_png, content_type='image/png')},
+        )
+        self.assertEqual(r_ok_img.status_code, 200)
+        self.assertTrue(r_ok_img.json()['ok'])
+        self.assertIn('lms_md_uploads/', r_ok_img.json()['url'])
+
+        # 3. Question Form exposes CSOJ Markdown Editor on stem + compact Markdown on MCQ choices & T/F statements
+        r_qf = c_gv.get(reverse('lms:question_create'))
+        self.assertEqual(r_qf.status_code, 200)
+        self.assertContains(r_qf, 'lms_markdown.js')
+        self.assertContains(r_qf, 'name="stem" rows="6" data-lms-md="1"')
+        self.assertContains(r_qf, 'name="opt_A" rows="2" data-lms-md="compact"')
+        self.assertContains(r_qf, 'name="tf_text_a" rows="2" data-lms-md="compact"')
+
+        # 4. Quiz Viewer renders Markdown in stem & choices cleanly
+        q = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, question_type='mcq',
+            stem='Cho **hàm số** $f(x) = x^2$:\n- Giá trị tại `x = 3`?',
+            payload={'choices': [{'key': 'A', 'text': '**9** ($3^2$)'}, {'key': 'B', 'text': '6'}], 'correct': 'A'},
+            explanation='Vì $3^2 = **9**$.',
+        )
+        quiz = Quiz.objects.create(title='MD Quiz', owner=self.prof_gv, subject=self.subj)
+        QuizQuestion.objects.create(quiz=quiz, question=q, order=1, points=Decimal('10.00'))
+        res_q = Resource.objects.create(title='MD Quiz Res', owner=self.prof_gv, subject=self.subj, handler_code='quiz')
+        get_handler('quiz').on_save(res_q, {'quiz': quiz}, user=self.teacher)
+        ci_q = CourseItem.objects.create(module=self.mod, resource=res_q, pinned_version=res_q.current_version)
+
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci_q.id]) + '?start=1')
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, '<strong>hàm số</strong>')
+        self.assertContains(r_play, '<code>x = 3</code>')
+        self.assertContains(r_play, '<strong>9</strong>')

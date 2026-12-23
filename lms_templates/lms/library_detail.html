@@ -54,7 +54,7 @@
         </div>
     </div>
 
-    {% if resource.description %}<p>{{ resource.description }}</p>{% endif %}
+    {% if resource.description %}<div style="margin-bottom:8px;">{{ resource.description|lms_md }}</div>{% endif %}
 
     <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <span class="lms-badge lms-badge-primary">

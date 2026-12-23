@@ -44,7 +44,7 @@
         <form action="{{ url('lms:rubric_create') }}" method="post" class="lms-form">
             {% csrf_token %}
             <p><label>Tên Rubric:</label><input type="text" name="title" required placeholder="VD: Rubric chấm dự án Website / Báo cáo thực hành"></p>
-            <p><label>Mô tả:</label><textarea name="description" rows="2"></textarea></p>
+            <p><label>Mô tả:</label><textarea name="description" rows="2" data-lms-md="compact"></textarea></p>
             <p>
                 <label>Môn học:</label>
                 <select name="subject" data-lms-select="1" data-placeholder="Chọn môn">

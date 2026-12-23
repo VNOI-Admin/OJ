@@ -239,24 +239,45 @@ def normalize_listening_parts(raw_json_or_list, *, default_max_plays=2, default_
     return parts
 
 
+def enrich_speaking_prompt_html(prompt):
+    """Attach server-sanitized Markdown+LaTeX HTML fields (`body_html`, `cue_points_html`) to a Speaking prompt dict."""
+    if not isinstance(prompt, dict):
+        return prompt
+    from lms.services.markdown_render import render_lms_markdown
+
+    out = dict(prompt)
+    out['body_html'] = str(render_lms_markdown(out.get('body', ''), inline=False))
+    out['cue_points_html'] = [str(render_lms_markdown(c, inline=True)) for c in (out.get('cue_points') or [])]
+    return out
+
+
 def sanitize_listening_parts_for_student(parts, *, audio_url_builder):
     """Strip ALL answers, accepted_answers, explanations & transcripts before sending Listening test to student."""
+    from lms.services.markdown_render import render_lms_markdown
+
     safe_parts = []
     for p in (parts or []):
         safe_qs = []
         for q in (p.get('questions') or []):
+            safe_choices = []
+            for ch in (q.get('choices') or []):
+                c_obj = dict(ch)
+                c_obj['text_html'] = str(render_lms_markdown(c_obj.get('text', ''), inline=True))
+                safe_choices.append(c_obj)
             safe_qs.append({
                 'id': q['id'],
                 'number': q.get('number'),
                 'type': q['type'],
                 'prompt': q['prompt'],
-                'choices': q.get('choices') or [],
+                'prompt_html': str(render_lms_markdown(q['prompt'], inline=False)),
+                'choices': safe_choices,
                 'points': q.get('points', 1.0),
             })
         safe_parts.append({
             'id': p['id'],
             'title': p['title'],
             'instructions': p.get('instructions', ''),
+            'instructions_html': str(render_lms_markdown(p.get('instructions', ''), inline=False)),
             'has_audio': bool(p.get('audio_path')),
             'audio_url': audio_url_builder(p['id']) if p.get('audio_path') else '',
             'max_plays': int(p.get('max_plays', 2)),
@@ -275,6 +296,8 @@ def _norm_answer_text(val):
 
 def grade_listening_submission(parts, submitted_answers, *, target_max_score=Decimal('10.00')):
     """Auto-grade all parts of an English Listening test and scale cleanly to `target_max_score`."""
+    from lms.services.markdown_render import render_lms_markdown
+
     submitted = submitted_answers or {}
     raw_earned = Decimal('0.00')
     raw_max = Decimal('0.00')
@@ -313,12 +336,14 @@ def grade_listening_submission(parts, submitted_answers, *, target_max_score=Dec
                 'number': q.get('number', total_q),
                 'type': qtype,
                 'prompt': q['prompt'],
+                'prompt_html': str(render_lms_markdown(q['prompt'], inline=True)),
                 'student_answer': str(stu_raw or '').strip(),
                 'correct_answer': display_correct,
                 'is_correct': is_ok,
                 'score': float(q_earned),
                 'max_score': float(qpts),
                 'explanation': q.get('explanation', ''),
+                'explanation_html': str(render_lms_markdown(q.get('explanation', ''), inline=False)),
             })
 
     target_max = Decimal(str(target_max_score or '10.00'))

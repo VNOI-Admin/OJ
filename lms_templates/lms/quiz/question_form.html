@@ -87,8 +87,8 @@
         </div>
 
         <p>
-            <label>Nội dung câu hỏi (hỗ trợ LaTeX <code>$...$</code> và Markdown):</label>
-            <textarea name="stem" rows="4" required>{{ question.stem if question else '' }}</textarea>
+            <label>Nội dung câu hỏi (hỗ trợ đầy đủ Markdown, LaTeX <code>$...$</code>, bảng, mã nguồn &amp; tải ảnh):</label>
+            <textarea name="stem" rows="6" data-lms-md="1" required>{{ question.stem if question else '' }}</textarea>
         </p>
 
         <!-- Dạng 1: MCQ -->
@@ -99,7 +99,10 @@
                 {% for ch in question.payload.choices %}{% set _ = mcq_choices.update({ch.key: ch.text}) %}{% endfor %}
             {% endif %}
             {% for key in ['A', 'B', 'C', 'D'] %}
-                <p><label>Phương án {{ key }}:</label><input type="text" name="opt_{{ key }}" value="{{ mcq_choices.get(key, '') }}"></p>
+                <p>
+                    <label>Phương án {{ key }}:</label>
+                    <textarea name="opt_{{ key }}" rows="2" data-lms-md="compact" placeholder="Nhập phương án {{ key }} (hỗ trợ Markdown &amp; LaTeX)...">{{ mcq_choices.get(key, '') }}</textarea>
+                </p>
             {% endfor %}
             <p>
                 <label>Đáp án đúng:</label>
@@ -120,12 +123,17 @@
             {% endif %}
             {% for key in ['a', 'b', 'c', 'd'] %}
                 {% set st = tf_map.get(key) %}
-                <div style="display:grid; grid-template-columns:1fr 120px; gap:8px; margin-bottom:8px;">
-                    <input type="text" name="tf_text_{{ key }}" placeholder="Nội dung ý {{ key }}..." value="{{ st.text if st else '' }}">
-                    <select name="tf_ans_{{ key }}">
-                        <option value="true" {% if st and st.is_true %}selected{% endif %}>Đúng</option>
-                        <option value="false" {% if not st or not st.is_true %}selected{% endif %}>Sai</option>
-                    </select>
+                <div style="display:grid; grid-template-columns:1fr 120px; gap:8px; margin-bottom:10px; align-items:start;">
+                    <div>
+                        <label style="font-size:0.86em; margin-bottom:3px;">Phát biểu ý {{ key }}):</label>
+                        <textarea name="tf_text_{{ key }}" rows="2" data-lms-md="compact" placeholder="Nội dung ý {{ key }} (hỗ trợ Markdown &amp; LaTeX)...">{{ st.text if st else '' }}</textarea>
+                    </div>
+                    <div style="padding-top:24px;">
+                        <select name="tf_ans_{{ key }}">
+                            <option value="true" {% if st and st.is_true %}selected{% endif %}>Đúng</option>
+                            <option value="false" {% if not st or not st.is_true %}selected{% endif %}>Sai</option>
+                        </select>
+                    </div>
                 </div>
             {% endfor %}
         </div>
@@ -146,12 +154,12 @@
         <!-- Dạng 4: Essay -->
         <div id="panel-essay" class="lms-card" style="background:var(--lms-surface); display:none;">
             <h4 style="margin-top:0;">Tự luận</h4>
-            <p><label>Đáp án mẫu:</label><textarea name="model_answer" rows="3">{{ question.payload.model_answer if (question and question.payload) else '' }}</textarea></p>
-            <p><label>Hướng dẫn chấm điểm:</label><textarea name="grading_guide" rows="2">{{ question.payload.grading_guide if (question and question.payload) else '' }}</textarea></p>
+            <p><label>Đáp án mẫu:</label><textarea name="model_answer" rows="4" data-lms-md="1">{{ question.payload.model_answer if (question and question.payload) else '' }}</textarea></p>
+            <p><label>Hướng dẫn chấm điểm:</label><textarea name="grading_guide" rows="3" data-lms-md="compact">{{ question.payload.grading_guide if (question and question.payload) else '' }}</textarea></p>
             <p><label><input type="checkbox" name="allow_attachment" {% if not question or not question.payload or question.payload.allow_attachment %}checked{% endif %}> Cho phép học sinh đính kèm ảnh chụp / tệp bài làm</label></p>
         </div>
 
-        <p><label>Lời giải chi tiết:</label><textarea name="explanation" rows="2">{{ question.explanation if question else '' }}</textarea></p>
+        <p><label>Lời giải chi tiết:</label><textarea name="explanation" rows="3" data-lms-md="compact">{{ question.explanation if question else '' }}</textarea></p>
         <p>
             <div class="lms-label-row">
                 <label for="q-tags-input">Thẻ (cách nhau dấu phẩy):</label>

@@ -3,6 +3,7 @@
 from django import forms
 from django.shortcuts import render
 
+from lms.forms.widgets import LmsMarkdownWidget
 from lms.models import Attempt, GradeEntry
 from lms.permissions import get_profile, is_class_staff
 from lms.resources.base import BaseResourceHandler
@@ -13,10 +14,10 @@ from lms.services.shortcodes import render_lms_shortcodes
 
 class AssignmentResourceForm(forms.Form):
     prompt_body = forms.CharField(
-        widget=forms.Textarea(attrs={'rows': 5}),
+        widget=LmsMarkdownWidget(rows=6, placeholder='Nhập yêu cầu đề bài / dự án (hỗ trợ Markdown, LaTeX, bảng, ảnh, [[res:ID]])...'),
         required=False,
         label='Yêu cầu đề bài / Dự án',
-        help_text='Hỗ trợ shortcode [[res:ID]], [[problem:CODE]].',
+        help_text='Hỗ trợ đầy đủ Markdown, công thức toán LaTeX ($...$), ảnh và shortcode [[res:ID]], [[problem:CODE]].',
     )
     allow_file_upload = forms.BooleanField(required=False, initial=True, label='Cho phép nộp tệp đính kèm')
     allow_text_answer = forms.BooleanField(required=False, initial=True, label='Cho phép nhập văn bản / mã nguồn')

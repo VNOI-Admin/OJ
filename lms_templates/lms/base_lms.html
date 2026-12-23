@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261223a">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261223b">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -136,8 +136,13 @@
     {% block lms_body %}{% endblock %}
     <script>
         window.LMS_MONACO_VS_URL = "{{ static('lms/vendor/monaco/vs') }}";
+        window.LMS_MATHJAX_CONFIG_URL = "{{ static('mathjax_config.js') }}";
+        window.LMS_MATHJAX_URL = "{{ static('vnoj/mathjax/3.2.0/es5/tex-chtml.min.js') }}";
+        window.LMS_MD_PREVIEW_URL = "{{ url('lms:api_markdown_preview') }}";
+        window.LMS_MD_UPLOAD_URL = "{{ url('lms:api_markdown_upload_image') }}";
     </script>
     <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261223a"></script>
+    <script src="{{ static('lms/js/lms_markdown.js') }}?v=20261223a"></script>
     <script>
         if (document.body) {
             document.body.addEventListener('htmx:configRequest', function (evt) {

@@ -10,12 +10,10 @@ from django.utils.safestring import mark_safe
 from judge.models import Problem
 from lms.models import CourseItem, Resource
 from lms.permissions import can_access_course_item, can_view_resource
+from lms.services.markdown_render import render_lms_markdown
 
 
 SHORTCODE_RE = re.compile(r'\[\[(res|quiz|problem):([A-Za-z0-9_-]+)\]\]')
-
-SAFE_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'code', 'pre', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'div']
-SAFE_ATTRS = {'a': ['href', 'title', 'target', 'rel']}
 
 
 def _render_card(icon, color, badge, title, href):
@@ -30,21 +28,25 @@ def _render_card(icon, color, badge, title, href):
 
 
 def render_lms_shortcodes(raw_text, user, classroom=None):
-    """Sanitize raw text with bleach, then expand permitted shortcodes into safe HTML cards."""
+    """Render Markdown + LaTeX safely with bleach, then expand permitted shortcodes into HTML cards."""
     if not raw_text:
         return mark_safe('')
 
-    cleaned = bleach.clean(raw_text, tags=SAFE_TAGS, attributes=SAFE_ATTRS, strip=True)
-    cleaned = cleaned.replace('\n', '<br>')
+    sc_tokens = {}
 
-    def _replace(match):
-        kind, ident = match.group(1), match.group(2)
+    def _stash_shortcode(match):
+        key = f'LMSSCTOKEN{len(sc_tokens)}ENDTOKEN'
+        sc_tokens[key] = (match.group(1), match.group(2))
+        return key
 
+    stashed = SHORTCODE_RE.sub(_stash_shortcode, str(raw_text))
+    cleaned = str(render_lms_markdown(stashed))
+
+    def _expand(kind, ident):
         if kind == 'problem':
             prob = Problem.objects.filter(code=ident).first()
             if not prob:
                 return ''
-            # Only show public problems or problems editable by staff/user
             if not prob.is_public and not (user and (user.is_superuser or user.is_staff)):
                 return ''
             href = reverse('problem_detail', args=[prob.code])
@@ -58,7 +60,6 @@ def render_lms_shortcodes(raw_text, user, classroom=None):
             if kind == 'quiz' and res.handler_code != 'quiz':
                 return ''
 
-            # Prefer linking to the matching CourseItem inside the current classroom if student/member has access
             if classroom:
                 ci = CourseItem.objects.filter(
                     module__course=classroom.course, resource=res,
@@ -73,7 +74,6 @@ def render_lms_shortcodes(raw_text, user, classroom=None):
                         reverse('lms:course_item_play', args=[ci.id]),
                     )
 
-            # Fallback for teachers viewing in Library
             if can_view_resource(user, res):
                 handler = res.get_handler()
                 return _render_card(
@@ -87,5 +87,7 @@ def render_lms_shortcodes(raw_text, user, classroom=None):
 
         return ''
 
-    rendered = SHORTCODE_RE.sub(_replace, cleaned)
-    return mark_safe(rendered)
+    rendered = cleaned
+    for key, (kind, ident) in sc_tokens.items():
+        rendered = rendered.replace(key, _expand(kind, ident))
+    return mark_safe(f'<div class="lms-md-body">{rendered}</div>' if rendered else '')

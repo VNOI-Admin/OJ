@@ -238,3 +238,65 @@ def ide_runner_settings(request):
         'execution_mode_choices': EXECUTION_MODE_CHOICES,
         'cpp_opt_choices': CPP_OPT_CHOICES,
     })
+
+
+@login_required
+@require_POST
+def api_markdown_preview(request):
+    """Server-accurate sanitized Markdown + LaTeX preview API for the CSOJ-style LMS Markdown Editor."""
+    from lms.services.markdown_render import render_lms_markdown
+
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except Exception:
+        return JsonResponse({'ok': False, 'error': 'Dữ liệu JSON không hợp lệ.'}, status=400)
+
+    raw_text = str(payload.get('text') or '')[:100000]
+    inline = bool(payload.get('inline', False))
+    rendered = str(render_lms_markdown(raw_text, inline=inline))
+    return JsonResponse({'ok': True, 'html': rendered})
+
+
+@login_required
+@require_POST
+def api_markdown_upload_image(request):
+    """Upload a verified image (PNG/JPEG/GIF/WEBP <= 3MB) directly from the LMS Markdown Editor toolbar."""
+    import os
+    from django.conf import settings as dj_settings
+    from django.utils import timezone
+
+    uploaded = request.FILES.get('image')
+    if not uploaded:
+        return JsonResponse({'ok': False, 'error': 'Vui lòng chọn tệp hình ảnh.'}, status=400)
+    if uploaded.size > 3 * 1024 * 1024:
+        return JsonResponse({'ok': False, 'error': 'Ảnh tải lên tối đa 3MB.'}, status=400)
+
+    orig_name = os.path.basename(uploaded.name or 'image.png')
+    ext = os.path.splitext(orig_name)[1].lower()
+    if ext not in ('.png', '.jpg', '.jpeg', '.gif', '.webp'):
+        return JsonResponse({'ok': False, 'error': 'Chỉ hỗ trợ ảnh PNG, JPG, GIF, WEBP.'}, status=400)
+
+    header = uploaded.read(16)
+    uploaded.seek(0)
+    valid_magic = (
+        header.startswith(b'\x89PNG\r\n\x1a\n')
+        or header.startswith(b'\xff\xd8\xff')
+        or header.startswith((b'GIF87a', b'GIF89a'))
+        or (header.startswith(b'RIFF') and b'WEBP' in header)
+    )
+    if not valid_magic:
+        return JsonResponse({'ok': False, 'error': 'Nội dung tệp không phải hình ảnh hợp lệ.'}, status=400)
+
+    now = timezone.now()
+    rel_dir = os.path.join('lms_md_uploads', now.strftime('%Y'), now.strftime('%m'))
+    abs_dir = os.path.join(dj_settings.MEDIA_ROOT, rel_dir)
+    os.makedirs(abs_dir, exist_ok=True)
+    fname = f'{uuid.uuid4().hex[:16]}{ext}'
+    abs_path = os.path.join(abs_dir, fname)
+    with open(abs_path, 'wb') as dst:
+        for chunk in uploaded.chunks():
+            dst.write(chunk)
+
+    media_url = (getattr(dj_settings, 'MEDIA_URL', '/media/') or '/media/').rstrip('/')
+    rel_url = f"{media_url}/{rel_dir.replace(os.sep, '/')}/{fname}"
+    return JsonResponse({'ok': True, 'url': rel_url, 'filename': orig_name})

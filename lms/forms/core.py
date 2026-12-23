@@ -3,6 +3,7 @@ from django import forms
 from judge.models import Organization
 from lms.forms.widgets import (
     LmsGroupedTopicChoiceField,
+    LmsMarkdownWidget,
     LmsSearchableSelect,
     LmsSearchableSelectMultiple,
 )
@@ -24,7 +25,7 @@ from lms.models import (
 
 class ClassroomCreateForm(forms.Form):
     name = forms.CharField(max_length=255, label='Tên lớp học')
-    description = forms.CharField(widget=forms.Textarea(attrs={'rows': 3}), required=False, label='Mô tả')
+    description = forms.CharField(widget=LmsMarkdownWidget(compact=True, rows=3), required=False, label='Mô tả')
     subject = forms.ModelChoiceField(
         queryset=Subject.objects.filter(is_active=True),
         required=False,
@@ -70,7 +71,7 @@ class CourseBlueprintForm(forms.ModelForm):
         model = Course
         fields = ['title', 'description', 'subject', 'grade_level', 'share_scope', 'shared_departments']
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 3}),
+            'description': LmsMarkdownWidget(compact=True, rows=3),
             'subject': LmsSearchableSelect(placeholder='-- Chọn hoặc tìm môn học... --'),
             'shared_departments': LmsSearchableSelectMultiple(placeholder='Chọn các tổ chuyên môn được chia sẻ...'),
         }
@@ -81,7 +82,7 @@ class ModuleForm(forms.ModelForm):
         model = Module
         fields = ['title', 'description', 'is_visible']
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 2}),
+            'description': LmsMarkdownWidget(compact=True, rows=2),
         }
 
 
@@ -106,7 +107,7 @@ class ResourceMetaForm(forms.ModelForm):
             'organization',
         ]
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 3}),
+            'description': LmsMarkdownWidget(compact=True, rows=3),
             'subject': LmsSearchableSelect(placeholder='-- Chọn hoặc tìm môn học... --'),
             'shared_departments': LmsSearchableSelectMultiple(placeholder='Chọn tổ chuyên môn được chia sẻ...'),
             'organization': LmsSearchableSelect(placeholder='-- Chọn trường áp dụng... --'),
@@ -160,7 +161,7 @@ class CourseItemConfigForm(forms.ModelForm):
             'is_visible',
         ]
         widgets = {
-            'instructions': forms.Textarea(attrs={'rows': 3}),
+            'instructions': LmsMarkdownWidget(compact=True, rows=4, placeholder='Nhập hướng dẫn làm bài (hỗ trợ Markdown, LaTeX, [[res:ID]])...'),
             'open_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'due_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'target_groups': LmsSearchableSelectMultiple(placeholder='Chọn nhóm học sinh nhận bài...'),
@@ -221,7 +222,7 @@ class AnnouncementForm(forms.ModelForm):
         model = ClassAnnouncement
         fields = ['title', 'content', 'is_pinned']
         widgets = {
-            'content': forms.Textarea(attrs={'rows': 3}),
+            'content': LmsMarkdownWidget(rows=4, placeholder='Nhập nội dung thông báo lớp học (hỗ trợ Markdown & LaTeX)...'),
         }
 
 
@@ -241,7 +242,7 @@ class SubjectForm(forms.ModelForm):
         model = Subject
         fields = ['code', 'name', 'icon', 'color', 'order', 'description', 'is_active']
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 2}),
+            'description': LmsMarkdownWidget(compact=True, rows=2),
         }
 
 
@@ -285,7 +286,7 @@ class ClassroomEditForm(forms.ModelForm):
             'require_join_approval',
         ]
         widgets = {
-            'description': forms.Textarea(attrs={'rows': 3}),
+            'description': LmsMarkdownWidget(compact=True, rows=3),
             'department': LmsSearchableSelect(placeholder='-- Chọn tổ chuyên môn... --'),
             'organization': LmsSearchableSelect(placeholder='-- Chọn tổ chức CSOJ... --'),
         }

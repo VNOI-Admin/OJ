@@ -139,7 +139,9 @@
 
                 var html = '<div class="lms-card">';
                 html += '<h4 style="margin-top:0;">' + esc(p.title) + '</h4>';
-                if (p.instructions) html += '<div class="lms-muted" style="margin-bottom:10px;">' + esc(p.instructions) + '</div>';
+                if (p.instructions_html || p.instructions) {
+                    html += '<div class="lms-md-body" style="margin-bottom:10px;">' + (p.instructions_html || esc(p.instructions)) + '</div>';
+                }
 
                 if (p.has_audio && p.audio_url) {
                     html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;">' +
@@ -156,13 +158,14 @@
                 (p.questions || []).forEach(function (q) {
                     var curVal = responses[q.id] || '';
                     html += '<div class="lms-lst-q-card">';
-                    html += '<div style="margin-bottom:6px;"><strong>Câu ' + esc(q.number) + '.</strong> ' + esc(q.prompt) + ' <span class="lms-muted">(' + esc(q.points) + 'đ)</span></div>';
+                    html += '<div style="margin-bottom:6px;"><strong>Câu ' + esc(q.number) + '.</strong> <span class="lms-muted">(' + esc(q.points) + 'đ)</span><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
                     if (q.type === 'mcq' || q.type === 'tf' || q.type === 'tfng') {
                         (q.choices || []).forEach(function (ch) {
                             var checked = (String(curVal).toLowerCase() === String(ch.key).toLowerCase()) ? ' checked' : '';
+                            var choiceBody = (q.type === 'mcq') ? (ch.text_html || esc(ch.text)) : '';
                             html += '<label class="lms-lst-choice">' +
                                 '<input type="radio" class="js-lst-inp" name="lst_q_' + esc(q.id) + '" data-qid="' + esc(q.id) + '" value="' + esc(ch.key) + '"' + checked + '>' +
-                                '<span><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + (q.type === 'mcq' ? esc(ch.text) : '') + '</span>' +
+                                '<span class="lms-md-inline"><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + choiceBody + '</span>' +
                                 '</label>';
                         });
                     } else {
@@ -172,6 +175,7 @@
                 });
                 html += '</div>';
                 stage.innerHTML = html;
+                if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(stage);
 
                 // Bind answer inputs
                 stage.querySelectorAll('.js-lst-inp').forEach(function (inp) {
@@ -304,8 +308,8 @@
                     if (data.items && data.items.length) {
                         html += '<table class="lms-table" style="margin-bottom:14px;"><thead><tr><th>Câu</th><th>Nội dung</th><th>Bài làm</th><th>Đáp án đúng</th><th>Kết quả</th></tr></thead><tbody>';
                         data.items.forEach(function (it) {
-                            html += '<tr><td><strong>#' + esc(it.number) + '</strong></td><td>' + esc(it.prompt) +
-                                (it.explanation ? '<div class="lms-muted" style="font-size:0.84em;">' + esc(it.explanation) + '</div>' : '') + '</td>' +
+                            html += '<tr><td><strong>#' + esc(it.number) + '</strong></td><td><div class="lms-md-body">' + (it.prompt_html || esc(it.prompt)) + '</div>' +
+                                ((it.explanation_html || it.explanation) ? '<div class="lms-muted lms-md-body" style="font-size:0.84em; margin-top:4px;">' + (it.explanation_html || esc(it.explanation)) + '</div>' : '') + '</td>' +
                                 '<td>' + esc(it.student_answer || '—') + '</td>' +
                                 '<td><strong>' + esc(it.correct_answer) + '</strong></td>' +
                                 '<td>' + (it.is_correct ? '<span class="lms-badge lms-badge-success">Đúng</span>' : '<span class="lms-badge lms-badge-danger">Sai</span>') + '</td></tr>';
@@ -315,11 +319,12 @@
                     if (data.transcripts && data.transcripts.length) {
                         html += '<h4><i class="fa fa-file-text-o"></i> Lời thoại bài nghe (Transcript) để ôn tập</h4>';
                         data.transcripts.forEach(function (tr) {
-                            html += '<div class="lms-card lms-card-subtle"><strong>' + esc(tr.title) + '</strong><div style="white-space:pre-line; margin-top:6px;">' + esc(tr.transcript) + '</div></div>';
+                            html += '<div class="lms-card lms-card-subtle"><strong>' + esc(tr.title) + '</strong><div class="lms-md-body" style="margin-top:6px;">' + (tr.transcript_html || ('<div style="white-space:pre-line;">' + esc(tr.transcript) + '</div>')) + '</div></div>';
                         });
                     }
                     resBox.innerHTML = html;
                     resBox.style.display = 'block';
+                    if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(resBox);
                 });
             });
 

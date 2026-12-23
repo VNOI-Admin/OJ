@@ -78,13 +78,13 @@
                         <strong>Câu {{ q.display_index }} <span class="lms-badge">{{ q.points }}đ</span></strong>
                         <span class="lms-muted">{{ q.cognitive_level }}{% if q.topic_name %} · {{ q.topic_name }}{% endif %}</span>
                     </div>
-                    <div style="margin-bottom:10px; white-space:pre-line;">{{ q.stem }}</div>
+                    <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
 
                     {% if q.question_type == 'mcq' %}
                         {% for ch in q.choices %}
-                            <label style="display:block; padding:8px 12px; margin-bottom:6px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); cursor:pointer;">
-                                <input type="radio" name="q_{{ qid }}" value="{{ ch.key }}" {% if saved == ch.key %}checked{% endif %} onchange="scheduleOpenQuizAutosave()">
-                                <strong>{{ ch.key }}.</strong> {{ ch.text }}
+                            <label style="display:flex; align-items:flex-start; gap:8px; padding:8px 12px; margin-bottom:6px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); cursor:pointer;">
+                                <input type="radio" name="q_{{ qid }}" value="{{ ch.key }}" {% if saved == ch.key %}checked{% endif %} onchange="scheduleOpenQuizAutosave()" style="margin-top:4px;">
+                                <span><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }}</span>
                             </label>
                         {% endfor %}
                     {% elif q.question_type == 'true_false' %}
@@ -94,7 +94,7 @@
                                 {% for st in q.statements %}
                                     {% set st_saved = saved.get(st.key) if (saved is mapping) else none %}
                                     <tr>
-                                        <td><strong>{{ st.key }})</strong> {{ st.text }}</td>
+                                        <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
                                         <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
                                         <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
                                     </tr>
@@ -106,8 +106,7 @@
                                style="width:100%; max-width:420px; padding:8px 10px; border:1px solid var(--lms-border); border-radius:6px;"
                                oninput="scheduleOpenQuizAutosave()">
                     {% elif q.question_type == 'essay' %}
-                        <textarea name="q_{{ qid }}" rows="5" placeholder="Nhập bài làm tự luận..."
-                                  style="width:100%; padding:8px; border:1px solid var(--lms-border); border-radius:6px;"
+                        <textarea name="q_{{ qid }}" rows="5" data-lms-md="compact" placeholder="Nhập bài làm tự luận (hỗ trợ Markdown &amp; LaTeX)..."
                                   oninput="scheduleOpenQuizAutosave()">{{ saved or '' }}</textarea>
                     {% endif %}
                 </div>
@@ -640,9 +639,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function beginPrep(p, prepS, spkS) {
         document.getElementById('spk-prompt-title').textContent = (p.code ? '[' + p.code + '] ' : '') + (p.title || '');
-        document.getElementById('spk-prompt-body').textContent = p.body || '';
+        var bodyEl = document.getElementById('spk-prompt-body');
+        if (p.body_html) bodyEl.innerHTML = '<div class="lms-md-body">' + p.body_html + '</div>';
+        else bodyEl.textContent = p.body || '';
         var ul = document.getElementById('spk-prompt-cues'); ul.innerHTML = '';
-        (p.cue_points || []).forEach(function (c) { var li = document.createElement('li'); li.textContent = c; ul.appendChild(li); });
+        (p.cue_points || []).forEach(function (c, i) {
+            var li = document.createElement('li');
+            if (p.cue_points_html && p.cue_points_html[i]) li.innerHTML = p.cue_points_html[i];
+            else li.textContent = c;
+            ul.appendChild(li);
+        });
+        if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(bodyEl);
         if (outlineInp) outlineInp.readOnly = false;
         showStep('spk-step-active');
         var early = document.getElementById('spk-btn-start-rec-now');
@@ -738,7 +745,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!p || !st) return;
         var pid = p.id, used = parseInt(playCounts[pid] || 0, 10), maxP = parseInt(p.max_plays || 0, 10);
         var html = '<div class="lms-card"><h4 style="margin-top:0;">' + esc(p.title) + '</h4>';
-        if (p.instructions) html += '<div class="lms-muted" style="margin-bottom:8px;">' + esc(p.instructions) + '</div>';
+        if (p.instructions_html || p.instructions) html += '<div class="lms-md-body" style="margin-bottom:8px;">' + (p.instructions_html || esc(p.instructions)) + '</div>';
         if (p.has_audio && p.audio_url) {
             html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;"><button type="button" class="lms-btn lms-btn-primary" id="olst-play-' + esc(pid) + '"' + (maxP > 0 && used >= maxP ? ' disabled' : '') + '><i class="fa fa-play"></i> Phát file nghe</button>' +
                 '<input type="range" id="olst-seek-' + esc(pid) + '" min="0" max="100" value="0" step="0.1" style="flex:1;"' + (p.allow_seek ? '' : ' disabled') + '>' +
@@ -747,10 +754,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         (p.questions || []).forEach(function (q) {
             var v = responses[q.id] || '';
-            html += '<div class="lms-lst-q-card"><div><strong>Câu ' + esc(q.number) + '.</strong> ' + esc(q.prompt) + '</div>';
+            html += '<div class="lms-lst-q-card"><div><strong>Câu ' + esc(q.number) + '.</strong><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
             if (q.type === 'mcq' || q.type === 'tf' || q.type === 'tfng') {
                 (q.choices || []).forEach(function (ch) {
-                    html += '<label class="lms-lst-choice"><input type="radio" class="js-olst-in" name="ol_' + esc(q.id) + '" data-qid="' + esc(q.id) + '" value="' + esc(ch.key) + '"' + (String(v).toLowerCase() === String(ch.key).toLowerCase() ? ' checked' : '') + '> <span><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + (q.type === 'mcq' ? esc(ch.text) : '') + '</span></label>';
+                    var choiceBody = (q.type === 'mcq') ? (ch.text_html || esc(ch.text)) : '';
+                    html += '<label class="lms-lst-choice"><input type="radio" class="js-olst-in" name="ol_' + esc(q.id) + '" data-qid="' + esc(q.id) + '" value="' + esc(ch.key) + '"' + (String(v).toLowerCase() === String(ch.key).toLowerCase() ? ' checked' : '') + '> <span class="lms-md-inline"><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + choiceBody + '</span></label>';
                 });
             } else {
                 html += '<input type="text" class="js-olst-in" data-qid="' + esc(q.id) + '" value="' + esc(v) + '" placeholder="Nhập đáp án..." style="width:100%; max-width:420px; padding:7px; border:1px solid var(--lms-border); border-radius:6px; margin-top:6px;">';
@@ -758,6 +766,7 @@ document.addEventListener('DOMContentLoaded', function () {
             html += '</div>';
         });
         html += '</div>'; st.innerHTML = html;
+        if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(st);
         st.querySelectorAll('.js-olst-in').forEach(function (el) { el.addEventListener(el.type === 'radio' ? 'change' : 'input', function () { responses[el.getAttribute('data-qid')] = el.value; updCnt(); }); });
         if (p.has_audio && p.audio_url) {
             if (!audioEls[pid]) { var a = document.createElement('audio'); a.src = p.audio_url; a.preload = 'metadata'; audioEls[pid] = a; }

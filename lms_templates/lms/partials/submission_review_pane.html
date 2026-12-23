@@ -65,7 +65,7 @@
                     <i class="fa fa-ticket"></i> Phiếu đề học sinh đã bốc thăm:
                 </div>
                 <h4 style="margin:0 0 6px 0;">{{ pv['speaking_prompt']['title'] }}</h4>
-                <div style="white-space:pre-line; font-size:0.96em; margin-bottom:8px;">{{ pv['speaking_prompt']['body'] }}</div>
+                <div style="font-size:0.96em; margin-bottom:8px;">{{ pv['speaking_prompt']['body']|lms_md }}</div>
                 {% if pv['speaking_prompt'].get('cue_points') %}
                     <ul style="margin:0 0 0 18px; padding:0; font-size:0.9em;">
                         {% for cp in pv['speaking_prompt']['cue_points'] %}<li>{{ cp }}</li>{% endfor %}

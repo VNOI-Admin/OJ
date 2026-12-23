@@ -54,6 +54,26 @@ def lms_pending_peer_count(user):
     return PeerReviewAssignment.objects.filter(reviewer=profile, status='assigned').count()
 
 
+@library.filter
+def lms_md(text):
+    """Render block Markdown + LaTeX safely for LMS viewers."""
+    from lms.services.markdown_render import render_lms_markdown
+    rendered = render_lms_markdown(text, inline=False)
+    if not rendered:
+        return mark_safe('')
+    return mark_safe(f'<div class="lms-md-body">{rendered}</div>')
+
+
+@library.filter
+def lms_md_inline(text):
+    """Render inline Markdown + LaTeX safely (for MCQ choices, True/False statements, headings)."""
+    from lms.services.markdown_render import render_lms_markdown
+    rendered = render_lms_markdown(text, inline=True)
+    if not rendered:
+        return mark_safe('')
+    return mark_safe(f'<span class="lms-md-inline">{rendered}</span>')
+
+
 @library.global_function
 def lms_ide_runner_status(request):
     """Return authoritative Try-Run (F9) availability + live config for templates (CSOJ & LMS)."""

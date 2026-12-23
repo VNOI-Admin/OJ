@@ -46,7 +46,7 @@
     </div>
 
     {% if classroom.description %}
-        <p>{{ classroom.description }}</p>
+        <div style="margin-bottom:10px;">{{ classroom.description|lms_md }}</div>
     {% endif %}
 
     {% if not staff_view %}
@@ -129,7 +129,7 @@
                     <strong>{% if ann.is_pinned %}<i class="fa fa-thumb-tack"></i> {% endif %}{{ ann.title }}</strong>
                     <span class="lms-muted">{{ ann.author.user.username }} · {{ ann.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
                 </div>
-                <div style="margin-top:6px; white-space:pre-line;">{{ ann.content }}</div>
+                <div style="margin-top:6px;">{{ ann.content|lms_md }}</div>
             </div>
         {% endfor %}
     {% else %}

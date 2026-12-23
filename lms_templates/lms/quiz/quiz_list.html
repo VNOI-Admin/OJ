@@ -60,7 +60,7 @@
         <form action="{{ url('lms:quiz_create') }}" method="post" class="lms-form">
             {% csrf_token %}
             <p><label>Tên đề kiểm tra:</label><input type="text" name="title" required placeholder="VD: Kiểm tra 15 phút Tin 10 - Chương 3"></p>
-            <p><label>Mô tả:</label><textarea name="description" rows="2"></textarea></p>
+            <p><label>Mô tả:</label><textarea name="description" rows="2" data-lms-md="compact"></textarea></p>
             <div class="lms-form-grid-2">
                 <p>
                     <label>Môn học:</label>

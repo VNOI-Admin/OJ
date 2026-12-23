@@ -231,16 +231,16 @@
                             {key:'A',text:''},{key:'B',text:''},{key:'C',text:''},{key:'D',text:''}
                         ];
                         q.choices = chs;
-                        extraQHtml = '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:6px; margin-top:6px;">' +
+                        extraQHtml = '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:8px; margin-top:6px;">' +
                             chs.map(function (ch, cIdx) {
-                                return '<div style="display:flex; gap:4px; align-items:center;"><strong>' + esc(ch.key) + '.</strong>' +
-                                    '<input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" data-c="' + cIdx + '" class="js-q-choice" value="' + esc(ch.text) + '" placeholder="Phương án ' + esc(ch.key) + '" style="padding:4px 6px;"></div>';
+                                return '<div><label style="font-size:0.8em; font-weight:700;">Phương án ' + esc(ch.key) + ':</label>' +
+                                    '<textarea rows="2" data-lms-md="compact" data-p="' + pIdx + '" data-q="' + qIdx + '" data-c="' + cIdx + '" class="js-q-choice" placeholder="Phương án ' + esc(ch.key) + '">' + esc(ch.text) + '</textarea></div>';
                             }).join('') + '</div>' +
                             '<div style="display:grid; grid-template-columns:130px 1fr; gap:8px; margin-top:6px;">' +
                             '<div><label style="font-size:0.8em;">Đáp án đúng:</label><select data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-ans">' +
                             chs.map(function (ch) { return '<option value="' + esc(ch.key) + '"' + ((q.answer || 'A').toUpperCase() === ch.key ? ' selected' : '') + '>' + esc(ch.key) + '</option>'; }).join('') +
                             '</select></div>' +
-                            '<div><label style="font-size:0.8em;">Giải thích (tùy chọn):</label><input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-exp" value="' + esc(q.explanation || '') + '"></div></div>';
+                            '<div><label style="font-size:0.8em;">Giải thích (tùy chọn):</label><textarea rows="2" data-lms-md="compact" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-exp">' + esc(q.explanation || '') + '</textarea></div></div>';
                     } else if (q.type === 'tf' || q.type === 'tfng') {
                         var vals = q.type === 'tf' ? ['True', 'False'] : ['True', 'False', 'Not Given'];
                         extraQHtml = '<div style="display:grid; grid-template-columns:160px 1fr; gap:8px; margin-top:6px;">' +
@@ -264,7 +264,7 @@
                         '<input type="number" step="0.25" min="0.25" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-pts" value="' + esc(q.points || 1) + '" style="width:68px; padding:3px 6px;" title="Điểm">' +
                         '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger js-q-del" data-p="' + pIdx + '" data-q="' + qIdx + '"><i class="fa fa-trash"></i></button>' +
                         '</div></div>' +
-                        '<input type="text" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-prompt" value="' + esc(q.prompt || '') + '" placeholder="Nội dung câu hỏi (dùng ___ cho chỗ trống)..." style="padding:5px 8px;">' +
+                        '<textarea rows="2" data-lms-md="compact" data-p="' + pIdx + '" data-q="' + qIdx + '" class="js-q-prompt" placeholder="Nội dung câu hỏi (dùng ___ cho chỗ trống, hỗ trợ Markdown/LaTeX)...">' + esc(q.prompt || '') + '</textarea>' +
                         extraQHtml + '</div>';
                 });
 
@@ -279,12 +279,12 @@
                     '<div style="display:flex; align-items:flex-end; padding-bottom:6px;"><label style="margin:0; font-size:0.84em;"><input type="checkbox" class="js-p-seek" data-p="' + pIdx + '"' + (part.allow_seek ? ' checked' : '') + '> Cho phép tua</label></div>' +
                     '</div>' +
                     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">' +
-                    '<div><label style="font-size:0.84em;">Hướng dẫn Part:</label><input type="text" class="js-p-inst" data-p="' + pIdx + '" value="' + esc(part.instructions || '') + '"></div>' +
+                    '<div><label style="font-size:0.84em;">Hướng dẫn Part / Đoạn văn đọc hiểu:</label><textarea rows="2" data-lms-md="compact" class="js-p-inst" data-p="' + pIdx + '" placeholder="Hướng dẫn làm bài hoặc đoạn văn đọc hiểu (hỗ trợ Markdown)...">' + esc(part.instructions || '') + '</textarea></div>' +
                     '<div class="js-p-audio-slot"><label style="font-size:0.84em;"><i class="fa fa-music"></i> File nghe riêng cho Part này (.mp3/.wav/.m4a):</label>' +
                     (part.audio_filename ? '<div style="font-size:0.82em; color:#059669; font-weight:600; margin-bottom:4px;"><i class="fa fa-check-circle"></i> Đang dùng file: <code>' + esc(part.audio_filename) + '</code> (để trống nếu giữ nguyên)</div>' : '') +
                     '</div></div>' +
                     '<div style="margin-bottom:8px;"><label style="font-size:0.84em;">Lời thoại (Transcript — ẩn khi thi, chỉ hiện sau khi nộp):</label>' +
-                    '<textarea rows="2" class="js-p-trans" data-p="' + pIdx + '" placeholder="Dán lời thoại bài nghe của Part này...">' + esc(part.transcript || '') + '</textarea></div>' +
+                    '<textarea rows="3" data-lms-md="compact" class="js-p-trans" data-p="' + pIdx + '" placeholder="Dán lời thoại bài nghe của Part này...">' + esc(part.transcript || '') + '</textarea></div>' +
                     '<div>' + qHtml + '</div>' +
                     '<button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary js-q-add" data-p="' + pIdx + '"><i class="fa fa-plus"></i> Thêm câu hỏi vào Part #' + (pIdx + 1) + '</button>';
 
@@ -302,6 +302,7 @@
                 }
                 container.appendChild(card);
             });
+            if (window.LmsMarkdown) window.LmsMarkdown.mountAll(container);
             syncJson();
         }
 

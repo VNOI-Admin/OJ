@@ -238,6 +238,8 @@ urlpatterns = [
     path('ide/settings/', ide.ide_runner_settings, name='ide_runner_settings'),
     path('api/ide/run/', ide.api_ide_run, name='api_ide_run'),
     path('api/ide/result/<str:job_id>/', ide.api_ide_result, name='api_ide_result'),
+    path('api/markdown/preview/', ide.api_markdown_preview, name='api_markdown_preview'),
+    path('api/markdown/upload-image/', ide.api_markdown_upload_image, name='api_markdown_upload_image'),
 
     # Super Admin AI Prompt Manager
     path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),

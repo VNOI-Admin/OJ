@@ -285,8 +285,8 @@
                         '<input type="text" class="js-spk-f-title" data-idx="' + idx + '" value="' + esc(p.title || '') + '" placeholder="VD: Topic 1: Green Living"></div>' +
                     '</div>' +
                     '<div style="margin-bottom:8px;">' +
-                        '<label style="font-size:0.82em; font-weight:600;">Nội dung / Yêu cầu đề bài:</label>' +
-                        '<textarea rows="3" class="js-spk-f-body" data-idx="' + idx + '" placeholder="Nhập yêu cầu đề nói...">' + esc(p.body || '') + '</textarea>' +
+                        '<label style="font-size:0.82em; font-weight:600;">Nội dung / Yêu cầu đề bài (hỗ trợ Markdown, ảnh minh họa):</label>' +
+                        '<textarea rows="4" data-lms-md="1" class="js-spk-f-body" data-idx="' + idx + '" placeholder="Nhập yêu cầu đề nói...">' + esc(p.body || '') + '</textarea>' +
                     '</div>' +
                     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
                         '<div><label style="font-size:0.82em; font-weight:600;">Các ý gợi ý (Cue points — mỗi dòng 1 ý):</label>' +
@@ -296,6 +296,7 @@
                     '</div>';
                 cardsBox.appendChild(card);
             });
+            if (window.LmsMarkdown) window.LmsMarkdown.mountAll(cardsBox);
             syncRawFromCards();
         }
 
