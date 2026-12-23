@@ -21,7 +21,9 @@ from lms.services.anti_cheat import (
     resolve_open_share_policy,
     sanitize_event_type,
 )
+from lms.models.quiz import COMPOSITE_QUESTION_TYPES
 from lms.services.scoring import (
+    grade_composite_question,
     grade_mcq_question,
     grade_short_answer_question,
     grade_true_false_question,
@@ -292,6 +294,22 @@ def grade_open_quiz_submission(sub, answers_dict, *, is_auto_expire=False):
                 'student_answer': str(ans or '')[:120],
                 'is_correct': False,
                 'score': '0.00',
+                'max_score': str(pts),
+            })
+        elif qtype in COMPOSITE_QUESTION_TYPES:
+            det = grade_composite_question(q, ans, tf_scoring_mode=tf_mode)
+            earned = Decimal(str(det.get('earned', '0.00')))
+            auto_score += earned
+            if det.get('needs_manual'):
+                has_essay = True
+            breakdown[qid] = det
+            tag_lbl = 'Đọc hiểu' if qtype == 'reading_passage' else 'Câu hỏi chùm'
+            items_summary.append({
+                'id': qid,
+                'label': f'Câu {q["display_index"]} ({tag_lbl})',
+                'student_answer': f'Đúng {det.get("correct_count", 0)}/{det.get("total_sub_questions", 0)} ý',
+                'is_correct': bool(det.get('is_correct')),
+                'score': str(earned),
                 'max_score': str(pts),
             })
 

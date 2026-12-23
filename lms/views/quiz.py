@@ -31,6 +31,7 @@ from lms.models import (
     Subject,
     Topic,
 )
+from lms.models.quiz import COMPOSITE_QUESTION_TYPES
 from lms.permissions import (
     can_access_course_item,
     get_profile,
@@ -53,9 +54,11 @@ from lms.services.ai_question_import import (
     parse_excel_questions,
 )
 from lms.services.scoring import (
+    extract_quiz_answers_from_post,
     generate_quiz_from_matrix,
     grade_essay_in_submission,
     grade_quiz_attempt,
+    normalize_composite_payload,
     regrade_course_item_quiz,
 )
 from lms.services.storage import (
@@ -167,6 +170,34 @@ def question_create_or_edit(request, question_id=None):
                     'grading_guide': (request.POST.get('grading_guide') or '').strip(),
                     'allow_attachment': request.POST.get('allow_attachment') == 'on',
                 }
+            elif qtype in COMPOSITE_QUESTION_TYPES:
+                raw_comp = (request.POST.get('composite_payload_json') or '').strip()
+                try:
+                    comp_obj = json.loads(raw_comp) if raw_comp else {}
+                except ValueError:
+                    comp_obj = {}
+                if not isinstance(comp_obj, dict):
+                    comp_obj = {}
+                comp_obj['passage_title'] = (request.POST.get('passage_title') or comp_obj.get('passage_title') or '').strip()
+                comp_obj['shuffle_sub_questions'] = request.POST.get('shuffle_sub_questions') == 'on'
+                comp_obj['shuffle_sub_choices'] = request.POST.get('shuffle_sub_choices') == 'on'
+                payload = normalize_composite_payload(comp_obj)
+                if not payload.get('sub_questions'):
+                    messages.error(request, 'Dạng Đọc hiểu / Câu hỏi chùm cần ít nhất 1 câu hỏi con có nội dung.')
+                    return render(request, 'lms/quiz/question_form.html', {
+                        'title': f'Sửa câu hỏi #{question.id}' if question else 'Thêm câu hỏi mới',
+                        'nav_tab': ['lms'],
+                        'question': question,
+                        'composite_payload_json': json.dumps(payload, ensure_ascii=False),
+                        'subjects': Subject.objects.filter(is_active=True),
+                        'grouped_topics': grouped_topics_for_user(request.user),
+                        'topics': visible_topics_queryset(request.user),
+                        'departments': Department.objects.filter(is_active=True),
+                        'grade_choices': GRADE_LEVEL_CHOICES,
+                        'level_choices': COGNITIVE_LEVEL_CHOICES,
+                        'type_choices': QUESTION_TYPE_CHOICES,
+                        'share_choices': SHARE_SCOPE_CHOICES,
+                    })
 
             subj_id = request.POST.get('subject')
             topic_id = request.POST.get('topic')
@@ -203,10 +234,17 @@ def question_create_or_edit(request, question_id=None):
             messages.success(request, f'Đã lưu câu hỏi #{question.id}.')
             return redirect('lms:question_bank_list')
 
+    composite_init = (
+        normalize_composite_payload(question.payload)
+        if (question and question.question_type in COMPOSITE_QUESTION_TYPES)
+        else {'passage_title': '', 'shuffle_sub_questions': False, 'shuffle_sub_choices': True, 'sub_questions': []}
+    )
+
     return render(request, 'lms/quiz/question_form.html', {
         'title': f'Sửa câu hỏi #{question.id}' if question else 'Thêm câu hỏi mới',
         'nav_tab': ['lms'],
         'question': question,
+        'composite_payload_json': json.dumps(composite_init, ensure_ascii=False),
         'subjects': Subject.objects.filter(is_active=True),
         'grouped_topics': grouped_topics_for_user(request.user),
         'topics': visible_topics_queryset(request.user),
@@ -295,7 +333,14 @@ def question_ai_import(request):
     # Always generate up-to-date copy-ready prompt for the selected subject/grade/topics
     matrix_rows = []
     if prompt_mode == 'generate':
-        for qtype, cnt_key in [('mcq', 'cnt_mcq'), ('true_false', 'cnt_tf'), ('short_answer', 'cnt_sa'), ('essay', 'cnt_essay')]:
+        for qtype, cnt_key, default_pts in [
+            ('mcq', 'cnt_mcq', '0.25'),
+            ('true_false', 'cnt_tf', '1.0'),
+            ('short_answer', 'cnt_sa', '0.5'),
+            ('essay', 'cnt_essay', '2.0'),
+            ('reading_passage', 'cnt_reading', '1.25'),
+            ('cluster', 'cnt_cluster', '1.0'),
+        ]:
             cnt = int(request.POST.get(cnt_key) or 0)
             if cnt > 0:
                 matrix_rows.append({
@@ -303,7 +348,7 @@ def question_ai_import(request):
                     'cognitive_level': request.POST.get('gen_level', 'NB/TH/VD'),
                     'question_type': qtype,
                     'count': cnt,
-                    'points': '0.25' if qtype == 'mcq' else '1.0',
+                    'points': default_pts,
                 })
     generated_prompt = build_ai_question_prompt(
         mode=prompt_mode,
@@ -603,28 +648,7 @@ def quiz_submit_view(request, attempt_id):
 
     is_expired = attempt.is_expired_server_side(grace_seconds=20)
     snapshot = attempt.attempt_snapshot or {}
-    answers = dict(attempt.answers or {})
-
-    # Extract form answers cleanly per question type from snapshot
-    for q in snapshot.get('questions', []):
-        qid = str(q['question_id'])
-        qtype = q['question_type']
-        if qtype == 'mcq':
-            val = request.POST.get(f'q_{qid}')
-            if val is not None:
-                answers[qid] = val
-        elif qtype == 'true_false':
-            tf_map = {}
-            for st in q.get('statements', []):
-                sk = st['key']
-                val = request.POST.get(f'q_{qid}_{sk}')
-                if val is not None:
-                    tf_map[sk] = (val == 'true')
-            answers[qid] = tf_map
-        elif qtype in ('short_answer', 'essay'):
-            val = request.POST.get(f'q_{qid}')
-            if val is not None:
-                answers[qid] = val
+    answers = extract_quiz_answers_from_post(request.POST, snapshot, base_answers=attempt.answers)
 
     qsub = grade_quiz_attempt(attempt, answers, is_auto_expire=is_expired)
 

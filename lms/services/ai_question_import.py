@@ -26,7 +26,7 @@ def build_ai_question_prompt(
 ):
     """Generate a copy-ready prompt for ChatGPT/Gemini/Claude outputting strict `csoj_qbank_v1` JSON."""
     topics = list(topics or [])
-    allowed_types = allowed_types or ['mcq', 'true_false', 'short_answer', 'essay']
+    allowed_types = allowed_types or ['mcq', 'true_false', 'short_answer', 'essay', 'reading_passage', 'cluster']
     subject_label = f'{subject.name} ({subject.code})' if subject else 'Chung'
     grade_label = f'Khối {grade_level}' if grade_level else 'Chung / Đội tuyển'
 
@@ -85,8 +85,11 @@ def _validate_single_question(raw_q, index, *, topic_by_code, default_topic, def
         return None, [f'Câu #{index}: Không phải là đối tượng JSON hợp lệ.']
 
     qtype = str(raw_q.get('question_type', '')).strip().lower()
-    if qtype not in ('mcq', 'true_false', 'short_answer', 'essay'):
-        errors.append(f'Câu #{index}: question_type "{qtype}" không hợp lệ (chỉ nhận mcq, true_false, short_answer, essay).')
+    if qtype not in ('mcq', 'true_false', 'short_answer', 'essay', 'reading_passage', 'cluster'):
+        errors.append(
+            f'Câu #{index}: question_type "{qtype}" không hợp lệ '
+            '(chỉ nhận mcq, true_false, short_answer, essay, reading_passage, cluster).'
+        )
 
     stem = str(raw_q.get('stem', '')).strip()
     if not stem:
@@ -169,6 +172,96 @@ def _validate_single_question(raw_q, index, *, topic_by_code, default_topic, def
             'grading_guide': str(raw_q.get('grading_guide', '')).strip(),
             'allow_attachment': bool(raw_q.get('allow_attachment', True)),
         }
+
+    elif qtype in ('reading_passage', 'cluster'):
+        raw_subs = raw_q.get('sub_questions') or []
+        if not isinstance(raw_subs, list) or not raw_subs:
+            errors.append(f'Câu #{index} ({qtype}): Cần ít nhất 1 câu hỏi con trong "sub_questions".')
+        else:
+            norm_subs = []
+            sum_pts = Decimal('0.00')
+            for s_idx, sq in enumerate(raw_subs, start=1):
+                if not isinstance(sq, dict):
+                    errors.append(f'Câu #{index}, câu con #{s_idx}: Không phải đối tượng JSON hợp lệ.')
+                    continue
+                sq_t = str(sq.get('question_type') or 'mcq').strip().lower()
+                if sq_t not in ('mcq', 'true_false', 'short_answer', 'essay'):
+                    errors.append(f'Câu #{index}, câu con #{s_idx}: question_type "{sq_t}" không hợp lệ.')
+                    continue
+                sq_stem = str(sq.get('stem') or '').strip()
+                if not sq_stem:
+                    errors.append(f'Câu #{index}, câu con #{s_idx}: Thiếu nội dung câu hỏi con (stem).')
+                    continue
+                try:
+                    sq_pts = Decimal(str(sq.get('points', '0.25' if qtype == 'reading_passage' else '0.50'))).quantize(Decimal('0.01'))
+                    if sq_pts <= 0:
+                        sq_pts = Decimal('0.25')
+                except (InvalidOperation, ValueError):
+                    sq_pts = Decimal('0.25')
+                sum_pts += sq_pts
+                sq_entry = {
+                    'id': re.sub(r'[^A-Za-z0-9_-]', '', str(sq.get('id') or f'sq{s_idx}')) or f'sq{s_idx}',
+                    'question_type': sq_t,
+                    'stem': sq_stem,
+                    'points': str(sq_pts),
+                    'explanation': str(sq.get('explanation') or '').strip(),
+                }
+                if sq_t == 'mcq':
+                    chs = sq.get('choices') or []
+                    if not isinstance(chs, list) or len(chs) < 2:
+                        errors.append(f'Câu #{index}, câu con #{s_idx} (MCQ): Cần ít nhất 2 lựa chọn.')
+                        continue
+                    norm_chs = []
+                    seen_k = set()
+                    for ci, ch in enumerate(chs):
+                        k = str(ch.get('key', chr(65 + ci))).strip().upper() if isinstance(ch, dict) else chr(65 + ci)
+                        t = str(ch.get('text', '')).strip() if isinstance(ch, dict) else str(ch).strip()
+                        norm_chs.append({'key': k, 'text': t})
+                        seen_k.add(k)
+                    corr = str(sq.get('correct') or '').strip().upper()
+                    if corr not in seen_k:
+                        errors.append(f'Câu #{index}, câu con #{s_idx} (MCQ): Đáp án đúng "{corr}" không khớp {sorted(seen_k)}.')
+                        continue
+                    sq_entry['choices'] = norm_chs
+                    sq_entry['correct'] = corr
+                elif sq_t == 'true_false':
+                    stmts = sq.get('statements') or []
+                    if not isinstance(stmts, list) or len(stmts) != 4:
+                        errors.append(f'Câu #{index}, câu con #{s_idx} (Đ/S): Phải có đúng 4 ý a, b, c, d.')
+                        continue
+                    sq_entry['statements'] = [
+                        {
+                            'key': str(st.get('key', chr(97 + si))).strip().lower(),
+                            'text': str(st.get('text', '')).strip(),
+                            'is_true': bool(st.get('is_true', False)),
+                        }
+                        for si, st in enumerate(stmts) if isinstance(st, dict)
+                    ]
+                elif sq_t == 'short_answer':
+                    acc = sq.get('accepted_answers')
+                    if isinstance(acc, str):
+                        acc = [a.strip() for a in acc.split('|') if a.strip()]
+                    acc_clean = [str(a).strip() for a in (acc or []) if str(a).strip()]
+                    if not acc_clean:
+                        errors.append(f'Câu #{index}, câu con #{s_idx} (Trả lời ngắn): Thiếu accepted_answers.')
+                        continue
+                    sq_entry['accepted_answers'] = acc_clean
+                    sq_entry['numeric_tolerance'] = sq.get('numeric_tolerance') if sq.get('numeric_tolerance') not in ('', None) else None
+                    sq_entry['case_sensitive'] = bool(sq.get('case_sensitive', False))
+                elif sq_t == 'essay':
+                    sq_entry['model_answer'] = str(sq.get('model_answer') or '').strip()
+                    sq_entry['grading_guide'] = str(sq.get('grading_guide') or '').strip()
+                    sq_entry['allow_attachment'] = bool(sq.get('allow_attachment', False))
+                norm_subs.append(sq_entry)
+
+            if 'points' not in raw_q and sum_pts > 0:
+                points = sum_pts
+            payload = {
+                'passage_title': str(raw_q.get('passage_title') or '').strip(),
+                'shuffle_sub_questions': bool(raw_q.get('shuffle_sub_questions', False)),
+                'shuffle_sub_choices': bool(raw_q.get('shuffle_sub_choices', True)),
+                'sub_questions': norm_subs,
+            }
 
     if errors:
         return None, errors

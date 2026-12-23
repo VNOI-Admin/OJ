@@ -74,10 +74,66 @@
                 {% set qid = q.question_id|string %}
                 {% set saved = saved_answers.get(qid) %}
                 <div class="lms-card" style="background:var(--lms-surface);">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                        <strong>Câu {{ q.display_index }} <span class="lms-badge">{{ q.points }}đ</span></strong>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+                        <strong>
+                            {% if q.question_type == 'reading_passage' %}
+                                <i class="fa fa-book" style="color:var(--lms-primary);"></i> Bài đọc hiểu · Câu {{ q.display_index }}
+                            {% elif q.question_type == 'cluster' %}
+                                <i class="fa fa-th-list" style="color:var(--lms-primary);"></i> Câu hỏi chùm · Câu {{ q.display_index }}
+                            {% else %}
+                                Câu {{ q.display_index }}
+                            {% endif %}
+                            <span class="lms-badge">{{ q.points }}đ</span>
+                        </strong>
                         <span class="lms-muted">{{ q.cognitive_level }}{% if q.topic_name %} · {{ q.topic_name }}{% endif %}</span>
                     </div>
+
+                    {% if q.question_type in ['reading_passage', 'cluster'] %}
+                        <div style="padding:12px 14px; margin-bottom:14px; border-left:4px solid var(--lms-primary); background:var(--lms-bg); border-radius:6px; border-top:1px solid var(--lms-border); border-right:1px solid var(--lms-border); border-bottom:1px solid var(--lms-border);">
+                            {% if q.passage_title %}
+                                <div style="font-weight:700; margin-bottom:6px; color:var(--lms-primary);">{{ q.passage_title }}</div>
+                            {% endif %}
+                            <div>{{ q.stem|lms_md }}</div>
+                        </div>
+
+                        {% for sq in q.sub_questions %}
+                            {% set sq_saved = saved.get(sq.id) if (saved is mapping) else none %}
+                            <div style="padding:10px 12px; margin-bottom:10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg);">
+                                <div style="margin-bottom:6px;"><strong>Câu {{ q.display_index }}.{{ sq.display_sub_index }} <span class="lms-badge">{{ sq.points }}đ</span></strong></div>
+                                <div style="margin-bottom:8px;">{{ sq.stem|lms_md }}</div>
+
+                                {% if sq.question_type == 'mcq' %}
+                                    {% for ch in sq.choices %}
+                                        <label style="display:flex; align-items:flex-start; gap:8px; padding:7px 10px; margin-bottom:5px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); cursor:pointer;">
+                                            <input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ ch.key }}" {% if sq_saved == ch.key %}checked{% endif %} onchange="scheduleOpenQuizAutosave()" style="margin-top:4px;">
+                                            <span><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }}</span>
+                                        </label>
+                                    {% endfor %}
+                                {% elif sq.question_type == 'true_false' %}
+                                    <table class="lms-table">
+                                        <thead><tr><th>Phát biểu</th><th style="width:80px;">Đúng</th><th style="width:80px;">Sai</th></tr></thead>
+                                        <tbody>
+                                            {% for st in sq.statements %}
+                                                {% set st_saved = sq_saved.get(st.key) if (sq_saved is mapping) else none %}
+                                                <tr>
+                                                    <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
+                                                    <td><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
+                                                    <td><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="scheduleOpenQuizAutosave()"></td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                {% elif sq.question_type == 'short_answer' %}
+                                    <input type="text" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ sq_saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
+                                           style="width:100%; max-width:420px; padding:8px 10px; border:1px solid var(--lms-border); border-radius:6px;"
+                                           oninput="scheduleOpenQuizAutosave()">
+                                {% elif sq.question_type == 'essay' %}
+                                    <textarea name="q_{{ qid }}_sub_{{ sq.id }}" rows="4" data-lms-md="compact" placeholder="Nhập câu trả lời tự luận..."
+                                              oninput="scheduleOpenQuizAutosave()">{{ sq_saved or '' }}</textarea>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% else %}
                     <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
 
                     {% if q.question_type == 'mcq' %}
@@ -108,6 +164,7 @@
                     {% elif q.question_type == 'essay' %}
                         <textarea name="q_{{ qid }}" rows="5" data-lms-md="compact" placeholder="Nhập bài làm tự luận (hỗ trợ Markdown &amp; LaTeX)..."
                                   oninput="scheduleOpenQuizAutosave()">{{ saved or '' }}</textarea>
+                    {% endif %}
                     {% endif %}
                 </div>
             {% endfor %}
@@ -453,6 +510,21 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!form) return out;
         new FormData(form).forEach(function (val, key) {
             if (!key.startsWith('q_')) return;
+            var mSubTf = key.match(/^q_([^_]+)_sub_(.+)_([a-d])$/);
+            if (mSubTf) {
+                var qk = mSubTf[1], sqk = mSubTf[2], stk = mSubTf[3];
+                if (!out[qk] || typeof out[qk] !== 'object') out[qk] = {};
+                if (!out[qk][sqk] || typeof out[qk][sqk] !== 'object') out[qk][sqk] = {};
+                out[qk][sqk][stk] = (val === 'true');
+                return;
+            }
+            var mSub = key.match(/^q_([^_]+)_sub_(.+)$/);
+            if (mSub) {
+                var qk2 = mSub[1], sqk2 = mSub[2];
+                if (!out[qk2] || typeof out[qk2] !== 'object') out[qk2] = {};
+                out[qk2][sqk2] = val;
+                return;
+            }
             var parts = key.split('_');
             if (parts.length === 2) out[parts[1]] = val;
             else if (parts.length === 3) {

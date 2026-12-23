@@ -87,7 +87,7 @@
         </div>
 
         <p>
-            <label>Nội dung câu hỏi (hỗ trợ đầy đủ Markdown, LaTeX <code>$...$</code>, bảng, mã nguồn &amp; tải ảnh):</label>
+            <label id="stem-label">Nội dung câu hỏi (hỗ trợ đầy đủ Markdown, LaTeX <code>$...$</code>, bảng, mã nguồn &amp; tải ảnh):</label>
             <textarea name="stem" rows="6" data-lms-md="1" required>{{ question.stem if question else '' }}</textarea>
         </p>
 
@@ -159,6 +159,60 @@
             <p><label><input type="checkbox" name="allow_attachment" {% if not question or not question.payload or question.payload.allow_attachment %}checked{% endif %}> Cho phép học sinh đính kèm ảnh chụp / tệp bài làm</label></p>
         </div>
 
+        <!-- Dạng 5 & 6: Đọc hiểu Tiếng Anh / Câu hỏi chùm -->
+        <div id="panel-composite" class="lms-card" style="background:var(--lms-surface); display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h4 id="composite-panel-title" style="margin:0;">
+                    <i class="fa fa-book" style="color:var(--lms-primary);"></i> Bộ câu hỏi con đi kèm bài đọc / dữ kiện
+                </h4>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <span class="lms-badge lms-badge-info">Tổng điểm các câu con: <strong id="composite-total-pts">0.00</strong>đ</span>
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="syncCompositePointsToDefault()" title="Điền tổng điểm các câu con vào ô Điểm mặc định phía trên">
+                        <i class="fa fa-calculator"></i> Đồng bộ điểm
+                    </button>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:12px; padding:10px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">
+                <p style="margin:0;">
+                    <label>Tiêu đề bài đọc / ngữ liệu (tùy chọn):</label>
+                    <input type="text" name="passage_title" id="composite-passage-title"
+                           value="{{ question.payload.passage_title if (question and question.payload and question.payload.passage_title) else '' }}"
+                           placeholder="VD: Read the following passage and mark the letter A, B, C or D...">
+                </p>
+                <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:4px;">
+                    <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-weight:500;">
+                        <input type="checkbox" name="shuffle_sub_questions" id="composite-shuffle-subq"
+                               {% if question and question.payload and question.payload.shuffle_sub_questions %}checked{% endif %}>
+                        <span>Cho phép <strong>hoán đổi ngẫu nhiên thứ tự câu hỏi con</strong> (bỏ tick để <strong>duy trì đúng trật tự</strong> — khuyến nghị cho bài điền từ (1), (2)... hoặc đọc hiểu theo mạch đoạn văn)</span>
+                    </label>
+                    <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-weight:500;">
+                        <input type="checkbox" name="shuffle_sub_choices" id="composite-shuffle-choices"
+                               {% if not question or not question.payload or question.payload.get('shuffle_sub_choices', true) %}checked{% endif %}>
+                        <span>Cho phép trộn phương án A–D trong từng câu con Trắc nghiệm</span>
+                    </label>
+                </div>
+            </div>
+
+            <input type="hidden" name="composite_payload_json" id="composite-payload-input" value="">
+            <div id="composite-subq-list"></div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="addCompositeSubQ('mcq')">
+                    <i class="fa fa-plus"></i> Thêm câu con Trắc nghiệm (A–D)
+                </button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="addCompositeSubQ('true_false')">
+                    <i class="fa fa-plus"></i> Thêm câu con Đúng/Sai (a–d)
+                </button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="addCompositeSubQ('short_answer')">
+                    <i class="fa fa-plus"></i> Thêm câu con Trả lời ngắn
+                </button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="addCompositeSubQ('essay')">
+                    <i class="fa fa-plus"></i> Thêm câu con Tự luận
+                </button>
+            </div>
+        </div>
+
         <p><label>Lời giải chi tiết:</label><textarea name="explanation" rows="3" data-lms-md="compact">{{ question.explanation if question else '' }}</textarea></p>
         <p>
             <div class="lms-label-row">
@@ -178,12 +232,275 @@
 
 {% block lms_js %}
 <script>
+var COMPOSITE_INIT = {{ composite_payload_json|safe if composite_payload_json else '{"passage_title":"","shuffle_sub_questions":false,"shuffle_sub_choices":true,"sub_questions":[]}' }};
+var compositeState = {
+    sub_questions: Array.isArray(COMPOSITE_INIT.sub_questions) ? COMPOSITE_INIT.sub_questions : []
+};
+var _sqSeq = compositeState.sub_questions.length + 1;
+
+function escAttr(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function defaultSubQ(qtype) {
+    var id = 'sq' + (_sqSeq++);
+    var base = { id: id, question_type: qtype || 'mcq', stem: '', points: '0.25', explanation: '' };
+    if (base.question_type === 'mcq') {
+        base.choices = [
+            { key: 'A', text: '' }, { key: 'B', text: '' },
+            { key: 'C', text: '' }, { key: 'D', text: '' }
+        ];
+        base.correct = 'A';
+    } else if (base.question_type === 'true_false') {
+        base.points = '1.00';
+        base.statements = [
+            { key: 'a', text: '', is_true: true }, { key: 'b', text: '', is_true: false },
+            { key: 'c', text: '', is_true: true }, { key: 'd', text: '', is_true: false }
+        ];
+    } else if (base.question_type === 'short_answer') {
+        base.accepted_answers = [];
+        base.numeric_tolerance = null;
+        base.case_sensitive = false;
+    } else {
+        base.points = '1.00';
+        base.model_answer = '';
+        base.grading_guide = '';
+    }
+    return base;
+}
+
+function readCompositeFromDom() {
+    var listEl = document.getElementById('composite-subq-list');
+    if (!listEl) return;
+    var cards = listEl.querySelectorAll('.js-subq-card');
+    var updated = [];
+    cards.forEach(function (card, idx) {
+        var sqId = card.getAttribute('data-sq-id') || ('sq' + (idx + 1));
+        var qtype = card.querySelector('.js-sq-type').value;
+        var stem = card.querySelector('.js-sq-stem').value;
+        var pts = card.querySelector('.js-sq-pts').value || '0.25';
+        var exp = card.querySelector('.js-sq-exp').value || '';
+        var item = { id: sqId, question_type: qtype, stem: stem, points: pts, explanation: exp };
+        if (qtype === 'mcq') {
+            item.choices = ['A', 'B', 'C', 'D'].map(function (k) {
+                var inp = card.querySelector('.js-sq-opt-' + k);
+                return { key: k, text: inp ? inp.value : '' };
+            });
+            var corrEl = card.querySelector('.js-sq-correct');
+            item.correct = corrEl ? corrEl.value : 'A';
+        } else if (qtype === 'true_false') {
+            item.statements = ['a', 'b', 'c', 'd'].map(function (k) {
+                var t = card.querySelector('.js-sq-tft-' + k);
+                var a = card.querySelector('.js-sq-tfa-' + k);
+                return { key: k, text: t ? t.value : '', is_true: a ? (a.value === 'true') : false };
+            });
+        } else if (qtype === 'short_answer') {
+            var accRaw = (card.querySelector('.js-sq-acc') || {}).value || '';
+            item.accepted_answers = accRaw.replace(/\n/g, '|').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+            var tolRaw = ((card.querySelector('.js-sq-tol') || {}).value || '').trim();
+            item.numeric_tolerance = tolRaw !== '' ? parseFloat(tolRaw) : null;
+            var csEl = card.querySelector('.js-sq-cs');
+            item.case_sensitive = !!(csEl && csEl.checked);
+        } else {
+            item.model_answer = (card.querySelector('.js-sq-model') || {}).value || '';
+            item.grading_guide = (card.querySelector('.js-sq-guide') || {}).value || '';
+        }
+        updated.push(item);
+    });
+    compositeState.sub_questions = updated;
+    updateCompositePointsBadge();
+    var hidden = document.getElementById('composite-payload-input');
+    if (hidden) {
+        hidden.value = JSON.stringify({
+            passage_title: (document.getElementById('composite-passage-title') || {}).value || '',
+            shuffle_sub_questions: !!(document.getElementById('composite-shuffle-subq') || {}).checked,
+            shuffle_sub_choices: !!(document.getElementById('composite-shuffle-choices') || {}).checked,
+            sub_questions: compositeState.sub_questions
+        });
+    }
+}
+
+function updateCompositePointsBadge() {
+    var sum = 0;
+    compositeState.sub_questions.forEach(function (sq) {
+        var v = parseFloat(sq.points);
+        if (!isNaN(v) && v > 0) sum += v;
+    });
+    var el = document.getElementById('composite-total-pts');
+    if (el) el.textContent = sum.toFixed(2);
+}
+
+function syncCompositePointsToDefault() {
+    readCompositeFromDom();
+    var sum = 0;
+    compositeState.sub_questions.forEach(function (sq) {
+        var v = parseFloat(sq.points);
+        if (!isNaN(v) && v > 0) sum += v;
+    });
+    var inp = document.querySelector('input[name="default_points"]');
+    if (inp && sum > 0) inp.value = sum.toFixed(2);
+}
+
+function renderCompositeSubQuestions() {
+    var listEl = document.getElementById('composite-subq-list');
+    if (!listEl) return;
+    if (!compositeState.sub_questions.length) {
+        listEl.innerHTML = '<div class="lms-muted" style="padding:10px; border:1px dashed var(--lms-border); border-radius:6px;">Chưa có câu hỏi con nào. Bấm các nút <strong>+ Thêm câu con</strong> bên dưới để tạo câu hỏi đi kèm bài đọc / dữ kiện.</div>';
+        updateCompositePointsBadge();
+        return;
+    }
+    var html = compositeState.sub_questions.map(function (sq, idx) {
+        var qt = sq.question_type || 'mcq';
+        var bodyHtml = '';
+        if (qt === 'mcq') {
+            var cmap = {};
+            (sq.choices || []).forEach(function (c) { cmap[c.key] = c.text; });
+            bodyHtml = '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:8px; margin-top:8px;">' +
+                ['A', 'B', 'C', 'D'].map(function (k) {
+                    return '<div><label style="font-size:0.84em;">Phương án ' + k + ':</label>' +
+                        '<input type="text" class="js-sq-opt-' + k + '" value="' + escAttr(cmap[k] || '') + '" placeholder="Nội dung phương án ' + k + ' (hỗ trợ $LaTeX$, **đậm**)..."></div>';
+                }).join('') +
+                '</div><div style="margin-top:8px; max-width:200px;"><label style="font-size:0.84em;">Đáp án đúng:</label>' +
+                '<select class="js-sq-correct">' +
+                ['A', 'B', 'C', 'D'].map(function (k) {
+                    return '<option value="' + k + '"' + ((sq.correct || 'A') === k ? ' selected' : '') + '>' + k + '</option>';
+                }).join('') + '</select></div>';
+        } else if (qt === 'true_false') {
+            var smap = {};
+            (sq.statements || []).forEach(function (s) { smap[s.key] = s; });
+            bodyHtml = '<div style="margin-top:8px;">' +
+                ['a', 'b', 'c', 'd'].map(function (k) {
+                    var st = smap[k] || { text: '', is_true: false };
+                    return '<div style="display:grid; grid-template-columns:1fr 110px; gap:6px; margin-bottom:6px;">' +
+                        '<input type="text" class="js-sq-tft-' + k + '" value="' + escAttr(st.text) + '" placeholder="Phát biểu ý ' + k + ')...">' +
+                        '<select class="js-sq-tfa-' + k + '"><option value="true"' + (st.is_true ? ' selected' : '') + '>Đúng</option><option value="false"' + (!st.is_true ? ' selected' : '') + '>Sai</option></select></div>';
+                }).join('') + '</div>';
+        } else if (qt === 'short_answer') {
+            var accStr = Array.isArray(sq.accepted_answers) ? sq.accepted_answers.join(' | ') : '';
+            bodyHtml = '<div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-top:8px;">' +
+                '<div><label style="font-size:0.84em;">Đáp án chấp nhận (phân cách bởi <code>|</code>):</label>' +
+                '<input type="text" class="js-sq-acc" value="' + escAttr(accStr) + '" placeholder="VD: renewable | green"></div>' +
+                '<div><label style="font-size:0.84em;">Sai số số học (tùy chọn):</label>' +
+                '<input type="text" class="js-sq-tol" value="' + escAttr(sq.numeric_tolerance != null ? sq.numeric_tolerance : '') + '" placeholder="0.01"></div>' +
+                '</div><label style="display:inline-flex; align-items:center; gap:6px; font-size:0.84em; margin-top:6px;">' +
+                '<input type="checkbox" class="js-sq-cs"' + (sq.case_sensitive ? ' checked' : '') + '> Phân biệt chữ HOA / thường</label>';
+        } else {
+            bodyHtml = '<div style="margin-top:8px;">' +
+                '<label style="font-size:0.84em;">Đáp án mẫu / gợi ý chấm:</label>' +
+                '<textarea class="js-sq-model" rows="2" placeholder="Đáp án mẫu cho câu con tự luận...">' + escAttr(sq.model_answer || '') + '</textarea>' +
+                '<input type="hidden" class="js-sq-guide" value="' + escAttr(sq.grading_guide || '') + '"></div>';
+        }
+
+        return '<div class="lms-card js-subq-card" data-sq-id="' + escAttr(sq.id) + '" style="background:var(--lms-bg); border:1px solid var(--lms-border); margin-bottom:10px; padding:12px;">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+                '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+                    '<strong style="color:var(--lms-primary);">Câu con #' + (idx + 1) + '</strong>' +
+                    '<select class="js-sq-type" onchange="changeCompositeSubQType(' + idx + ', this.value)" style="width:auto; padding:4px 8px;">' +
+                        '<option value="mcq"' + (qt === 'mcq' ? ' selected' : '') + '>Trắc nghiệm (A–D)</option>' +
+                        '<option value="true_false"' + (qt === 'true_false' ? ' selected' : '') + '>Đúng/Sai (4 ý)</option>' +
+                        '<option value="short_answer"' + (qt === 'short_answer' ? ' selected' : '') + '>Trả lời ngắn</option>' +
+                        '<option value="essay"' + (qt === 'essay' ? ' selected' : '') + '>Tự luận</option>' +
+                    '</select>' +
+                    '<label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.86em;">Điểm:' +
+                        '<input type="number" step="0.05" min="0.05" class="js-sq-pts" value="' + escAttr(sq.points || '0.25') + '" oninput="readCompositeFromDom()" style="width:76px; padding:4px 6px;">' +
+                    '</label>' +
+                '</div>' +
+                '<div style="display:flex; gap:4px;">' +
+                    '<button type="button" class="lms-btn lms-btn-sm" onclick="moveCompositeSubQ(' + idx + ', -1)"' + (idx === 0 ? ' disabled' : '') + ' title="Di chuyển lên">↑</button>' +
+                    '<button type="button" class="lms-btn lms-btn-sm" onclick="moveCompositeSubQ(' + idx + ', 1)"' + (idx === compositeState.sub_questions.length - 1 ? ' disabled' : '') + ' title="Di chuyển xuống">↓</button>' +
+                    '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger" onclick="removeCompositeSubQ(' + idx + ')" title="Xóa câu con"><i class="fa fa-trash"></i></button>' +
+                '</div>' +
+            '</div>' +
+            '<div>' +
+                '<label style="font-size:0.86em;">Nội dung câu con #' + (idx + 1) + ' (hỗ trợ Markdown &amp; LaTeX):</label>' +
+                '<textarea class="js-sq-stem" rows="2" data-lms-md="compact" placeholder="Nhập nội dung câu hỏi con...">' + escAttr(sq.stem || '') + '</textarea>' +
+            '</div>' +
+            bodyHtml +
+            '<div style="margin-top:8px;">' +
+                '<input type="text" class="js-sq-exp" value="' + escAttr(sq.explanation || '') + '" placeholder="Giải thích đáp án cho câu con #' + (idx + 1) + ' (tùy chọn)...">' +
+            '</div>' +
+        '</div>';
+    }).join('');
+    listEl.innerHTML = html;
+    if (window.LmsMarkdown && window.LmsMarkdown.mountAll) {
+        window.LmsMarkdown.mountAll(listEl);
+    }
+    updateCompositePointsBadge();
+}
+
+function addCompositeSubQ(qtype) {
+    readCompositeFromDom();
+    compositeState.sub_questions.push(defaultSubQ(qtype));
+    renderCompositeSubQuestions();
+}
+
+function moveCompositeSubQ(idx, delta) {
+    readCompositeFromDom();
+    var target = idx + delta;
+    if (target < 0 || target >= compositeState.sub_questions.length) return;
+    var tmp = compositeState.sub_questions[idx];
+    compositeState.sub_questions[idx] = compositeState.sub_questions[target];
+    compositeState.sub_questions[target] = tmp;
+    renderCompositeSubQuestions();
+}
+
+function removeCompositeSubQ(idx) {
+    readCompositeFromDom();
+    compositeState.sub_questions.splice(idx, 1);
+    renderCompositeSubQuestions();
+}
+
+function changeCompositeSubQType(idx, newType) {
+    readCompositeFromDom();
+    var cur = compositeState.sub_questions[idx] || {};
+    var fresh = defaultSubQ(newType);
+    fresh.id = cur.id || fresh.id;
+    fresh.stem = cur.stem || '';
+    fresh.explanation = cur.explanation || '';
+    compositeState.sub_questions[idx] = fresh;
+    renderCompositeSubQuestions();
+}
+
 function toggleQTypePanels() {
     var val = document.getElementById('qtype-select').value;
+    var isComp = (val === 'reading_passage' || val === 'cluster');
     ['mcq', 'true_false', 'short_answer', 'essay'].forEach(function (t) {
         document.getElementById('panel-' + t).style.display = (t === val) ? 'block' : 'none';
     });
+    var compPanel = document.getElementById('panel-composite');
+    if (compPanel) compPanel.style.display = isComp ? 'block' : 'none';
+
+    var stemLabel = document.getElementById('stem-label');
+    var compTitle = document.getElementById('composite-panel-title');
+    if (val === 'reading_passage') {
+        if (stemLabel) stemLabel.innerHTML = '<strong>Nội dung Bài đọc hiểu Tiếng Anh</strong> (dùng <code>**(1)**</code>, <code>**(2)**</code> nếu là bài điền từ; hỗ trợ Markdown, in đậm, bảng &amp; ảnh):';
+        if (compTitle) compTitle.innerHTML = '<i class="fa fa-book" style="color:var(--lms-primary);"></i> Danh sách câu hỏi đọc hiểu đi kèm bài đọc';
+    } else if (val === 'cluster') {
+        if (stemLabel) stemLabel.innerHTML = '<strong>Dữ kiện / Ngữ liệu chung của Câu hỏi chùm</strong> (đoạn văn, bảng số liệu, sơ đồ, đoạn mã nguồn, đề bài chung; hỗ trợ Markdown &amp; LaTeX):';
+        if (compTitle) compTitle.innerHTML = '<i class="fa fa-th-list" style="color:var(--lms-primary);"></i> Danh sách câu hỏi con dùng chung dữ kiện';
+    } else {
+        if (stemLabel) stemLabel.innerHTML = 'Nội dung câu hỏi (hỗ trợ đầy đủ Markdown, LaTeX <code>$...$</code>, bảng, mã nguồn &amp; tải ảnh):';
+    }
+
+    if (isComp && !compositeState.sub_questions.length) {
+        compositeState.sub_questions.push(defaultSubQ('mcq'));
+        renderCompositeSubQuestions();
+    }
 }
-document.addEventListener('DOMContentLoaded', toggleQTypePanels);
+
+document.addEventListener('DOMContentLoaded', function () {
+    renderCompositeSubQuestions();
+    toggleQTypePanels();
+    var form = document.querySelector('form.lms-form');
+    if (form) {
+        form.addEventListener('submit', function () {
+            var val = document.getElementById('qtype-select').value;
+            if (val === 'reading_passage' || val === 'cluster') {
+                readCompositeFromDom();
+            }
+        });
+    }
+});
 </script>
 {% endblock %}

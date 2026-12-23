@@ -14,12 +14,16 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from lms.models.quiz import COMPOSITE_QUESTION_TYPES
 from lms.services.data_exchange.exporters import _ensure_vietnamese_pdf_fonts
+from lms.services.scoring import normalize_composite_payload
 
 SECTION_META = [
     ('mcq', 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn'),
     ('true_false', 'PHẦN II. Câu trắc nghiệm đúng sai'),
     ('short_answer', 'PHẦN III. Câu trắc nghiệm trả lời ngắn'),
+    ('reading_passage', 'PHẦN ĐỌC HIỂU (Reading Comprehension)'),
+    ('cluster', 'PHẦN CÂU HỎI CHÙM (1 dữ kiện — nhiều câu hỏi)'),
     ('essay', 'PHẦN IV. Tự luận'),
 ]
 
@@ -117,6 +121,62 @@ def generate_shuffled_exam_variants(
                     guide = str(payload.get('model_answer') or payload.get('grading_guide') or 'Chấm theo biểu điểm')
                     q_entry['answer_display'] = guide[:120]
                     answer_key.append({'section': 'IV', 'num': local_i, 'answer': guide[:80]})
+
+                elif qtype in COMPOSITE_QUESTION_TYPES:
+                    norm = normalize_composite_payload(payload)
+                    sub_list = list(norm.get('sub_questions') or [])
+                    if norm.get('shuffle_sub_questions') and len(sub_list) > 1:
+                        rng.shuffle(sub_list)
+                    do_shuf_ch = bool(shuffle_choices and norm.get('shuffle_sub_choices', True))
+                    sec_tag = 'ĐH' if qtype == 'reading_passage' else 'CH'
+                    rendered_subs = []
+                    for s_idx, sq in enumerate(sub_list, start=1):
+                        sqt = sq['question_type']
+                        sq_entry = {
+                            'sub_index': s_idx,
+                            'question_type': sqt,
+                            'stem': sq['stem'],
+                            'points': sq['points'],
+                        }
+                        if sqt == 'mcq':
+                            orig_c = list(sq.get('choices') or [])
+                            corr_o = str(sq.get('correct', '')).strip().upper()
+                            tagged = [
+                                {'text': str(c.get('text', '')), 'is_correct': str(c.get('key', '')).strip().upper() == corr_o}
+                                for c in orig_c
+                            ]
+                            if do_shuf_ch and len(tagged) > 1:
+                                rng.shuffle(tagged)
+                            letters = ['A', 'B', 'C', 'D', 'E', 'F']
+                            new_c, new_corr = [], ''
+                            for ci, ch in enumerate(tagged):
+                                k = letters[ci] if ci < len(letters) else str(ci + 1)
+                                new_c.append({'key': k, 'text': ch['text']})
+                                if ch['is_correct']:
+                                    new_corr = k
+                            sq_entry['choices'] = new_c
+                            sq_entry['answer_display'] = new_corr or '-'
+                        elif sqt == 'true_false':
+                            new_st, parts = [], []
+                            for st in (sq.get('statements') or []):
+                                sk = str(st.get('key', '')).lower()
+                                is_t = bool(st.get('is_true', False))
+                                new_st.append({'key': sk, 'text': str(st.get('text', '')), 'is_true': is_t})
+                                parts.append(f'{sk}:{"Đ" if is_t else "S"}')
+                            sq_entry['statements'] = new_st
+                            sq_entry['answer_display'] = ' '.join(parts)
+                        elif sqt == 'short_answer':
+                            sq_entry['answer_display'] = ' / '.join(str(a) for a in (sq.get('accepted_answers') or [])) or '-'
+                        else:
+                            sq_entry['answer_display'] = str(sq.get('model_answer') or 'Tự luận')[:60]
+                        rendered_subs.append(sq_entry)
+                        answer_key.append({
+                            'section': sec_tag,
+                            'num': f'{local_i}.{s_idx}',
+                            'answer': sq_entry['answer_display'],
+                        })
+                    q_entry['passage_title'] = norm.get('passage_title', '')
+                    q_entry['sub_questions'] = rendered_subs
 
                 rendered_qs.append(q_entry)
 
@@ -224,6 +284,35 @@ def export_paper_exam_docx(
                     pa = doc.add_paragraph()
                     pa.paragraph_format.left_indent = Cm(0.7)
                     pa.add_run('(Thí sinh làm bài tự luận vào giấy thi)').italic = True
+                elif q['question_type'] in COMPOSITE_QUESTION_TYPES:
+                    for sq in q.get('sub_questions', []):
+                        psq = doc.add_paragraph()
+                        psq.paragraph_format.left_indent = Cm(0.5)
+                        psq.paragraph_format.space_before = Pt(2)
+                        psq.paragraph_format.space_after = Pt(1)
+                        rsq = psq.add_run(f'Câu {q["index"]}.{sq["sub_index"]} ({sq["points"]}đ): ')
+                        rsq.bold = True
+                        psq.add_run(sq['stem'])
+                        if sq['question_type'] == 'mcq':
+                            for ch in sq.get('choices', []):
+                                pc = doc.add_paragraph()
+                                pc.paragraph_format.left_indent = Cm(1.1)
+                                pc.paragraph_format.space_before = Pt(0)
+                                pc.paragraph_format.space_after = Pt(1)
+                                pc.add_run(f'{ch["key"]}. ').bold = True
+                                pc.add_run(ch['text'])
+                        elif sq['question_type'] == 'true_false':
+                            for st in sq.get('statements', []):
+                                ps = doc.add_paragraph()
+                                ps.paragraph_format.left_indent = Cm(1.1)
+                                ps.paragraph_format.space_before = Pt(0)
+                                ps.paragraph_format.space_after = Pt(1)
+                                ps.add_run(f'{st["key"]}) ').bold = True
+                                ps.add_run(st['text'])
+                        elif sq['question_type'] == 'short_answer':
+                            pa = doc.add_paragraph()
+                            pa.paragraph_format.left_indent = Cm(1.1)
+                            pa.add_run('Đáp số: ...........................................').italic = True
 
         p_end = doc.add_paragraph()
         p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -317,6 +406,18 @@ def export_paper_exam_pdf(
                         story.append(Paragraph(f'<b>{xml_escape(st["key"])})</b> {xml_escape(st["text"])}', st_opt))
                 elif q['question_type'] == 'short_answer':
                     story.append(Paragraph('<i>Đáp số: .......................................</i>', st_opt))
+                elif q['question_type'] in COMPOSITE_QUESTION_TYPES:
+                    for sq in q.get('sub_questions', []):
+                        sq_html = f'<b>Câu {q["index"]}.{sq["sub_index"]} ({xml_escape(sq["points"])}đ):</b> {xml_escape(sq["stem"]).replace(chr(10), "<br/>")}'
+                        story.append(Paragraph(sq_html, st_opt))
+                        if sq['question_type'] == 'mcq':
+                            for ch in sq.get('choices', []):
+                                story.append(Paragraph(f'&nbsp;&nbsp;<b>{xml_escape(ch["key"])}.</b> {xml_escape(ch["text"])}', st_opt))
+                        elif sq['question_type'] == 'true_false':
+                            for st in sq.get('statements', []):
+                                story.append(Paragraph(f'&nbsp;&nbsp;<b>{xml_escape(st["key"])})</b> {xml_escape(st["text"])}', st_opt))
+                        elif sq['question_type'] == 'short_answer':
+                            story.append(Paragraph('&nbsp;&nbsp;<i>Đáp số: .......................................</i>', st_opt))
 
         story.append(Spacer(1, 8))
         story.append(Paragraph('--- HẾT ---', st_h))

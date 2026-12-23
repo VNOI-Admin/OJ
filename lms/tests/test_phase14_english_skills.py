@@ -1610,3 +1610,238 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertContains(r_play, '<strong>hàm số</strong>')
         self.assertContains(r_play, '<code>x = 3</code>')
         self.assertContains(r_play, '<strong>9</strong>')
+
+    def test_reading_passage_and_cluster_questions_order_shuffle_scoring_qr_and_ai_import(self):
+        from lms.models import OpenAccessShare, OpenSubmission, Question, Quiz, QuizQuestion
+        from lms.services.ai_question_import import (
+            build_ai_question_prompt,
+            commit_imported_questions,
+            parse_and_validate_ai_json,
+        )
+        from lms.services.paper_exam import generate_shuffled_exam_variants
+        from lms.services.scoring import build_quiz_attempt_snapshot, sanitize_snapshot_for_client
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. Create a Reading Passage question via UI POST (shuffle_sub_questions=False -> keep exact order!)
+        rp_payload = {
+            'passage_title': 'Read the passage and answer questions 1-3',
+            'shuffle_sub_questions': False,
+            'shuffle_sub_choices': False,
+            'sub_questions': [
+                {
+                    'id': 'sq1', 'question_type': 'mcq', 'points': '1.00',
+                    'stem': 'What is the **main idea** of paragraph 1?',
+                    'choices': [
+                        {'key': 'A', 'text': 'Wind power'},
+                        {'key': 'B', 'text': '**Solar energy**'},
+                        {'key': 'C', 'text': 'Coal mining'},
+                        {'key': 'D', 'text': 'Hydropower'},
+                    ],
+                    'correct': 'B', 'explanation': 'Paragraph 1 focuses on solar energy.',
+                },
+                {
+                    'id': 'sq2', 'question_type': 'short_answer', 'points': '1.00',
+                    'stem': 'Fill in one word for blank **(2)**: clean _______ energy.',
+                    'accepted_answers': ['renewable'],
+                    'explanation': 'Exact word from passage.',
+                },
+                {
+                    'id': 'sq3', 'question_type': 'true_false', 'points': '2.00',
+                    'stem': 'Decide True/False for statements about the passage:',
+                    'statements': [
+                        {'key': 'a', 'text': 'Solar energy is clean.', 'is_true': True},
+                        {'key': 'b', 'text': 'The sun produces very little energy.', 'is_true': False},
+                        {'key': 'c', 'text': 'Panels can generate electricity.', 'is_true': True},
+                        {'key': 'd', 'text': 'Solar energy is non-renewable.', 'is_true': False},
+                    ],
+                    'explanation': 'Check facts in passage.',
+                },
+            ],
+        }
+        r_create = c_gv.post(reverse('lms:question_create'), {
+            'question_type': 'reading_passage',
+            'cognitive_level': 'TH',
+            'subject': self.subj.id,
+            'grade_level': 11,
+            'default_points': '4.00',
+            'share_scope': 'private',
+            'passage_title': rp_payload['passage_title'],
+            'stem': '**Solar energy** is one of the cleanest **(2)** energy sources on Earth.',
+            'composite_payload_json': json.dumps(rp_payload),
+            'tags_text': 'Reading, English',
+        })
+        self.assertEqual(r_create.status_code, 302)
+        q_rp = Question.objects.filter(question_type='reading_passage').latest('id')
+        self.assertEqual(len(q_rp.payload['sub_questions']), 3)
+        self.assertFalse(q_rp.payload['shuffle_sub_questions'])
+
+        # 2. Create a Cluster question with shuffle_sub_questions=True (6 sub-questions -> order shuffles!)
+        q_cl = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, question_type='cluster',
+            stem='Cho bảng số liệu dân số giai đoạn 2020–2025 ($N = 100$ triệu).',
+            default_points=Decimal('6.00'),
+            payload={
+                'passage_title': 'Dữ kiện chung cho câu hỏi chùm',
+                'shuffle_sub_questions': True,
+                'shuffle_sub_choices': True,
+                'sub_questions': [
+                    {
+                        'id': f'cl{i}', 'question_type': 'short_answer', 'points': '1.00',
+                        'stem': f'Câu con {i}', 'accepted_answers': [str(i)],
+                    }
+                    for i in range(1, 7)
+                ],
+            },
+        )
+
+        # 3. Verify snapshot ordering & zero answer leakage
+        quiz = Quiz.objects.create(
+            title='Reading & Cluster Quiz', owner=self.prof_gv, subject=self.subj,
+            shuffle_questions=True, shuffle_choices=True, tf_scoring_mode='equal',
+        )
+        QuizQuestion.objects.create(quiz=quiz, question=q_rp, order=1, points=Decimal('4.00'))
+        QuizQuestion.objects.create(quiz=quiz, question=q_cl, order=2, points=Decimal('6.00'))
+
+        cl_orders = set()
+        for _ in range(12):
+            snap = build_quiz_attempt_snapshot(quiz)
+            q_by_id = {q['question_id']: q for q in snap['questions']}
+            # Reading passage MUST strictly preserve [sq1, sq2, sq3] order every single time!
+            self.assertEqual(
+                [sq['id'] for sq in q_by_id[q_rp.id]['sub_questions']],
+                ['sq1', 'sq2', 'sq3'],
+            )
+            cl_orders.add(tuple(sq['id'] for sq in q_by_id[q_cl.id]['sub_questions']))
+
+            # Sanitized client snapshot MUST NOT leak any answer key or explanation
+            client_snap = sanitize_snapshot_for_client(snap)
+            raw_client = json.dumps(client_snap)
+            self.assertNotIn('"correct"', raw_client)
+            self.assertNotIn('"is_true"', raw_client)
+            self.assertNotIn('"accepted_answers"', raw_client)
+            self.assertNotIn('Paragraph 1 focuses', raw_client)
+        self.assertGreater(len(cl_orders), 1, 'Cluster with shuffle_sub_questions=True should shuffle sub-questions')
+
+        # 4. Classroom Quiz player render + POST submit + proportional grading + review breakdown
+        quiz_rp = Quiz.objects.create(
+            title='English Reading Only', owner=self.prof_gv, subject=self.subj,
+            shuffle_questions=False, shuffle_choices=False, tf_scoring_mode='equal',
+            review_policy='after_submit',
+        )
+        QuizQuestion.objects.create(quiz=quiz_rp, question=q_rp, order=1, points=Decimal('8.00'))  # 2x scale!
+        res_q = Resource.objects.create(title='Reading Quiz Res', owner=self.prof_gv, subject=self.subj, handler_code='quiz')
+        get_handler('quiz').on_save(res_q, {'quiz': quiz_rp}, user=self.teacher)
+        ci_q = CourseItem.objects.create(module=self.mod, resource=res_q, pinned_version=res_q.current_version, max_score=Decimal('8.00'))
+
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci_q.id]) + '?start=1')
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'Read the passage and answer questions 1-3')
+        self.assertContains(r_play, '<strong>Solar energy</strong>')
+        self.assertContains(r_play, f'name="q_{q_rp.id}_sub_sq1"')
+        self.assertContains(r_play, f'name="q_{q_rp.id}_sub_sq2"')
+        self.assertContains(r_play, f'name="q_{q_rp.id}_sub_sq3_a"')
+
+        att = Attempt.objects.filter(course_item=ci_q, profile=self.prof_s1).latest('id')
+        # Answer sq1=B (1/1), sq2="Renewable" (1/1), sq3: a=T(ok), b=F(ok), c=F(wrong), d=T(wrong) -> 2/4 = 1.0/2.0
+        # Raw = 3.0 / 4.0 -> scaled to QuizQuestion.points=8.00 -> 6.00 / 8.00!
+        r_sub = c_stu.post(reverse('lms:quiz_submit', args=[att.id]), {
+            f'q_{q_rp.id}_sub_sq1': 'B',
+            f'q_{q_rp.id}_sub_sq2': '  Renewable  ',
+            f'q_{q_rp.id}_sub_sq3_a': 'true',
+            f'q_{q_rp.id}_sub_sq3_b': 'false',
+            f'q_{q_rp.id}_sub_sq3_c': 'false',
+            f'q_{q_rp.id}_sub_sq3_d': 'true',
+        })
+        self.assertEqual(r_sub.status_code, 302)
+        att.refresh_from_db()
+        self.assertEqual(att.score, Decimal('6.00'))
+        self.assertEqual(att.max_score, Decimal('8.00'))
+        r_rev = c_stu.get(reverse('lms:course_item_play', args=[ci_q.id]) + f'?review={att.id}')
+        self.assertContains(r_rev, 'Câu 1.1')
+        self.assertContains(r_rev, 'Đúng 2/3 câu con')
+
+        # 5. Open Access QR Quiz submit with reading_passage
+        share = OpenAccessShare.objects.create(
+            resource=res_q, owner=self.prof_gv, title='QR Reading',
+            max_score=Decimal('10.00'), max_attempts=2, show_result_after_submit=True,
+        )
+        c_guest = Client()
+        c_guest.post(reverse('lms:open_share_checkin', args=[share.access_code]), {
+            'full_name': 'Nguyen Thi Reading', 'class_name': '11A1',
+        })
+        r_qplay = c_guest.get(reverse('lms:open_share_play', args=[share.access_code]))
+        self.assertEqual(r_qplay.status_code, 200)
+        self.assertContains(r_qplay, 'Read the passage and answer questions 1-3')
+        r_qsub = c_guest.post(reverse('lms:open_api_submit', args=[share.access_code]), {
+            f'q_{q_rp.id}_sub_sq1': 'B',
+            f'q_{q_rp.id}_sub_sq2': 'renewable',
+            f'q_{q_rp.id}_sub_sq3_a': 'true',
+            f'q_{q_rp.id}_sub_sq3_b': 'false',
+            f'q_{q_rp.id}_sub_sq3_c': 'true',
+            f'q_{q_rp.id}_sub_sq3_d': 'false',
+        })
+        self.assertEqual(r_qsub.status_code, 302)
+        osub = OpenSubmission.objects.filter(share=share).latest('id')
+        self.assertEqual(osub.score, Decimal('10.00'))
+
+        # 6. AI Prompt -> JSON Import + Paper Exam support for reading_passage & cluster
+        prompt_txt = build_ai_question_prompt(mode='convert', subject=self.subj, grade_level=11)
+        self.assertIn('reading_passage', prompt_txt)
+        self.assertIn('shuffle_sub_questions', prompt_txt)
+
+        ai_json = json.dumps({
+            'schema_version': 'csoj_qbank_v1',
+            'questions': [
+                {
+                    'question_type': 'reading_passage',
+                    'cognitive_level': 'TH',
+                    'passage_title': 'AI Reading Test',
+                    'shuffle_sub_questions': False,
+                    'stem': 'AI generated English passage about **climate change**.',
+                    'sub_questions': [
+                        {
+                            'id': 's1', 'question_type': 'mcq', 'points': 0.5,
+                            'stem': 'What is discussed?',
+                            'choices': [
+                                {'key': 'A', 'text': 'Climate change'},
+                                {'key': 'B', 'text': 'Cooking'},
+                                {'key': 'C', 'text': 'Sports'},
+                                {'key': 'D', 'text': 'Music'},
+                            ],
+                            'correct': 'A',
+                        },
+                        {
+                            'id': 's2', 'question_type': 'short_answer', 'points': 0.5,
+                            'stem': 'Key topic?', 'accepted_answers': ['climate change'],
+                        },
+                    ],
+                },
+                {
+                    'question_type': 'cluster',
+                    'cognitive_level': 'VD',
+                    'shuffle_sub_questions': True,
+                    'stem': 'Cho dữ kiện vật lý: $v_0 = 10\\text{ m/s}, g = 10\\text{ m/s}^2$.',
+                    'sub_questions': [
+                        {'id': 'c1', 'question_type': 'short_answer', 'points': 0.5, 'stem': 'Thời gian lên đỉnh?', 'accepted_answers': ['1']},
+                        {'id': 'c2', 'question_type': 'short_answer', 'points': 0.5, 'stem': 'Độ cao cực đại?', 'accepted_answers': ['5']},
+                    ],
+                },
+            ],
+        })
+        parsed = parse_and_validate_ai_json(ai_json, default_subject=self.subj, default_grade=11)
+        self.assertEqual(parsed['errors'], [])
+        self.assertEqual(len(parsed['valid']), 2)
+        res_imp = commit_imported_questions(parsed['valid'], owner=self.prof_gv, subject=self.subj, default_grade=11)
+        self.assertEqual(len(res_imp['questions']), 2)
+        self.assertEqual(res_imp['questions'][0].question_type, 'reading_passage')
+        self.assertEqual(res_imp['questions'][1].question_type, 'cluster')
+
+        variants = generate_shuffled_exam_variants(quiz, num_variants=2)
+        self.assertEqual(len(variants), 2)
+        sec_types = [s['type'] for s in variants[0]['sections']]
+        self.assertIn('reading_passage', sec_types)
+        self.assertIn('cluster', sec_types)

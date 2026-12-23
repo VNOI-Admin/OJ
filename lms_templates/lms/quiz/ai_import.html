@@ -46,11 +46,13 @@
         </div>
 
         {% if prompt_mode == 'generate' %}
-            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:10px;">
-                <p><label>Số câu Dạng 1 (MCQ):</label><input type="number" name="cnt_mcq" value="4" min="0"></p>
-                <p><label>Số câu Dạng 2 (Đ/S):</label><input type="number" name="cnt_tf" value="2" min="0"></p>
-                <p><label>Số câu Dạng 3 (Ngắn):</label><input type="number" name="cnt_sa" value="2" min="0"></p>
-                <p><label>Số câu Tự luận:</label><input type="number" name="cnt_essay" value="0" min="0"></p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:10px;">
+                <p><label>Dạng 1 (MCQ):</label><input type="number" name="cnt_mcq" value="4" min="0"></p>
+                <p><label>Dạng 2 (Đ/S):</label><input type="number" name="cnt_tf" value="2" min="0"></p>
+                <p><label>Dạng 3 (Ngắn):</label><input type="number" name="cnt_sa" value="2" min="0"></p>
+                <p><label>Tự luận:</label><input type="number" name="cnt_essay" value="0" min="0"></p>
+                <p><label>Bài đọc hiểu (EN):</label><input type="number" name="cnt_reading" value="0" min="0"></p>
+                <p><label>Câu hỏi chùm:</label><input type="number" name="cnt_cluster" value="0" min="0"></p>
             </div>
         {% endif %}
 
@@ -172,6 +174,25 @@
                         </ul>
                     {% elif item.question_type == 'short_answer' %}
                         <div class="lms-muted">Đáp án chấp nhận: <code>{{ item.payload.accepted_answers|join(' | ') }}</code></div>
+                    {% elif item.question_type in ['reading_passage', 'cluster'] %}
+                        <div style="margin:6px 0; font-size:0.9em;">
+                            <span class="lms-badge lms-badge-info">{{ (item.payload.sub_questions or [])|length }} câu con</span>
+                            <span class="lms-badge">{{ 'Hoán đổi thứ tự câu con' if item.payload.shuffle_sub_questions else 'Giữ đúng trật tự câu con' }}</span>
+                            {% if item.payload.passage_title %}<span class="lms-muted"> · {{ item.payload.passage_title }}</span>{% endif %}
+                        </div>
+                        <ol style="margin:4px 0 4px 20px;">
+                            {% for sq in (item.payload.sub_questions or []) %}
+                                <li style="margin-bottom:4px;">
+                                    <span class="lms-badge">{{ sq.question_type }}</span>
+                                    <strong>({{ sq.points }}đ)</strong> {{ sq.stem }}
+                                    {% if sq.question_type == 'mcq' %}
+                                        → <span class="lms-badge lms-badge-success">Đáp án: {{ sq.correct }}</span>
+                                    {% elif sq.question_type == 'short_answer' %}
+                                        → <code>{{ sq.accepted_answers|join(' | ') }}</code>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ol>
                     {% endif %}
                 </div>
             {% endfor %}

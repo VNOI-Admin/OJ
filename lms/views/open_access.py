@@ -651,26 +651,12 @@ def open_api_submit(request, code):
         return redirect('lms:open_share_receipt', code=share.access_code, sub_id=sub.id)
 
     if handler_code == 'quiz':
+        from lms.services.scoring import extract_quiz_answers_from_post
+
         is_expired = sub.is_expired_server_side(grace_seconds=20)
-        answers = dict(sub.answers or {})
-        for q in (sub.attempt_snapshot or {}).get('questions', []):
-            qid = str(q['question_id'])
-            qtype = q['question_type']
-            if qtype == 'mcq':
-                val = request.POST.get(f'q_{qid}')
-                if val is not None:
-                    answers[qid] = val
-            elif qtype == 'true_false':
-                tf_map = {}
-                for st in q.get('statements', []):
-                    val = request.POST.get(f'q_{qid}_{st["key"]}')
-                    if val is not None:
-                        tf_map[st['key']] = (val == 'true')
-                answers[qid] = tf_map
-            elif qtype in ('short_answer', 'essay'):
-                val = request.POST.get(f'q_{qid}')
-                if val is not None:
-                    answers[qid] = val
+        answers = extract_quiz_answers_from_post(
+            request.POST, sub.attempt_snapshot, base_answers=sub.answers,
+        )
         grade_open_quiz_submission(sub, answers, is_auto_expire=is_expired)
     elif handler_code == 'embed_url':
         now = timezone.now()

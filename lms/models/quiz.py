@@ -22,7 +22,11 @@ QUESTION_TYPE_CHOICES = [
     ('true_false', 'Dạng 2: Đúng/Sai (4 ý a, b, c, d)'),
     ('short_answer', 'Dạng 3: Trả lời ngắn'),
     ('essay', 'Tự luận (Văn bản / Mã nguồn / Đính kèm)'),
+    ('reading_passage', 'Dạng 5: Đọc hiểu Tiếng Anh (1 bài đọc + loạt câu hỏi con)'),
+    ('cluster', 'Dạng 6: Câu hỏi chùm (1 dữ kiện chung + nhiều câu hỏi con)'),
 ]
+
+COMPOSITE_QUESTION_TYPES = ('reading_passage', 'cluster')
 
 
 def compute_question_hash(question_type, stem):

@@ -483,7 +483,7 @@ class QuestionExchangeSpec(BaseDataExchangeSpec):
     )
     back_url_name = 'lms:question_bank_list'
     fields = [
-        FieldSpec('question_type', 'Dạng câu hỏi', required=True, field_type='choice', choices=['mcq', 'true_false', 'short_answer', 'essay'], default='mcq', example='mcq', width=14),
+        FieldSpec('question_type', 'Dạng câu hỏi', required=True, field_type='choice', choices=['mcq', 'true_false', 'short_answer', 'essay', 'reading_passage', 'cluster'], default='mcq', example='mcq', width=16),
         FieldSpec('cognitive_level', 'Mức độ', field_type='choice', choices=['NB', 'TH', 'VD', 'VDC'], default='NB', example='NB', width=10),
         FieldSpec('subject_code', 'Mã môn', default='', example='TIN', width=10),
         FieldSpec('grade_level', 'Khối', field_type='int', default=0, example=10, width=8),

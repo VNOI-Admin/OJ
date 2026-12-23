@@ -5,7 +5,7 @@
     <div class="lms-page-header">
         <div>
             <h3><i class="fa fa-database"></i> Ngân hàng câu hỏi ({{ total_count }} câu)</h3>
-            <div class="lms-muted">Hỗ trợ 4 dạng câu hỏi CT 2018 · Nhập nhanh bằng AI / Excel / Word / JSON · Xuất Excel / CSV / PDF.</div>
+            <div class="lms-muted">Hỗ trợ 6 dạng câu hỏi: Trắc nghiệm, Đúng/Sai, Trả lời ngắn, Tự luận, Đọc hiểu Tiếng Anh &amp; Câu hỏi chùm · Nhập nhanh bằng AI / Excel / Word / JSON.</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             {% set ex_slug = 'questions' %}{% set ex_can_import = false %}{% include "lms/partials/exchange_toolbar.html" %}
@@ -67,6 +67,12 @@
                             <td style="white-space:nowrap;">
                                 <span class="lms-badge lms-badge-primary">{{ q.question_type }}</span>
                                 <span class="lms-badge">{{ q.cognitive_level }}</span>
+                                {% if q.question_type in ['reading_passage', 'cluster'] and q.payload %}
+                                    <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">
+                                        <span class="lms-badge lms-badge-info">{{ (q.payload.sub_questions or [])|length }} câu con</span>
+                                        <span class="lms-badge">{{ 'Hoán đổi' if q.payload.shuffle_sub_questions else 'Giữ trật tự' }}</span>
+                                    </div>
+                                {% endif %}
                             </td>
                             <td>
                                 <div style="max-width:480px;">{{ q.stem[:160] }}{% if q.stem|length > 160 %}...{% endif %}</div>

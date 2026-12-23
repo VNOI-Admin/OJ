@@ -93,6 +93,12 @@ QUY TẮC ĐỊNH DẠNG BẮT BUỘC (TƯƠNG THÍCH TRÌNH SOẠN THẢO & HI�
    - `"true_false"` (Dạng 2 - Đúng/Sai 4 ý): `statements` gồm đúng 4 phần tử key `"a"`, `"b"`, `"c"`, `"d"`, mỗi phần tử có `"text"` và `"is_true"` (`true`/`false` dạng boolean).
    - `"short_answer"` (Dạng 3 - Trả lời ngắn): `accepted_answers` là mảng chuỗi các đáp án chấp nhận (vd `["12.5", "12,5"]`), tùy chọn `numeric_tolerance` (số, vd `0.01` hoặc `null`).
    - `"essay"` (Tự luận): `model_answer` (đáp án mẫu hỗ trợ Markdown/LaTeX), `grading_guide` (hướng dẫn chấm), `allow_attachment` (`true`/`false`).
+   - `"reading_passage"` (Dạng 5 — Đọc hiểu Tiếng Anh: 1 bài đọc + loạt câu hỏi con) và `"cluster"` (Dạng 6 — Câu hỏi chùm: 1 dữ kiện chung + nhiều câu hỏi con):
+     + `stem`: chứa toàn bộ **bài đọc hiểu** hoặc **dữ kiện/ngữ liệu chung** (hỗ trợ đầy đủ Markdown, bảng, mã nguồn, LaTeX; với bài đọc điền từ có thể đánh số chỗ trống `**(1)**`, `**(2)**`...).
+     + `passage_title`: tiêu đề ngắn của bài đọc / ngữ liệu (tùy chọn).
+     + `shuffle_sub_questions`: `false` (MẶC ĐỊNH — **duy trì đúng trật tự câu hỏi con**, bắt buộc với bài điền từ theo thứ tự `(1), (2)...`) hoặc `true` (cho phép hoán đổi thứ tự câu hỏi con).
+     + `shuffle_sub_choices`: `true`/`false` (cho phép trộn 4 phương án A–D trong từng câu con dạng `mcq`, mặc định `true`).
+     + `sub_questions`: mảng các câu hỏi con (mỗi phần tử có `id` như `"sq1"`, `"question_type"` là `"mcq"|"true_false"|"short_answer"|"essay"`, `stem`, `points`, cấu trúc đáp án tương ứng như trên và `explanation`).
 
 MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
 ```json
@@ -140,6 +146,41 @@ MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
       "numeric_tolerance": null,
       "explanation": "$$1 \\\\cdot 2^4 + 0 \\\\cdot 2^3 + 1 \\\\cdot 2^2 + 1 \\\\cdot 2^1 + 0 \\\\cdot 2^0 = 16 + 4 + 2 = 22$$",
       "tags": ["Hệ nhị phân"]
+    },
+    {
+      "question_type": "reading_passage",
+      "cognitive_level": "TH",
+      "topic_code": "{{sample_topic_code}}",
+      "points": 0.5,
+      "passage_title": "Read the following passage and answer the questions",
+      "shuffle_sub_questions": false,
+      "shuffle_sub_choices": true,
+      "stem": "**Solar energy** is one of the cleanest renewable energy sources on Earth. Every hour, the sun delivers more energy than humanity consumes in a whole year.",
+      "sub_questions": [
+        {
+          "id": "sq1",
+          "question_type": "mcq",
+          "points": 0.25,
+          "stem": "What is the main topic of the passage?",
+          "choices": [
+            {"key": "A", "text": "Fossil fuels"},
+            {"key": "B", "text": "Solar energy"},
+            {"key": "C", "text": "Nuclear plants"},
+            {"key": "D", "text": "Wind turbines"}
+          ],
+          "correct": "B",
+          "explanation": "Câu mở đầu khẳng định chủ đề là **Solar energy**."
+        },
+        {
+          "id": "sq2",
+          "question_type": "short_answer",
+          "points": 0.25,
+          "stem": "Fill in one word: Solar energy is a clean _______ energy source.",
+          "accepted_answers": ["renewable"],
+          "explanation": "Đoạn văn nêu rõ *cleanest renewable energy sources*."
+        }
+      ],
+      "tags": ["Reading", "English"]
     },
     {
       "question_type": "essay",

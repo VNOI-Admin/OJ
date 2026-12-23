@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from lms.models import Attempt, Question, QuizQuestion, QuizSubmission
+from lms.models.quiz import COMPOSITE_QUESTION_TYPES
 from lms.services.grading import sync_attempts_to_grade_entry
 
 PROGRESSIVE_TF_RATIOS = {
@@ -21,6 +22,127 @@ PROGRESSIVE_TF_RATIOS = {
 
 def _q2(val):
     return Decimal(str(val)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def normalize_composite_payload(payload):
+    """Normalize payload for `reading_passage` & `cluster` questions (shared stimulus + sub_questions)."""
+    raw = payload if isinstance(payload, dict) else {}
+    raw_subs = raw.get('sub_questions') or []
+    subs = []
+    for idx, sq in enumerate(raw_subs, start=1):
+        if not isinstance(sq, dict):
+            continue
+        sq_type = str(sq.get('question_type') or 'mcq').strip().lower()
+        if sq_type not in ('mcq', 'true_false', 'short_answer', 'essay'):
+            sq_type = 'mcq'
+        sq_id = re.sub(r'[^A-Za-z0-9_-]', '', str(sq.get('id') or f'sq{idx}')) or f'sq{idx}'
+        try:
+            sq_pts = _q2(Decimal(str(sq.get('points', '1.00'))))
+            if sq_pts <= 0:
+                sq_pts = Decimal('1.00')
+        except (InvalidOperation, ValueError):
+            sq_pts = Decimal('1.00')
+        entry = {
+            'id': sq_id,
+            'question_type': sq_type,
+            'stem': str(sq.get('stem') or '').strip(),
+            'points': str(sq_pts),
+            'explanation': str(sq.get('explanation') or '').strip(),
+        }
+        if sq_type == 'mcq':
+            choices = []
+            for c_idx, ch in enumerate(sq.get('choices') or []):
+                if isinstance(ch, dict):
+                    choices.append({
+                        'key': str(ch.get('key') or chr(65 + c_idx)).strip().upper(),
+                        'text': str(ch.get('text') or '').strip(),
+                    })
+                else:
+                    choices.append({'key': chr(65 + c_idx), 'text': str(ch).strip()})
+            if not choices:
+                choices = [{'key': k, 'text': ''} for k in ('A', 'B', 'C', 'D')]
+            entry['choices'] = choices
+            entry['correct'] = str(sq.get('correct') or 'A').strip().upper()
+        elif sq_type == 'true_false':
+            stmts = []
+            for s_idx, st in enumerate(sq.get('statements') or []):
+                if isinstance(st, dict):
+                    stmts.append({
+                        'key': str(st.get('key') or chr(97 + s_idx)).strip().lower(),
+                        'text': str(st.get('text') or '').strip(),
+                        'is_true': bool(st.get('is_true', False)),
+                    })
+            if not stmts:
+                stmts = [{'key': k, 'text': '', 'is_true': False} for k in ('a', 'b', 'c', 'd')]
+            entry['statements'] = stmts
+        elif sq_type == 'short_answer':
+            raw_acc = sq.get('accepted_answers') or []
+            if isinstance(raw_acc, str):
+                acc_list = [a.strip() for a in raw_acc.replace('\n', '|').split('|') if a.strip()]
+            else:
+                acc_list = [str(a).strip() for a in raw_acc if str(a).strip()]
+            entry['accepted_answers'] = acc_list
+            entry['numeric_tolerance'] = sq.get('numeric_tolerance') if sq.get('numeric_tolerance') not in ('', None) else None
+            entry['case_sensitive'] = bool(sq.get('case_sensitive', False))
+        elif sq_type == 'essay':
+            entry['model_answer'] = str(sq.get('model_answer') or '').strip()
+            entry['grading_guide'] = str(sq.get('grading_guide') or '').strip()
+            entry['allow_attachment'] = bool(sq.get('allow_attachment', False))
+        subs.append(entry)
+
+    return {
+        'passage_title': str(raw.get('passage_title') or '').strip(),
+        'shuffle_sub_questions': bool(raw.get('shuffle_sub_questions', False)),
+        'shuffle_sub_choices': bool(raw.get('shuffle_sub_choices', True)),
+        'sub_questions': subs,
+    }
+
+
+def extract_quiz_answers_from_post(post_data, snapshot, base_answers=None):
+    """Parse student form POST answers uniformly for standard + composite (reading_passage/cluster) questions."""
+    answers = dict(base_answers or {})
+    for q in (snapshot or {}).get('questions', []):
+        qid = str(q['question_id'])
+        qtype = q['question_type']
+        if qtype == 'mcq':
+            val = post_data.get(f'q_{qid}')
+            if val is not None:
+                answers[qid] = val
+        elif qtype == 'true_false':
+            tf_map = {}
+            for st in q.get('statements', []):
+                sk = st['key']
+                val = post_data.get(f'q_{qid}_{sk}')
+                if val is not None:
+                    tf_map[sk] = (val == 'true')
+            answers[qid] = tf_map
+        elif qtype in ('short_answer', 'essay'):
+            val = post_data.get(f'q_{qid}')
+            if val is not None:
+                answers[qid] = val
+        elif qtype in COMPOSITE_QUESTION_TYPES:
+            sub_ans = dict(answers.get(qid) or {}) if isinstance(answers.get(qid), dict) else {}
+            for sq in q.get('sub_questions', []):
+                sqid = str(sq['id'])
+                sqt = sq['question_type']
+                if sqt == 'mcq':
+                    val = post_data.get(f'q_{qid}_sub_{sqid}')
+                    if val is not None:
+                        sub_ans[sqid] = val
+                elif sqt == 'true_false':
+                    tf_map = {}
+                    for st in sq.get('statements', []):
+                        sk = st['key']
+                        val = post_data.get(f'q_{qid}_sub_{sqid}_{sk}')
+                        if val is not None:
+                            tf_map[sk] = (val == 'true')
+                    sub_ans[sqid] = tf_map
+                elif sqt in ('short_answer', 'essay'):
+                    val = post_data.get(f'q_{qid}_sub_{sqid}')
+                    if val is not None:
+                        sub_ans[sqid] = val
+            answers[qid] = sub_ans
+    return answers
 
 
 def build_quiz_attempt_snapshot(quiz):
@@ -77,6 +199,27 @@ def build_quiz_attempt_snapshot(quiz):
             snap_entry['model_answer'] = str(payload.get('model_answer', ''))
             snap_entry['grading_guide'] = str(payload.get('grading_guide', ''))
             snap_entry['allow_attachment'] = bool(payload.get('allow_attachment', True))
+        elif q.question_type in COMPOSITE_QUESTION_TYPES:
+            comp = normalize_composite_payload(payload)
+            sub_list = list(comp['sub_questions'])
+            # Respect per-question setting: keep exact order by default, or shuffle when configured!
+            if comp['shuffle_sub_questions'] and len(sub_list) > 1:
+                random.shuffle(sub_list)
+            do_shuffle_choices = bool(comp['shuffle_sub_choices']) and bool(quiz.shuffle_choices)
+            sub_snaps = []
+            for s_idx, sq in enumerate(sub_list, start=1):
+                sq_copy = dict(sq)
+                sq_copy['display_sub_index'] = s_idx
+                if sq_copy['question_type'] == 'mcq':
+                    ch_list = list(sq_copy.get('choices') or [])
+                    if do_shuffle_choices and len(ch_list) > 1:
+                        random.shuffle(ch_list)
+                    sq_copy['choices'] = ch_list
+                sub_snaps.append(sq_copy)
+            snap_entry['passage_title'] = comp['passage_title']
+            snap_entry['shuffle_sub_questions'] = comp['shuffle_sub_questions']
+            snap_entry['shuffle_sub_choices'] = comp['shuffle_sub_choices']
+            snap_entry['sub_questions'] = sub_snaps
 
         questions_snap.append(snap_entry)
 
@@ -111,6 +254,25 @@ def sanitize_snapshot_for_client(snapshot):
             item['statements'] = [{'key': s['key'], 'text': s['text']} for s in q.get('statements', [])]
         elif q['question_type'] == 'essay':
             item['allow_attachment'] = bool(q.get('allow_attachment', True))
+        elif q['question_type'] in COMPOSITE_QUESTION_TYPES:
+            item['passage_title'] = q.get('passage_title', '')
+            safe_subs = []
+            for sq in q.get('sub_questions', []):
+                s_item = {
+                    'id': sq['id'],
+                    'display_sub_index': sq.get('display_sub_index', 1),
+                    'question_type': sq['question_type'],
+                    'stem': sq.get('stem', ''),
+                    'points': sq.get('points', '1.00'),
+                }
+                if sq['question_type'] == 'mcq':
+                    s_item['choices'] = [{'key': c['key'], 'text': c['text']} for c in sq.get('choices', [])]
+                elif sq['question_type'] == 'true_false':
+                    s_item['statements'] = [{'key': s['key'], 'text': s['text']} for s in sq.get('statements', [])]
+                elif sq['question_type'] == 'essay':
+                    s_item['allow_attachment'] = bool(sq.get('allow_attachment', False))
+                safe_subs.append(s_item)
+            item['sub_questions'] = safe_subs
         safe_qs.append(item)
     return {
         'quiz_id': snapshot.get('quiz_id'),
@@ -227,6 +389,89 @@ def grade_short_answer_question(q_snap, student_answer):
     }
 
 
+def grade_composite_question(q_snap, student_answer, *, tf_scoring_mode='progressive', existing_sub_bd=None):
+    """Score a `reading_passage` or `cluster` question across all its sub_questions with exact scaling."""
+    target_pts = Decimal(str(q_snap.get('points', '1.00')))
+    sub_qs = q_snap.get('sub_questions') or []
+    ans_map = student_answer if isinstance(student_answer, dict) else {}
+    prev_subs = existing_sub_bd if isinstance(existing_sub_bd, dict) else {}
+
+    raw_auto = Decimal('0.00')
+    raw_manual = Decimal('0.00')
+    raw_max = Decimal('0.00')
+    needs_manual = False
+    correct_count = 0
+    sub_breakdown = {}
+
+    for sq in sub_qs:
+        sqid = str(sq['id'])
+        sqt = sq['question_type']
+        sq_pts = Decimal(str(sq.get('points', '1.00')))
+        raw_max += sq_pts
+        sq_ans = ans_map.get(sqid)
+
+        if sqt == 'mcq':
+            r = grade_mcq_question(sq, sq_ans)
+            raw_auto += Decimal(r['earned'])
+            if r.get('is_correct'):
+                correct_count += 1
+            sub_breakdown[sqid] = r
+        elif sqt == 'true_false':
+            r = grade_true_false_question(sq, sq_ans, tf_scoring_mode=tf_scoring_mode)
+            raw_auto += Decimal(r['earned'])
+            if r.get('is_correct'):
+                correct_count += 1
+            sub_breakdown[sqid] = r
+        elif sqt == 'short_answer':
+            r = grade_short_answer_question(sq, sq_ans)
+            raw_auto += Decimal(r['earned'])
+            if r.get('is_correct'):
+                correct_count += 1
+            sub_breakdown[sqid] = r
+        elif sqt == 'essay':
+            prev = prev_subs.get(sqid) or {}
+            if prev.get('manually_graded'):
+                em = _q2(Decimal(str(prev.get('earned', '0.00'))))
+                raw_manual += em
+                sub_breakdown[sqid] = {
+                    'earned': str(em),
+                    'max_points': str(_q2(sq_pts)),
+                    'manually_graded': True,
+                    'teacher_comment': prev.get('teacher_comment', ''),
+                    'student_answer': str(sq_ans or ''),
+                }
+            else:
+                needs_manual = True
+                sub_breakdown[sqid] = {
+                    'earned': '0.00',
+                    'max_points': str(_q2(sq_pts)),
+                    'manually_graded': False,
+                    'teacher_comment': '',
+                    'student_answer': str(sq_ans or ''),
+                }
+
+    if raw_max > 0:
+        scale = target_pts / raw_max
+        scaled_auto = _q2(raw_auto * scale)
+        scaled_manual = _q2(raw_manual * scale)
+    else:
+        scaled_auto = Decimal('0.00')
+        scaled_manual = Decimal('0.00')
+    total_earned = _q2(min(target_pts, scaled_auto + scaled_manual))
+
+    return {
+        'earned': str(total_earned),
+        'auto_earned': str(scaled_auto),
+        'manual_earned': str(scaled_manual),
+        'max_points': str(_q2(target_pts)),
+        'correct_count': correct_count,
+        'total_sub_questions': len(sub_qs),
+        'is_correct': bool(sub_qs) and (correct_count == len(sub_qs)) and not needs_manual,
+        'needs_manual': needs_manual,
+        'sub_breakdown': sub_breakdown,
+    }
+
+
 @transaction.atomic
 def grade_quiz_attempt(attempt, answers_dict, *, quiz=None, is_auto_expire=False):
     """Score a quiz attempt strictly from its immutable `attempt_snapshot` and sync GradeEntry."""
@@ -289,6 +534,14 @@ def grade_quiz_attempt(attempt, answers_dict, *, quiz=None, is_auto_expire=False
                     'teacher_comment': '',
                     'student_answer': str(ans or ''),
                 }
+        elif qtype in COMPOSITE_QUESTION_TYPES:
+            prev_sub_bd = (existing_bd.get(qid) or {}).get('sub_breakdown')
+            res = grade_composite_question(q_snap, ans, tf_scoring_mode=tf_mode, existing_sub_bd=prev_sub_bd)
+            auto_score += Decimal(res['auto_earned'])
+            manual_score += Decimal(res['manual_earned'])
+            if res.get('needs_manual'):
+                needs_manual = True
+            breakdown[qid] = res
 
     if max_score <= 0:
         max_score = attempt.course_item.max_score or Decimal('10.00')
@@ -431,6 +684,30 @@ def regrade_course_item_quiz(course_item):
                     q_copy['accepted_answers'] = [str(a) for a in (lp.get('accepted_answers') or [])]
                     q_copy['numeric_tolerance'] = lp.get('numeric_tolerance')
                     q_copy['case_sensitive'] = bool(lp.get('case_sensitive', False))
+                elif live.question_type in COMPOSITE_QUESTION_TYPES:
+                    live_norm = normalize_composite_payload(lp)
+                    live_sub_map = {sq['id']: sq for sq in live_norm.get('sub_questions', [])}
+                    updated_subs = []
+                    for sq in q_copy.get('sub_questions', []):
+                        sq_copy = dict(sq)
+                        live_sq = live_sub_map.get(sq_copy.get('id'))
+                        if live_sq:
+                            sqt = sq_copy.get('question_type')
+                            if sqt == 'mcq':
+                                sq_copy['correct'] = str(live_sq.get('correct', '')).strip().upper()
+                            elif sqt == 'true_false':
+                                lmap = {str(s.get('key', '')).lower(): bool(s.get('is_true', False)) for s in (live_sq.get('statements') or [])}
+                                sq_copy['statements'] = [
+                                    {**s, 'is_true': lmap.get(str(s['key']).lower(), s.get('is_true', False))}
+                                    for s in sq_copy.get('statements', [])
+                                ]
+                            elif sqt == 'short_answer':
+                                sq_copy['accepted_answers'] = [str(a) for a in (live_sq.get('accepted_answers') or [])]
+                                sq_copy['numeric_tolerance'] = live_sq.get('numeric_tolerance')
+                                sq_copy['case_sensitive'] = bool(live_sq.get('case_sensitive', False))
+                            sq_copy['explanation'] = live_sq.get('explanation', '')
+                        updated_subs.append(sq_copy)
+                    q_copy['sub_questions'] = updated_subs
                 q_copy['explanation'] = live.explanation or ''
             updated_qs.append(q_copy)
         snap['questions'] = updated_qs
