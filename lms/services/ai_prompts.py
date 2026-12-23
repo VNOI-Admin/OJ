@@ -79,15 +79,20 @@ _QBANK_COMMON_RULES = """NGỮ CẢNH MÔN HỌC:
 {{topic_lines}}
 {{extra_instructions_line}}
 
-QUY TẮC ĐỊNH DẠNG BẮT BUỘC:
+QUY TẮC ĐỊNH DẠNG BẮT BUỘC (TƯƠNG THÍCH TRÌNH SOẠN THẢO & HIỂN THỊ MARKDOWN + LATEX CỦA CSOJ LMS):
 1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8), bọc trong ```json ... ``` và KHÔNG thêm lời giải thích ngoài JSON.
-2. Công thức Toán học dùng LaTeX chuẩn: inline `$...$`, block `$$...$$`. Lưu ý escape dấu gạch chéo ngược thành `\\\\` trong chuỗi JSON (ví dụ: `"$\\\\frac{1}{2}$"`, `"$x^2 + 1$"`).
+2. Định dạng văn bản bằng **Markdown chuẩn** trong các trường nội dung (`stem`, `choices[*].text`, `statements[*].text`, `model_answer`, `grading_guide`, `explanation`):
+   - Dùng `**in đậm**`, `*in nghiêng*`, danh sách `- ` / `1. `, bảng Markdown (`| Cột 1 | Cột 2 |`), trích dẫn `> `, mã nội dòng `` `code` `` và khối mã nguồn có tô màu cú pháp (```` ```python\\n...\\n``` ```` — nhớ dùng `\\n` trong chuỗi JSON).
+   - Công thức Toán/Lý/Hóa dùng LaTeX chuẩn: inline `$...$`, block `$$...$$`. Luôn escape dấu gạch chéo ngược thành `\\\\` trong chuỗi JSON (ví dụ: `"$\\\\frac{1}{2}$"`, `"$x_1 < x_2$"`).
+   - **KHÔNG** dùng thẻ HTML thô (`<br>`, `<div>`, `<span>`, `<b>`, `<script>`...) — hãy dùng Markdown thuần.
+   - **KHÔNG** lặp lại tiền tố `"A. "`, `"B. "` trong `choices[*].text` hoặc `"a) "` trong `statements[*].text` (hệ thống tự hiển thị nhãn và render Markdown inline).
+   - Riêng `accepted_answers` (dạng trả lời ngắn) giữ chuỗi thuần ngắn gọn, **KHÔNG** bọc Markdown hay LaTeX để máy chấm so khớp chính xác.
 3. Mức độ nhận thức `cognitive_level` CHỈ nhận một trong 3 giá trị: `"NB"` (Nhận biết), `"TH"` (Thông hiểu), `"VD"` (Vận dụng).
 4. Cấu trúc từng dạng câu hỏi (`question_type`):
    - `"mcq"` (Dạng 1 - 4 lựa chọn): `choices` gồm đúng 4 phần tử key `"A"`, `"B"`, `"C"`, `"D"`; `correct` là 1 chữ cái `"A"|"B"|"C"|"D"`.
    - `"true_false"` (Dạng 2 - Đúng/Sai 4 ý): `statements` gồm đúng 4 phần tử key `"a"`, `"b"`, `"c"`, `"d"`, mỗi phần tử có `"text"` và `"is_true"` (`true`/`false` dạng boolean).
    - `"short_answer"` (Dạng 3 - Trả lời ngắn): `accepted_answers` là mảng chuỗi các đáp án chấp nhận (vd `["12.5", "12,5"]`), tùy chọn `numeric_tolerance` (số, vd `0.01` hoặc `null`).
-   - `"essay"` (Tự luận): `model_answer` (đáp án mẫu), `grading_guide` (hướng dẫn chấm), `allow_attachment` (`true`/`false`).
+   - `"essay"` (Tự luận): `model_answer` (đáp án mẫu hỗ trợ Markdown/LaTeX), `grading_guide` (hướng dẫn chấm), `allow_attachment` (`true`/`false`).
 
 MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
 ```json
@@ -99,15 +104,15 @@ MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
       "cognitive_level": "NB",
       "topic_code": "{{sample_topic_code}}",
       "points": 0.25,
-      "stem": "Kết quả của biểu thức `7 // 2` trong Python là bao nhiêu?",
+      "stem": "Kết quả của biểu thức `7 // 2` trong **Python** là bao nhiêu?",
       "choices": [
-        {"key": "A", "text": "3"},
-        {"key": "B", "text": "3.5"},
-        {"key": "C", "text": "4"},
-        {"key": "D", "text": "1"}
+        {"key": "A", "text": "`3`"},
+        {"key": "B", "text": "`3.5`"},
+        {"key": "C", "text": "`4`"},
+        {"key": "D", "text": "`1`"}
       ],
       "correct": "A",
-      "explanation": "Phép toán `//` là chia lấy phần nguyên nên `7 // 2 = 3`.",
+      "explanation": "Phép toán `//` là **chia lấy phần nguyên**, nên `7 // 2 = 3`.",
       "tags": ["Python", "CT2018"]
     },
     {
@@ -115,14 +120,14 @@ MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
       "cognitive_level": "TH",
       "topic_code": "{{sample_topic_code}}",
       "points": 1.0,
-      "stem": "Cho đoạn chương trình Python tính tổng các số chẵn từ 1 đến $n$. Xét tính đúng/sai của các phát biểu sau:",
+      "stem": "Cho đoạn chương trình Python sau:\\n\\n```python\\ns = 0\\nfor i in range(1, n + 1):\\n    if i % 2 == 0:\\n        s += i\\n```\\n\\nXét tính **đúng/sai** của các phát biểu sau:",
       "statements": [
-        {"key": "a", "text": "Vòng lặp `for i in range(1, n+1)` duyệt đủ các số từ $1$ đến $n$.", "is_true": true},
+        {"key": "a", "text": "Vòng lặp `for i in range(1, n + 1)` duyệt đủ các số từ $1$ đến $n$.", "is_true": true},
         {"key": "b", "text": "Điều kiện kiểm tra số chẵn là `i % 2 == 1`.", "is_true": false},
-        {"key": "c", "text": "Với $n = 6$, kết quả tổng bằng $12$.", "is_true": true},
+        {"key": "c", "text": "Với $n = 6$, kết quả `s` bằng **$12$**.", "is_true": true},
         {"key": "d", "text": "Độ phức tạp thời gian của thuật toán là $O(n^2)$.", "is_true": false}
       ],
-      "explanation": "Các số chẵn từ 1 đến 6 là 2, 4, 6 (tổng 12); độ phức tạp là $O(n)$.",
+      "explanation": "- Các số chẵn từ $1$ đến $6$ là $2, 4, 6$ (tổng $12$).\\n- Vòng lặp duyệt tuyến tính nên độ phức tạp là $O(n)$.",
       "tags": ["Vòng lặp"]
     },
     {
@@ -133,7 +138,7 @@ MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
       "stem": "Giá trị thập phân của số nhị phân $10110_2$ là bao nhiêu?",
       "accepted_answers": ["22"],
       "numeric_tolerance": null,
-      "explanation": "$16 + 4 + 2 = 22$.",
+      "explanation": "$$1 \\\\cdot 2^4 + 0 \\\\cdot 2^3 + 1 \\\\cdot 2^2 + 1 \\\\cdot 2^1 + 0 \\\\cdot 2^0 = 16 + 4 + 2 = 22$$",
       "tags": ["Hệ nhị phân"]
     },
     {
@@ -141,9 +146,9 @@ MẪU SCHEMA JSON BẮT BUỘC (`{{schema_version}}`):
       "cognitive_level": "VD",
       "topic_code": "{{sample_topic_code}}",
       "points": 2.0,
-      "stem": "Viết hàm kiểm tra số nguyên tố trong Python và phân tích độ phức tạp.",
-      "model_answer": "Duyệt ước từ 2 đến $\\\\lfloor\\\\sqrt{n}\\\\rfloor$.",
-      "grading_guide": "Đúng thuật toán: 1.5đ; Phân tích đúng $O(\\\\sqrt{n})$: 0.5đ.",
+      "stem": "Viết hàm kiểm tra **số nguyên tố** trong Python và phân tích độ phức tạp.",
+      "model_answer": "Duyệt ước từ $2$ đến $\\\\lfloor\\\\sqrt{n}\\\\rfloor$:\\n\\n```python\\ndef is_prime(n):\\n    if n < 2: return False\\n    for i in range(2, int(n**0.5) + 1):\\n        if n % i == 0: return False\\n    return True\\n```",
+      "grading_guide": "- Cài đặt đúng thuật toán: **1.5đ**\\n- Phân tích đúng độ phức tạp $O(\\\\sqrt{n})$: **0.5đ**",
       "allow_attachment": true,
       "tags": ["Số nguyên tố"]
     }
@@ -173,7 +178,8 @@ Hãy tạo chính xác {{count}} bản ghi cho danh mục: "{{spec_label}}".
 
 QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC):
 1. Chỉ trả về DUY NHẤT một mảng JSON hợp lệ (UTF-8), KHÔNG giải thích thêm bên ngoài khối JSON.
-2. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:
+2. Các trường văn bản mô tả / nội dung dài (`description`, `stem`, `explanation`, `model_answer`, `grading_guide`, `prompt_body`...) hỗ trợ **Markdown chuẩn** (`**đậm**`, `*nghiêng*`, danh sách `- `, bảng, `` `code` ``) và **LaTeX** (`$...$`, `$$...$$`, escape `\\\\` trong JSON); KHÔNG dùng thẻ HTML thô. Riêng các trường mã (`code`, `slug`, `accepted_answers`, `correct`) giữ văn bản thuần không định dạng.
+3. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:
 {{schema_lines}}
 
 VÍ DỤ CẤU TRÚC JSON CHUẨN:
@@ -190,21 +196,27 @@ Hãy soạn bộ {{count}} phiếu bốc thăm đề thi Nói Tiếng Anh cho:
 - Thời gian chuẩn bị: {{prep_seconds}} giây | Thời gian nói: {{speak_seconds}} giây
 {{extra_note_line}}
 
-QUY ĐỊNH ĐẦU RA (BẮT BUỘC):
+QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC — TƯƠNG THÍCH MARKDOWN CỦA CSOJ LMS):
 1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8) bọc trong ```json ... ```, KHÔNG viết thêm lời giải thích bên ngoài.
-2. Mỗi phiếu đề gồm: `title` (tên chủ đề ngắn gọn), `body` (yêu cầu chính bằng Tiếng Anh rõ ràng, tự nhiên), `cue_points` (3–5 gợi ý ý tưởng ngắn gọn), và `sample_vocab` (tùy chọn 4–6 từ vựng/cụm từ gợi ý cho học sinh).
+2. Mỗi phiếu đề gồm:
+   - `code`: mã đề ngắn gọn viết hoa (VD `"DE01"`, `"DE02"`).
+   - `title`: tên chủ đề ngắn gọn (văn bản thuần, không bọc Markdown).
+   - `body`: yêu cầu chính bằng Tiếng Anh rõ ràng, tự nhiên — **hỗ trợ Markdown** (`**in đậm**` yêu cầu trọng tâm, `*in nghiêng*`, trích dẫn tình huống `> ...`, phân đoạn bằng `\\n\\n`; KHÔNG dùng thẻ HTML thô).
+   - `cue_points`: mảng 3–5 gợi ý ý tưởng ngắn gọn (hỗ trợ Markdown inline như `**...**`, `*...*`; KHÔNG thêm dấu `- ` ở đầu vì hệ thống tự tạo gạch đầu dòng).
+   - `sample_vocab`: (tùy chọn) mảng 4–6 từ vựng/cụm từ gợi ý dạng văn bản thuần.
 
 MẪU JSON CHUẨN:
 ```json
 {
   "prompts": [
     {
+      "code": "DE01",
       "title": "Topic 1: Protecting the Environment",
-      "body": "Talk about an environmental problem in your hometown and suggest practical ways students can help solve it.",
+      "body": "Talk about an **environmental problem** in your hometown and suggest **practical ways** students can help solve it.\\n\\n> *You have 1 minute to prepare your outline and 2 minutes to speak.*",
       "cue_points": [
-        "What the environmental problem is",
-        "What causes this problem",
-        "How it affects local people",
+        "**What** the environmental problem is",
+        "**What causes** this problem",
+        "How it affects *local people*",
         "What students and schools can do to improve the situation"
       ],
       "sample_vocab": ["plastic waste", "raise awareness", "eco-friendly", "take action"]
@@ -221,15 +233,21 @@ Hãy chuyển đổi kịch bản bài nghe (Transcript) hoặc tạo mới đ�
 - Số Part mong muốn: {{part_count}} Part | Tổng điểm dự kiến: {{max_score}} điểm
 {{extra_note_line}}
 
-QUY ĐỊNH ĐỊNH DẠNG BẮT BUỘC (`csoj_listening_v1`):
+QUY ĐỊNH ĐỊNH DẠNG BẮT BUỘC (`csoj_listening_v1` — TƯƠNG THÍCH MARKDOWN CỦA CSOJ LMS):
 1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8) bọc trong ```json ... ```, KHÔNG thêm lời bình ngoài JSON.
-2. Hỗ trợ 5 dạng câu hỏi (`type`) trong mỗi Part:
+2. Hỗ trợ **Markdown chuẩn** trong các trường hiển thị cho học sinh (`instructions`, `prompt`, `choices[*].text`, `transcript`, `explanation`):
+   - `instructions`: có thể chứa hướng dẫn hoặc đoạn đọc hiểu ngắn với `**in đậm**`, `*in nghiêng*`, danh sách `- `, bảng Markdown (`| ... |`); KHÔNG dùng thẻ HTML thô.
+   - `prompt`: có thể nhấn mạnh từ khóa bằng `**...**`, `*...*`; dùng `___` cho chỗ trống ở dạng điền từ.
+   - `choices[*].text`: hỗ trợ Markdown inline, **KHÔNG** lặp lại tiền tố `"A. "`, `"B. "` ở đầu.
+   - `transcript`: nên định dạng rõ tên người nói bằng `**Speaker A:** ...` và xuống dòng `\\n\\n` giữa các lượt thoại để học sinh dễ đối chiếu sau khi nộp bài.
+   - Riêng `accepted_answers` và `answer` giữ văn bản thuần ngắn gọn, **KHÔNG** bọc Markdown để máy chấm tự động so khớp chính xác.
+3. Hỗ trợ 5 dạng câu hỏi (`type`) trong mỗi Part:
    - `"mcq"`: Trắc nghiệm 3–4 phương án (`choices`: `[{"key":"A","text":"..."}, ...]`, `answer`: `"A"`).
    - `"tf"`: Đúng/Sai (`answer`: `"True"` hoặc `"False"`).
    - `"tfng"`: True / False / Not Given (`answer`: `"True"`, `"False"`, hoặc `"Not Given"`).
    - `"fill_blank"`: Nghe điền từ/số (dùng `___` trong `prompt`, `accepted_answers`: mảng các đáp án chấp nhận, VD `["15", "fifteen"]`).
    - `"short_answer"`: Trả lời ngắn (`accepted_answers`: mảng đáp án chấp nhận).
-3. Mỗi Part nên có `title`, `instructions`, `max_plays` (số lượt nghe, VD `2`), `transcript` (lời thoại đầy đủ để HS đối chiếu sau khi nộp bài) và danh sách `questions`.
+4. Mỗi Part gồm `title`, `instructions`, `max_plays` (số lượt nghe, VD `2`), `transcript` (lời thoại đầy đủ) và danh sách `questions`.
 
 MẪU SCHEMA JSON CHUẨN (`csoj_listening_v1`):
 ```json
@@ -238,14 +256,14 @@ MẪU SCHEMA JSON CHUẨN (`csoj_listening_v1`):
   "parts": [
     {
       "title": "Part 1: Short Conversations",
-      "instructions": "Listen to the recording twice and choose the correct answer A, B, C, or D.",
+      "instructions": "Listen to the recording **twice** and choose the correct answer **A, B, C, or D**.",
       "max_plays": 2,
       "allow_seek": false,
-      "transcript": "Speaker A: Excuse me, what time does the school library close today?\\nSpeaker B: Normally at 5:30 PM, but today it closes at 4:45 PM for maintenance.",
+      "transcript": "**Speaker A:** Excuse me, what time does the school library close today?\\n\\n**Speaker B:** Normally at 5:30 PM, but today it closes at **4:45 PM** for maintenance.",
       "questions": [
         {
           "type": "mcq",
-          "prompt": "What time does the school library close today?",
+          "prompt": "What time does the school library close **today**?",
           "choices": [
             {"key": "A", "text": "4:15 PM"},
             {"key": "B", "text": "4:45 PM"},
@@ -254,30 +272,30 @@ MẪU SCHEMA JSON CHUẨN (`csoj_listening_v1`):
           ],
           "answer": "B",
           "points": 1.0,
-          "explanation": "Speaker B says today it closes at 4:45 PM for maintenance."
+          "explanation": "> Speaker B says: *\"today it closes at **4:45 PM** for maintenance.\"* "
         }
       ]
     },
     {
       "title": "Part 2: Gap Filling",
-      "instructions": "Listen and write NO MORE THAN TWO WORDS AND/OR A NUMBER for each blank.",
+      "instructions": "Listen and write **NO MORE THAN TWO WORDS AND/OR A NUMBER** for each blank.",
       "max_plays": 2,
       "allow_seek": false,
-      "transcript": "Welcome to Green Club! Meetings take place every Friday in Room 204. The membership fee is 15 dollars per term.",
+      "transcript": "**Announcer:** Welcome to **Green Club**! Meetings take place every **Friday** in Room 204. The membership fee is **15 dollars** per term.",
       "questions": [
         {
           "type": "fill_blank",
           "prompt": "Green Club meetings are held every ___ in Room 204.",
           "accepted_answers": ["Friday"],
           "points": 1.0,
-          "explanation": "The speaker mentions 'every Friday'."
+          "explanation": "The speaker mentions *\"every **Friday**\"*."
         },
         {
           "type": "fill_blank",
           "prompt": "The membership fee is ___ dollars per term.",
           "accepted_answers": ["15", "fifteen"],
           "points": 1.0,
-          "explanation": "Both '15' and 'fifteen' are accepted."
+          "explanation": "Both `15` and `fifteen` are accepted."
         }
       ]
     }

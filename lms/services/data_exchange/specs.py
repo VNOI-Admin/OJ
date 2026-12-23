@@ -475,6 +475,7 @@ class QuestionExchangeSpec(BaseDataExchangeSpec):
     ai_prompt_hint = (
         'question_type chọn trong ["mcq", "true_false", "short_answer", "essay"]. '
         'cognitive_level chọn trong ["NB", "TH", "VD", "VDC"]. '
+        'stem, choices[*].text, statements[*].text, model_answer, grading_guide và explanation hỗ trợ Markdown chuẩn (**đậm**, *nghiêng*, `code`, bảng, ```code```) và LaTeX ($...$, $$...$$); KHÔNG lặp tiền tố "A. "/"a) " và KHÔNG dùng thẻ HTML thô. Riêng accepted_answers giữ văn bản thuần. '
         'payload cho mcq: {"choices":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"correct":"A"}; '
         'cho true_false: {"statements":[{"key":"a","text":"...","is_true":true},{"key":"b","text":"...","is_true":false},{"key":"c","text":"...","is_true":true},{"key":"d","text":"...","is_true":false}]}; '
         'cho short_answer: {"accepted_answers":["1024"],"case_sensitive":false}; '
@@ -580,7 +581,10 @@ class ResourceExchangeSpec(BaseDataExchangeSpec):
     group = 'content'
     icon = 'fa-archive'
     description = 'Xuất danh mục Kho học liệu và nhập nhanh hàng loạt học liệu liên kết (embed_url) hoặc bài tập tự luận (assignment).'
-    ai_prompt_hint = 'handler_code hỗ trợ nhập nhanh là "embed_url" (điền embed_url) hoặc "assignment" (điền description làm đề bài).'
+    ai_prompt_hint = (
+        'handler_code hỗ trợ nhập nhanh là "embed_url" (điền embed_url) hoặc "assignment" '
+        '(điền description làm đề bài — hỗ trợ đầy đủ Markdown chuẩn & LaTeX $...$, không dùng thẻ HTML thô).'
+    )
     back_url_name = 'lms:library_list'
     fields = [
         FieldSpec('title', 'Tiêu đề học liệu', required=True, example='Mô phỏng GeoGebra Đồ thị hàm số', width=32),
