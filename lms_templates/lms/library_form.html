@@ -168,6 +168,91 @@
                         </div>
                         {{ handler_form.html_source }}
                         {{ handler_form.html_source.errors }}
+
+                        {# Live HTML Review + Fullscreen Real-Browser Preview right below Monaco HTML Editor #}
+                        <div style="margin-top:10px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                                <strong style="font-size:0.88em; color:#5b21b6;"><i class="fa fa-eye"></i> Xem trước kết quả HTML trực tiếp (Review)</strong>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <button type="button" class="lms-ws-btn" id="lms-lib-html-toggle-rv">
+                                        <i class="fa fa-eye"></i> Hiện / Ẩn khung xem trước
+                                    </button>
+                                    <button type="button" class="lms-ws-btn" id="lms-lib-html-refresh-rv" style="display:none;">
+                                        <i class="fa fa-refresh"></i> Cập nhật xem trước
+                                    </button>
+                                    <button type="button" class="lms-ws-btn lms-ws-btn-primary" id="lms-lib-html-fs-rv">
+                                        <i class="fa fa-arrows-alt"></i> Xem toàn màn hình (kích thước thật)
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="lms-lib-html-preview-pane" class="lms-ws-preview-pane" style="display:none; height:520px; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden;">
+                                <div class="lms-ws-preview-bar">
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <strong style="font-size:0.85em;"><i class="fa fa-desktop" style="color:#059669;"></i> Bản xem trước HTML</strong>
+                                        <span class="lms-ws-dim-badge" id="lms-lib-html-dim">—</span>
+                                    </div>
+                                    <div style="display:flex; gap:6px;">
+                                        <button type="button" class="lms-ws-btn" id="lms-lib-html-bar-refresh"><i class="fa fa-refresh"></i> Làm mới</button>
+                                        <button type="button" class="lms-ws-btn lms-ws-btn-primary" id="lms-lib-html-bar-fs"><i class="fa fa-compress"></i> Toàn màn hình / Thoát</button>
+                                    </div>
+                                </div>
+                                <div class="lms-ws-iframe-wrap vp-desktop">
+                                    <iframe id="lms-lib-html-iframe" class="lms-ws-iframe" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+                                </div>
+                            </div>
+                        </div>
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function () {
+                            var ta = document.getElementById('id_html_source');
+                            var pane = document.getElementById('lms-lib-html-preview-pane');
+                            var iframe = document.getElementById('lms-lib-html-iframe');
+                            var dim = document.getElementById('lms-lib-html-dim');
+                            var btnToggle = document.getElementById('lms-lib-html-toggle-rv');
+                            var btnRef = document.getElementById('lms-lib-html-refresh-rv');
+                            var btnFs = document.getElementById('lms-lib-html-fs-rv');
+                            var btnBarRef = document.getElementById('lms-lib-html-bar-refresh');
+                            var btnBarFs = document.getElementById('lms-lib-html-bar-fs');
+                            if (!ta || !pane || !iframe) return;
+
+                            function getHtmlVal() {
+                                var ctrl = window.LmsMonaco ? window.LmsMonaco.get(ta) : null;
+                                return ctrl ? ctrl.getValue() : (ta.value || '');
+                            }
+                            function syncPreview() {
+                                iframe.srcdoc = getHtmlVal();
+                                setTimeout(function () {
+                                    var r = iframe.getBoundingClientRect();
+                                    if (dim && r.width > 0) dim.textContent = Math.round(r.width) + ' × ' + Math.round(r.height) + ' px';
+                                }, 40);
+                            }
+                            if (btnToggle) {
+                                btnToggle.addEventListener('click', function () {
+                                    var open = pane.style.display === 'none';
+                                    pane.style.display = open ? 'flex' : 'none';
+                                    if (btnRef) btnRef.style.display = open ? 'inline-flex' : 'none';
+                                    if (open) syncPreview();
+                                });
+                            }
+                            if (btnRef) btnRef.addEventListener('click', syncPreview);
+                            if (btnBarRef) btnBarRef.addEventListener('click', syncPreview);
+                            function doFs() {
+                                if (pane.style.display === 'none') {
+                                    pane.style.display = 'flex';
+                                    if (btnRef) btnRef.style.display = 'inline-flex';
+                                }
+                                syncPreview();
+                                if (window.LmsWebStudio) window.LmsWebStudio.openFullscreen(pane);
+                            }
+                            if (btnFs) btnFs.addEventListener('click', doFs);
+                            if (btnBarFs) btnBarFs.addEventListener('click', doFs);
+                            if (window.ResizeObserver) {
+                                try { new ResizeObserver(function () {
+                                    var r = iframe.getBoundingClientRect();
+                                    if (dim && r.width > 0) dim.textContent = Math.round(r.width) + ' × ' + Math.round(r.height) + ' px';
+                                }).observe(iframe); } catch (e) {}
+                            }
+                        });
+                        </script>
                         <div class="lms-muted" style="font-size:0.85em; margin-top:4px;">
                             Bạn có thể chỉnh sửa trực tiếp câu hỏi/nội dung/điểm ngay trong mã HTML ở trên (mọi ảnh &amp; tệp phụ cũ trong gói <code>.zip</code> vẫn được giữ nguyên).
                         </div>

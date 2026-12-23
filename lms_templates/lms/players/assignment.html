@@ -116,24 +116,82 @@
                   {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event);"{% endif %}>
                 {% csrf_token %}
                 {% if item_config.allow_text_answer is not defined or item_config.allow_text_answer %}
+                    <input type="hidden" name="web_project_json" id="lms-asg-web-json" value="">
                     <p>
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                             <label for="lms-asg-text-answer" style="margin:0;">Nội dung bài làm / Mã nguồn:</label>
-                            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" id="lms-asg-toggle-monaco"
-                                    onclick="lmsToggleAssignmentMonaco(this)">
-                                <i class="fa fa-code"></i> Mở trình soạn code (Monaco IDE)
-                            </button>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" id="lms-asg-toggle-webstudio"
+                                        onclick="lmsToggleAssignmentWebStudio(this)">
+                                    <i class="fa fa-html5"></i> Web Studio (HTML + CSS + Xem trước)
+                                </button>
+                                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" id="lms-asg-toggle-monaco"
+                                        onclick="lmsToggleAssignmentMonaco(this)">
+                                    <i class="fa fa-code"></i> Code IDE (Monaco)
+                                </button>
+                            </div>
                         </div>
+                        <div id="lms-asg-web-studio-host" style="display:none; margin-bottom:10px;"></div>
                         <textarea id="lms-asg-text-answer" name="text_answer" rows="6" placeholder="Nhập câu trả lời hoặc dán mã nguồn..."></textarea>
                     </p>
                     <script>
+                    window.lmsToggleAssignmentWebStudio = function (btn) {
+                        var ta = document.getElementById('lms-asg-text-answer');
+                        var host = document.getElementById('lms-asg-web-studio-host');
+                        var codeBtn = document.getElementById('lms-asg-toggle-monaco');
+                        if (!ta || !host || !window.LmsWebStudio) return;
+
+                        var existingWs = window.LmsWebStudio.get(host);
+                        if (existingWs) {
+                            existingWs.dispose();
+                            host.style.display = 'none';
+                            ta.style.display = '';
+                            btn.innerHTML = '<i class="fa fa-html5"></i> Web Studio (HTML + CSS + Xem trước)';
+                            btn.classList.remove('lms-btn-primary');
+                            btn.classList.add('lms-btn-outline-primary');
+                            return;
+                        }
+                        // Close single-file Code IDE if open
+                        if (window.LmsMonaco && window.LmsMonaco.get(ta)) {
+                            window.LmsMonaco.get(ta).dispose();
+                            if (codeBtn) {
+                                codeBtn.innerHTML = '<i class="fa fa-code"></i> Code IDE (Monaco)';
+                                codeBtn.classList.remove('lms-btn-primary');
+                                codeBtn.classList.add('lms-btn-outline-primary');
+                            }
+                        }
+                        ta.style.display = 'none';
+                        host.style.display = 'block';
+                        window.LmsWebStudio.mount(host, {
+                            height: 520,
+                            htmlTarget: '#lms-asg-text-answer',
+                            jsonTarget: '#lms-asg-web-json',
+                            storageKey: 'asg_web_{{ course_item.id|default(0) }}'
+                        });
+                        btn.innerHTML = '<i class="fa fa-align-left"></i> Đóng Web Studio';
+                        btn.classList.remove('lms-btn-outline-primary');
+                        btn.classList.add('lms-btn-primary');
+                    };
+
                     window.lmsToggleAssignmentMonaco = function (btn) {
                         var ta = document.getElementById('lms-asg-text-answer');
+                        var host = document.getElementById('lms-asg-web-studio-host');
+                        var wsBtn = document.getElementById('lms-asg-toggle-webstudio');
                         if (!ta || !window.LmsMonaco) return;
+                        if (host && window.LmsWebStudio && window.LmsWebStudio.get(host)) {
+                            window.LmsWebStudio.get(host).dispose();
+                            host.style.display = 'none';
+                            ta.style.display = '';
+                            if (wsBtn) {
+                                wsBtn.innerHTML = '<i class="fa fa-html5"></i> Web Studio (HTML + CSS + Xem trước)';
+                                wsBtn.classList.remove('lms-btn-primary');
+                                wsBtn.classList.add('lms-btn-outline-primary');
+                            }
+                        }
                         var cur = window.LmsMonaco.get(ta);
                         if (cur) {
                             cur.dispose();
-                            btn.innerHTML = '<i class="fa fa-code"></i> Mở trình soạn code (Monaco IDE)';
+                            btn.innerHTML = '<i class="fa fa-code"></i> Code IDE (Monaco)';
                             btn.classList.remove('lms-btn-primary');
                             btn.classList.add('lms-btn-outline-primary');
                         } else {
@@ -149,6 +207,12 @@
                             btn.classList.add('lms-btn-primary');
                         }
                     };
+                    {% if item_config.enable_web_studio %}
+                    document.addEventListener('DOMContentLoaded', function () {
+                        var wsBtn = document.getElementById('lms-asg-toggle-webstudio');
+                        if (wsBtn) window.lmsToggleAssignmentWebStudio(wsBtn);
+                    });
+                    {% endif %}
                     </script>
                 {% endif %}
                 {% if item_config.allow_link_url is not defined or item_config.allow_link_url %}

@@ -162,6 +162,15 @@ def ide_playground(request):
 
 
 @login_required
+def web_studio_playground(request):
+    """Standalone reusable Monaco Web Studio (HTML + External CSS + JS + Live & Fullscreen Preview)."""
+    return render(request, 'lms/ide/web_studio.html', {
+        'title': 'Web Studio — Soạn thảo HTML + CSS + Xem trước trực tiếp',
+        'nav_tab': ['lms'],
+    })
+
+
+@login_required
 def ide_runner_settings(request):
     """Admin live control panel to toggle Try-Run (F9), contest lock, Celery offload, -O0 & concurrency cap."""
     if not is_lms_admin(request.user):

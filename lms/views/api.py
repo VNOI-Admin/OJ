@@ -36,6 +36,7 @@ from lms.services.storage import (
     build_html_ai_csp,
     safe_resolve_private_path,
     save_uploaded_private_file,
+    save_web_project_zip,
 )
 from lms.tasks import enqueue_office_conversion
 
@@ -363,6 +364,19 @@ def assignment_submit_view(request, item_id):
     text_answer = (request.POST.get('text_answer') or '').strip() if cfg.get('allow_text_answer', True) else ''
     link_url = (request.POST.get('link_url') or '').strip() if cfg.get('allow_link_url', True) else ''
     uploaded = request.FILES.get('attachment') if cfg.get('allow_file_upload', True) else None
+    web_project_raw = (request.POST.get('web_project_json') or '').strip() if cfg.get('allow_text_answer', True) else ''
+    web_project_files = None
+    if web_project_raw:
+        try:
+            parsed_wp = json.loads(web_project_raw)
+            if isinstance(parsed_wp, dict):
+                non_empty_wp = {k: str(v) for k, v in parsed_wp.items() if str(v or '').strip()}
+                if non_empty_wp:
+                    web_project_files = non_empty_wp
+                    if not text_answer and non_empty_wp.get('index.html'):
+                        text_answer = non_empty_wp['index.html'].strip()
+        except Exception:
+            web_project_files = None
 
     if link_url:
         parsed = urlparse(link_url)
@@ -370,12 +384,13 @@ def assignment_submit_view(request, item_id):
             messages.error(request, 'Liên kết nộp bài phải bắt đầu bằng http:// hoặc https://.')
             return redirect('lms:course_item_play', item_id=course_item.id)
 
-    if not text_answer and not link_url and not uploaded:
+    if not text_answer and not link_url and not uploaded and not web_project_files:
         messages.error(request, 'Vui lòng nhập nội dung, dán liên kết hoặc đính kèm tệp trước khi nộp.')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     file_rel = ''
     orig_name = ''
+    saved_web_file_list = []
     if uploaded:
         try:
             file_rel, orig_name = save_uploaded_private_file(
@@ -387,6 +402,19 @@ def assignment_submit_view(request, item_id):
         except ValidationError as exc:
             messages.error(request, '; '.join(exc.messages))
             return redirect('lms:course_item_play', item_id=course_item.id)
+    elif web_project_files:
+        # When student wrote external CSS/JS files alongside index.html, automatically package as a clean .zip
+        # so Teacher Split-Screen Review renders the exact live website (with <link href="style.css">) + file tree!
+        extra_files = [k for k in web_project_files.keys() if k != 'index.html']
+        if extra_files:
+            try:
+                file_rel, orig_name, saved_web_file_list = save_web_project_zip(
+                    web_project_files,
+                    subdir=os.path.join('assignments', f'item_{course_item.id}', f'u_{profile.id}'),
+                )
+            except ValidationError as exc:
+                messages.error(request, '; '.join(exc.messages))
+                return redirect('lms:course_item_play', item_id=course_item.id)
 
     now = timezone.now()
     next_num = Attempt.objects.filter(course_item=course_item, profile=profile).count() + 1
@@ -405,6 +433,7 @@ def assignment_submit_view(request, item_id):
             'link_url': link_url,
             'file_path': file_rel,
             'original_filename': orig_name,
+            'web_project_files': saved_web_file_list,
         },
     )
     sync_attempts_to_grade_entry(course_item, profile)

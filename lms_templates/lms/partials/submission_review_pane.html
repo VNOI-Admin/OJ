@@ -264,18 +264,25 @@
     {# === 3. HTML Single / ZIP Web Project / HTML Text (Live Sandboxed Web + Source Code Tabs) === #}
     {% elif pv['can_live_web'] %}
         <div class="lms-review-web-code-dual" id="rv-html-wrap-{{ pv['attempt_id'] }}">
-            <div id="rv-web-pane-{{ pv['attempt_id'] }}">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; font-size:0.84em;">
+            <div id="rv-web-pane-{{ pv['attempt_id'] }}" class="lms-ws-preview-pane" style="background:var(--lms-bg); border-radius:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 8px; background:var(--lms-surface); border-bottom:1px solid var(--lms-border); font-size:0.84em;">
                     <span class="lms-muted"><i class="fa fa-shield"></i> Chạy trong hộp cát an toàn (<code>sandbox="allow-scripts allow-forms"</code>)</span>
-                    <button type="button" class="lms-btn lms-btn-sm"
-                            onclick="var f=document.getElementById('rv-iframe-{{ pv['attempt_id'] }}'); if(f) f.src=f.src;">
-                        <i class="fa fa-refresh"></i> Tải lại giao diện
-                    </button>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="lms-btn lms-btn-sm"
+                                onclick="var f=document.getElementById('rv-iframe-{{ pv['attempt_id'] }}'); if(f) f.src=f.src;">
+                            <i class="fa fa-refresh"></i> Tải lại
+                        </button>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
+                                onclick="var p=document.getElementById('rv-web-pane-{{ pv['attempt_id'] }}'); if(window.LmsWebStudio && p) window.LmsWebStudio.openFullscreen(p);">
+                            <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                        </button>
+                    </div>
                 </div>
                 <iframe id="rv-iframe-{{ pv['attempt_id'] }}"
                         src="{{ pv['web_preview_url'] }}"
                         sandbox="allow-scripts allow-forms"
                         class="lms-review-iframe"
+                        style="flex:1 1 auto; width:100%; min-height:520px; border:none;"
                         title="Xem giao diện web bài nộp"></iframe>
             </div>
 

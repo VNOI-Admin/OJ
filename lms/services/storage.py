@@ -153,6 +153,53 @@ def save_uploaded_private_file(uploaded_file, subdir, allowed_exts, max_bytes):
     return rel_path, orig_name
 
 
+def save_web_project_zip(files_map, subdir, *, max_total_bytes=512 * 1024):
+    """Package a student's multi-file HTML/CSS/JS Web Studio project into a clean, safe private .zip archive."""
+    import io
+    import uuid
+
+    if not isinstance(files_map, dict):
+        raise ValidationError('Dữ liệu dự án web không hợp lệ.')
+
+    allowed_web_exts = {'.html', '.htm', '.css', '.js', '.json', '.txt', '.svg'}
+    cleaned_files = {}
+    total_bytes = 0
+
+    for raw_name, raw_content in files_map.items():
+        fname = os.path.basename(str(raw_name or '').strip().replace('\\', '/'))
+        if not fname or fname.startswith('.') or '..' in fname:
+            continue
+        ext = os.path.splitext(fname)[1].lower()
+        if ext not in allowed_web_exts:
+            continue
+        text = str(raw_content or '')
+        if not text.strip() and fname != 'index.html':
+            continue
+        encoded = text.encode('utf-8')
+        total_bytes += len(encoded)
+        if total_bytes > max_total_bytes:
+            raise ValidationError('Tổng dung lượng mã nguồn Web Studio vượt quá giới hạn 512KB.')
+        cleaned_files[fname] = encoded
+
+    if not cleaned_files:
+        raise ValidationError('Dự án web chưa có nội dung mã nguồn.')
+    if 'index.html' not in cleaned_files:
+        cleaned_files['index.html'] = b'<!DOCTYPE html>\n<html lang="vi"><head><meta charset="UTF-8"></head><body></body></html>\n'
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+        for fname, data in sorted(cleaned_files.items()):
+            zf.writestr(fname, data)
+
+    safe_name = f'{uuid.uuid4().hex[:12]}_web_project.zip'
+    rel_path = os.path.join(subdir, safe_name)
+    abs_path = safe_resolve_private_path(rel_path)
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    with open(abs_path, 'wb') as dst:
+        dst.write(buf.getvalue())
+    return rel_path, 'web_project.zip', sorted(cleaned_files.keys())
+
+
 def parse_manifest_from_html_text(html_text):
     """Extract optional JSON metadata from `<script type="application/json" id="csoj-manifest">`."""
     match = MANIFEST_SCRIPT_RE.search(html_text or '')

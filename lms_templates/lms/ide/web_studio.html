@@ -1,0 +1,28 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card" style="padding:14px;">
+    <div class="lms-card-header" style="margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;"><i class="fa fa-html5" style="color:#ea580c;"></i> Web Studio — Thiết kế Web (HTML + CSS ngoài + Xem trước toàn màn hình)</h3>
+            <div class="lms-muted" style="font-size:0.86em;">
+                Soạn thảo nhiều tệp <code>index.html</code>, <code>style.css</code>, <code>script.js</code> có gợi ý code Monaco, tự động nối <code>&lt;link rel="stylesheet" href="style.css"&gt;</code>, xem trước kích thước Desktop / Tablet / Mobile và phóng <strong>Toàn màn hình thật của trình duyệt</strong>.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:ide_playground') }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-code"></i> Chuyển sang Code IDE (C++/Python)
+            </a>
+            <a href="{{ url('lms:dashboard') }}" class="lms-btn lms-btn-sm">Về Tổng quan LMS</a>
+        </div>
+    </div>
+
+    {% with
+        ws_id="lms-web-playground",
+        ws_height=560,
+        ws_storage_key="lms_standalone_web_studio"
+    %}
+        {% include "lms/partials/monaco_web_studio.html" %}
+    {% endwith %}
+</div>
+{% endblock %}

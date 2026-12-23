@@ -8,6 +8,9 @@
             <div class="lms-muted" style="font-size:0.86em;">Hỗ trợ biên dịch và chạy thử trực tiếp C++, C, Python 3, JavaScript (Standard IO &amp; File IO) — phím tắt <code>F9</code>.</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:web_studio_playground') }}" class="lms-btn lms-btn-primary lms-btn-sm">
+                <i class="fa fa-html5"></i> Mở Web Studio (HTML + CSS)
+            </a>
             {% if lms_is_admin(request.user) %}
                 <a href="{{ url('lms:ide_runner_settings') }}" class="lms-btn lms-btn-sm">
                     <i class="fa fa-sliders"></i> Cấu hình IDE

@@ -21,6 +21,12 @@ class AssignmentResourceForm(forms.Form):
     allow_file_upload = forms.BooleanField(required=False, initial=True, label='Cho phép nộp tệp đính kèm')
     allow_text_answer = forms.BooleanField(required=False, initial=True, label='Cho phép nhập văn bản / mã nguồn')
     allow_link_url = forms.BooleanField(required=False, initial=True, label='Cho phép nộp liên kết (GitHub/Drive...)')
+    enable_web_studio = forms.BooleanField(
+        required=False,
+        initial=False,
+        label='Bật mặc định Web Studio (HTML + CSS ngoài + Xem trước trực tiếp)',
+        help_text='Phù hợp cho bài tập Thiết kế Web (Tin học 12): mở sẵn trình soạn thảo nhiều tệp index.html, style.css, script.js kèm khung xem trước & toàn màn hình.',
+    )
     max_attempts = forms.IntegerField(
         min_value=0, max_value=50, initial=0, required=False,
         label='Số lần nộp bài tối đa (0 = không giới hạn)',
@@ -54,6 +60,7 @@ class AssignmentHandler(BaseResourceHandler):
             'allow_file_upload': bool(cfg.get('allow_file_upload', True)),
             'allow_text_answer': bool(cfg.get('allow_text_answer', True)),
             'allow_link_url': bool(cfg.get('allow_link_url', True)),
+            'enable_web_studio': bool(cfg.get('enable_web_studio', False)),
             'max_attempts': int(cfg.get('max_attempts', 0)),
         }
 
@@ -63,6 +70,7 @@ class AssignmentHandler(BaseResourceHandler):
             'allow_file_upload': bool(cleaned_data.get('allow_file_upload', True)),
             'allow_text_answer': bool(cleaned_data.get('allow_text_answer', True)),
             'allow_link_url': bool(cleaned_data.get('allow_link_url', True)),
+            'enable_web_studio': bool(cleaned_data.get('enable_web_studio', False)),
             'max_attempts': int(cleaned_data.get('max_attempts') or 0),
         })
         resource.config = cfg

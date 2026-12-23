@@ -1445,13 +1445,688 @@
         mountAll: mountIdeRunners
     };
 
-    function boot() { mountAll(document); mountIdeRunners(document); }
+    // =========================================================================
+    // UNIVERSAL MONACO WEB STUDIO (HTML + External CSS + JS + Live & Fullscreen Preview)
+    // =========================================================================
+    var webStudioRegistry = new Map();
+
+    var DEFAULT_WEB_HTML =
+        '<!DOCTYPE html>\n' +
+        '<html lang="vi">\n' +
+        '<head>\n' +
+        '    <meta charset="UTF-8">\n' +
+        '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+        '    <title>Trang web của tôi</title>\n' +
+        '    <link rel="stylesheet" href="style.css">\n' +
+        '</head>\n' +
+        '<body>\n' +
+        '    <header class="hero">\n' +
+        '        <h1>Xin chào Web Studio!</h1>\n' +
+        '        <p>Chỉnh sửa <code>index.html</code> và tệp CSS ngoài <code>style.css</code> để xem kết quả ngay lập tức.</p>\n' +
+        '    </header>\n' +
+        '    <main class="container">\n' +
+        '        <section class="card">\n' +
+        '            <h2>Giới thiệu</h2>\n' +
+        '            <p>Thử bấm nút <strong>Toàn màn hình</strong> ở khung Xem trước để kiểm tra giao diện ở kích thước thật của trình duyệt.</p>\n' +
+        '            <button class="btn" onclick="alert(\'Chạy tốt!\')">Thử tương tác</button>\n' +
+        '        </section>\n' +
+        '    </main>\n' +
+        '</body>\n' +
+        '</html>\n';
+
+    var DEFAULT_WEB_CSS =
+        '* {\n' +
+        '    box-sizing: border-box;\n' +
+        '}\n\n' +
+        'body {\n' +
+        '    margin: 0;\n' +
+        '    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;\n' +
+        '    background: #f8fafc;\n' +
+        '    color: #1e293b;\n' +
+        '    line-height: 1.6;\n' +
+        '}\n\n' +
+        '.hero {\n' +
+        '    background: linear-gradient(135deg, #2563eb, #0ea5e9);\n' +
+        '    color: #ffffff;\n' +
+        '    padding: 36px 20px;\n' +
+        '    text-align: center;\n' +
+        '}\n\n' +
+        '.container {\n' +
+        '    max-width: 860px;\n' +
+        '    margin: 24px auto;\n' +
+        '    padding: 0 16px;\n' +
+        '}\n\n' +
+        '.card {\n' +
+        '    background: #ffffff;\n' +
+        '    border: 1px solid #e2e8f0;\n' +
+        '    border-radius: 12px;\n' +
+        '    padding: 20px;\n' +
+        '    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);\n' +
+        '}\n\n' +
+        '.btn {\n' +
+        '    padding: 10px 18px;\n' +
+        '    border: none;\n' +
+        '    border-radius: 8px;\n' +
+        '    background: #2563eb;\n' +
+        '    color: #ffffff;\n' +
+        '    font-weight: 600;\n' +
+        '    cursor: pointer;\n' +
+        '}\n\n' +
+        '.btn:hover {\n' +
+        '    background: #1d4ed8;\n' +
+        '}\n';
+
+    function normalizeRelFilename(href) {
+        var s = String(href || '').trim().split('?')[0].split('#')[0];
+        if (!s || /^https?:\/\//i.test(s) || /^\/\//.test(s) || /^data:/i.test(s)) return '';
+        s = s.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '');
+        var parts = s.split('/');
+        return parts[parts.length - 1].toLowerCase();
+    }
+
+    /**
+     * Resolve multi-file HTML + external CSS/JS tabs into a single runnable HTML document for srcdoc iframe.
+     * - Replaces matching <link rel="stylesheet" href="style.css"> in-place (preserves exact CSS cascade order!)
+     * - Replaces matching <script src="script.js"></script> in-place
+     * - Reports unlinked non-empty CSS files (pedagogical hint) and external CDN stylesheets
+     */
+    function buildWebPreviewHtml(filesMap, opts) {
+        opts = opts || {};
+        var autoInjectUnlinked = opts.autoInjectUnlinked !== false;
+        var html = String((filesMap && filesMap['index.html']) || '');
+        if (!html.trim()) {
+            html = '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"></head><body><p style="color:#64748b;font-family:sans-serif;padding:16px;">Chưa có nội dung HTML...</p></body></html>';
+        }
+
+        var cssLookup = {};
+        var jsLookup = {};
+        Object.keys(filesMap || {}).forEach(function (fname) {
+            if (fname === 'index.html') return;
+            var low = fname.toLowerCase();
+            if (low.slice(-4) === '.css') cssLookup[low] = { name: fname, content: String(filesMap[fname] || '') };
+            else if (low.slice(-3) === '.js') jsLookup[low] = { name: fname, content: String(filesMap[fname] || '') };
+        });
+
+        var linkedCss = {};
+        var linkedJs = {};
+        var externalCdnLinks = [];
+
+        // 1. Replace <link ... rel="stylesheet" ... href="..."> matching virtual CSS files in-place
+        html = html.replace(/<link\b[^>]*>/gi, function (tag) {
+            if (!/\brel\s*=\s*["']?stylesheet["']?/i.test(tag)) return tag;
+            var m = tag.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+            if (!m) return tag;
+            var rawHref = (m[1] || m[2] || m[3] || '').trim();
+            if (/^https?:\/\//i.test(rawHref) || /^\/\//.test(rawHref)) {
+                externalCdnLinks.push(rawHref);
+                return tag;
+            }
+            var base = normalizeRelFilename(rawHref);
+            if (base && cssLookup[base]) {
+                linkedCss[base] = true;
+                return '<style data-lms-virtual-css="' + cssLookup[base].name.replace(/"/g, '') + '">\n' + cssLookup[base].content + '\n</style>';
+            }
+            return tag;
+        });
+
+        // 2. Replace <script ... src="..."></script> matching virtual JS files in-place
+        html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, function (tag, attrs) {
+            var m = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+            if (!m) return tag;
+            var rawSrc = (m[1] || m[2] || m[3] || '').trim();
+            var base = normalizeRelFilename(rawSrc);
+            if (base && jsLookup[base]) {
+                linkedJs[base] = true;
+                return '<script data-lms-virtual-js="' + jsLookup[base].name.replace(/"/g, '') + '">\n' + jsLookup[base].content + '\n<\/script>';
+            }
+            return tag;
+        });
+
+        // 3. Detect non-empty CSS files that student forgot to <link> in index.html
+        var unlinkedCss = [];
+        var extraStyles = [];
+        Object.keys(cssLookup).forEach(function (low) {
+            var entry = cssLookup[low];
+            if (!linkedCss[low] && entry.content.trim()) {
+                unlinkedCss.push(entry.name);
+                if (autoInjectUnlinked) {
+                    extraStyles.push('<style data-lms-auto-css="' + entry.name.replace(/"/g, '') + '">\n' + entry.content + '\n</style>');
+                }
+            }
+        });
+
+        if (extraStyles.length) {
+            var styleBlock = extraStyles.join('\n');
+            if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, styleBlock + '\n</head>');
+            else html = styleBlock + '\n' + html;
+        }
+
+        // Also inject unlinked non-empty JS if autoInjectUnlinked is enabled
+        var extraScripts = [];
+        Object.keys(jsLookup).forEach(function (low) {
+            var entry = jsLookup[low];
+            if (!linkedJs[low] && entry.content.trim() && autoInjectUnlinked) {
+                extraScripts.push('<script data-lms-auto-js="' + entry.name.replace(/"/g, '') + '">\n' + entry.content + '\n<\/script>');
+            }
+        });
+        if (extraScripts.length) {
+            var jsBlock = extraScripts.join('\n');
+            if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, jsBlock + '\n</body>');
+            else html = html + '\n' + jsBlock;
+        }
+
+        return {
+            html: html,
+            unlinkedCss: unlinkedCss,
+            externalCdnLinks: externalCdnLinks
+        };
+    }
+
+    function openElementFullscreen(el) {
+        if (!el) return;
+        if (document.fullscreenElement === el) {
+            if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+            return;
+        }
+        if (el.classList.contains('is-ws-fs-fallback')) {
+            el.classList.remove('is-ws-fs-fallback');
+            document.body.classList.remove('lms-lockdown-scroll');
+            return;
+        }
+        if (el.requestFullscreen) {
+            el.requestFullscreen().catch(function () {
+                el.classList.add('is-ws-fs-fallback');
+                document.body.classList.add('lms-lockdown-scroll');
+            });
+        } else if (el.webkitRequestFullscreen) {
+            try { el.webkitRequestFullscreen(); } catch (e) {
+                el.classList.add('is-ws-fs-fallback');
+                document.body.classList.add('lms-lockdown-scroll');
+            }
+        } else {
+            el.classList.add('is-ws-fs-fallback');
+            document.body.classList.add('lms-lockdown-scroll');
+        }
+    }
+
+    function exitElementFullscreen(el) {
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+            try { document.webkitExitFullscreen(); } catch (e) {}
+        }
+        if (el) el.classList.remove('is-ws-fs-fallback');
+        document.body.classList.remove('lms-lockdown-scroll');
+    }
+
+    function mountWebStudio(target, customOpts) {
+        var root = (typeof target === 'string') ? document.querySelector(target) : target;
+        if (!root) return Promise.resolve(null);
+        if (webStudioRegistry.has(root)) return Promise.resolve(webStudioRegistry.get(root));
+        if (root.dataset.wsMounting === '1') return Promise.resolve(null);
+        root.dataset.wsMounting = '1';
+
+        var ds = root.dataset || {};
+        var opts = Object.assign({
+            height: parseInt(ds.wsHeight || '520', 10) || 520,
+            storageKey: ds.wsStorageKey || '',
+            htmlTarget: ds.wsHtmlTarget || '',
+            jsonTarget: ds.wsJsonTarget || '',
+            singleFile: ds.wsSingleFile === '1',
+            allowJs: ds.wsAllowJs !== '0'
+        }, customOpts || {});
+
+        var htmlTargetEl = opts.htmlTarget ? document.querySelector(opts.htmlTarget) : null;
+        var jsonTargetEl = opts.jsonTarget ? document.querySelector(opts.jsonTarget) : null;
+        var initHtmlNode = root.querySelector('.js-ws-init-html');
+        var initCssNode = root.querySelector('.js-ws-init-css');
+
+        var files = {};
+        var initialHtml = (htmlTargetEl && htmlTargetEl.value) || (initHtmlNode && initHtmlNode.textContent) || '';
+        var initialCss = (initCssNode && initCssNode.textContent) || '';
+
+        // Restore draft if available and no explicit initial value
+        if (opts.storageKey && !initialHtml.trim() && !initialCss.trim()) {
+            try {
+                var savedRaw = localStorage.getItem('csoj_lms_ws_' + opts.storageKey);
+                if (savedRaw) {
+                    var parsedSaved = JSON.parse(savedRaw);
+                    if (parsedSaved && typeof parsedSaved === 'object') {
+                        files = parsedSaved;
+                    }
+                }
+            } catch (e) {}
+        }
+        if (!Object.keys(files).length) {
+            if (opts.singleFile) {
+                files['index.html'] = initialHtml || DEFAULT_WEB_HTML;
+            } else {
+                files['index.html'] = initialHtml || DEFAULT_WEB_HTML;
+                files['style.css'] = initialHtml ? initialCss : (initialCss || DEFAULT_WEB_CSS);
+                if (opts.allowJs) files['script.js'] = '';
+            }
+        }
+        if (!files['index.html']) files['index.html'] = '';
+        if (!opts.singleFile && files['style.css'] === undefined) files['style.css'] = '';
+
+        var activeFile = 'index.html';
+        var layoutMode = 'split'; // 'split' | 'code' | 'preview'
+        var viewportMode = 'desktop'; // 'desktop' | 'tablet' | 'mobile'
+        var autoRefresh = true;
+        var autoInjectUnlinked = true;
+        var lastBuiltHtml = '';
+
+        // Build Web Studio DOM
+        root.innerHTML =
+            '<div class="lms-ws-topbar">' +
+                '<div class="lms-ws-files js-ws-files"></div>' +
+                '<div class="lms-ws-controls">' +
+                    '<div class="lms-ws-seg" title="Chế độ bố cục">' +
+                        '<button type="button" class="js-ws-layout active" data-layout="split"><i class="fa fa-columns"></i> Chia đôi</button>' +
+                        '<button type="button" class="js-ws-layout" data-layout="code"><i class="fa fa-code"></i> Code</button>' +
+                        '<button type="button" class="js-ws-layout" data-layout="preview"><i class="fa fa-eye"></i> Xem trước</button>' +
+                    '</div>' +
+                    '<button type="button" class="lms-ws-btn js-ws-starter" title="Chèn bộ khung HTML5 + style.css mẫu"><i class="fa fa-file-code-o"></i> Mẫu HTML+CSS</button>' +
+                    '<button type="button" class="lms-ws-btn js-ws-download" title="Tải tệp HTML hoàn chỉnh về máy"><i class="fa fa-download"></i> Tải HTML</button>' +
+                '</div>' +
+            '</div>' +
+            '<div class="lms-ws-hint-bar js-ws-hint" style="display:none;"></div>' +
+            '<div class="lms-ws-body is-split js-ws-body" style="height:' + opts.height + 'px;">' +
+                '<div class="lms-ws-code-pane js-ws-code-pane">' +
+                    '<div class="lms-ws-editor-stage js-ws-editor-stage">' +
+                        '<div class="lms-monaco-loading"><i class="fa fa-spinner fa-spin"></i> Đang khởi tạo Monaco Web Studio...</div>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="lms-ws-preview-pane js-ws-preview-pane">' +
+                    '<div class="lms-ws-preview-bar">' +
+                        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+                            '<strong style="font-size:0.86em;"><i class="fa fa-desktop" style="color:#059669;"></i> Xem trước</strong>' +
+                            '<span class="lms-ws-dim-badge js-ws-dim">—</span>' +
+                            '<div class="lms-ws-seg">' +
+                                '<button type="button" class="js-ws-vp active" data-vp="desktop" title="Kích thước Desktop (100%)"><i class="fa fa-desktop"></i></button>' +
+                                '<button type="button" class="js-ws-vp" data-vp="tablet" title="Tablet (768px)"><i class="fa fa-tablet"></i></button>' +
+                                '<button type="button" class="js-ws-vp" data-vp="mobile" title="Điện thoại (390px)"><i class="fa fa-mobile"></i></button>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+                            '<button type="button" class="lms-ws-btn js-ws-refresh" title="Chạy lại / Làm mới xem trước"><i class="fa fa-refresh"></i> Làm mới</button>' +
+                            '<button type="button" class="lms-ws-btn js-ws-newtab" title="Mở kết quả ở tab trình duyệt mới"><i class="fa fa-external-link"></i> Tab mới</button>' +
+                            '<button type="button" class="lms-ws-btn lms-ws-btn-primary js-ws-fs" title="Phóng toàn màn hình khung Xem trước đúng kích thước thật của trình duyệt"><i class="fa fa-arrows-alt"></i> Toàn màn hình</button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="lms-ws-iframe-wrap js-ws-iframe-wrap">' +
+                        '<iframe class="lms-ws-iframe js-ws-iframe" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>' +
+                    '</div>' +
+                '</div>' +
+            '</div>';
+
+        var filesBar = root.querySelector('.js-ws-files');
+        var hintBar = root.querySelector('.js-ws-hint');
+        var bodyEl = root.querySelector('.js-ws-body');
+        var stageEl = root.querySelector('.js-ws-editor-stage');
+        var previewPane = root.querySelector('.js-ws-preview-pane');
+        var iframeWrap = root.querySelector('.js-ws-iframe-wrap');
+        var iframeEl = root.querySelector('.js-ws-iframe');
+        var dimBadge = root.querySelector('.js-ws-dim');
+        var fsBtn = root.querySelector('.js-ws-fs');
+
+        var models = {};
+        var editor = null;
+        var monacoRef = null;
+        var renderTimer = null;
+        var draftTimer = null;
+
+        function langForFile(fname) {
+            return resolveLanguage(fname);
+        }
+
+        function syncTargets() {
+            if (editor && models[activeFile]) {
+                files[activeFile] = models[activeFile].getValue();
+            }
+            if (htmlTargetEl) htmlTargetEl.value = files['index.html'] || '';
+            if (jsonTargetEl) {
+                try { jsonTargetEl.value = JSON.stringify(files); } catch (e) {}
+            }
+            if (opts.storageKey) {
+                clearTimeout(draftTimer);
+                draftTimer = setTimeout(function () {
+                    try { localStorage.setItem('csoj_lms_ws_' + opts.storageKey, JSON.stringify(files)); } catch (e) {}
+                }, 600);
+            }
+        }
+
+        function insertLinkTag(cssFilename) {
+            var cur = (models['index.html'] ? models['index.html'].getValue() : files['index.html']) || '';
+            var linkTag = '    <link rel="stylesheet" href="' + cssFilename + '">';
+            var next;
+            if (/<\/head>/i.test(cur)) {
+                next = cur.replace(/<\/head>/i, linkTag + '\n</head>');
+            } else {
+                next = linkTag + '\n' + cur;
+            }
+            files['index.html'] = next;
+            if (models['index.html']) models['index.html'].setValue(next);
+            syncTargets();
+            updatePreview();
+        }
+
+        function updatePreview() {
+            syncTargets();
+            var built = buildWebPreviewHtml(files, { autoInjectUnlinked: autoInjectUnlinked });
+            lastBuiltHtml = built.html;
+            if (iframeEl) iframeEl.srcdoc = built.html;
+
+            // Update pedagogical external CSS hint bar
+            if (hintBar) {
+                var notices = [];
+                if (built.unlinkedCss.length && !opts.singleFile) {
+                    var btns = built.unlinkedCss.map(function (fn) {
+                        return '<button type="button" class="lms-ws-hint-btn js-ws-insert-link" data-css="' + fn.replace(/"/g, '') + '">' +
+                            '<i class="fa fa-plus"></i> Chèn &lt;link href="' + fn + '"&gt;</button>';
+                    }).join(' ');
+                    notices.push(
+                        '<span><i class="fa fa-exclamation-triangle"></i> Bạn đã viết CSS trong <code>' + built.unlinkedCss.join(', ') +
+                        '</code> nhưng chưa gắn thẻ <code>&lt;link rel="stylesheet"&gt;</code> trong <code>index.html</code>.</span> ' +
+                        btns +
+                        ' <label style="display:inline-flex;align-items:center;gap:4px;margin:0 0 0 6px;font-weight:600;cursor:pointer;">' +
+                        '<input type="checkbox" class="js-ws-autoinj"' + (autoInjectUnlinked ? ' checked' : '') + '> Tự áp dụng khi xem thử</label>'
+                    );
+                }
+                if (built.externalCdnLinks.length) {
+                    notices.push('<span><i class="fa fa-globe"></i> Đang nhúng CSS từ Internet (<code>' + built.externalCdnLinks.length + '</code> liên kết) — cần kết nối mạng để tải.</span>');
+                }
+                if (notices.length) {
+                    hintBar.innerHTML = notices.join(' · ');
+                    hintBar.style.display = 'flex';
+                    hintBar.querySelectorAll('.js-ws-insert-link').forEach(function (b) {
+                        b.addEventListener('click', function () { insertLinkTag(b.getAttribute('data-css')); });
+                    });
+                    var cb = hintBar.querySelector('.js-ws-autoinj');
+                    if (cb) {
+                        cb.addEventListener('change', function () {
+                            autoInjectUnlinked = !!cb.checked;
+                            updatePreview();
+                        });
+                    }
+                } else {
+                    hintBar.style.display = 'none';
+                    hintBar.innerHTML = '';
+                }
+            }
+        }
+
+        function schedulePreview() {
+            if (!autoRefresh) return;
+            clearTimeout(renderTimer);
+            renderTimer = setTimeout(updatePreview, 280);
+        }
+
+        function updateDimBadge() {
+            if (!dimBadge || !iframeEl) return;
+            var rect = iframeEl.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                dimBadge.textContent = Math.round(rect.width) + ' × ' + Math.round(rect.height) + ' px';
+            }
+        }
+
+        function renderFileTabs() {
+            if (!filesBar) return;
+            filesBar.innerHTML = '';
+            Object.keys(files).forEach(function (fname) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'lms-ws-ftab' + (fname === activeFile ? ' active' : '');
+                var icon = fname.slice(-4) === '.css' ? 'fa-css3' : (fname.slice(-3) === '.js' ? 'fa-bolt' : 'fa-html5');
+                btn.innerHTML = '<i class="fa ' + icon + '"></i> <span>' + fname.replace(/</g, '&lt;') + '</span>';
+                if (fname !== 'index.html' && fname !== 'style.css' && fname !== 'script.js') {
+                    var del = document.createElement('span');
+                    del.className = 'lms-ws-ftab-del';
+                    del.textContent = '×';
+                    del.title = 'Xóa tệp ' + fname;
+                    del.addEventListener('click', function (ev) {
+                        ev.stopPropagation();
+                        if (!confirm('Xóa tệp ' + fname + '?')) return;
+                        if (models[fname]) { models[fname].dispose(); delete models[fname]; }
+                        delete files[fname];
+                        if (activeFile === fname) switchFile('index.html');
+                        renderFileTabs();
+                        updatePreview();
+                    });
+                    btn.appendChild(del);
+                }
+                btn.addEventListener('click', function () { switchFile(fname); });
+                filesBar.appendChild(btn);
+            });
+
+            if (!opts.singleFile) {
+                var addCssBtn = document.createElement('button');
+                addCssBtn.type = 'button';
+                addCssBtn.className = 'lms-ws-ftab-add';
+                addCssBtn.title = 'Thêm tệp CSS ngoài phụ (ví dụ layout.css, theme.css)';
+                addCssBtn.innerHTML = '<i class="fa fa-plus"></i> Tệp CSS';
+                addCssBtn.addEventListener('click', function () {
+                    var raw = prompt('Nhập tên tệp CSS mới (ví dụ: layout.css):', 'layout.css');
+                    if (!raw) return;
+                    var clean = raw.trim().replace(/[^a-zA-Z0-9._-]/g, '');
+                    if (!clean) return;
+                    if (clean.toLowerCase().slice(-4) !== '.css') clean += '.css';
+                    if (files[clean] === undefined) {
+                        files[clean] = '/* ' + clean + ' */\n';
+                        if (monacoRef) {
+                            models[clean] = monacoRef.editor.createModel(files[clean], 'css');
+                            models[clean].onDidChangeContent(function () {
+                                files[clean] = models[clean].getValue();
+                                schedulePreview();
+                            });
+                        }
+                    }
+                    switchFile(clean);
+                    renderFileTabs();
+                    updatePreview();
+                });
+                filesBar.appendChild(addCssBtn);
+            }
+        }
+
+        function switchFile(fname) {
+            if (!files.hasOwnProperty(fname)) return;
+            activeFile = fname;
+            if (editor && models[fname]) {
+                editor.setModel(models[fname]);
+                editor.layout();
+                editor.focus();
+            }
+            renderFileTabs();
+        }
+
+        function applyLayout(mode) {
+            layoutMode = mode;
+            bodyEl.classList.remove('is-split', 'is-code', 'is-preview');
+            bodyEl.classList.add('is-' + mode);
+            root.querySelectorAll('.js-ws-layout').forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-layout') === mode);
+            });
+            setTimeout(function () {
+                if (editor) editor.layout();
+                updateDimBadge();
+            }, 35);
+        }
+
+        function applyViewport(vp) {
+            viewportMode = vp;
+            iframeWrap.classList.remove('vp-desktop', 'vp-tablet', 'vp-mobile');
+            iframeWrap.classList.add('vp-' + vp);
+            root.querySelectorAll('.js-ws-vp').forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-vp') === vp);
+            });
+            setTimeout(updateDimBadge, 40);
+        }
+
+        root.querySelectorAll('.js-ws-layout').forEach(function (b) {
+            b.addEventListener('click', function () { applyLayout(b.getAttribute('data-layout')); });
+        });
+        root.querySelectorAll('.js-ws-vp').forEach(function (b) {
+            b.addEventListener('click', function () { applyViewport(b.getAttribute('data-vp')); });
+        });
+        root.querySelector('.js-ws-refresh').addEventListener('click', updatePreview);
+        root.querySelector('.js-ws-newtab').addEventListener('click', function () {
+            updatePreview();
+            var blob = new Blob([lastBuiltHtml], { type: 'text/html;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            window.open(url, '_blank', 'noopener,noreferrer');
+            setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        });
+        root.querySelector('.js-ws-download').addEventListener('click', function () {
+            updatePreview();
+            downloadText('index.html', lastBuiltHtml);
+        });
+        root.querySelector('.js-ws-starter').addEventListener('click', function () {
+            if ((files['index.html'] || '').trim() && !confirm('Chèn bộ khung mẫu HTML5 + style.css (sẽ thay thế nội dung hiện tại)?')) return;
+            files['index.html'] = DEFAULT_WEB_HTML;
+            if (models['index.html']) models['index.html'].setValue(DEFAULT_WEB_HTML);
+            if (!opts.singleFile) {
+                files['style.css'] = DEFAULT_WEB_CSS;
+                if (models['style.css']) models['style.css'].setValue(DEFAULT_WEB_CSS);
+            }
+            updatePreview();
+        });
+
+        function syncFsBtn() {
+            var isFs = (document.fullscreenElement === previewPane) || previewPane.classList.contains('is-ws-fs-fallback');
+            if (fsBtn) {
+                fsBtn.innerHTML = isFs
+                    ? '<i class="fa fa-compress"></i> Thoát toàn màn hình'
+                    : '<i class="fa fa-arrows-alt"></i> Toàn màn hình';
+            }
+            setTimeout(updateDimBadge, 60);
+        }
+        fsBtn.addEventListener('click', function () {
+            openElementFullscreen(previewPane);
+            setTimeout(syncFsBtn, 80);
+        });
+        document.addEventListener('fullscreenchange', syncFsBtn);
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && previewPane.classList.contains('is-ws-fs-fallback')) {
+                exitElementFullscreen(previewPane);
+                syncFsBtn();
+            }
+        });
+
+        if (window.ResizeObserver && iframeEl) {
+            try {
+                var ro = new ResizeObserver(updateDimBadge);
+                ro.observe(iframeEl);
+            } catch (e) {}
+        }
+
+        // Sync before parent form submits!
+        var parentForm = root.closest('form');
+        if (parentForm) {
+            parentForm.addEventListener('submit', function () { syncTargets(); });
+        }
+
+        renderFileTabs();
+        applyViewport(viewportMode);
+
+        return ensureMonacoLoaded().then(function (monaco) {
+            monacoRef = monaco;
+            stageEl.innerHTML = '';
+            var prefs = loadPrefs();
+
+            Object.keys(files).forEach(function (fname) {
+                var m = monaco.editor.createModel(String(files[fname] || ''), langForFile(fname));
+                m.onDidChangeContent(function () {
+                    files[fname] = m.getValue();
+                    schedulePreview();
+                });
+                models[fname] = m;
+            });
+
+            editor = monaco.editor.create(stageEl, {
+                model: models[activeFile],
+                theme: prefs.theme,
+                fontSize: prefs.fontSize,
+                fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, Monaco, Consolas, monospace",
+                automaticLayout: true,
+                scrollBeyondLastLine: false,
+                smoothScrolling: true,
+                tabSize: 2,
+                insertSpaces: true,
+                wordWrap: 'on',
+                minimap: { enabled: false },
+                lineNumbers: 'on',
+                bracketPairColorization: { enabled: true },
+                autoClosingBrackets: 'always',
+                autoClosingQuotes: 'always',
+                autoIndent: 'full',
+                quickSuggestions: { other: true, comments: false, strings: true },
+                quickSuggestionsDelay: 80,
+                suggestOnTriggerCharacters: true,
+                acceptSuggestionOnEnter: 'on',
+                tabCompletion: 'on',
+                snippetSuggestions: 'top',
+                wordBasedSuggestions: 'currentDocument',
+                parameterHints: { enabled: true },
+                padding: { top: 8, bottom: 8 }
+            });
+
+            updatePreview();
+            setTimeout(updateDimBadge, 80);
+
+            var api = {
+                root: root,
+                editor: editor,
+                getFiles: function () { syncTargets(); return Object.assign({}, files); },
+                setFile: function (fname, val) {
+                    files[fname] = String(val || '');
+                    if (models[fname]) models[fname].setValue(files[fname]);
+                    updatePreview();
+                },
+                refresh: updatePreview,
+                openFullscreen: function () { openElementFullscreen(previewPane); },
+                dispose: function () {
+                    syncTargets();
+                    if (editor) editor.dispose();
+                    Object.keys(models).forEach(function (k) { try { models[k].dispose(); } catch (e) {} });
+                    root.innerHTML = '';
+                    delete root.dataset.wsMounting;
+                    webStudioRegistry.delete(root);
+                }
+            };
+            webStudioRegistry.set(root, api);
+            if (root.id) webStudioRegistry.set(root.id, api);
+            return api;
+        });
+    }
+
+    function mountAllWebStudios(root) {
+        var scope = root || document;
+        scope.querySelectorAll('[data-lms-web-studio="1"]').forEach(function (el) {
+            mountWebStudio(el);
+        });
+    }
+
+    global.LmsWebStudio = {
+        mount: mountWebStudio,
+        mountAll: mountAllWebStudios,
+        get: function (elOrId) {
+            if (typeof elOrId === 'string') return webStudioRegistry.get(elOrId) || webStudioRegistry.get(document.getElementById(elOrId)) || null;
+            return webStudioRegistry.get(elOrId) || null;
+        },
+        buildPreviewHtml: buildWebPreviewHtml,
+        openFullscreen: openElementFullscreen,
+        exitFullscreen: exitElementFullscreen
+    };
+
+    function boot() { mountAll(document); mountIdeRunners(document); mountAllWebStudios(document); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
     if (document.body) {
         document.body.addEventListener('htmx:afterSwap', function (ev) {
             mountAll(ev.target || document);
             mountIdeRunners(ev.target || document);
+            mountAllWebStudios(ev.target || document);
         });
     }
 })(window);

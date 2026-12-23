@@ -2532,6 +2532,315 @@ body[data-theme="dark"] button.lms-ide-link-btn {
     background-image: none;
     text-shadow: none;
 }
+
+/* ==========================================================================
+   REUSABLE MONACO WEB STUDIO (HTML + External CSS + Live & Fullscreen Preview)
+   ========================================================================== */
+.lms-web-studio {
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+    background: var(--lms-bg);
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+.lms-ws-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--lms-surface);
+    border-bottom: 1px solid var(--lms-border);
+}
+.lms-ws-files,
+.lms-ws-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.lms-ws-ftab,
+button.lms-ws-ftab {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px !important;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #334155 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font-size: 0.85em !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+}
+.lms-ws-ftab:hover,
+button.lms-ws-ftab:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+.lms-ws-ftab.active,
+button.lms-ws-ftab.active {
+    background: #eff6ff !important;
+    border-color: #2563eb !important;
+    color: #1d4ed8 !important;
+}
+body[data-theme="dark"] .lms-ws-ftab,
+body[data-theme="dark"] button.lms-ws-ftab {
+    background: #1e293b !important;
+    border-color: #475569 !important;
+    color: #e2e8f0 !important;
+}
+body[data-theme="dark"] .lms-ws-ftab.active,
+body[data-theme="dark"] button.lms-ws-ftab.active {
+    background: rgba(37, 99, 235, 0.28) !important;
+    border-color: #3b82f6 !important;
+    color: #93c5fd !important;
+}
+.lms-ws-ftab-del {
+    margin-left: 3px;
+    font-weight: 700;
+    color: #64748b;
+    padding: 0 2px;
+}
+.lms-ws-ftab-del:hover { color: #dc2626 !important; }
+.lms-ws-ftab-add,
+button.lms-ws-ftab-add {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px !important;
+    border-radius: 6px !important;
+    border: 1px dashed #94a3b8 !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: #475569 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font-size: 0.84em !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+}
+.lms-ws-ftab-add:hover,
+button.lms-ws-ftab-add:hover {
+    border-color: #2563eb !important;
+    color: #1d4ed8 !important;
+    background: #eff6ff !important;
+}
+.lms-ws-seg {
+    display: inline-flex;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #ffffff;
+}
+body[data-theme="dark"] .lms-ws-seg {
+    border-color: #475569;
+    background: #1e293b;
+}
+.lms-ws-seg button {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: #334155 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font-size: 0.83em !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+}
+body[data-theme="dark"] .lms-ws-seg button { color: #cbd5e1 !important; }
+.lms-ws-seg button:hover { background: #f1f5f9 !important; color: #0f172a !important; }
+.lms-ws-seg button.active { background: #2563eb !important; color: #ffffff !important; }
+.lms-ws-btn,
+button.lms-ws-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px !important;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #334155 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font-size: 0.84em !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+}
+.lms-ws-btn:hover,
+button.lms-ws-btn:hover {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+body[data-theme="dark"] .lms-ws-btn,
+body[data-theme="dark"] button.lms-ws-btn {
+    background: #1e293b !important;
+    border-color: #475569 !important;
+    color: #e2e8f0 !important;
+}
+.lms-ws-btn-primary,
+button.lms-ws-btn-primary {
+    background: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #ffffff !important;
+}
+.lms-ws-btn-primary:hover,
+button.lms-ws-btn-primary:hover {
+    background: #1d4ed8 !important;
+    border-color: #1d4ed8 !important;
+    color: #ffffff !important;
+}
+.lms-ws-hint-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 12px;
+    background: #fffbeb;
+    border-bottom: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 0.84em;
+}
+.lms-ws-hint-btn,
+button.lms-ws-hint-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px !important;
+    border-radius: 5px !important;
+    border: 1px solid #d97706 !important;
+    background: #fef3c7 !important;
+    background-image: none !important;
+    color: #92400e !important;
+    text-shadow: none !important;
+    font-size: 0.92em !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+}
+.lms-ws-hint-btn:hover,
+button.lms-ws-hint-btn:hover {
+    background: #f59e0b !important;
+    color: #ffffff !important;
+}
+.lms-ws-body {
+    display: grid;
+    min-height: 360px;
+}
+.lms-ws-body.is-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.lms-ws-body.is-code {
+    grid-template-columns: 1fr;
+}
+.lms-ws-body.is-code .lms-ws-preview-pane { display: none; }
+.lms-ws-body.is-preview {
+    grid-template-columns: 1fr;
+}
+.lms-ws-body.is-preview .lms-ws-code-pane { display: none; }
+@media (max-width: 900px) {
+    .lms-ws-body.is-split {
+        grid-template-columns: 1fr;
+        height: auto !important;
+    }
+    .lms-ws-body.is-split .lms-ws-code-pane,
+    .lms-ws-body.is-split .lms-ws-preview-pane {
+        height: 420px;
+    }
+}
+.lms-ws-code-pane {
+    min-width: 0;
+    height: 100%;
+    border-right: 1px solid var(--lms-border);
+    display: flex;
+    flex-direction: column;
+}
+.lms-ws-editor-stage {
+    flex: 1 1 auto;
+    min-height: 320px;
+    width: 100%;
+}
+.lms-ws-preview-pane {
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #e2e8f0;
+}
+.lms-ws-preview-pane:fullscreen,
+.lms-ws-preview-pane.is-ws-fs-fallback {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 99999 !important;
+    background: #e2e8f0 !important;
+}
+.lms-ws-preview-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--lms-surface);
+    border-bottom: 1px solid var(--lms-border);
+}
+.lms-ws-dim-badge {
+    font-family: monospace;
+    font-size: 0.78em;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: #e2e8f0;
+    color: #334155;
+}
+.lms-ws-iframe-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    overflow: auto;
+    padding: 0;
+    background: #cbd5e1;
+}
+.lms-ws-iframe-wrap.vp-tablet,
+.lms-ws-iframe-wrap.vp-mobile {
+    padding: 12px;
+}
+.lms-ws-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #ffffff;
+    transition: width 0.2s ease;
+}
+.lms-ws-iframe-wrap.vp-tablet .lms-ws-iframe {
+    width: 768px;
+    max-width: 100%;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+}
+.lms-ws-iframe-wrap.vp-mobile .lms-ws-iframe {
+    width: 390px;
+    max-width: 100%;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+}
 .lms-ide-io-box {
     width: 100%;
     min-height: 115px;

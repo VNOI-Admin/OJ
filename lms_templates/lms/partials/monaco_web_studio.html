@@ -1,0 +1,29 @@
+{# Reusable Monaco Web Studio Partial (HTML + External CSS + JS + Live Preview + Fullscreen Real-Viewport Review)
+   Drop into ANY view with 1 {% include %}:
+     - ws_id (default: "lms-web-studio")
+     - ws_height (default: 520)
+     - ws_storage_key (optional localStorage draft key)
+     - ws_html_target (optional CSS selector of backing <textarea> for index.html)
+     - ws_json_target (optional CSS selector of hidden <input> for multi-file JSON {"index.html", "style.css", "script.js"})
+     - ws_single_file (default: false — true for single-HTML editing like HTML+JS AI)
+     - ws_allow_js (default: true)
+     - ws_initial_html (optional initial index.html)
+     - ws_initial_css (optional initial style.css)
+#}
+{% set _ws_id = ws_id|default('lms-web-studio') %}
+<div class="lms-web-studio"
+     id="{{ _ws_id }}"
+     data-lms-web-studio="1"
+     data-ws-height="{{ ws_height|default(520) }}"
+     data-ws-storage-key="{{ ws_storage_key|default('') }}"
+     data-ws-html-target="{{ ws_html_target|default('') }}"
+     data-ws-json-target="{{ ws_json_target|default('') }}"
+     data-ws-single-file="{{ '1' if ws_single_file else '0' }}"
+     data-ws-allow-js="{{ '0' if (ws_allow_js is defined and not ws_allow_js) else '1' }}">
+    {% if ws_initial_html is defined and ws_initial_html %}
+        <script type="text/plain" class="js-ws-init-html">{{ ws_initial_html }}</script>
+    {% endif %}
+    {% if ws_initial_css is defined and ws_initial_css %}
+        <script type="text/plain" class="js-ws-init-css">{{ ws_initial_css }}</script>
+    {% endif %}
+</div>

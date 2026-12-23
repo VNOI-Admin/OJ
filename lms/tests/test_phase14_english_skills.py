@@ -1467,3 +1467,65 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(r_rc.status_code, 200)
         self.assertIn('no-store', r_rc['Cache-Control'])
         self.assertContains(r_rc, f'lms_exam_done_open_{sub.id}')
+
+    def test_web_studio_html_external_css_zip_packaging_and_fullscreen_review(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. Standalone Web Studio page renders reusable data-lms-web-studio partial
+        r_ws = c_stu.get(reverse('lms:web_studio_playground'))
+        self.assertEqual(r_ws.status_code, 200)
+        self.assertContains(r_ws, 'data-lms-web-studio="1"')
+
+        # 2. Assignment with enable_web_studio=True auto-mounts Web Studio + accepts multi-file HTML+CSS submission
+        res_web = Resource.objects.create(title='BT Thiết kế Web CSS ngoài', owner=self.prof_gv, subject=self.subj, handler_code='assignment')
+        get_handler('assignment').on_save(
+            res_web,
+            {'prompt_body': 'Tạo trang web dùng style.css ngoài.', 'allow_text_answer': True, 'enable_web_studio': True},
+            user=self.teacher,
+        )
+        ci_web = CourseItem.objects.create(module=self.mod, resource=res_web, pinned_version=res_web.current_version)
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci_web.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'lmsToggleAssignmentWebStudio')
+        self.assertContains(r_play, 'name="web_project_json"')
+
+        # Submit index.html + external style.css via web_project_json -> server packages web_project.zip automatically!
+        wp_payload = {
+            'index.html': '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>WEB_STUDIO_HELLO</h1></body></html>',
+            'style.css': 'h1 { color: #2563eb; }',
+        }
+        r_sub = c_stu.post(
+            reverse('lms:assignment_submit', args=[ci_web.id]),
+            {'text_answer': wp_payload['index.html'], 'web_project_json': json.dumps(wp_payload)},
+        )
+        self.assertEqual(r_sub.status_code, 302)
+        att = Attempt.objects.filter(course_item=ci_web, profile=self.prof_s1).first()
+        self.assertIsNotNone(att)
+        self.assertEqual(att.answers.get('original_filename'), 'web_project.zip')
+        self.assertEqual(att.answers.get('web_project_files'), ['index.html', 'style.css'])
+
+        # 3. Teacher Split-Screen Review renders the packaged ZIP as live Web + Fullscreen + index.html & style.css tabs!
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertEqual(r_split.status_code, 200)
+        self.assertContains(r_split, 'Toàn màn hình')
+        self.assertContains(r_split, 'index.html')
+        self.assertContains(r_split, 'style.css')
+        self.assertContains(r_split, 'WEB_STUDIO_HELLO')
+
+        # 4. Library HTML+JS AI editor includes live Review & Fullscreen preview panel
+        res_html = Resource.objects.create(title='HTML AI Live Review', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            res_html,
+            {
+                'package_file': SimpleUploadedFile('index.html', b'<html><body><h1>LIVE_REVIEW_OK</h1></body></html>', content_type='text/html'),
+                'suggested_minutes': 15, 'default_max_score': Decimal('10.00'),
+            },
+            user=self.teacher,
+        )
+        r_edit = c_gv.get(reverse('lms:library_edit', args=[res_html.id]))
+        self.assertEqual(r_edit.status_code, 200)
+        self.assertContains(r_edit, 'lms-lib-html-preview-pane')
+        self.assertContains(r_edit, 'lms-lib-html-fs-rv')
