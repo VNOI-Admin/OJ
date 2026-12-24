@@ -62,6 +62,10 @@ urlpatterns = [
     path('library/<int:resource_id>/fork/', library.library_fork, name='library_fork'),
     path('library/<int:resource_id>/archive/', library.library_archive, name='library_archive'),
     path('library/<int:resource_id>/delete/', library.library_delete, name='library_delete'),
+    path('library/<int:resource_id>/versions/<int:version_id>/preview/', library.library_version_preview, name='library_version_preview'),
+    path('library/<int:resource_id>/versions/<int:version_id>/restore/', library.library_version_restore, name='library_version_restore'),
+    path('library/<int:resource_id>/versions/<int:version_id>/delete/', library.library_version_delete, name='library_version_delete'),
+    path('library/<int:resource_id>/sync-item/<int:item_id>/', library.library_item_sync_version, name='library_item_sync_version'),
 
     # Player & Unified Student Preview
     path('play/<int:item_id>/', player.course_item_play, name='course_item_play'),

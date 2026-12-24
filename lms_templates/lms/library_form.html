@@ -150,6 +150,11 @@
                             <strong>Chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U, Copy)</strong>
                         </label>
                     </div>
+                    <div style="margin-top:10px;">
+                        <label for="{{ handler_form.review_after_submit.id_for_label }}"><strong>Chế độ xem lại đáp án đã chọn sau khi nộp bài:</strong></label>
+                        {{ handler_form.review_after_submit }}
+                        {{ handler_form.review_after_submit.errors }}
+                    </div>
                 </div>
 
                 {# Bước 3: Khung tạo Prompt chuẩn dán AI (tự đồng bộ từ Bước 1 & 2) #}

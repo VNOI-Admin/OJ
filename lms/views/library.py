@@ -11,11 +11,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from lms.forms import ResourceMetaForm
-from lms.models import GRADE_LEVEL_CHOICES, CourseItem, OpenAccessShare, Resource, ResourceTag, Subject, Topic
+from lms.models import (
+    GRADE_LEVEL_CHOICES,
+    Attempt,
+    CourseItem,
+    OpenAccessShare,
+    OpenSubmission,
+    ReadingLog,
+    Resource,
+    ResourceTag,
+    ResourceVersion,
+    Subject,
+    Topic,
+)
 from lms.permissions import (
     can_edit_resource,
     can_view_resource,
     get_profile,
+    is_class_staff,
     is_lms_teacher,
     visible_resources_queryset,
     visible_topics_queryset,
@@ -276,16 +289,163 @@ def library_detail(request, resource_id):
             )
         ).distinct()
     referencing_items = ref_qs
+    can_edit = can_edit_resource(request.user, resource)
+    version_rows = []
+    for v in resource.versions.select_related('created_by__user').order_by('-version_number'):
+        pinned_cnt = CourseItem.objects.filter(pinned_version=v).count()
+        att_cnt = Attempt.objects.filter(resource_version=v).count()
+        read_cnt = ReadingLog.objects.filter(resource_version=v).count()
+        qr_cnt = OpenAccessShare.objects.filter(pinned_version=v).count()
+        qr_sub_cnt = OpenSubmission.objects.filter(resource_version=v).count()
+        in_use = (pinned_cnt + att_cnt + read_cnt + qr_cnt + qr_sub_cnt) > 0
+        is_cur = (v.id == resource.current_version_id)
+        version_rows.append({
+            'version': v,
+            'is_current': is_cur,
+            'pinned_cnt': pinned_cnt,
+            'att_cnt': att_cnt,
+            'read_cnt': read_cnt,
+            'qr_cnt': qr_cnt,
+            'qr_sub_cnt': qr_sub_cnt,
+            'in_use': in_use,
+            'can_delete': bool(can_edit and not is_cur and not in_use),
+        })
+
     return render(request, 'lms/library_detail.html', {
         'title': resource.title,
         'nav_tab': ['lms'],
         'resource': resource,
         'handler': resource.get_handler(),
         'usage': resource.usage_stats(),
-        'versions': resource.versions.select_related('created_by__user'),
+        'versions': [r['version'] for r in version_rows],
+        'version_rows': version_rows,
         'referencing_items': referencing_items,
-        'can_edit': can_edit_resource(request.user, resource),
+        'can_edit': can_edit,
     })
+
+
+@login_required
+def library_version_preview(request, resource_id, version_id):
+    """Preview any specific historical ResourceVersion as a student without changing current_version."""
+    from django.urls import reverse
+    from lms.services.preview import build_virtual_item_for_resource
+
+    resource = get_object_or_404(Resource.objects.select_related('owner__user', 'current_version'), pk=resource_id)
+    if not can_view_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền xem học liệu này.')
+    ver = get_object_or_404(ResourceVersion, pk=version_id, resource=resource)
+    handler = resource.get_handler()
+    if not handler:
+        messages.error(request, 'Không tìm thấy handler cho học liệu này.')
+        return redirect('lms:library_detail', resource_id=resource.id)
+
+    virtual_item = build_virtual_item_for_resource(resource)
+    virtual_item.pinned_version = ver
+    request._lms_student_preview = True
+    request._lms_preview_exit_url = reverse('lms:library_detail', args=[resource.id])
+    request._lms_preview_label = f'Xem trước phiên bản v{ver.version_number} của "{resource.title}"'
+    return handler.render_player(request, virtual_item)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def library_version_restore(request, resource_id, version_id):
+    """Restore an older ResourceVersion as `resource.current_version` without losing newer versions or history."""
+    resource = get_object_or_404(Resource, pk=resource_id)
+    if not can_edit_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền khôi phục phiên bản học liệu này.')
+    ver = get_object_or_404(ResourceVersion, pk=version_id, resource=resource)
+
+    resource.current_version = ver
+    if isinstance(ver.config_snapshot, dict) and ver.config_snapshot:
+        resource.config = dict(ver.config_snapshot)
+    resource.save(update_fields=['current_version', 'config', 'updated_at'])
+    messages.success(
+        request,
+        f'Đã khôi phục phiên bản v{ver.version_number} làm phiên bản hiện tại của "{resource.title}". '
+        '(Các lớp đã khóa phiên bản cũ hơn vẫn giữ nguyên lịch sử bài làm cho tới khi bạn chủ động đồng bộ).',
+    )
+    return redirect('lms:library_detail', resource_id=resource.id)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def library_version_delete(request, resource_id, version_id):
+    """Safely delete an UNUSED non-current ResourceVersion and clean up orphaned private files on disk."""
+    import os
+    import shutil
+    from lms.services.storage import safe_resolve_private_path
+
+    resource = get_object_or_404(Resource, pk=resource_id)
+    if not can_edit_resource(request.user, resource):
+        raise PermissionDenied('Bạn không có quyền xóa phiên bản học liệu này.')
+    ver = get_object_or_404(ResourceVersion, pk=version_id, resource=resource)
+
+    if ver.id == resource.current_version_id:
+        messages.error(request, 'Không thể xóa phiên bản đang là phiên bản hiện tại. Hãy chọn/khôi phục phiên bản khác trước.')
+        return redirect('lms:library_detail', resource_id=resource.id)
+
+    ref_reasons = []
+    if CourseItem.objects.filter(pinned_version=ver).exists():
+        ref_reasons.append('đang được gắn trong lớp học/khóa học')
+    if Attempt.objects.filter(resource_version=ver).exists():
+        ref_reasons.append('đang có lượt làm bài của học sinh')
+    if ReadingLog.objects.filter(resource_version=ver).exists():
+        ref_reasons.append('đang có nhật ký học tập')
+    if OpenAccessShare.objects.filter(pinned_version=ver).exists() or OpenSubmission.objects.filter(resource_version=ver).exists():
+        ref_reasons.append('đang có phiên Học liệu mở / QR tham chiếu')
+
+    if ref_reasons:
+        messages.error(request, f'Không thể xóa phiên bản v{ver.version_number} vì {", ".join(ref_reasons)}.')
+        return redirect('lms:library_detail', resource_id=resource.id)
+
+    ver_num = ver.version_number
+    rel_file = (ver.file_path or '').strip()
+    pdf_rel = ((ver.payload or {}).get('pdf_path') or '').strip()
+    ver.delete()
+
+    # Clean up disk files ONLY when no other ResourceVersion (e.g. forked resource) shares the same path!
+    for candidate in (rel_file, pdf_rel):
+        if not candidate:
+            continue
+        if ResourceVersion.objects.filter(file_path=candidate).exists():
+            continue
+        try:
+            abs_p = safe_resolve_private_path(candidate)
+            if os.path.isdir(abs_p):
+                shutil.rmtree(abs_p, ignore_errors=True)
+            elif os.path.isfile(abs_p):
+                os.remove(abs_p)
+        except Exception:
+            pass
+
+    messages.success(request, f'Đã xóa vĩnh viễn phiên bản thừa v{ver_num} và dọn tệp rác trên đĩa.')
+    return redirect('lms:library_detail', resource_id=resource.id)
+
+
+@login_required
+@require_POST
+def library_item_sync_version(request, resource_id, item_id):
+    """Upgrade/pin a referencing CourseItem to the Resource's current_version."""
+    resource = get_object_or_404(Resource.objects.select_related('current_version'), pk=resource_id)
+    ci = get_object_or_404(CourseItem.objects.select_related('module__course__classroom'), pk=item_id, resource=resource)
+    classroom = ci.classroom
+    prof = get_profile(request.user)
+    allowed = request.user.is_superuser or (
+        (classroom and is_class_staff(request.user, classroom))
+        or (not classroom and ci.module.course.owner_id == getattr(prof, 'id', None))
+    )
+    if not allowed:
+        raise PermissionDenied('Bạn không có quyền cập nhật phiên bản cho lớp học này.')
+    if not resource.current_version:
+        messages.error(request, 'Học liệu chưa có phiên bản hiện tại.')
+        return redirect('lms:library_detail', resource_id=resource.id)
+    ci.pinned_version = resource.current_version
+    ci.save(update_fields=['pinned_version'])
+    messages.success(request, f'Đã cập nhật "{ci.module.course.title} → {ci.display_title}" sang phiên bản v{resource.current_version.version_number}.')
+    return redirect('lms:library_detail', resource_id=resource.id)
 
 
 @login_required

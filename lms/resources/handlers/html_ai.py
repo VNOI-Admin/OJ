@@ -76,6 +76,17 @@ class HtmlAiResourceForm(forms.Form):
         initial=0,
         label='Số lần làm tối đa mặc định (0 = không giới hạn)',
     )
+    REVIEW_AFTER_SUBMIT_CHOICES = [
+        ('hide_strict', 'Đóng giao diện HTML ngay sau khi nộp (Bảo mật thi nghiêm ngặt — mặc định)'),
+        ('show_summary', 'Đóng giao diện HTML, hiện bảng chi tiết đáp án đã chọn & đúng/sai'),
+        ('keep_html_review', 'Giữ giao diện HTML sau khi nộp để hiển thị đáp án đã chọn & lời giải trực tiếp'),
+    ]
+    review_after_submit = forms.ChoiceField(
+        choices=REVIEW_AFTER_SUBMIT_CHOICES,
+        required=False,
+        initial='hide_strict',
+        label='Chế độ xem lại bài làm & đáp án sau khi nộp',
+    )
 
     def __init__(self, *args, is_edit=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -125,6 +136,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'lockdown_anti_inspect': bool(cfg.get('lockdown_anti_inspect', True)),
             'max_tab_switches': int(cfg.get('max_tab_switches', 3)),
             'max_attempts': int(cfg.get('max_attempts', 0)),
+            'review_after_submit': cfg.get('review_after_submit', 'hide_strict'),
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -209,6 +221,7 @@ class HtmlAiHandler(BaseResourceHandler):
             'lockdown_anti_inspect': bool(cleaned_data.get('lockdown_anti_inspect', True)),
             'max_tab_switches': int(cleaned_data.get('max_tab_switches') or 0),
             'max_attempts': int(cleaned_data.get('max_attempts') or 0),
+            'review_after_submit': cleaned_data.get('review_after_submit') or 'hide_strict',
             'auto_submit_on_timeout': True,
             'manifest': manifest,
         })
@@ -306,7 +319,8 @@ class HtmlAiHandler(BaseResourceHandler):
             if getattr(course_item, 'pk', None):
                 html_entry_url = reverse('lms:secure_html_ai_asset', args=[course_item.id, entry_file])
             else:
-                html_entry_url = reverse('lms:preview_resource_html_asset', args=[course_item.resource_id, entry_file])
+                base_prev = reverse('lms:preview_resource_html_asset', args=[course_item.resource_id, entry_file])
+                html_entry_url = f'{base_prev}?ver={version.id}' if (version and version.id) else base_prev
         else:
             html_entry_url = ''
 
@@ -319,6 +333,39 @@ class HtmlAiHandler(BaseResourceHandler):
                 .annotate(violation_total=Count('anti_cheat_logs'))
                 .order_by('-submitted_at', '-started_at')[:100]
             )
+
+        # Post-submit Review Mode for HTML AI (only when teacher enabled & scores published & not locked)
+        review_mode = cfg.get('review_after_submit', 'hide_strict')
+        review_attempt = None
+        review_html_url = ''
+        review_payload_json = 'null'
+        if (
+            not preview_mode
+            and not pstate['is_staff_view']
+            and not show_active_iframe
+            and getattr(course_item, 'pk', None)
+            and course_item.scores_published
+            and review_mode in ('show_summary', 'keep_html_review')
+            and past_attempts
+        ):
+            req_rev = request.GET.get('review', '')
+            if req_rev and str(req_rev).isdigit():
+                review_attempt = next((a for a in past_attempts if a.id == int(req_rev) and a.status != 'locked'), None)
+            if review_attempt is None:
+                review_attempt = next((a for a in past_attempts if a.status != 'locked'), None)
+            if review_attempt:
+                import json as _json
+                if review_mode == 'keep_html_review' and version:
+                    review_html_url = f"{reverse('lms:secure_html_ai_asset', args=[course_item.id, entry_file])}?review={review_attempt.id}"
+                review_payload_json = _json.dumps({
+                    'type': 'CSOJ_LMS_REVIEW',
+                    'readOnly': True,
+                    'score': float(review_attempt.score) if review_attempt.score is not None else 0,
+                    'maxScore': float(review_attempt.max_score or course_item.max_score),
+                    'answers': review_attempt.answers or {},
+                    'detail': review_attempt.result_detail or {},
+                    'showCorrectAnswers': True,
+                }, ensure_ascii=False).replace('<', '\\u003c')
 
         ctx = {
             'title': course_item.display_title,
@@ -334,6 +381,10 @@ class HtmlAiHandler(BaseResourceHandler):
             'attempt_error': attempt_error,
             'past_attempts': past_attempts,
             'student_attempts': student_attempts,
+            'review_mode': review_mode,
+            'review_attempt': review_attempt,
+            'review_html_url': review_html_url,
+            'review_payload_json': review_payload_json,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'handler': self,

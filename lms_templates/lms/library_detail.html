@@ -80,35 +80,107 @@
 
 <div class="lms-grid-2">
     <div class="lms-card">
-        <h4>Lịch sử phiên bản</h4>
+        <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử &amp; Quản lý phiên bản ({{ version_rows|length }})</h4>
+        <div class="lms-muted" style="font-size:0.84em; margin-bottom:8px;">
+            Mỗi lần xuất bản tạo 1 bản chụp bất biến (không làm lệch điểm lịch sử các lớp cũ). Phiên bản chưa có lớp/bài làm nào tham chiếu có thể xóa sạch để giải phóng dung lượng.
+        </div>
+        <div class="lms-table-wrap">
         <table class="lms-table">
-            <thead><tr><th>Phiên bản</th><th>Trạng thái</th><th>Ghi chú</th><th>Thời gian</th></tr></thead>
+            <thead><tr><th>Phiên bản</th><th>Tham chiếu</th><th>Ghi chú / Thời gian</th><th>Thao tác</th></tr></thead>
             <tbody>
-                {% for v in versions %}
+                {% for vr in version_rows %}
+                    {% set v = vr.version %}
                     <tr>
-                        <td><strong>v{{ v.version_number }}</strong></td>
-                        <td><span class="lms-badge">{{ v.get_conversion_status_display() }}</span></td>
-                        <td>{{ v.changelog or '-' }}</td>
-                        <td>{{ v.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td style="white-space:nowrap;">
+                            <strong>v{{ v.version_number }}</strong>
+                            {% if vr.is_current %}<span class="lms-badge lms-badge-success">Hiện tại</span>{% endif %}
+                            {% if v.conversion_status != 'ready' %}
+                                <div><span class="lms-badge lms-badge-warning">{{ v.get_conversion_status_display() }}</span></div>
+                            {% endif %}
+                        </td>
+                        <td style="font-size:0.84em;">
+                            {% if vr.in_use %}
+                                {% if vr.pinned_cnt %}<span class="lms-badge lms-badge-primary">{{ vr.pinned_cnt }} lớp</span> {% endif %}
+                                {% if vr.att_cnt %}<span class="lms-badge">{{ vr.att_cnt }} lượt làm</span> {% endif %}
+                                {% if vr.read_cnt %}<span class="lms-badge">{{ vr.read_cnt }} đọc</span> {% endif %}
+                                {% if vr.qr_cnt or vr.qr_sub_cnt %}<span class="lms-badge lms-badge-info">QR: {{ vr.qr_cnt }}/{{ vr.qr_sub_cnt }}</span>{% endif %}
+                            {% else %}
+                                <span class="lms-muted">Không có</span>
+                            {% endif %}
+                        </td>
+                        <td style="font-size:0.86em;">
+                            <div>{{ v.changelog or '-' }}</div>
+                            <div class="lms-muted">{{ v.created_at.strftime('%d/%m/%Y %H:%M') }}{% if v.created_by %} · {{ v.created_by.user.username }}{% endif %}</div>
+                        </td>
+                        <td style="white-space:nowrap;">
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                <a href="{{ url('lms:library_version_preview', resource.id, v.id) }}" target="_blank" class="lms-btn lms-btn-sm" title="Xem trước phiên bản v{{ v.version_number }} như học sinh">
+                                    <i class="fa fa-eye"></i> Xem
+                                </a>
+                                {% if can_edit and not vr.is_current %}
+                                    <form action="{{ url('lms:library_version_restore', resource.id, v.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Khôi phục v{{ v.version_number }} làm phiên bản hiện tại của học liệu này?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary" title="Đặt v{{ v.version_number }} làm phiên bản hiện tại">
+                                            <i class="fa fa-undo"></i> Khôi phục
+                                        </button>
+                                    </form>
+                                {% endif %}
+                                {% if vr.can_delete %}
+                                    <form action="{{ url('lms:library_version_delete', resource.id, v.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Xóa vĩnh viễn phiên bản v{{ v.version_number }} và dọn tệp rác trên đĩa?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa phiên bản không còn sử dụng">
+                                            <i class="fa fa-trash"></i>
+                                        </button>
+                                    </form>
+                                {% elif can_edit and not vr.is_current and vr.in_use %}
+                                    <span class="lms-badge" title="Đang có lớp học hoặc bài làm tham chiếu nên được bảo vệ không cho xóa"><i class="fa fa-lock"></i></span>
+                                {% endif %}
+                            </div>
+                        </td>
                     </tr>
                 {% else %}
                     <tr><td colspan="4" class="lms-muted">Chưa có phiên bản.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        </div>
     </div>
 
     <div class="lms-card">
-        <h4>Truy vết ngược — Các nơi đang sử dụng</h4>
+        <h4 style="margin-top:0;"><i class="fa fa-sitemap"></i> Truy vết ngược — Các nơi đang sử dụng</h4>
         {% if referencing_items %}
             <table class="lms-table">
-                <thead><tr><th>Khóa / Lớp</th><th>Chương</th><th>Phiên bản khóa</th></tr></thead>
+                <thead><tr><th>Khóa / Lớp</th><th>Chương</th><th>Phiên bản khóa</th><th>Đồng bộ</th></tr></thead>
                 <tbody>
                     {% for ci in referencing_items %}
                         <tr>
                             <td>{{ ci.module.course.title }}</td>
                             <td>{{ ci.module.title }}</td>
-                            <td>{% if ci.pinned_version %}v{{ ci.pinned_version.version_number }}{% else %}-{% endif %}</td>
+                            <td>
+                                {% if ci.pinned_version %}
+                                    <strong>v{{ ci.pinned_version.version_number }}</strong>
+                                    {% if resource.current_version and ci.pinned_version_id == resource.current_version_id %}
+                                        <span class="lms-badge lms-badge-success">Mới nhất</span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-warning">Bản cũ</span>
+                                    {% endif %}
+                                {% else %}-{% endif %}
+                            </td>
+                            <td>
+                                {% if resource.current_version and ci.pinned_version_id != resource.current_version_id %}
+                                    <form action="{{ url('lms:library_item_sync_version', resource.id, ci.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Cập nhật mục này sang phiên bản hiện tại v{{ resource.current_version.version_number }}? (Điểm các lượt đã làm cũ vẫn giữ nguyên).');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                                            <i class="fa fa-arrow-up"></i> Dùng v{{ resource.current_version.version_number }}
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="lms-muted">—</span>
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>

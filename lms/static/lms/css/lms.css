@@ -988,12 +988,28 @@ body[data-theme="dark"] .lms-select-option.selected {
     visibility: hidden !important;
 }
 
+.lms-privacy-blur {
+    filter: blur(18px) !important;
+    transition: filter 0.12s ease !important;
+    user-select: none !important;
+}
+
+.lms-anti-leak-watermark {
+    position: absolute;
+    inset: 0;
+    pointer-events: none !important;
+    z-index: 99980;
+    background-repeat: repeat;
+    user-select: none !important;
+}
+
 body.lms-lockdown-scroll {
     overflow: hidden !important;
 }
 
 @media print {
-    #lms-shell-root {
+    #lms-shell-root,
+    #lms-exam-content {
         display: none !important;
     }
 }

@@ -1,7 +1,7 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-card" style="max-width:640px; margin:22px auto; padding:24px; text-align:center;">
+<div class="lms-card" style="max-width:{{ '960px' if (review_mode == 'keep_html_review' and review_html_url) else '680px' }}; margin:22px auto; padding:24px; text-align:center;">
     {% if sub.status == 'locked' %}
         <div style="font-size:2.8em; color:#dc2626;"><i class="fa fa-lock"></i></div>
         <h2 style="color:#b91c1c; margin:8px 0;">Bài làm đã bị khóa do vi phạm quy chế</h2>
@@ -37,6 +37,52 @@
         <div class="alert alert-info">
             <i class="fa fa-lock"></i> <strong>Giáo viên đang tạm khóa công bố điểm</strong> cho phiên học liệu mở <code>{{ share.access_code }}</code>.
             Hãy lưu lại đường dẫn hoặc Mã biên nhận <code>{{ sub.receipt_code }}</code> để xem điểm ngay khi giáo viên công bố.
+        </div>
+    {% endif %}
+
+    {% if share.show_result_after_submit and sub.status != 'locked' and review_mode in ('show_summary', 'keep_html_review') %}
+        <div style="text-align:left; margin-top:16px; padding-top:14px; border-top:1px solid var(--lms-border);">
+            <h4 style="margin:0 0 10px 0;"><i class="fa fa-eye" style="color:#059669;"></i> Xem lại bài làm &amp; đáp án đã chọn</h4>
+            {% if review_mode == 'keep_html_review' and review_html_url %}
+                <iframe id="lms-open-review-iframe"
+                        src="{{ review_html_url }}"
+                        sandbox="allow-scripts allow-forms"
+                        referrerpolicy="no-referrer"
+                        style="width:100%; height:620px; border:1px solid var(--lms-border); border-radius:8px; background:#fff; margin-bottom:12px;"></iframe>
+                <script type="application/json" id="lms-open-review-data">{{ review_payload_json|safe }}</script>
+                <script>
+                (function () {
+                    var ifr = document.getElementById('lms-open-review-iframe');
+                    var dEl = document.getElementById('lms-open-review-data');
+                    if (!ifr || !dEl) return;
+                    var p = null;
+                    try { p = JSON.parse(dEl.textContent || 'null'); } catch (e) {}
+                    if (!p) return;
+                    ifr.addEventListener('load', function () {
+                        try { ifr.contentWindow.postMessage(p, '*'); } catch (e) {}
+                        setTimeout(function () { try { ifr.contentWindow.postMessage(p, '*'); } catch (e) {} }, 350);
+                    });
+                })();
+                </script>
+            {% endif %}
+            {% if sub.result_detail and sub.result_detail.get('items') %}
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead><tr><th>Câu / Mục</th><th>Bạn đã chọn</th><th>Đáp án đúng</th><th>KQ</th><th>Điểm</th></tr></thead>
+                        <tbody>
+                            {% for it in sub.result_detail.get('items') %}
+                                <tr>
+                                    <td><strong>{{ it.get('label') or it.get('id') }}</strong></td>
+                                    <td><code>{{ it.get('student_answer', '—') }}</code></td>
+                                    <td><code>{{ it.get('correct_answer', '—') }}</code></td>
+                                    <td>{% if it.get('is_correct') %}<span class="lms-badge lms-badge-success">Đúng</span>{% else %}<span class="lms-badge lms-badge-danger">Sai</span>{% endif %}</td>
+                                    <td>{{ it.get('score', 0) }}/{{ it.get('max_score', 1) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
         </div>
     {% endif %}
 

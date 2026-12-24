@@ -104,6 +104,11 @@ def preview_resource_html_asset(request, resource_id, asset_path):
         raise PermissionDenied('Không có quyền xem học liệu này.')
 
     version = resource.current_version
+    ver_id = (request.GET.get('ver') or '').strip()
+    if ver_id.isdigit():
+        specific = resource.versions.filter(pk=int(ver_id)).first()
+        if specific:
+            version = specific
     if not version or not version.file_path:
         raise Http404('Không tìm thấy gói học liệu.')
 

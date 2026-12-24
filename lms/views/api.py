@@ -11,6 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
@@ -97,9 +98,14 @@ def api_attempt_submit(request, attempt_id):
         return JsonResponse({'ok': False, 'error': msg, 'status': attempt.status}, status=400)
 
     published = attempt.course_item.scores_published
+    cfg = effective_item_config(attempt.course_item)
+    review_url = ''
+    if published and cfg.get('review_after_submit') in ('show_summary', 'keep_html_review'):
+        review_url = f"{reverse('lms:course_item_play', args=[attempt.course_item_id])}?review={attempt.id}"
     return JsonResponse({
         'ok': True,
         'scores_published': published,
+        'review_url': review_url,
         'message': msg if published else 'Đã nộp bài thành công! Điểm sẽ hiển thị khi giáo viên công bố.',
         'score': str(attempt.score) if published else None,
         'max_score': str(attempt.max_score),
@@ -502,7 +508,10 @@ def secure_html_ai_asset(request, item_id, asset_path):
     if not allowed:
         raise PermissionDenied(reason)
 
-    # Strict post-submit exam protection: students can ONLY fetch HTML+JS exam assets while they have an active in-progress Attempt!
+    # Strict post-submit exam protection: students can ONLY fetch HTML+JS exam assets while they have an
+    # active in-progress Attempt — OR in read-only Review mode when explicitly enabled by teacher & scores published!
+    cfg = effective_item_config(course_item)
+    is_review_fetch = False
     if not is_staff:
         profile = get_profile(request.user)
         active_att = (
@@ -511,8 +520,25 @@ def secure_html_ai_asset(request, item_id, asset_path):
             .first()
             if profile else None
         )
-        if not active_att or active_att.is_expired_server_side(grace_seconds=5):
-            raise PermissionDenied('Phiên làm bài đã kết thúc hoặc bị khóa — không thể truy cập lại đề bài.')
+        has_active = bool(active_att and not active_att.is_expired_server_side(grace_seconds=5))
+        if not has_active:
+            rev_id = (request.GET.get('review') or '').strip()
+            if (
+                profile
+                and cfg.get('review_after_submit') == 'keep_html_review'
+                and course_item.scores_published
+            ):
+                rev_qs = Attempt.objects.filter(
+                    course_item=course_item,
+                    profile=profile,
+                    status__in=('submitted', 'graded', 'expired'),
+                )
+                if rev_id.isdigit():
+                    rev_qs = rev_qs.filter(pk=int(rev_id))
+                if rev_qs.exists():
+                    is_review_fetch = True
+            if not is_review_fetch:
+                raise PermissionDenied('Phiên làm bài đã kết thúc hoặc bị khóa — không thể truy cập lại đề bài.')
 
     version = course_item.effective_version
     if not version or not version.file_path:
@@ -529,7 +555,6 @@ def secure_html_ai_asset(request, item_id, asset_path):
 
     content_type, _ = mimetypes.guess_type(target_abs)
     ext = os.path.splitext(target_abs)[1].lower()
-    cfg = effective_item_config(course_item)
     lockdown_anti_inspect = bool(cfg.get('lockdown_anti_inspect', True))
     is_staff = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
 

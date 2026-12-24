@@ -122,28 +122,73 @@
             }
         }
 
+        var ua = navigator.userAgent || '';
+        var isMobileDevice = /iPhone|iPad|iPod|Android|Mobile|Silk|Kindle|Zalo|FBAN|FBAV|Line\//i.test(ua)
+            || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+
         var supportsNativeFs = !!(
             (rootEl && (rootEl.requestFullscreen || rootEl.webkitRequestFullscreen))
             || document.documentElement.requestFullscreen
             || document.documentElement.webkitRequestFullscreen
         );
+        // Mobile browsers (iOS Safari, Android Chrome, Zalo/FB WebView) abort native fullscreen on keyboard
+        // open or toolbar transitions -> use rock-solid CSS Full-Viewport Lockdown on mobile (0 false strikes!)
+        var useCssFullscreenMode = isMobileDevice || !supportsNativeFs;
+        var fsGraceUntilMs = 0;
+
+        function enterCssFullscreen() {
+            useCssFullscreenMode = true;
+            if (rootEl) rootEl.classList.add('lms-is-fullscreen');
+            document.body.classList.add('lms-lockdown-scroll');
+            return Promise.resolve(true);
+        }
 
         function requestShellFullscreen() {
+            fsGraceUntilMs = Date.now() + 2500;
+            if (useCssFullscreenMode) {
+                return enterCssFullscreen();
+            }
             var target = rootEl || document.documentElement;
             if (target.requestFullscreen) {
-                return target.requestFullscreen().then(function () { return true; }).catch(function () { return false; });
+                return target.requestFullscreen().then(function () { return true; }).catch(function () {
+                    // Graceful fallback to CSS Full-Viewport Lockdown instead of blocking or counting violation
+                    return enterCssFullscreen();
+                });
             } else if (target.webkitRequestFullscreen) {
                 try {
                     target.webkitRequestFullscreen();
                     return Promise.resolve(true);
                 } catch (e) {
-                    return Promise.resolve(false);
+                    return enterCssFullscreen();
                 }
             }
-            // iOS Safari fallback: CSS full-viewport lockdown mode
-            if (rootEl) rootEl.classList.add('lms-is-fullscreen');
-            document.body.classList.add('lms-lockdown-scroll');
-            return Promise.resolve(true);
+            return enterCssFullscreen();
+        }
+
+        // Dynamic Anti-Leak Watermark Overlay (traces leaked photos/screenshots on BOTH PC & Mobile)
+        if (cfg.antiCheatEnabled && cfg.watermarkText && rootEl && !cfg.isStaffView && !cfg.previewMode) {
+            try {
+                var wmText = String(cfg.watermarkText).replace(/[<>&"']/g, ' ').slice(0, 80);
+                var wmSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="340" height="190">' +
+                    '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" ' +
+                    'fill="#0f172a" fill-opacity="0.065" font-family="sans-serif" font-size="13" font-weight="700" ' +
+                    'transform="rotate(-24 170 95)">' + wmText + '</text></svg>';
+                var wmDiv = document.createElement('div');
+                wmDiv.className = 'lms-anti-leak-watermark';
+                wmDiv.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(wmSvg) + '")';
+                rootEl.style.position = rootEl.style.position || 'relative';
+                rootEl.appendChild(wmDiv);
+            } catch (e) {}
+        }
+
+        var privacyBlurTimer = null;
+        function flashPrivacyBlur(ms) {
+            if (!examContentEl) return;
+            examContentEl.classList.add('lms-privacy-blur');
+            if (privacyBlurTimer) clearTimeout(privacyBlurTimer);
+            privacyBlurTimer = setTimeout(function () {
+                if (examContentEl) examContentEl.classList.remove('lms-privacy-blur');
+            }, ms || 2200);
         }
 
         function lockExamUI(reasonMsg) {
@@ -249,14 +294,8 @@
 
         function activateFullscreenSession() {
             if (isLocked) return;
-            requestShellFullscreen().then(function (entered) {
-                if (supportsNativeFs && !entered && !document.fullscreenElement) {
-                    if (alertBanner) {
-                        alertBanner.style.display = 'block';
-                        alertBanner.textContent = 'Trình duyệt chưa cho phép Toàn màn hình. Vui lòng bấm lại nút Bắt đầu Toàn màn hình.';
-                    }
-                    return;
-                }
+            fsGraceUntilMs = Date.now() + 2500;
+            requestShellFullscreen().then(function () {
                 hasEnteredFullscreen = true;
                 if (gateOverlay) gateOverlay.style.display = 'none';
                 if (warnOverlay) warnOverlay.style.display = 'none';
@@ -269,7 +308,7 @@
             fsBtn.addEventListener('click', function () {
                 if (document.fullscreenElement) {
                     document.exitFullscreen && document.exitFullscreen();
-                } else if (!supportsNativeFs && rootEl && rootEl.classList.contains('lms-is-fullscreen') && !strictFs) {
+                } else if (useCssFullscreenMode && rootEl && rootEl.classList.contains('lms-is-fullscreen') && !strictFs) {
                     rootEl.classList.remove('lms-is-fullscreen');
                     document.body.classList.remove('lms-lockdown-scroll');
                 } else {
@@ -328,8 +367,14 @@
 
         document.addEventListener('fullscreenchange', function () {
             var isFs = !!document.fullscreenElement;
-            if (rootEl) rootEl.classList.toggle('lms-is-fullscreen', isFs);
-            if (strictFs && hasEnteredFullscreen && !isFs && !isLocked) {
+            if (rootEl && !useCssFullscreenMode) rootEl.classList.toggle('lms-is-fullscreen', isFs);
+            if (strictFs && hasEnteredFullscreen && !isFs && !isLocked && !useCssFullscreenMode) {
+                // If browser aborted native fullscreen immediately during startup animation (grace period),
+                // gracefully switch to CSS Full-Viewport Lockdown instead of charging a false strike!
+                if (Date.now() < fsGraceUntilMs) {
+                    enterCssFullscreen();
+                    return;
+                }
                 maskExamContent(true);
                 if (warnOverlay) warnOverlay.style.display = 'flex';
                 reportCheat('exit_fullscreen', 'Thoát chế độ toàn màn hình (ESC / Exit Fullscreen)', true);
@@ -342,7 +387,8 @@
         if (cfg.antiCheatEnabled && cfg.antiCheatUrl && !cfg.isStaffView && !cfg.previewMode && !isLocked) {
             document.addEventListener('visibilitychange', function () {
                 if (document.hidden) {
-                    if (strictFs && !supportsNativeFs && hasEnteredFullscreen) {
+                    if (Date.now() < fsGraceUntilMs) return;
+                    if (strictFs && useCssFullscreenMode && hasEnteredFullscreen) {
                         maskExamContent(true);
                         if (warnOverlay) warnOverlay.style.display = 'flex';
                     }
@@ -350,18 +396,27 @@
                 }
             });
             window.addEventListener('pagehide', function () {
-                if (!isLocked && !isSubmitting) {
+                if (!isLocked && !isSubmitting && Date.now() >= fsGraceUntilMs) {
                     reportCheat('tab_switch', 'Rời khỏi trang làm bài (pagehide).', true);
                 }
             });
             window.addEventListener('blur', function () {
+                if (Date.now() < fsGraceUntilMs) return;
                 var activeEl = document.activeElement;
                 if (activeEl && activeEl.id === 'lms-sandbox-iframe') return;
+                // On mobile, tapping input/keyboard/select fires blur while document is still visible -> skip false blur!
+                if (isMobileDevice && document.visibilityState === 'visible') return;
+                if (cfg.lockdownAntiInspect && examContentEl) {
+                    examContentEl.classList.add('lms-privacy-blur');
+                }
                 reportCheat('window_blur', 'Rời khỏi cửa sổ thi / mở ứng dụng khác.');
+            });
+            window.addEventListener('focus', function () {
+                if (examContentEl) examContentEl.classList.remove('lms-privacy-blur');
             });
         }
 
-        // Anti-Inspect & Anti-Copy lockdown on outer shell (protects Quiz, Assignment & HTML shell)
+        // Anti-Inspect, Anti-Copy & Screenshot Shortcut Deterrence on outer shell
         if (cfg.lockdownAntiInspect && !cfg.isStaffView && !cfg.previewMode) {
             document.addEventListener('contextmenu', function (e) {
                 if (isEditableElement(e.target)) return;
@@ -386,9 +441,29 @@
                 });
             }
             window.addEventListener('beforeprint', function () {
+                flashPrivacyBlur(3000);
                 reportCheat('copy_paste', 'Cố in nội dung đề thi (Print).', true);
             });
+            function handleScreenshotShortcut(e) {
+                var k = (e.key || '').toLowerCase();
+                var isPrtSc = (k === 'printscreen' || e.keyCode === 44);
+                var isMacShot = (e.metaKey && e.shiftKey && (k === '3' || k === '4' || k === '5'));
+                var isWinSnip = (e.metaKey && e.shiftKey && k === 's');
+                if (isPrtSc || isMacShot || isWinSnip) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    flashPrivacyBlur(2600);
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText('').catch(function () {});
+                    }
+                    reportCheat('copy_paste', 'Phát hiện thao tác phím tắt chụp màn hình (' + (e.key || e.keyCode) + ').', true);
+                    return true;
+                }
+                return false;
+            }
+            document.addEventListener('keyup', handleScreenshotShortcut, true);
             document.addEventListener('keydown', function (e) {
+                if (handleScreenshotShortcut(e)) return false;
                 var k = (e.key || '').toLowerCase();
                 var mod = e.ctrlKey || e.metaKey;
                 if (
@@ -467,17 +542,36 @@
                             if (document.fullscreenElement && document.exitFullscreen) {
                                 document.exitFullscreen().catch(function () {});
                             }
+                            if (rootEl) rootEl.classList.remove('lms-is-fullscreen');
                             document.body.classList.remove('lms-lockdown-scroll');
                             try {
                                 iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_SUBMIT_ACK', ok: true, result: res }, '*');
-                            } catch (e) {}
-                            var nextDest = res.receipt_url || cfg.receiptUrl || cfg.postSubmitUrl;
-                            setTimeout(function () {
-                                wipeExamDomImmediately();
-                                if (nextDest) {
-                                    window.location.replace(nextDest);
+                                if (cfg.reviewAfterSubmit === 'keep_html_review' && res.scores_published !== false) {
+                                    iframe.contentWindow.postMessage({
+                                        type: 'CSOJ_LMS_REVIEW',
+                                        readOnly: true,
+                                        score: res.score,
+                                        maxScore: res.max_score,
+                                        answers: submitPayload.answers || {},
+                                        detail: submitPayload.detail || {},
+                                        showCorrectAnswers: true
+                                    }, '*');
                                 }
-                            }, 700);
+                            } catch (e) {}
+                            var nextDest = res.review_url || res.receipt_url || cfg.receiptUrl || cfg.postSubmitUrl;
+                            if (cfg.reviewAfterSubmit === 'keep_html_review' && res.scores_published !== false) {
+                                // Keep interactive HTML visible so student sees answers right away; offer review reload
+                                if (nextDest && cfg.receiptUrl) {
+                                    setTimeout(function () { window.location.replace(nextDest); }, 1400);
+                                }
+                            } else {
+                                setTimeout(function () {
+                                    wipeExamDomImmediately();
+                                    if (nextDest) {
+                                        window.location.replace(nextDest);
+                                    }
+                                }, 700);
+                            }
                         } else {
                             setStatus('Lỗi nộp bài: ' + ((res && res.error) || 'Không hợp lệ'), 'danger');
                         }

@@ -2284,3 +2284,107 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(r_redo.status_code, 200)
         self.assertContains(r_redo, 'id="lms-sandbox-iframe"')
         self.assertEqual(Attempt.objects.filter(course_item=ci, profile=self.prof_s1, status='in_progress').count(), 1)
+
+    def test_html_ai_review_after_submit_and_resource_version_preview_restore_delete(self):
+        from lms.models import ResourceVersion
+        from lms.services.ai_prompts import render_ai_prompt
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+
+        # 1. Create HTML AI v1 with keep_html_review -> submit -> review iframe + items table visible!
+        res = Resource.objects.create(title='HTML AI Review & Versions', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        v1 = get_handler('html_ai').on_save(
+            res,
+            {
+                'package_file': SimpleUploadedFile('v1.html', b'<html><body><h1>VERSION_ONE_HTML</h1></body></html>', content_type='text/html'),
+                'suggested_minutes': 15,
+                'default_max_score': Decimal('10.00'),
+                'review_after_submit': 'keep_html_review',
+                'max_attempts': 1,
+            },
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=v1, max_score=Decimal('10.00'))
+
+        # Student starts & submits with per-item breakdown
+        c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        att = Attempt.objects.get(course_item=ci, profile=self.prof_s1)
+        r_sub = c_s1.post(
+            reverse('lms:api_attempt_submit', args=[att.id]),
+            data=json.dumps({
+                'attemptToken': att.attempt_token,
+                'score': 9,
+                'maxScore': 10,
+                'answers': {'q1': 'B'},
+                'detail': {
+                    'summary': 'Đúng 9/10 câu',
+                    'items': [{'id': 'q1', 'label': 'Câu 1', 'student_answer': 'B', 'correct_answer': 'B', 'is_correct': True, 'score': 1, 'max_score': 1}],
+                },
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_sub.status_code, 200)
+        self.assertIn(f'?review={att.id}', r_sub.json()['review_url'])
+
+        # Student opens review -> sees review iframe, CSOJ_LMS_REVIEW payload, and items table; asset fetch returns 200!
+        r_rev = c_s1.get(reverse('lms:course_item_play', args=[ci.id]) + f'?review={att.id}')
+        self.assertEqual(r_rev.status_code, 200)
+        self.assertContains(r_rev, 'lms-html-review-iframe')
+        self.assertContains(r_rev, 'CSOJ_LMS_REVIEW')
+        self.assertContains(r_rev, 'Câu 1')
+        r_rev_asset = c_s1.get(reverse('lms:secure_html_ai_asset', args=[ci.id, 'index.html']) + f'?review={att.id}')
+        self.assertEqual(r_rev_asset.status_code, 200)
+
+        # If teacher locks score publication -> review asset MUST be blocked (403)!
+        ci.set_scores_published(False, by_user=self.teacher)
+        self.assertEqual(
+            c_s1.get(reverse('lms:secure_html_ai_asset', args=[ci.id, 'index.html']) + f'?review={att.id}').status_code,
+            403,
+        )
+        ci.set_scores_published(True, by_user=self.teacher)
+
+        # Prompt template includes CSOJ_LMS_REVIEW
+        self.assertIn('CSOJ_LMS_REVIEW', render_ai_prompt('html_ai_resource', {'subject': 'Tin', 'grade': '12', 'title': 'Test', 'max_score': '10', 'duration_text': '15p', 'manifest_json': '{}', 'topic_line': '', 'desc_line': '', 'extra_note_line': '', 'fullscreen_note': '', 'security_rule': ''}))
+
+        # 2. ResourceVersion lifecycle: publish v2 -> preview v1 -> block delete v1 (in use) -> restore v1 -> delete unused v2!
+        v2 = get_handler('html_ai').on_save(
+            res,
+            {
+                'package_file': SimpleUploadedFile('v2.html', b'<html><body><h1>VERSION_TWO_HTML</h1></body></html>', content_type='text/html'),
+                'suggested_minutes': 20,
+                'default_max_score': Decimal('10.00'),
+                'review_after_submit': 'keep_html_review',
+            },
+            user=self.teacher,
+        )
+        res.refresh_from_db()
+        self.assertEqual(res.current_version_id, v2.id)
+
+        # Preview v1 directly -> serves VERSION_ONE_HTML!
+        r_pv1 = c_gv.get(reverse('lms:library_version_preview', args=[res.id, v1.id]))
+        self.assertEqual(r_pv1.status_code, 200)
+        self.assertContains(r_pv1, f'?ver={v1.id}')
+        r_pv1_asset = c_gv.get(reverse('lms:preview_resource_html_asset', args=[res.id, 'index.html']) + f'?ver={v1.id}')
+        self.assertEqual(r_pv1_asset.status_code, 200)
+        self.assertIn(b'VERSION_ONE_HTML', b''.join(r_pv1_asset.streaming_content))
+
+        # RBAC: outsider cannot restore or delete versions (403)
+        self.assertEqual(c_out.post(reverse('lms:library_version_restore', args=[res.id, v1.id])).status_code, 403)
+        self.assertEqual(c_out.post(reverse('lms:library_version_delete', args=[res.id, v1.id])).status_code, 403)
+
+        # v1 is pinned by ci AND has attempt -> delete MUST be refused!
+        c_gv.post(reverse('lms:library_version_delete', args=[res.id, v1.id]))
+        self.assertTrue(ResourceVersion.objects.filter(pk=v1.id).exists())
+
+        # Restore v1 as current_version -> now unused v2 CAN be deleted cleanly!
+        self.assertEqual(c_gv.post(reverse('lms:library_version_restore', args=[res.id, v1.id])).status_code, 302)
+        res.refresh_from_db()
+        self.assertEqual(res.current_version_id, v1.id)
+
+        self.assertEqual(c_gv.post(reverse('lms:library_version_delete', args=[res.id, v2.id])).status_code, 302)
+        self.assertFalse(ResourceVersion.objects.filter(pk=v2.id).exists())

@@ -26,12 +26,14 @@
             referrerpolicy="no-referrer"
         ></iframe>
     {% elif version and past_attempts %}
-        <div class="lms-card lms-card-subtle" style="text-align:center; padding:20px;">
-            <div style="font-size:2.2em; color:#059669; margin-bottom:6px;"><i class="fa fa-check-circle"></i></div>
-            <h4 style="margin:4px 0 8px 0;">Bạn đã hoàn thành bài làm này!</h4>
-            <p class="lms-muted" style="margin-bottom:12px;">
-                Nội dung đề bài đã được đóng lại để đảm bảo tính bảo mật sau khi nộp bài.
-            </p>
+        <div class="lms-card lms-card-subtle" style="text-align:center; padding:18px; margin-bottom:14px;">
+            <div style="font-size:2em; color:#059669; margin-bottom:4px;"><i class="fa fa-check-circle"></i></div>
+            <h4 style="margin:4px 0 6px 0;">Bạn đã hoàn thành bài làm này!</h4>
+            {% if not review_attempt %}
+                <p class="lms-muted" style="margin-bottom:10px;">
+                    Nội dung đề bài đã được đóng lại để đảm bảo tính bảo mật sau khi nộp bài.
+                </p>
+            {% endif %}
             {% if can_start_new and not preview_mode %}
                 <a href="{{ url('lms:course_item_play', course_item.id) }}?new_attempt=1" class="lms-btn lms-btn-primary">
                     <i class="fa fa-repeat"></i> Làm lượt mới
@@ -40,6 +42,72 @@
                 <span class="lms-badge lms-badge-info">Đã sử dụng hết {{ past_attempts|length }} / {{ max_attempts }} lượt làm bài</span>
             {% endif %}
         </div>
+
+        {% if review_attempt and course_item.scores_published %}
+            <div class="lms-card" style="border-left:4px solid #059669; margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <h4 style="margin:0;"><i class="fa fa-eye" style="color:#059669;"></i> Xem lại bài làm &amp; đáp án đã chọn (Lần #{{ review_attempt.attempt_number }})</h4>
+                    <span class="lms-badge lms-badge-success" style="font-size:0.95em;">
+                        Điểm: <strong>{{ review_attempt.score }} / {{ review_attempt.max_score }}</strong>
+                    </span>
+                </div>
+
+                {% if review_mode == 'keep_html_review' and review_html_url %}
+                    <div class="lms-muted" style="font-size:0.86em; margin-bottom:8px;">
+                        <i class="fa fa-info-circle"></i> Giao diện HTML đang ở chế độ <strong>Xem lại (chỉ đọc)</strong> — hệ thống tự gửi lại đáp án bạn đã chọn vào bài tương tác.
+                    </div>
+                    <iframe id="lms-html-review-iframe"
+                            src="{{ review_html_url }}"
+                            sandbox="allow-scripts allow-forms"
+                            referrerpolicy="no-referrer"
+                            style="width:100%; height:640px; border:1px solid var(--lms-border); border-radius:8px; background:#fff; margin-bottom:12px;"></iframe>
+                    <script type="application/json" id="lms-html-review-data">{{ review_payload_json|safe }}</script>
+                    <script>
+                    (function () {
+                        var ifr = document.getElementById('lms-html-review-iframe');
+                        var dataEl = document.getElementById('lms-html-review-data');
+                        if (!ifr || !dataEl) return;
+                        var payload = null;
+                        try { payload = JSON.parse(dataEl.textContent || 'null'); } catch (e) {}
+                        if (!payload) return;
+                        ifr.addEventListener('load', function () {
+                            try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {}
+                            setTimeout(function () {
+                                try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {}
+                            }, 350);
+                        });
+                    })();
+                    </script>
+                {% endif %}
+
+                {% set rdet = review_attempt.result_detail or {} %}
+                {% if rdet.get('items') %}
+                    <h5 style="margin:8px 0 6px 0;">Chi tiết đáp án đã chọn từng câu/bước:</h5>
+                    <div class="lms-table-wrap">
+                        <table class="lms-table">
+                            <thead><tr><th>Câu / Mục</th><th>Bạn đã chọn</th><th>Đáp án đúng</th><th>Kết quả</th><th>Điểm</th></tr></thead>
+                            <tbody>
+                                {% for it in rdet.get('items') %}
+                                    <tr>
+                                        <td><strong>{{ it.get('label') or it.get('id') }}</strong></td>
+                                        <td><code>{{ it.get('student_answer', '—') }}</code></td>
+                                        <td><code>{{ it.get('correct_answer', '—') }}</code></td>
+                                        <td>
+                                            {% if it.get('is_correct') %}
+                                                <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đúng</span>
+                                            {% else %}
+                                                <span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i> Sai</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ it.get('score', 0) }} / {{ it.get('max_score', 1) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
     {% else %}
         <div class="alert alert-warning">Học liệu chưa có tệp HTML+JS.</div>
     {% endif %}
@@ -69,7 +137,14 @@
                             </td>
                             <td>{% if (is_staff_view or course_item.scores_published) and att.result_detail %}{{ att.result_detail.get('summary', '-') }}{% else %}-{% endif %}</td>
                             <td>{{ att.elapsed_seconds }}s</td>
-                            <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                            <td>
+                                {{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}
+                                {% if review_mode in ('show_summary', 'keep_html_review') and course_item.scores_published and att.status != 'locked' %}
+                                    <a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ att.id }}" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;">
+                                        <i class="fa fa-eye"></i> Xem lại
+                                    </a>
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>

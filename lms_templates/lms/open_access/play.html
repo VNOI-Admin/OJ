@@ -447,7 +447,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261223a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261224c"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
@@ -470,6 +470,8 @@ document.addEventListener('DOMContentLoaded', function () {
         lockdownAntiInspect: {{ 'true' if policy.lockdown_anti_inspect else 'false' }},
         blockCopyPaste: {{ 'true' if policy.block_copy_paste else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if policy.auto_submit_on_timeout else 'false' }},
+        reviewAfterSubmit: "{{ (share.resource.config.get('review_after_submit', 'hide_strict') if (share.resource_id and share.resource.config) else 'hide_strict') }}",
+        watermarkText: "{{ (sub.full_name ~ ' · ' ~ (sub.class_name or '') ~ ' · ' ~ sub.receipt_code)|escapejs }}",
         antiCheatUrl: "{{ anti_cheat_url }}",
         forceExpireUrl: "{{ expire_url }}",
         receiptUrl: "{{ receipt_url }}",

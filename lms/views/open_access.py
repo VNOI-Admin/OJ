@@ -454,12 +454,39 @@ def open_share_receipt(request, code, sub_id):
         if share.max_attempts == 0 or sub.attempt_number < share.max_attempts:
             can_retry = True
 
+    res_cfg = (share.resource.config or {}) if share.resource_id else {}
+    review_mode = res_cfg.get('review_after_submit', 'hide_strict') if share.effective_handler_code == 'html_ai' else 'hide_strict'
+    review_html_url = ''
+    review_payload_json = 'null'
+    if (
+        share.effective_handler_code == 'html_ai'
+        and share.show_result_after_submit
+        and sub.status != 'locked'
+        and review_mode in ('show_summary', 'keep_html_review')
+    ):
+        ver = sub.resource_version or share.effective_version
+        entry_file = (ver.payload or {}).get('entry_file', 'index.html') if ver else 'index.html'
+        if review_mode == 'keep_html_review' and ver and ver.file_path:
+            review_html_url = f"{reverse('lms:open_html_ai_asset', args=[share.access_code, entry_file])}?review=1"
+        review_payload_json = json.dumps({
+            'type': 'CSOJ_LMS_REVIEW',
+            'readOnly': True,
+            'score': float(sub.score) if sub.score is not None else 0,
+            'maxScore': float(sub.max_score or share.max_score),
+            'answers': sub.answers or {},
+            'detail': sub.result_detail or {},
+            'showCorrectAnswers': True,
+        }, ensure_ascii=False).replace('<', '\\u003c')
+
     return apply_no_store_headers(render(request, 'lms/open_access/receipt.html', {
         'title': f'Kết quả: {share.display_title}',
         'nav_tab': ['lms'],
         'share': share,
         'sub': sub,
         'can_retry': can_retry,
+        'review_mode': review_mode,
+        'review_html_url': review_html_url,
+        'review_payload_json': review_payload_json,
         'is_open_minimal': not request.user.is_authenticated,
     }))
 
@@ -467,12 +494,18 @@ def open_share_receipt(request, code, sub_id):
 @require_GET
 @xframe_options_sameorigin
 def open_html_ai_asset(request, code, asset_path):
-    """Serve HTML+JS package assets strictly for an active in-progress OpenSubmission with origin-locked CSP & guard."""
+    """Serve HTML+JS package assets for an active OpenSubmission, or read-only Review when explicitly allowed."""
     share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
     sub = _get_active_cookie_submission(request, share)
     if not sub:
         raise PermissionDenied('Phiên học liệu mở không hợp lệ hoặc đã hết hạn.')
-    if sub.status != 'in_progress' or sub.is_expired_server_side(grace_seconds=5):
+    res_cfg = (share.resource.config or {}) if share.resource_id else {}
+    allow_review = (
+        sub.status in ('submitted', 'graded', 'expired')
+        and share.show_result_after_submit
+        and res_cfg.get('review_after_submit') == 'keep_html_review'
+    )
+    if not (sub.status == 'in_progress' and not sub.is_expired_server_side(grace_seconds=5)) and not allow_review:
         raise PermissionDenied('Phiên làm bài đã kết thúc hoặc bị khóa — không thể truy cập lại mã nguồn bài tập.')
 
     ver = sub.resource_version or share.effective_version

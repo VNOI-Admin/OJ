@@ -98,7 +98,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261224a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261224c"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', function () {
         lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         blockCopyPaste: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if item_config.get('auto_submit_on_timeout', True) else 'false' }},
+        reviewAfterSubmit: "{{ item_config.get('review_after_submit', 'hide_strict') }}",
+        watermarkText: "{{ (request.user.username ~ ' · ' ~ (request.user.get_full_name() or '') ~ ' · ' ~ (classroom.name if classroom else 'CSOJ'))|escapejs }}",
         antiCheatUrl: "{{ url('lms:api_anti_cheat') }}",
         enablePostMessage: {{ 'true' if enable_postmessage else 'false' }},
         submitUrl: "{% if attempt %}{{ url('lms:api_attempt_submit', attempt.id) }}{% endif %}",

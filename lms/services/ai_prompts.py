@@ -35,8 +35,8 @@ DEFAULT_HTML_AI_TEMPLATE = """Hãy tạo cho tôi một bài tập / mô phỏng
 - Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.
 {{security_rule}}
 
-=== 4. GIAO THỨC LẤY ĐIỂM & CHI TIẾT BÀI LÀM VỀ CSOJ LMS (BẮT BUỘC) ===
-Lắng nghe 3 sự kiện từ LMS Shell:
+=== 4. GIAO THỨC LẤY ĐIỂM, CHI TIẾT BÀI LÀM & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
+Lắng nghe 4 sự kiện từ LMS Shell:
 window.addEventListener("message", function (e) {
   var d = e.data || {};
   if (d.type === "CSOJ_LMS_INIT") {
@@ -47,6 +47,10 @@ window.addEventListener("message", function (e) {
   }
   if (d.type === "CSOJ_LMS_SUBMIT_ACK" && d.ok) {
     // Khóa nút nộp bài và hiển thị "Đã lưu điểm thành công vào Sổ điểm LMS"
+  }
+  if (d.type === "CSOJ_LMS_REVIEW") {
+    // Chế độ XEM LẠI BÀI LÀM (chỉ đọc): khóa toàn bộ ô nhập/nút nộp, khôi phục lại đáp án học sinh đã chọn từ d.answers,
+    // đánh dấu xanh/đỏ câu đúng/sai, hiển thị đáp án đúng + lời giải chi tiết ngay trên giao diện và tổng điểm d.score / d.maxScore
   }
 });
 
