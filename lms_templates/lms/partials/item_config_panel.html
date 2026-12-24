@@ -92,6 +92,12 @@
             <p><label>% trang cần đọc tối thiểu:</label>{{ form.min_pages_pct }}</p>
         {% endif %}
 
+        {% if item.resource.handler_code == 'html_ai' %}
+            <hr>
+            <strong>Xem lại đáp án sau khi nộp (HTML AI)</strong>
+            <p><label>Chế độ xem lại bài làm:</label>{{ form.review_after_submit }}</p>
+        {% endif %}
+
         {% if item.resource.handler_code == 'vnoj_problem' %}
             <hr>
             <p><label>Khung thời gian tính bài nộp VNOJ:</label>{{ form.submission_window_mode }}</p>

@@ -144,6 +144,15 @@ class CourseItemConfigForm(forms.ModelForm):
     )
     allow_virtual = forms.BooleanField(required=False, label='Chấp nhận thi ảo (Virtual Contest)')
     scores_published = forms.BooleanField(required=False, initial=True, label='Công bố điểm bài này cho học sinh trong lớp')
+    review_after_submit = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('hide_strict', 'Đóng giao diện HTML ngay sau khi nộp (Bảo mật thi nghiêm ngặt)'),
+            ('show_summary', 'Đóng HTML, hiện bảng chi tiết đáp án đã chọn & đúng/sai'),
+            ('keep_html_review', 'Giữ giao diện HTML sau khi nộp để hiển thị đáp án đã chọn & lời giải'),
+        ],
+        label='Chế độ xem lại bài làm HTML AI sau khi nộp',
+    )
 
     class Meta:
         model = CourseItem
@@ -188,6 +197,7 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
         self.fields['allow_virtual'].initial = cfg.get('allow_virtual', False)
         self.fields['scores_published'].initial = bool((self.instance.config or {}).get('scores_published', True)) if (self.instance and self.instance.pk) else True
+        self.fields['review_after_submit'].initial = cfg.get('review_after_submit', 'hide_strict')
 
     def save(self, commit=True):
         obj = super().save(commit=False)
@@ -209,6 +219,8 @@ class CourseItemConfigForm(forms.ModelForm):
             cfg['submission_window_mode'] = self.cleaned_data.get('submission_window_mode') or 'any_time'
         if obj.resource.handler_code == 'vnoj_contest':
             cfg['allow_virtual'] = bool(self.cleaned_data.get('allow_virtual'))
+        if obj.resource.handler_code == 'html_ai':
+            cfg['review_after_submit'] = self.cleaned_data.get('review_after_submit') or 'hide_strict'
         cfg['scores_published'] = bool(self.cleaned_data.get('scores_published', True))
         obj.config = cfg
         if commit:
