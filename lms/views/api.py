@@ -25,6 +25,8 @@ from lms.permissions import (
 )
 from lms.services.anti_cheat import COUNTED_VIOLATION_EVENTS, inject_html_anti_inspect_guard
 from lms.services.grading import (
+    clear_attempt_violations_and_unlock,
+    delete_attempt_for_retry,
     effective_item_config,
     submit_attempt_score,
     sync_attempts_to_grade_entry,
@@ -673,3 +675,53 @@ def secure_assignment_file(request, attempt_id):
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Content-Security-Policy'] = 'sandbox;'
     return resp
+
+
+@login_required
+@require_POST
+def attempt_delete_view(request, attempt_id):
+    """Teacher action: delete a student's Attempt so they can redo the exercise cleanly."""
+    attempt = get_object_or_404(
+        Attempt.objects.select_related('course_item__module__course__classroom', 'course_item__resource', 'profile__user'),
+        pk=attempt_id,
+    )
+    classroom = attempt.course_item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được xóa bài làm của học sinh.')
+
+    username = attempt.profile.user.username
+    item_id = attempt.course_item_id
+    num = delete_attempt_for_retry(attempt, acting_user=request.user)
+    messages.success(
+        request,
+        f'Đã xóa lượt làm #{num} của học sinh "{username}" và đồng bộ lại Sổ điểm — học sinh đã được phép làm lại.',
+    )
+    return redirect('lms:course_item_play', item_id=item_id)
+
+
+@login_required
+@require_POST
+def attempt_clear_violations_view(request, attempt_id):
+    """Teacher action: clear anti-cheat warnings (confirmed technical glitch) & unlock locked Attempt for retry."""
+    attempt = get_object_or_404(
+        Attempt.objects.select_related('course_item__module__course__classroom', 'course_item__resource', 'profile__user'),
+        pk=attempt_id,
+    )
+    classroom = attempt.course_item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được xóa cảnh báo vi phạm.')
+
+    username = attempt.profile.user.username
+    item_id = attempt.course_item_id
+    res = clear_attempt_violations_and_unlock(attempt, acting_user=request.user, reopen_if_locked=True)
+    if res['was_locked']:
+        messages.success(
+            request,
+            f'Đã xóa {res["deleted_logs"]} cảnh báo vi phạm & MỞ KHÓA lượt #{attempt.attempt_number} cho "{username}" (cấp lại thời gian làm bài).',
+        )
+    else:
+        messages.success(
+            request,
+            f'Đã xóa {res["deleted_logs"]} cảnh báo vi phạm cho "{username}" (lượt #{attempt.attempt_number}).',
+        )
+    return redirect('lms:course_item_play', item_id=item_id)

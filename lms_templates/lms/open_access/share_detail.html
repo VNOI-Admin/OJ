@@ -363,11 +363,11 @@
                                         </form>
 
                                         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-                                            {% if s.status == 'locked' %}
+                                            {% if s.status == 'locked' or s.cheat_flag or s.violation_count > 0 %}
                                                 <form action="{{ url('lms:open_submission_unlock', share.id, s.id) }}" method="post"
-                                                      onsubmit="return confirm('Mở khóa cho học sinh này làm lượt mới?');">
+                                                      onsubmit="return confirm('Xác nhận lỗi kỹ thuật: xóa cảnh báo vi phạm{% if s.status == 'locked' %} và mở khóa cho học sinh làm lại{% endif %}?');">
                                                     {% csrf_token %}
-                                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"><i class="fa fa-unlock"></i> Mở khóa cho làm lại</button>
+                                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"><i class="fa fa-unlock-alt"></i> {% if s.status == 'locked' %}Xóa vi phạm &amp; Mở khóa{% else %}Xóa cảnh báo vi phạm{% endif %}</button>
                                                 </form>
                                             {% endif %}
                                             <form action="{{ url('lms:open_submission_delete', share.id, s.id) }}" method="post"

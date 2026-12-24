@@ -87,6 +87,8 @@ urlpatterns = [
     # Phase 2 APIs & Secure Asset Serving
     path('api/attempt/<int:attempt_id>/submit/', api.api_attempt_submit, name='api_attempt_submit'),
     path('api/attempt/<int:attempt_id>/progress/', api.api_attempt_progress, name='api_attempt_progress'),
+    path('attempts/<int:attempt_id>/delete/', api.attempt_delete_view, name='attempt_delete'),
+    path('attempts/<int:attempt_id>/clear-violations/', api.attempt_clear_violations_view, name='attempt_clear_violations'),
     path('api/anti-cheat/', api.api_anti_cheat, name='api_anti_cheat'),
     path('api/reading-ping/', api.api_reading_ping, name='api_reading_ping'),
     path('api/embed/<int:item_id>/complete/', api.api_embed_self_complete, name='api_embed_self_complete'),

@@ -80,6 +80,9 @@ def sync_attempts_to_grade_entry(course_item, profile):
         ).order_by('attempt_number', 'id')
     )
     if not attempts:
+        existing_ge = GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
+        if existing_ge and existing_ge.override_score is None and not existing_ge.is_excused:
+            existing_ge.delete()
         return None
 
     scored = [a for a in attempts if a.score is not None]
@@ -207,6 +210,64 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
 
     sync_attempts_to_grade_entry(attempt.course_item, attempt.profile)
     return True, 'Đã ghi nhận kết quả làm bài.'
+
+
+@transaction.atomic
+def delete_attempt_for_retry(attempt, *, acting_user=None):
+    """Delete a student's Attempt (and its AntiCheatLogs) and re-sync GradeEntry so they can redo the item."""
+    course_item = attempt.course_item
+    profile = attempt.profile
+    attempt_num = attempt.attempt_number
+    # Also remove any orphaned AntiCheatLogs on this item for the student if no other attempts remain
+    attempt.delete()
+    if not Attempt.objects.filter(course_item=course_item, profile=profile).exists():
+        AntiCheatLog.objects.filter(course_item=course_item, profile=profile, attempt__isnull=True).delete()
+    sync_attempts_to_grade_entry(course_item, profile)
+    return attempt_num
+
+
+@transaction.atomic
+def clear_attempt_violations_and_unlock(attempt, *, acting_user=None, reopen_if_locked=True):
+    """Clear AntiCheatLogs + cheat_flag on an Attempt (technical error confirmation) and unlock if locked."""
+    from lms.models.assessment import generate_attempt_token
+
+    course_item = attempt.course_item
+    profile = attempt.profile
+    was_locked = (attempt.status == 'locked')
+
+    deleted_logs, _ = AntiCheatLog.objects.filter(attempt=attempt).delete()
+    AntiCheatLog.objects.filter(course_item=course_item, profile=profile, attempt__isnull=True).delete()
+
+    now = timezone.now()
+    detail = dict(attempt.result_detail or {})
+    detail['violation_count'] = 0
+    detail['violations_cleared_at'] = now.isoformat()
+    if acting_user is not None:
+        detail['violations_cleared_by'] = getattr(acting_user, 'username', str(acting_user))
+
+    attempt.cheat_flag = False
+    attempt.result_detail = detail
+    update_fields = ['cheat_flag', 'result_detail', 'updated_at']
+
+    if was_locked and reopen_if_locked:
+        cfg = effective_item_config(course_item)
+        time_limit_minutes = int(cfg.get('time_limit_minutes') or 0)
+        attempt.status = 'in_progress'
+        attempt.submitted_at = None
+        attempt.score = None
+        attempt.progress_pct = Decimal('0.00')
+        attempt.elapsed_seconds = 0
+        attempt.started_at = now
+        attempt.expires_at = (now + timezone.timedelta(minutes=time_limit_minutes)) if time_limit_minutes > 0 else None
+        attempt.attempt_token = generate_attempt_token()
+        update_fields.extend([
+            'status', 'submitted_at', 'score', 'progress_pct',
+            'elapsed_seconds', 'started_at', 'expires_at', 'attempt_token',
+        ])
+
+    attempt.save(update_fields=update_fields)
+    sync_attempts_to_grade_entry(course_item, profile)
+    return {'deleted_logs': deleted_logs, 'was_locked': was_locked}
 
 
 def sync_reading_to_grade_entry(course_item, profile, reading_log):

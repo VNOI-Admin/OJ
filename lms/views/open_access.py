@@ -1166,21 +1166,27 @@ def open_share_toggle_publish_scores(request, share_id):
 @login_required
 @require_POST
 def open_submission_unlock(request, share_id, sub_id):
-    """Allow teacher to unlock a locked OpenSubmission (converting it to expired so the student may retry)."""
+    """Clear anti-cheat warnings (confirmed technical glitch) & unlock a locked OpenSubmission for retry."""
     share = get_object_or_404(OpenAccessShare, pk=share_id)
     _require_share_owner(request.user, share)
     sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
-    if sub.status == 'locked':
+    was_locked = (sub.status == 'locked')
+    sub.violation_count = 0
+    sub.cheat_flag = False
+    sub.anti_cheat_events = [{
+        'time': timezone.localtime().strftime('%H:%M:%S'),
+        'event_type': 'teacher_unlocked',
+        'detail': f'Giáo viên {request.user.username} xóa cảnh báo vi phạm (lỗi kỹ thuật)' + (' & mở khóa làm lại.' if was_locked else '.'),
+    }]
+    update_fields = ['violation_count', 'cheat_flag', 'anti_cheat_events', 'updated_at']
+    if was_locked:
         sub.status = 'expired'
-        evts = list(sub.anti_cheat_events or [])
-        evts.append({
-            'time': timezone.localtime().strftime('%H:%M:%S'),
-            'event_type': 'teacher_unlocked',
-            'detail': f'Giáo viên {request.user.username} mở khóa cho phép làm lượt mới.',
-        })
-        sub.anti_cheat_events = evts[-50:]
-        sub.save(update_fields=['status', 'anti_cheat_events', 'updated_at'])
-        messages.success(request, f'Đã mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
+        update_fields.append('status')
+    sub.save(update_fields=update_fields)
+    if was_locked:
+        messages.success(request, f'Đã xóa vi phạm & mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
+    else:
+        messages.success(request, f'Đã xóa cảnh báo vi phạm cho "{sub.full_name}".')
     return redirect('lms:open_share_detail', share_id=share.id)
 
 
@@ -1649,21 +1655,27 @@ def open_share_toggle_publish_scores(request, share_id):
 @login_required
 @require_POST
 def open_submission_unlock(request, share_id, sub_id):
-    """Allow teacher to unlock a locked OpenSubmission (converting it to expired so the student may retry)."""
+    """Clear anti-cheat warnings (confirmed technical glitch) & unlock a locked OpenSubmission for retry."""
     share = get_object_or_404(OpenAccessShare, pk=share_id)
     _require_share_owner(request.user, share)
     sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
-    if sub.status == 'locked':
+    was_locked = (sub.status == 'locked')
+    sub.violation_count = 0
+    sub.cheat_flag = False
+    sub.anti_cheat_events = [{
+        'time': timezone.localtime().strftime('%H:%M:%S'),
+        'event_type': 'teacher_unlocked',
+        'detail': f'Giáo viên {request.user.username} xóa cảnh báo vi phạm (lỗi kỹ thuật)' + (' & mở khóa làm lại.' if was_locked else '.'),
+    }]
+    update_fields = ['violation_count', 'cheat_flag', 'anti_cheat_events', 'updated_at']
+    if was_locked:
         sub.status = 'expired'
-        evts = list(sub.anti_cheat_events or [])
-        evts.append({
-            'time': timezone.localtime().strftime('%H:%M:%S'),
-            'event_type': 'teacher_unlocked',
-            'detail': f'Giáo viên {request.user.username} mở khóa cho phép làm lượt mới.',
-        })
-        sub.anti_cheat_events = evts[-50:]
-        sub.save(update_fields=['status', 'anti_cheat_events', 'updated_at'])
-        messages.success(request, f'Đã mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
+        update_fields.append('status')
+    sub.save(update_fields=update_fields)
+    if was_locked:
+        messages.success(request, f'Đã xóa vi phạm & mở khóa cho "{sub.full_name}" — học sinh có thể vào làm lượt mới.')
+    else:
+        messages.success(request, f'Đã xóa cảnh báo vi phạm cho "{sub.full_name}".')
     return redirect('lms:open_share_detail', share_id=share.id)
 
 

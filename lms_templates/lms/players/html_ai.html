@@ -91,6 +91,7 @@
                         <th>Thời gian</th>
                         <th>Vi phạm giám sát</th>
                         <th>Chi tiết</th>
+                        <th>Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -157,6 +158,28 @@
                                         {% endif %}
                                     </div>
                                 </details>
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                                    {% if sa.violation_total > 0 or sa.cheat_flag or sa.status == 'locked' %}
+                                        <form action="{{ url('lms:attempt_clear_violations', sa.id) }}" method="post" style="display:inline;"
+                                              onsubmit="return confirm('Xác nhận lỗi kỹ thuật: xóa toàn bộ cảnh báo vi phạm{% if sa.status == 'locked' %} và MỞ KHÓA cho học sinh làm lại{% endif %}?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"
+                                                    title="Xóa cảnh báo vi phạm do lỗi kỹ thuật{% if sa.status == 'locked' %} và mở khóa cho phép làm lại{% endif %}">
+                                                <i class="fa fa-unlock-alt"></i> {% if sa.status == 'locked' %}Xóa vi phạm &amp; Mở khóa{% else %}Xóa vi phạm{% endif %}
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                    <form action="{{ url('lms:attempt_delete', sa.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Xóa lượt làm #{{ sa.attempt_number }} của {{ sa.profile.user.username|escapejs }} để học sinh được phép làm lại từ đầu?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"
+                                                title="Xóa bài làm này và đồng bộ lại Sổ điểm để học sinh làm lại">
+                                            <i class="fa fa-trash"></i> Xóa bài
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}

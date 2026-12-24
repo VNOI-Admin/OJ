@@ -2192,3 +2192,95 @@ class LmsEnglishSkillsTestCase(TestCase):
         r_join = c_out.get(reverse('lms:classroom_quick_join', args=[self.classroom.join_code]))
         self.assertEqual(r_join.status_code, 302)
         self.assertEqual(r_join['Location'], reverse('lms:classroom_detail', args=[self.classroom.code]))
+
+    def test_html_ai_delete_attempt_and_clear_violations_unlock_for_retry(self):
+        from lms.models import AntiCheatLog
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+
+        res = Resource.objects.create(title='HTML AI 1-Try Lock Test', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            res,
+            {
+                'package_file': SimpleUploadedFile('index.html', b'<html><body><h1>HTML_AI_RETRY_OK</h1></body></html>', content_type='text/html'),
+                'suggested_minutes': 15,
+                'default_max_score': Decimal('10.00'),
+                'max_tab_switches': 2,
+                'max_attempts': 1,
+            },
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        # 1. Student starts 1 allowed attempt, then triggers 2 anti-cheat violations -> auto-locked!
+        r_start = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_start.status_code, 200)
+        att = Attempt.objects.get(course_item=ci, profile=self.prof_s1)
+        old_token = att.attempt_token
+
+        ac_url = reverse('lms:api_anti_cheat')
+        c_s1.post(ac_url, data=json.dumps({'course_item_id': ci.id, 'attempt_id': att.id, 'event_type': 'tab_switch', 'detail': 'Glitch 1'}), content_type='application/json')
+        r_ac2 = c_s1.post(ac_url, data=json.dumps({'course_item_id': ci.id, 'attempt_id': att.id, 'event_type': 'exit_fullscreen', 'detail': 'Glitch 2'}), content_type='application/json')
+        self.assertTrue(r_ac2.json()['locked'])
+        att.refresh_from_db()
+        self.assertEqual(att.status, 'locked')
+        self.assertTrue(att.cheat_flag)
+        self.assertGreaterEqual(AntiCheatLog.objects.filter(attempt=att).count(), 2)
+
+        # Student is now blocked from entering HTML AI iframe!
+        r_blocked = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertContains(r_blocked, 'đã bị khóa do vi phạm')
+        self.assertNotContains(r_blocked, 'id="lms-sandbox-iframe"')
+
+        # 2. RBAC: student & outsider CANNOT clear violations or delete attempt (403)
+        clear_url = reverse('lms:attempt_clear_violations', args=[att.id])
+        del_url = reverse('lms:attempt_delete', args=[att.id])
+        for bad_c in (c_s1, c_out):
+            self.assertEqual(bad_c.post(clear_url).status_code, 403)
+            self.assertEqual(bad_c.post(del_url).status_code, 403)
+
+        # Teacher sees both action buttons on HTML AI player
+        r_gv = c_gv.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertContains(r_gv, 'Xóa vi phạm &amp; Mở khóa')
+        self.assertContains(r_gv, 'Xóa bài')
+
+        # 3. Teacher clears violations (technical glitch confirmed) -> unlocked to in_progress, 0 logs, fresh token!
+        self.assertEqual(c_gv.post(clear_url).status_code, 302)
+        att.refresh_from_db()
+        self.assertEqual(att.status, 'in_progress')
+        self.assertFalse(att.cheat_flag)
+        self.assertNotEqual(att.attempt_token, old_token)
+        self.assertEqual(AntiCheatLog.objects.filter(attempt=att).count(), 0)
+
+        # Student can IMMEDIATELY re-enter & see the active iframe even with max_attempts=1!
+        r_unlocked = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_unlocked.status_code, 200)
+        self.assertContains(r_unlocked, 'id="lms-sandbox-iframe"')
+
+        # 4. Student submits attempt -> gets 8/10 synced to GradeEntry; then teacher DELETES attempt for full redo!
+        r_sub = c_s1.post(
+            reverse('lms:api_attempt_submit', args=[att.id]),
+            data=json.dumps({'attemptToken': att.attempt_token, 'score': 8, 'maxScore': 10, 'answers': {}, 'detail': {'summary': '8/10'}}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_sub.status_code, 200)
+        self.assertEqual(GradeEntry.objects.get(course_item=ci, profile=self.prof_s1).normalized_score, Decimal('8.00'))
+
+        # Student exhausted max_attempts=1 before delete
+        r_done = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertNotContains(r_done, 'id="lms-sandbox-iframe"')
+
+        # Teacher deletes attempt -> Attempt & GradeEntry removed -> student gets brand-new attempt!
+        self.assertEqual(c_gv.post(del_url).status_code, 302)
+        self.assertFalse(Attempt.objects.filter(pk=att.id).exists())
+        self.assertFalse(GradeEntry.objects.filter(course_item=ci, profile=self.prof_s1).exists())
+
+        r_redo = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_redo.status_code, 200)
+        self.assertContains(r_redo, 'id="lms-sandbox-iframe"')
+        self.assertEqual(Attempt.objects.filter(course_item=ci, profile=self.prof_s1, status='in_progress').count(), 1)
