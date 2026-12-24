@@ -17,6 +17,9 @@
                 <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-primary" title="Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR">
                     <i class="fa fa-television"></i> Dạy học trên lớp
                 </a>
+                <a href="{{ url('lms:classroom_qr_projector', classroom.code) }}" target="_blank" class="lms-btn lms-btn-outline-primary" title="Chiếu mã QR để học sinh quét vào lớp nhanh">
+                    <i class="fa fa-qrcode"></i> QR Vào lớp
+                </a>
                 <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-warning" title="Xem lớp học đúng như học sinh nhìn thấy">
                     <i class="fa fa-eye"></i> Xem như học sinh
                 </a>
@@ -186,6 +189,13 @@
                         {% elif row.grade and row.grade.status == 'submitted' %}
                             <span class="lms-badge">Đã nộp</span>
                         {% endif %}
+                        {% if staff_view %}
+                            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                    onclick="lmsOpenItemQrModal({{ row.item.id }})"
+                                    title="Mở & chiếu mã QR truy cập nhanh cho học sinh trong lớp quét vào làm bài">
+                                <i class="fa fa-qrcode"></i> QR
+                            </button>
+                        {% endif %}
                         {% if row.unlocked %}
                             <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>
                         {% endif %}
@@ -216,4 +226,78 @@
         <p class="lms-muted">Lớp học chưa có chương nào. {% if staff_view %}Hãy mở <strong>Soạn nội dung (Builder)</strong> để xây dựng bài học.{% endif %}</p>
     </div>
 {% endfor %}
+
+{% if staff_view %}
+{# Instant Quick-Access QR Modal for Teachers (1-click preview + Fullscreen Projector) #}
+<div id="lms-item-qr-modal" class="lms-modal-backdrop" onclick="if (event.target === this) this.classList.remove('open');">
+    <div class="lms-modal" style="max-width:480px; text-align:center;">
+        <div class="lms-card-header" style="text-align:left;">
+            <div>
+                <h4 id="lms-iqr-title" style="margin:0;"><i class="fa fa-qrcode"></i> Mã QR truy cập nhanh</h4>
+                <div id="lms-iqr-sub" class="lms-muted" style="font-size:0.84em;"></div>
+            </div>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-item-qr-modal').classList.remove('open')">✕</button>
+        </div>
+        <div id="lms-iqr-svg" style="width:270px; height:270px; margin:12px auto; padding:10px; background:#fff; border:1px solid var(--lms-border); border-radius:12px; display:flex; align-items:center; justify-content:center;">
+            <span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> Đang tạo QR...</span>
+        </div>
+        <div id="lms-iqr-url" style="font-family:monospace; font-size:0.86em; padding:6px 10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; word-break:break-all; margin-bottom:8px;"></div>
+        <div id="lms-iqr-stats" class="lms-muted" style="font-size:0.85em; margin-bottom:12px;"></div>
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+            <a id="lms-iqr-proj" href="#" target="_blank" class="lms-btn lms-btn-primary">
+                <i class="fa fa-arrows-alt"></i> Chiếu toàn màn hình
+            </a>
+            <button type="button" class="lms-btn" onclick="lmsCopyItemQrUrl(this)">
+                <i class="fa fa-copy"></i> Chép link
+            </button>
+            <a id="lms-iqr-png" href="#" class="lms-btn">
+                <i class="fa fa-download"></i> Tải PNG
+            </a>
+        </div>
+        <div class="lms-muted" style="font-size:0.8em; margin-top:10px;">
+            Học sinh quét QR → tự chuyển đăng nhập CSOJ (nếu chưa) → vào thẳng bài làm trong lớp.
+        </div>
+    </div>
+</div>
+<script>
+function lmsOpenItemQrModal(itemId) {
+    var modal = document.getElementById('lms-item-qr-modal');
+    var svgBox = document.getElementById('lms-iqr-svg');
+    var titleEl = document.getElementById('lms-iqr-title');
+    var subEl = document.getElementById('lms-iqr-sub');
+    var urlEl = document.getElementById('lms-iqr-url');
+    var statsEl = document.getElementById('lms-iqr-stats');
+    var projBtn = document.getElementById('lms-iqr-proj');
+    var pngBtn = document.getElementById('lms-iqr-png');
+    if (!modal) return;
+    svgBox.innerHTML = '<span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> Đang tạo mã QR...</span>';
+    modal.classList.add('open');
+    fetch('/lms/items/' + itemId + '/qr/').then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || !d.ok) {
+            svgBox.innerHTML = '<span style="color:#dc2626;">Không tải được mã QR.</span>';
+            return;
+        }
+        titleEl.innerHTML = '<i class="fa fa-qrcode" style="color:#2563eb;"></i> ';
+        titleEl.appendChild(document.createTextNode(d.title || 'Mã QR truy cập nhanh'));
+        subEl.textContent = d.classroom_name + ' · ' + d.handler_label + (d.due_text ? (' · Hạn: ' + d.due_text) : '');
+        svgBox.innerHTML = d.svg;
+        urlEl.textContent = d.short_url;
+        if (d.stats) {
+            statsEl.innerHTML = 'Đã vào: <strong>' + d.stats.entered_count + '/' + d.stats.total_students + '</strong> · Đã nộp: <strong>' + d.stats.submitted_count + '/' + d.stats.total_students + '</strong>';
+        }
+        projBtn.href = d.projector_url;
+        pngBtn.href = d.png_url;
+    }).catch(function () {
+        svgBox.innerHTML = '<span style="color:#dc2626;">Lỗi kết nối khi tạo QR.</span>';
+    });
+}
+function lmsCopyItemQrUrl(btn) {
+    var txt = (document.getElementById('lms-iqr-url') || {}).textContent || '';
+    if (navigator.clipboard && txt) navigator.clipboard.writeText(txt).catch(function () {});
+    var old = btn.innerHTML;
+    btn.innerHTML = '<i class="fa fa-check"></i> Đã chép!';
+    setTimeout(function () { btn.innerHTML = old; }, 1400);
+}
+</script>
+{% endif %}
 {% endblock %}

@@ -2112,3 +2112,83 @@ class LmsEnglishSkillsTestCase(TestCase):
         p_txt = render_ai_prompt('interactive_lesson_create', {'subject': 'Tin học', 'grade': 'Khối 11', 'title': 'QuickSort', 'output_style': 'Demo thuật toán', 'desc_line': '', 'extra_note_line': ''})
         self.assertIn('CSOJ_LESSON_PING', p_txt)
         self.assertIn('KHÔNG chấm điểm', p_txt)
+
+    def test_classroom_and_item_quick_access_qr_projector_login_redirect_and_rbac(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+        c_anon = Client()
+
+        res = Resource.objects.create(title='Bài tập QR Lớp', owner=self.prof_gv, subject=self.subj, handler_code='assignment')
+        get_handler('assignment').on_save(res, {'prompt_body': 'Làm bài qua QR lớp.'}, user=self.teacher)
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version)
+
+        # 1. Teacher classroom page shows QR button on item & QR Vào lớp on header; Student does NOT see teacher QR buttons
+        r_cls_gv = c_gv.get(reverse('lms:classroom_detail', args=[self.classroom.code]))
+        self.assertEqual(r_cls_gv.status_code, 200)
+        self.assertContains(r_cls_gv, f'lmsOpenItemQrModal({ci.id})')
+        self.assertContains(r_cls_gv, 'QR Vào lớp')
+
+        r_cls_s1 = c_s1.get(reverse('lms:classroom_detail', args=[self.classroom.code]))
+        self.assertNotContains(r_cls_s1, 'lmsOpenItemQrModal')
+
+        # 2. Teacher opens QR JSON, Projector, PNG & Live Stats -> 200 OK; Student & Outsider -> 403 Forbidden
+        qr_json_url = reverse('lms:course_item_qr_json', args=[ci.id])
+        qr_proj_url = reverse('lms:course_item_qr_projector', args=[ci.id])
+        qr_png_url = reverse('lms:course_item_qr_png', args=[ci.id])
+        qr_live_url = reverse('lms:course_item_qr_live_stats', args=[ci.id])
+        cls_proj_url = reverse('lms:classroom_qr_projector', args=[self.classroom.code])
+        cls_png_url = reverse('lms:classroom_qr_png', args=[self.classroom.code])
+
+        r_json = c_gv.get(qr_json_url)
+        self.assertEqual(r_json.status_code, 200)
+        self.assertTrue(r_json.json()['ok'])
+        self.assertIn('<svg', r_json.json()['svg'])
+        self.assertIn(f'/lms/q/{ci.id}/', r_json.json()['short_url'])
+
+        r_proj = c_gv.get(qr_proj_url)
+        self.assertEqual(r_proj.status_code, 200)
+        self.assertContains(r_proj, 'Bài tập QR Lớp')
+        self.assertContains(r_proj, '<svg')
+
+        r_png = c_gv.get(qr_png_url)
+        self.assertEqual(r_png.status_code, 200)
+        self.assertEqual(r_png['Content-Type'], 'image/png')
+        self.assertTrue(r_png.content.startswith(b'\x89PNG'))
+
+        self.assertEqual(c_gv.get(qr_live_url).status_code, 200)
+        self.assertEqual(c_gv.get(cls_proj_url).status_code, 200)
+        self.assertEqual(c_gv.get(cls_png_url).status_code, 200)
+
+        for forbidden_client in (c_s1, c_out):
+            self.assertEqual(forbidden_client.get(qr_json_url).status_code, 403)
+            self.assertEqual(forbidden_client.get(qr_proj_url).status_code, 403)
+            self.assertEqual(forbidden_client.get(qr_png_url).status_code, 403)
+            self.assertEqual(forbidden_client.get(qr_live_url).status_code, 403)
+            self.assertEqual(forbidden_client.get(cls_proj_url).status_code, 403)
+            self.assertEqual(forbidden_client.get(cls_png_url).status_code, 403)
+
+        # 3. Scanning /lms/q/<item_id>/:
+        #    - Unauthenticated -> redirects to login preserving ?next=/lms/q/<item_id>/
+        #    - Enrolled student -> redirects directly to /lms/items/<item_id>/play/
+        #    - Outsider (not in classroom) -> redirected to dashboard with warning (never sees item!)
+        enter_url = reverse('lms:course_item_quick_enter', args=[ci.id])
+        r_anon = c_anon.get(enter_url)
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertIn(f'next={enter_url}', r_anon['Location'])
+
+        r_s1_enter = c_s1.get(enter_url)
+        self.assertEqual(r_s1_enter.status_code, 302)
+        self.assertEqual(r_s1_enter['Location'], reverse('lms:course_item_play', args=[ci.id]))
+
+        r_out_enter = c_out.get(enter_url)
+        self.assertEqual(r_out_enter.status_code, 302)
+        self.assertEqual(r_out_enter['Location'], reverse('lms:dashboard'))
+
+        # 4. Scanning /lms/join/<join_code>/ -> outsider joins classroom & lands on classroom_detail
+        r_join = c_out.get(reverse('lms:classroom_quick_join', args=[self.classroom.join_code]))
+        self.assertEqual(r_join.status_code, 302)
+        self.assertEqual(r_join['Location'], reverse('lms:classroom_detail', args=[self.classroom.code]))

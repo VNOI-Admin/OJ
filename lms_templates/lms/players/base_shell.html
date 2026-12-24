@@ -16,6 +16,13 @@
         </div>
 
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            {% if is_staff_view and course_item and course_item.id %}
+                <a href="{{ url('lms:course_item_qr_projector', course_item.id) }}" target="_blank"
+                   class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                   title="Chiếu mã QR toàn màn hình để học sinh quét vào bài này ngay">
+                    <i class="fa fa-qrcode"></i> Chiếu QR
+                </a>
+            {% endif %}
             {% if can_toggle_preview and not preview_mode and preview_enter_url %}
                 <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-sm lms-btn-warning" title="Chuyển sang đúng giao diện học sinh nhìn thấy">
                     <i class="fa fa-eye"></i> Xem như học sinh

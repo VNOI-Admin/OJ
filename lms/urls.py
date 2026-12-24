@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, classroom_qr, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
 
 app_name = 'lms'
 
@@ -17,6 +17,16 @@ urlpatterns = [
     path('classes/<slug:code>/roster/', classroom.classroom_roster, name='classroom_roster'),
     path('classes/<slug:code>/announcements/create/', classroom.announcement_create, name='announcement_create'),
     path('classes/<slug:code>/apply-blueprint/', classroom.apply_blueprint_view, name='apply_blueprint'),
+    path('classes/<slug:code>/qr/projector/', classroom_qr.classroom_qr_projector, name='classroom_qr_projector'),
+    path('classes/<slug:code>/qr.png', classroom_qr.classroom_qr_png, name='classroom_qr_png'),
+    path('join/<str:join_code>/', classroom_qr.classroom_quick_join, name='classroom_quick_join'),
+
+    # Quick-Access QR for Classroom CourseItems (Scan -> Login if needed -> Play immediately)
+    path('q/<int:item_id>/', classroom_qr.course_item_quick_enter, name='course_item_quick_enter'),
+    path('items/<int:item_id>/qr/', classroom_qr.course_item_qr_json, name='course_item_qr_json'),
+    path('items/<int:item_id>/qr/projector/', classroom_qr.course_item_qr_projector, name='course_item_qr_projector'),
+    path('items/<int:item_id>/qr.png', classroom_qr.course_item_qr_png, name='course_item_qr_png'),
+    path('items/<int:item_id>/qr/live-stats/', classroom_qr.course_item_qr_live_stats, name='course_item_qr_live_stats'),
 
     # Master Course Blueprints
     path('blueprints/', classroom.blueprint_list, name='blueprint_list'),
