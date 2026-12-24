@@ -1,5 +1,6 @@
 """3-zone Course & Class Builder (HTMX + SortableJS) with dynamic handler picker & slide-over panel."""
 
+from decimal import Decimal
 import json
 
 from django.contrib import messages
@@ -284,11 +285,15 @@ def item_add_from_library(request, course_id):
     if resource.handler_code in ('vnoj_problem', 'vnoj_contest') and not can_user_link_resource(request.user, resource):
         raise PermissionDenied('Bạn không có quyền truy cập bài tập/kỳ thi CSOJ gốc để gắn vào lớp này.')
     mod = _get_target_module(course, request.POST.get('module_id'))
+    extra_item_kw = {}
+    if resource.handler_code == 'interactive_lesson':
+        extra_item_kw = {'grade_category': 'practice', 'weight': Decimal('0.00'), 'max_score': Decimal('0.00')}
     item = CourseItem.objects.create(
         module=mod,
         resource=resource,
         pinned_version=resource.current_version,
         order=mod.items.count(),
+        **extra_item_kw,
     )
     if resource.handler_code in ('vnoj_problem', 'vnoj_contest'):
         ensure_judge_alias(item, created_by=get_profile(request.user))
@@ -318,11 +323,15 @@ def item_create_new(request, course_id, handler_code):
         version = handler.on_save(resource, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
 
         mod = _get_target_module(course, request.POST.get('module_id'))
+        extra_item_kw = {}
+        if handler.code == 'interactive_lesson':
+            extra_item_kw = {'grade_category': 'practice', 'weight': Decimal('0.00'), 'max_score': Decimal('0.00')}
         item = CourseItem.objects.create(
             module=mod,
             resource=resource,
             pinned_version=version,
             order=mod.items.count(),
+            **extra_item_kw,
         )
         if handler.code in ('vnoj_problem', 'vnoj_contest'):
             ensure_judge_alias(item, created_by=get_profile(request.user))

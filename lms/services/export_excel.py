@@ -46,12 +46,14 @@ def build_gradebook_matrix(classroom, *, group_id=None, module_id=None, category
 
         for item in items:
             ge = entries_map.get((prof.id, item.id))
-            score = ge.final_score if ge else None
+            is_attendance_only = (item.resource.handler_code == 'interactive_lesson')
+            score = None if is_attendance_only else (ge.final_score if ge else None)
             is_excused = bool(ge and ge.is_excused)
             is_outlier = bool(ge and (ge.detail or {}).get('outlier_flag'))
             if is_outlier:
                 outlier_count += 1
 
+            att_detail = (ge.detail or {}) if (ge and is_attendance_only) else {}
             cells.append({
                 'item': item,
                 'entry': ge,
@@ -59,10 +61,13 @@ def build_gradebook_matrix(classroom, *, group_id=None, module_id=None, category
                 'is_excused': is_excused,
                 'is_override': bool(ge and ge.override_score is not None),
                 'is_outlier': is_outlier,
+                'is_attendance_only': is_attendance_only,
+                'attendance_completed': bool(att_detail.get('completed')),
+                'attendance_seconds': int(att_detail.get('active_seconds') or 0),
             })
 
-            # Practice items and excused items are excluded from weighted final average
-            if item.grade_category != 'practice' and not is_excused and score is not None and item.max_score > 0:
+            # Attendance-only, practice items and excused items are excluded from weighted final average
+            if not is_attendance_only and item.grade_category != 'practice' and not is_excused and score is not None and item.max_score > 0:
                 norm10 = (score / item.max_score) * Decimal('10.00')
                 w = item.weight or Decimal('1.00')
                 weighted_sum += norm10 * w
@@ -148,7 +153,14 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
         for c_offset, cell_info in enumerate(row_data['cells']):
             col = 4 + c_offset
             c = ws.cell(row=r, column=col)
-            if cell_info['is_excused']:
+            if cell_info.get('is_attendance_only'):
+                if cell_info.get('attendance_completed'):
+                    c.value = f'Đã học ({cell_info.get("attendance_seconds", 0) // 60}p)'
+                elif cell_info.get('attendance_seconds', 0) > 0:
+                    c.value = f'Đang học ({cell_info.get("attendance_seconds", 0) // 60}p)'
+                else:
+                    c.value = 'Chưa học'
+            elif cell_info['is_excused']:
                 c.value = 'Miễn'
                 c.fill = excused_fill
                 notes.append(f'Miễn: {cell_info["item"].display_title}')

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
 
 app_name = 'lms'
 
@@ -93,6 +93,20 @@ urlpatterns = [
     path('attempts/<int:attempt_id>/preview-html/', submission_review.attempt_preview_html, name='attempt_preview_html'),
     path('attempts/<int:attempt_id>/zip/<str:token>/<path:asset_path>', submission_review.attempt_preview_zip_asset, name='attempt_preview_zip_asset'),
     path('assignments/attempt/<int:attempt_id>/grade-split/', submission_review.assignment_grade_split, name='assignment_grade_split'),
+
+    # HTML/CSS/JS Web Project (Assets Anti-IDOR, Project Submit, Class Showcase, Asset Manager)
+    path('web-project/asset/<int:asset_id>/', web_project.secure_web_project_asset, name='web_project_asset'),
+    path('web-project/item/<int:item_id>/assets/upload/', web_project.api_web_project_upload_asset, name='api_web_project_upload_asset'),
+    path('web-project/asset/<int:asset_id>/delete/', web_project.api_web_project_delete_asset, name='api_web_project_delete_asset'),
+    path('web-project/item/<int:item_id>/submit/', web_project.web_project_submit, name='web_project_submit'),
+    path('web-project/item/<int:item_id>/showcase/', web_project.web_project_showcase, name='web_project_showcase'),
+    path('web-project/item/<int:item_id>/toggle-showcase/', web_project.web_project_toggle_showcase, name='web_project_toggle_showcase'),
+    path('web-project/resource/<int:resource_id>/assets/', web_project.web_project_manage_assets, name='web_project_manage_assets'),
+
+    # Study-Only Interactive Lessons (HTML AI Slides / Algorithm Demos & Markdown — Attendance Only)
+    path('lesson/item/<int:item_id>/asset/<path:asset_path>', lesson.lesson_item_asset, name='lesson_item_asset'),
+    path('lesson/item/<int:item_id>/linked/<path:asset_path>', lesson.lesson_linked_asset, name='lesson_linked_asset'),
+    path('lesson/resource/<int:resource_id>/asset/<path:asset_path>', lesson.lesson_resource_asset, name='lesson_resource_asset'),
 
     # English Speaking & Multi-Part Listening APIs & Secure Audio Streams
     path('api/speaking/<int:item_id>/draw/', english_skills.api_speaking_draw, name='api_speaking_draw'),

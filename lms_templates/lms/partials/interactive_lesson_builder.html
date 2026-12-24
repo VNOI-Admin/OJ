@@ -1,0 +1,158 @@
+{# Specialized builder for Study-Only Interactive Lessons (HTML AI Slides/Demos + Markdown + Integrated Resource + AI Prompt) #}
+<div style="padding:14px; border:1px solid #a5f3fc; border-radius:8px; background:#ecfeff; margin-bottom:14px;">
+    <div style="font-weight:700; color:#155e75; margin-bottom:10px;">
+        <i class="fa fa-television"></i> Bước 2: Cấu hình Học liệu Bài giảng / Demo (Chuyên cần — Không chấm điểm)
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div>
+            <label for="{{ handler_form.lesson_mode.id_for_label }}">Hình thức học liệu:</label>
+            {{ handler_form.lesson_mode }}
+        </div>
+        <div>
+            <label for="{{ handler_form.min_study_minutes.id_for_label }}">Mốc chuyên cần "Đã học" (phút, 0 = mở học là đạt):</label>
+            {{ handler_form.min_study_minutes }}
+        </div>
+        <div>
+            <label for="{{ handler_form.iframe_height.id_for_label }}">Chiều cao khung trình chiếu Slide / Demo (px):</label>
+            {{ handler_form.iframe_height }}
+        </div>
+    </div>
+
+    <div style="margin-bottom:12px; padding:10px 12px; background:#fff; border:1px solid #cffafe; border-radius:6px;">
+        <label for="{{ handler_form.linked_resource.id_for_label }}" style="font-weight:700; color:#0e7490;">
+            <i class="fa fa-link"></i> Tích hợp / Nhúng kèm học liệu có sẵn trong Kho (tùy chọn):
+        </label>
+        {{ handler_form.linked_resource }}
+        <div class="lms-muted" style="font-size:0.83em; margin-top:4px;">
+            Giúp ghép thêm Slide/Demo HTML AI, tài liệu PDF hoặc liên kết đã tạo trước đó vào chung bài giảng này mà không phải tải lại tệp.
+        </div>
+    </div>
+</div>
+
+{# === Bước 3: Prompt AI tạo Slide bài giảng / Demo thuật toán HTML+JS hoặc Bài giảng Markdown === #}
+<div class="lms-il-prompt-box" style="margin:14px 0; padding:14px 16px; border:1px solid #c4b5fd; border-radius:8px; background:#f5f3ff;">
+    <script type="application/json" class="js-il-prompt-tpl">{{ lms_ai_prompt_template_json('interactive_lesson_create') }}</script>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div style="font-weight:700; color:#5b21b6;">
+            <i class="fa fa-magic"></i> Bước 3: Prompt AI tạo Slide bài giảng / Demo thuật toán / Bài học Markdown
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% if request.user.is_superuser %}
+                <a href="{{ url('lms:ai_prompt_edit', 'interactive_lesson_create') }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                </a>
+            {% endif %}
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsCopyIlPrompt(this)">
+                <i class="fa fa-copy"></i> Sao chép Prompt cho AI
+            </button>
+        </div>
+    </div>
+    <div style="display:grid; grid-template-columns:220px 1fr; gap:8px; margin-bottom:8px;">
+        <select class="js-il-style" style="padding:6px 8px; border:1px solid var(--lms-border); border-radius:6px; background:#fff;">
+            <option value="demo">Demo mô phỏng thuật toán (HTML+JS)</option>
+            <option value="slides">Slide bài giảng trình chiếu (HTML+JS)</option>
+            <option value="markdown">Bài giảng lý thuyết Markdown + LaTeX</option>
+        </select>
+        <input type="text" class="js-il-extra" placeholder="Yêu cầu thêm cho AI (VD: Minh họa từng bước QuickSort với mảng nhập tay, nút Play/Pause/Step, tốc độ)..."
+               style="width:100%; padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px; background:#fff;">
+    </div>
+    <textarea class="js-il-prompt-out" rows="9" readonly
+              style="width:100%; font-family:monospace; font-size:12px; padding:10px; border:1px solid #ddd6fe; border-radius:6px; background:#fff; color:#0f172a; line-height:1.45;"></textarea>
+    <span class="js-il-copy-msg" style="font-size:0.86em; font-weight:600; color:#059669;"></span>
+</div>
+
+{# === Bước 4A: Nội dung Bài giảng Markdown + LaTeX === #}
+<div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+    <div style="font-weight:700; color:#0f766e; margin-bottom:8px;">
+        <i class="fa fa-file-text-o"></i> Bước 4A: Nội dung Bài giảng văn bản (Markdown + LaTeX + Mã nguồn + Ảnh)
+    </div>
+    {{ handler_form.markdown_body }}
+    {{ handler_form.markdown_body.errors }}
+</div>
+
+{# === Bước 4B: Mã nguồn Slide / Demo HTML+CSS+JS (Monaco + Live Review + Fullscreen) hoặc Upload .html/.zip === #}
+<div style="padding:14px; border:1px solid #bae6fd; border-radius:8px; background:#f0f9ff; margin-bottom:14px;">
+    <div style="font-weight:700; color:#0369a1; margin-bottom:8px;">
+        <i class="fa fa-code"></i> Bước 4B: Slide bài giảng / Demo tương tác HTML+CSS+JS (dán trực tiếp hoặc tải tệp .html / .zip)
+    </div>
+    <p style="margin-bottom:10px;">
+        {{ handler_form.html_source }}
+        {{ handler_form.html_source.errors }}
+    </p>
+    <div style="padding:10px; border:2px dashed #7dd3fc; border-radius:8px; background:#fff;">
+        <label for="{{ handler_form.package_file.id_for_label }}" style="font-weight:600; color:#0369a1;">
+            <i class="fa fa-upload"></i> Hoặc tải lên tệp <code>.html</code> / gói <code>.zip</code> Slide/Demo:
+        </label>
+        {% if is_edit and resource and resource.current_version and resource.current_version.original_filename %}
+            <div style="font-size:0.85em; color:#059669; font-weight:600; margin-bottom:4px;">
+                <i class="fa fa-check-circle"></i> Đang dùng gói: <code>{{ resource.current_version.original_filename }}</code>
+            </div>
+        {% endif %}
+        {{ handler_form.package_file }}
+        {{ handler_form.package_file.errors }}
+    </div>
+</div>
+
+<script>
+(function () {
+    function getTxt(sel) {
+        if (!sel || sel.selectedIndex < 0) return '';
+        var o = sel.options[sel.selectedIndex];
+        return (o && o.value) ? (o.textContent || '').trim() : '';
+    }
+    function initIlPrompt() {
+        var box = document.querySelector('.lms-il-prompt-box');
+        if (!box || box.dataset.bound === '1') return;
+        box.dataset.bound = '1';
+        var form = box.closest('form');
+        var tpl = '';
+        try { tpl = JSON.parse(box.querySelector('.js-il-prompt-tpl').textContent || '""'); } catch (e) {}
+        var out = box.querySelector('.js-il-prompt-out');
+        var styleSel = box.querySelector('.js-il-style');
+        var extra = box.querySelector('.js-il-extra');
+
+        function rebuild() {
+            var subj = getTxt(form && form.querySelector('select[name="subject"]')) || 'Tin học / Chung';
+            var gSel = form && form.querySelector('select[name="grade_level"]');
+            var grade = (gSel && gSel.value && gSel.value !== '0') ? ('Khối ' + gSel.value) : 'Mọi khối';
+            var title = (form && form.querySelector('input[name="title"]') && form.querySelector('input[name="title"]').value.trim()) || '[Tên bài giảng / Demo]';
+            var desc = (form && form.querySelector('textarea[name="description"]') && form.querySelector('textarea[name="description"]').value.trim()) || '';
+            var st = styleSel ? styleSel.value : 'demo';
+            var styleMap = {
+                demo: 'Demo mô phỏng thuật toán / trực quan hóa tương tác bằng 1 tệp HTML + CSS + JS thuần (có nút Chạy/Tạm dừng/Bước tiếp/Đặt lại, thanh chỉnh tốc độ, cho phép nhập dữ liệu mẫu, hiển thị bảng trạng thái biến & giải thích từng bước; KHÔNG cần postMessage chấm điểm, KHÔNG dùng CDN ngoài)',
+                slides: 'Slide bài giảng tương tác bằng 1 tệp HTML + CSS + JS thuần (hỗ trợ nút Trước/Sau và phím mũi tên ←/→, thanh tiến trình slide, mục lục nhanh, minh họa trực quan, responsive PC + Mobile; KHÔNG cần postMessage chấm điểm, KHÔNG dùng CDN ngoài)',
+                markdown: 'Bài giảng văn bản chuẩn Markdown + LaTeX ($...$, $$...$$) + khối mã nguồn minh họa + bảng so sánh + ví dụ vận dụng (KHÔNG dùng thẻ HTML thô, dán thẳng vào trình soạn thảo Markdown CSOJ)'
+            };
+            var ctx = {
+                subject: subj,
+                grade: grade,
+                title: title,
+                desc_line: desc ? ('- Mô tả nội dung: ' + desc) : '',
+                output_style: styleMap[st] || styleMap.demo,
+                extra_note_line: (extra && extra.value.trim()) ? ('- Yêu cầu bổ sung: ' + extra.value.trim()) : ''
+            };
+            var rendered = String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+                return Object.prototype.hasOwnProperty.call(ctx, k) ? ctx[k] : m;
+            }).replace(/\n{3,}/g, '\n\n').trim();
+            if (out) out.value = rendered;
+        }
+        if (form) form.addEventListener('input', rebuild);
+        if (form) form.addEventListener('change', rebuild);
+        if (styleSel) styleSel.addEventListener('change', rebuild);
+        if (extra) extra.addEventListener('input', rebuild);
+        rebuild();
+    }
+    window.lmsCopyIlPrompt = function (btn) {
+        var box = btn.closest('.lms-il-prompt-box');
+        var out = box && box.querySelector('.js-il-prompt-out');
+        var msg = box && box.querySelector('.js-il-copy-msg');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(out.value).catch(function () {});
+        else document.execCommand('copy');
+        if (msg) { msg.textContent = '✓ Đã sao chép Prompt! Dán vào ChatGPT / Gemini / Claude.'; setTimeout(function () { msg.textContent = ''; }, 3000); }
+    };
+    document.addEventListener('DOMContentLoaded', initIlPrompt);
+})();
+</script>

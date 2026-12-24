@@ -9,6 +9,7 @@ from lms.models.teaching import (
     QuickPoll,
     QuickPollVote,
 )
+from lms.models.web_project import WebProjectAsset
 from lms.models.assessment import (
     AntiCheatLog,
     Attempt,
@@ -98,4 +99,5 @@ __all__ = [
     'ClassroomParticipationLog',
     'QuickPoll',
     'QuickPollVote',
+    'WebProjectAsset',
 ]

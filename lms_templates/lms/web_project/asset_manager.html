@@ -1,0 +1,117 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-picture-o" style="color:#ea580c;"></i> Quản lý Tài nguyên Dự án Web: {{ resource.title }}</h3>
+            <div class="lms-muted">Quản lý hình mẫu đề bài, kho ảnh/âm thanh cung cấp sẵn cho học sinh (<code>shared/...</code>) và theo dõi dung lượng tải lên của học sinh.</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <a href="{{ url('lms:library_edit', resource.id) }}" class="lms-btn lms-btn-sm">Sửa học liệu</a>
+            <a href="{{ url('lms:library_detail', resource.id) }}" class="lms-btn lms-btn-sm">Quay lại</a>
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-bottom:18px;">
+        {# Upload Reference Mockup Images #}
+        <form method="post" enctype="multipart/form-data" class="lms-card lms-form" style="margin:0; background:var(--lms-surface);">
+            {% csrf_token %}
+            <input type="hidden" name="scope" value="teacher_reference">
+            <h4 style="margin-top:0;"><i class="fa fa-image"></i> 1. Hình mẫu đề bài (Mockup)</h4>
+            <p><input type="file" name="files" multiple accept=".png,.jpg,.jpeg,.gif,.webp" required></p>
+            <p><input type="text" name="caption" placeholder="Chú thích hình mẫu (tùy chọn)..."></p>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-upload"></i> Tải hình mẫu</button>
+        </form>
+
+        {# Upload Teacher Shared Starter Assets (Images / Audio) #}
+        <form method="post" enctype="multipart/form-data" class="lms-card lms-form" style="margin:0; background:var(--lms-surface);">
+            {% csrf_token %}
+            <input type="hidden" name="scope" value="teacher_shared">
+            <h4 style="margin-top:0;"><i class="fa fa-music"></i> 2. Tài nguyên cung cấp sẵn cho HS (<code>shared/...</code>)</h4>
+            <p><input type="file" name="files" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.wav,.ogg,.m4a,.aac" required></p>
+            <p class="lms-muted" style="font-size:0.84em;">Học sinh sẽ thấy các tệp này trong ngăn Tài nguyên của Monaco Web Studio để chèn ngay bằng <code>shared/tên_tệp</code>.</p>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-upload"></i> Tải tài nguyên chung</button>
+        </form>
+    </div>
+
+    <h4>Hình mẫu đề bài ({{ ref_assets|length }})</h4>
+    {% if ref_assets %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-bottom:16px;">
+            {% for a in ref_assets %}
+                <div style="border:1px solid var(--lms-border); border-radius:8px; padding:8px; background:var(--lms-surface);">
+                    <img src="{{ url('lms:web_project_asset', a.id) }}" alt="{{ a.logical_name }}" style="width:100%; height:130px; object-fit:contain; background:#fff; border-radius:4px;">
+                    <div style="font-size:0.84em; margin:6px 0;"><strong>{{ a.logical_name }}</strong> ({{ a.size_kb }} KB)</div>
+                    <form action="{{ url('lms:api_web_project_delete_asset', a.id) }}" method="post" onsubmit="return confirm('Xóa hình mẫu này?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="redirect_back" value="{{ url('lms:web_project_manage_assets', resource.id) }}">
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa</button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="lms-muted">Chưa có hình mẫu nào.</p>
+    {% endif %}
+
+    <h4>Tài nguyên cung cấp sẵn cho học sinh ({{ shared_assets|length }})</h4>
+    {% if shared_assets %}
+        <table class="lms-table" style="margin-bottom:16px;">
+            <thead><tr><th>Xem trước</th><th>Đường dẫn trong HTML/CSS</th><th>Loại</th><th>Dung lượng</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                {% for a in shared_assets %}
+                    <tr>
+                        <td>
+                            {% if a.asset_kind == 'audio' %}
+                                <audio controls preload="none" src="{{ url('lms:web_project_asset', a.id) }}" style="height:30px;"></audio>
+                            {% else %}
+                                <img src="{{ url('lms:web_project_asset', a.id) }}" alt="{{ a.logical_name }}" style="width:54px; height:40px; object-fit:cover; border-radius:4px;">
+                            {% endif %}
+                        </td>
+                        <td><code>{{ a.virtual_path }}</code></td>
+                        <td><span class="lms-badge">{{ a.get_asset_kind_display() }}</span></td>
+                        <td>{{ a.size_kb }} KB</td>
+                        <td>
+                            <form action="{{ url('lms:api_web_project_delete_asset', a.id) }}" method="post" onsubmit="return confirm('Xóa tài nguyên chung này?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="redirect_back" value="{{ url('lms:web_project_manage_assets', resource.id) }}">
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="lms-muted">Chưa có tài nguyên chung nào.</p>
+    {% endif %}
+
+    <h4>Tài nguyên học sinh đã tải lên ({{ student_assets|length }} tệp · Tổng {{ total_student_mb }} MB)</h4>
+    {% if student_assets %}
+        <table class="lms-table">
+            <thead><tr><th>Học sinh</th><th>Lớp</th><th>Tệp</th><th>Loại</th><th>Dung lượng</th><th>Ngày tải</th><th>Xóa</th></tr></thead>
+            <tbody>
+                {% for a in student_assets %}
+                    <tr>
+                        <td><strong>{{ a.owner.user.username }}</strong></td>
+                        <td>{{ a.course_item.classroom.name if (a.course_item and a.course_item.classroom) else '-' }}</td>
+                        <td><code>{{ a.virtual_path }}</code></td>
+                        <td><span class="lms-badge">{{ a.get_asset_kind_display() }}</span></td>
+                        <td>{{ a.size_kb }} KB</td>
+                        <td>{{ a.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>
+                            <form action="{{ url('lms:api_web_project_delete_asset', a.id) }}" method="post" onsubmit="return confirm('Xóa tệp tải lên của học sinh này?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="redirect_back" value="{{ url('lms:web_project_manage_assets', resource.id) }}">
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="lms-muted">Chưa có học sinh nào tải tài nguyên riêng lên.</p>
+    {% endif %}
+</div>
+{% endblock %}

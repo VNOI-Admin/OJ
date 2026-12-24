@@ -524,8 +524,18 @@
                     if (!res || !res.ok) return;
                     var pctEl = document.getElementById('lms-reading-pct');
                     var timeEl = document.getElementById('lms-reading-time');
+                    var badgeEl = document.getElementById('lms-lesson-status-badge');
                     if (pctEl) pctEl.textContent = res.completion_pct + '%';
                     if (timeEl) timeEl.textContent = Math.floor(res.active_seconds / 60) + 'p ' + (res.active_seconds % 60) + 's';
+                    if (badgeEl) {
+                        if (res.is_studied) {
+                            badgeEl.className = 'lms-badge lms-badge-success';
+                            badgeEl.innerHTML = '<i class="fa fa-check-circle"></i> Đã học';
+                        } else if (res.active_seconds > 0) {
+                            badgeEl.className = 'lms-badge lms-badge-info';
+                            badgeEl.innerHTML = '<i class="fa fa-clock-o"></i> Đang học';
+                        }
+                    }
                 }).catch(function () {});
             }
 

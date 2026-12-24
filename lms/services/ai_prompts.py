@@ -345,6 +345,43 @@ MẪU SCHEMA JSON CHUẨN (`csoj_listening_v1`):
 ```"""
 
 
+DEFAULT_WEB_PROJECT_CREATE_TEMPLATE = """Bạn là giáo viên Tin học giàu kinh nghiệm giảng dạy thiết kế Web (HTML5, CSS3, JavaScript) theo Chương trình GDPT 2018.
+Hãy giúp tôi biên soạn trọn bộ yêu cầu cho **Dự án / Bài tập Thiết kế Web**:
+- Môn học: {{subject}}
+- Đối tượng: {{grade}}
+- Tên dự án: {{title}}
+{{desc_line}}
+- Phạm vi kỹ thuật: {{tech_scope}}
+- Tài nguyên đa phương tiện: {{media_note}}
+{{extra_note_line}}
+
+HÃY TRẢ VỀ NỘI DUNG CHUẨN MARKDOWN (để tôi dán thẳng vào khung Yêu cầu đề bài trên CSOJ LMS, KHÔNG dùng thẻ HTML thô trong phần đề bài) GỒM ĐỦ 4 PHẦN:
+1. **Bối cảnh & Mục tiêu dự án**: Mô tả ngắn gọn tình huống thực tế và yêu cầu sản phẩm cần đạt.
+2. **Yêu cầu chi tiết về cấu trúc HTML & giao diện CSS**:
+   - Liệt kê rõ từng khu vực giao diện (Header, Navigation, Nội dung chính, Footer, Form / Thẻ bài viết...) và kỹ thuật CSS bắt buộc (Flexbox/Grid, bảng màu, font chữ, hiệu ứng `:hover`, Responsive).
+   - Nêu rõ cách nhúng ảnh/âm thanh bằng đường dẫn tương đối (`shared/...` cho tài nguyên giáo viên cấp, `uploads/...` cho ảnh/âm thanh học sinh tự tải lên).
+3. **Gợi ý tiêu chí chấm điểm (Rubric 4 mức — thang 10 điểm)**: Trình bày dạng bảng Markdown gồm 4–5 tiêu chí (Cấu trúc HTML ngữ nghĩa, Trình bày CSS & Thẩm mỹ, Sử dụng tài nguyên ảnh/âm thanh, Sáng tạo & Responsive) với 4 mức Xuất sắc (100%) / Khá (75%) / Đạt (50%) / Chưa đạt (25%).
+4. **Danh sách gợi ý ảnh mẫu & tài nguyên cần chuẩn bị**: Liệt kê tên tệp nên đặt (VD `shared/banner.jpg`, `shared/nhac_nen.mp3`) để giáo viên upload sẵn."""
+
+
+DEFAULT_INTERACTIVE_LESSON_CREATE_TEMPLATE = """Bạn là chuyên gia sư phạm và thiết kế học liệu số tương tác cho hệ thống CSOJ LMS (Chương trình GDPT 2018).
+Hãy tạo cho tôi một **Học liệu Bài giảng / Demo tương tác (chỉ phục vụ giảng dạy & học tập, KHÔNG chấm điểm)** theo thông số:
+- Môn học: {{subject}}
+- Đối tượng: {{grade}}
+- Tên bài giảng / Demo: {{title}}
+{{desc_line}}
+- Hình thức đầu ra yêu cầu: {{output_style}}
+{{extra_note_line}}
+
+QUY TẮC BẮT BUỘC:
+1. Nếu đầu ra là **Slide bài giảng / Demo thuật toán HTML+CSS+JS**:
+   - Xuất ra DUY NHẤT 1 tệp `index.html` hoàn chỉnh chạy độc lập 100% offline trên mạng LAN (**KHÔNG** dùng CDN ngoài, **KHÔNG** dùng `localStorage`/`alert`/`confirm`).
+   - Giao diện hiện đại, chữ rõ ràng khi trình chiếu máy chiếu (PC) và cuộn/chạm tốt trên điện thoại (Mobile Responsive, không tràn ngang).
+   - KHÔNG cần chấm điểm hay gửi `CSOJ_LMS_SUBMIT`; mỗi khi học sinh chuyển slide hoặc nhấn bước mô phỏng, gửi nhẹ `window.parent.postMessage({ type: "CSOJ_LESSON_PING" }, "*");` để LMS ghi nhận học sinh đang chủ động tương tác học bài.
+2. Nếu đầu ra là **Bài giảng văn bản Markdown**:
+   - Dùng Markdown chuẩn (`##`, `###`, `**đậm**`, danh sách, bảng so sánh, trích dẫn `> `), khối mã nguồn (```` ```python ... ``` ````), công thức LaTeX (`$...$`, `$$...$$`); **KHÔNG** dùng thẻ HTML thô."""
+
+
 CORE_SYSTEM_PROMPTS = [
     {
         'code': 'html_ai_resource',
@@ -519,6 +556,60 @@ CORE_SYSTEM_PROMPTS = [
             'desc_line': '- Yêu cầu: 2 Part gồm 5 câu MCQ và 5 câu điền khuyết',
             'part_count': '2',
             'max_score': '10',
+            'extra_note_line': '',
+        },
+    },
+    {
+        'code': 'web_project_create',
+        'title': 'Prompt tạo Đề bài Dự án Thiết kế Web HTML/CSS & Rubric',
+        'category': 'html_ai',
+        'description': (
+            'Hiển thị khi giáo viên tạo/sửa học liệu Bài tập Thiết kế Web (HTML/CSS/JS). '
+            'Giúp AI soạn yêu cầu đề bài Markdown, hướng dẫn chèn ảnh/âm thanh và bảng Rubric chấm điểm.'
+        ),
+        'template_body': DEFAULT_WEB_PROJECT_CREATE_TEMPLATE,
+        'variables_help': [
+            {'key': 'subject', 'desc': 'Môn học'},
+            {'key': 'grade', 'desc': 'Khối lớp'},
+            {'key': 'title', 'desc': 'Tên dự án Web'},
+            {'key': 'desc_line', 'desc': 'Mô tả thêm'},
+            {'key': 'tech_scope', 'desc': 'Phạm vi HTML/CSS/JS'},
+            {'key': 'media_note', 'desc': 'Hỗ trợ ảnh / âm thanh'},
+            {'key': 'extra_note_line', 'desc': 'Yêu cầu bổ sung của GV'},
+        ],
+        'sample_context': {
+            'subject': 'Tin học',
+            'grade': 'Khối 12',
+            'title': 'Thiết kế trang giới thiệu Câu lạc bộ Tin học',
+            'desc_line': '',
+            'tech_scope': 'HTML5 + CSS ngoài (style.css)',
+            'media_note': 'Có hỗ trợ chèn ảnh (shared/... hoặc uploads/...) và âm thanh (<audio>)',
+            'extra_note_line': '',
+        },
+    },
+    {
+        'code': 'interactive_lesson_create',
+        'title': 'Prompt tạo Slide bài giảng / Demo thuật toán HTML AI & Markdown',
+        'category': 'html_ai',
+        'description': (
+            'Hiển thị khi giáo viên tạo/sửa học liệu Bài giảng / Demo tương tác (chuyên cần, không chấm điểm). '
+            'Hỗ trợ 3 kiểu: Demo thuật toán HTML+JS, Slide bài giảng HTML+JS và Bài giảng Markdown + LaTeX.'
+        ),
+        'template_body': DEFAULT_INTERACTIVE_LESSON_CREATE_TEMPLATE,
+        'variables_help': [
+            {'key': 'subject', 'desc': 'Môn học'},
+            {'key': 'grade', 'desc': 'Khối lớp'},
+            {'key': 'title', 'desc': 'Tên bài giảng / Demo'},
+            {'key': 'desc_line', 'desc': 'Mô tả nội dung'},
+            {'key': 'output_style', 'desc': 'Kiểu đầu ra (Demo thuật toán / Slide / Markdown)'},
+            {'key': 'extra_note_line', 'desc': 'Yêu cầu bổ sung của GV'},
+        ],
+        'sample_context': {
+            'subject': 'Tin học',
+            'grade': 'Khối 11',
+            'title': 'Minh họa thuật toán Sắp xếp nhanh (QuickSort)',
+            'desc_line': '',
+            'output_style': 'Demo mô phỏng thuật toán bằng 1 tệp HTML + CSS + JS thuần',
             'extra_note_line': '',
         },
     },

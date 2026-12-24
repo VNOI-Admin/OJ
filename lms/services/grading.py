@@ -210,11 +210,47 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
 
 
 def sync_reading_to_grade_entry(course_item, profile, reading_log):
-    """Update GradeEntry based on ReadingLog active_seconds and pages_visited completion."""
+    """Update GradeEntry based on ReadingLog active_seconds and pages_visited completion.
+
+    For `interactive_lesson` (study-only slides/demos/Markdown), records ATTENDANCE ONLY
+    (`raw_score=None`, `normalized_score=None`, `max_score=0`) — NEVER assigns a numeric grade!
+    """
     classroom = course_item.classroom
     if not classroom:
         return None
     cfg = effective_item_config(course_item)
+
+    if course_item.resource.handler_code == 'interactive_lesson' or cfg.get('attendance_only'):
+        min_minutes = int(cfg.get('min_study_minutes', cfg.get('min_reading_minutes', 0)) or 0)
+        studied = (
+            reading_log.active_seconds >= min_minutes * 60
+            if min_minutes > 0
+            else reading_log.active_seconds > 0
+        )
+        status = 'graded' if studied else 'in_progress'
+        entry, _ = GradeEntry.objects.update_or_create(
+            course_item=course_item,
+            profile=profile,
+            defaults={
+                'classroom': classroom,
+                'source_type': 'interactive_lesson',
+                'raw_score': None,
+                'max_score': Decimal('0.00'),
+                'normalized_score': None,
+                'status': status,
+                'completed_at': timezone.now() if studied else None,
+                'synced_at': timezone.now(),
+                'detail': {
+                    'attendance_only': True,
+                    'completed': studied,
+                    'active_seconds': reading_log.active_seconds,
+                    'study_minutes': round(reading_log.active_seconds / 60.0, 1),
+                    'min_study_minutes': min_minutes,
+                },
+            },
+        )
+        return entry
+
     min_minutes = int(cfg.get('min_reading_minutes') or 0)
     min_pages_pct = Decimal(str(cfg.get('min_pages_pct') or 0))
 

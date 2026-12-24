@@ -102,6 +102,15 @@
                         </td>
                         {% for cell in row.cells %}
                             <td>
+                                {% if cell.is_attendance_only %}
+                                    {% if cell.attendance_completed %}
+                                        <span class="lms-badge lms-badge-success" title="Chuyên cần — không tính điểm">Đã học ({{ cell.attendance_seconds // 60 }}p)</span>
+                                    {% elif cell.attendance_seconds > 0 %}
+                                        <span class="lms-badge lms-badge-info" title="Đang học — chưa đủ thời lượng chuyên cần">Đang học ({{ cell.attendance_seconds // 60 }}p {{ cell.attendance_seconds % 60 }}s)</span>
+                                    {% else %}
+                                        <span class="lms-muted">Chưa học</span>
+                                    {% endif %}
+                                {% else %}
                                 {% if cell.is_excused %}
                                     <span class="lms-badge lms-badge-warning">Miễn</span>
                                 {% elif cell.score is not none %}
@@ -116,6 +125,7 @@
                                         title="Sửa điểm / Miễn bài">
                                     <i class="fa fa-pencil"></i>
                                 </button>
+                                {% endif %}
                             </td>
                         {% endfor %}
                         <td>{{ row.regular_avg if row.regular_avg is not none else '-' }}</td>

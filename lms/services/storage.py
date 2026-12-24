@@ -28,6 +28,9 @@ DOC_ALLOWED_EXTS = {'.pdf', '.docx', '.pptx'}
 AUDIO_ALLOWED_EXTS = {'.mp3', '.wav', '.ogg', '.m4a', '.webm', '.mp4', '.aac'}
 MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per audio track / recording
 
+WEB_PROJECT_IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
+WEB_PROJECT_AUDIO_EXTS = {'.mp3', '.wav', '.ogg', '.m4a', '.aac'}
+
 ASSIGNMENT_ALLOWED_EXTS = {
     '.pdf', '.docx', '.pptx', '.xlsx', '.zip',
     '.py', '.cpp', '.c', '.h', '.java', '.js', '.html', '.htm', '.css',
@@ -153,8 +156,15 @@ def save_uploaded_private_file(uploaded_file, subdir, allowed_exts, max_bytes):
     return rel_path, orig_name
 
 
-def save_web_project_zip(files_map, subdir, *, max_total_bytes=512 * 1024):
-    """Package a student's multi-file HTML/CSS/JS Web Studio project into a clean, safe private .zip archive."""
+def save_web_project_zip(
+    files_map,
+    subdir,
+    *,
+    max_total_bytes=512 * 1024,
+    extra_binary_files=None,
+    max_binary_total_bytes=25 * 1024 * 1024,
+):
+    """Package a student's multi-file HTML/CSS/JS Web Studio project (+ optional media assets) into a safe private .zip."""
     import io
     import uuid
 
@@ -186,10 +196,25 @@ def save_web_project_zip(files_map, subdir, *, max_total_bytes=512 * 1024):
     if 'index.html' not in cleaned_files:
         cleaned_files['index.html'] = b'<!DOCTYPE html>\n<html lang="vi"><head><meta charset="UTF-8"></head><body></body></html>\n'
 
+    bundled_names = sorted(cleaned_files.keys())
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
         for fname, data in sorted(cleaned_files.items()):
             zf.writestr(fname, data)
+
+        bin_total = 0
+        for rel_arc, disk_abs in sorted((extra_binary_files or {}).items()):
+            norm_arc = posixpath.normpath(str(rel_arc or '').replace('\\', '/')).lstrip('/')
+            if not norm_arc or norm_arc.startswith('..') or '/../' in f'/{norm_arc}/':
+                continue
+            if not disk_abs or not os.path.isfile(disk_abs):
+                continue
+            fsize = os.path.getsize(disk_abs)
+            if bin_total + fsize > max_binary_total_bytes:
+                continue
+            bin_total += fsize
+            zf.write(disk_abs, arcname=norm_arc)
+            bundled_names.append(norm_arc)
 
     safe_name = f'{uuid.uuid4().hex[:12]}_web_project.zip'
     rel_path = os.path.join(subdir, safe_name)
@@ -197,7 +222,126 @@ def save_web_project_zip(files_map, subdir, *, max_total_bytes=512 * 1024):
     os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     with open(abs_path, 'wb') as dst:
         dst.write(buf.getvalue())
-    return rel_path, 'web_project.zip', sorted(cleaned_files.keys())
+    return rel_path, 'web_project.zip', bundled_names
+
+
+def sanitize_logical_asset_name(raw_name, existing_names=None):
+    """Create a clean, URL-safe logical filename (e.g. 'hinh_nen.png') avoiding collisions."""
+    base = os.path.basename((raw_name or 'asset').strip())
+    stem, ext = os.path.splitext(base)
+    ext = ext.lower()
+    clean_stem = re.sub(r'[^a-zA-Z0-9._-]+', '_', stem).strip('._-') or 'file'
+    clean_stem = clean_stem[:80]
+    candidate = f'{clean_stem}{ext}'
+    used = {str(n).lower() for n in (existing_names or [])}
+    idx = 2
+    while candidate.lower() in used:
+        candidate = f'{clean_stem}_{idx}{ext}'
+        idx += 1
+    return candidate
+
+
+def _validate_web_asset_magic(ext, head_bytes, filename):
+    """Strictly verify image/audio magic headers and reject polyglot executables/scripts."""
+    if head_bytes.startswith((b'MZ', b'\x7fELF', b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe')):
+        raise ValidationError(f'Tệp "{filename}" chứa mã thực thi không hợp lệ.')
+    low = head_bytes[:512].lower()
+    if b'<?php' in low or b'<script' in low or b'<html' in low:
+        raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh/âm thanh hợp lệ.')
+
+    if ext == '.png':
+        if not head_bytes.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh PNG.')
+    elif ext in ('.jpg', '.jpeg'):
+        if not head_bytes.startswith(b'\xff\xd8\xff'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh JPEG.')
+    elif ext == '.gif':
+        if not head_bytes.startswith((b'GIF87a', b'GIF89a')):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh GIF.')
+    elif ext == '.webp':
+        if not (len(head_bytes) >= 12 and head_bytes[:4] == b'RIFF' and head_bytes[8:12] == b'WEBP'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng ảnh WebP.')
+    elif ext == '.wav':
+        if not (len(head_bytes) >= 12 and head_bytes[:4] == b'RIFF' and head_bytes[8:12] == b'WAVE'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng âm thanh WAV.')
+    elif ext == '.ogg':
+        if not head_bytes.startswith(b'OggS'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng âm thanh OGG.')
+    elif ext == '.mp3':
+        if not (head_bytes.startswith(b'ID3') or (len(head_bytes) >= 2 and head_bytes[0] == 0xFF and (head_bytes[1] & 0xE0) == 0xE0)):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng âm thanh MP3.')
+    elif ext == '.m4a':
+        if not (len(head_bytes) >= 12 and head_bytes[4:8] == b'ftyp'):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng âm thanh M4A.')
+    elif ext == '.aac':
+        if not (head_bytes.startswith(b'ID3') or (len(head_bytes) >= 2 and head_bytes[0] == 0xFF and (head_bytes[1] & 0xF0) == 0xF0)):
+            raise ValidationError(f'Tệp "{filename}" không đúng định dạng âm thanh AAC.')
+
+
+def save_web_project_media_asset(
+    uploaded_file,
+    *,
+    subdir,
+    allow_audio=True,
+    max_file_bytes=2 * 1024 * 1024,
+    existing_names=None,
+):
+    """Validate (ext + magic bytes + size) and store an image/audio asset privately for Web Project."""
+    import mimetypes
+
+    if not uploaded_file:
+        raise ValidationError('Chưa chọn tệp tài nguyên.')
+    orig_name = os.path.basename(getattr(uploaded_file, 'name', '') or 'asset')
+    ext = os.path.splitext(orig_name)[1].lower()
+
+    allowed = set(WEB_PROJECT_IMAGE_EXTS)
+    if allow_audio:
+        allowed |= set(WEB_PROJECT_AUDIO_EXTS)
+    if ext not in allowed:
+        allowed_txt = ', '.join(sorted(allowed))
+        raise ValidationError(f'Định dạng "{ext or "(trống)"}" không được phép. Chỉ chấp nhận: {allowed_txt}.')
+
+    size = int(getattr(uploaded_file, 'size', 0) or 0)
+    if size <= 0:
+        raise ValidationError(f'Tệp "{orig_name}" rỗng (0 byte).')
+    if size > max_file_bytes:
+        mb = round(max_file_bytes / (1024 * 1024), 2)
+        raise ValidationError(f'Tệp "{orig_name}" ({round(size / (1024 * 1024), 2)} MB) vượt quá giới hạn {mb} MB/tệp.')
+
+    head = uploaded_file.read(4096)
+    uploaded_file.seek(0)
+    _validate_web_asset_magic(ext, head, orig_name)
+
+    asset_kind = 'audio' if ext in WEB_PROJECT_AUDIO_EXTS else 'image'
+    logical_name = sanitize_logical_asset_name(orig_name, existing_names=existing_names)
+    disk_name = f'{secrets.token_hex(12)}{ext}'
+    rel_path = os.path.join(subdir, disk_name)
+    abs_path = safe_resolve_private_path(rel_path)
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    written = 0
+    with open(abs_path, 'wb') as dst:
+        for chunk in uploaded_file.chunks():
+            written += len(chunk)
+            if written > max_file_bytes:
+                dst.close()
+                try:
+                    os.remove(abs_path)
+                except OSError:
+                    pass
+                raise ValidationError(f'Tệp "{orig_name}" vượt quá giới hạn dung lượng cho phép.')
+            dst.write(chunk)
+
+    mime, _ = mimetypes.guess_type(orig_name)
+    if not mime:
+        mime = 'audio/mpeg' if asset_kind == 'audio' else 'application/octet-stream'
+    return {
+        'logical_name': logical_name,
+        'original_filename': orig_name[:255],
+        'file_path': rel_path,
+        'mime_type': mime,
+        'size_bytes': written,
+        'asset_kind': asset_kind,
+    }
 
 
 def parse_manifest_from_html_text(html_text):

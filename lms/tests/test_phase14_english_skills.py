@@ -1845,3 +1845,238 @@ class LmsEnglishSkillsTestCase(TestCase):
         sec_types = [s['type'] for s in variants[0]['sections']]
         self.assertIn('reading_passage', sec_types)
         self.assertIn('cluster', sec_types)
+
+    def test_web_project_assets_anti_idor_quota_hide_templates_zip_showcase_and_rubric(self):
+        import zipfile
+        from lms.models import Rubric, RubricCriterion, WebProjectAsset
+        from lms.services.ai_prompts import render_ai_prompt
+        from lms.services.storage import safe_resolve_private_path
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+        stu2 = User.objects.create_user(username='en_stu2_wp', password='pw')
+        prof_s2 = Profile.objects.create(user=stu2)
+        ClassEnrollment.objects.create(classroom=self.classroom, profile=prof_s2, role='student', status='active')
+        c_s2 = Client()
+        c_s2.force_login(stu2)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+
+        tiny_png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 64
+        tiny_mp3 = b'ID3\x03\x00\x00\x00\x00\x00\x00' + b'\x00' * 64
+
+        rubric = Rubric.objects.create(title='Rubric Web 12', owner=self.prof_gv, subject=self.subj)
+        RubricCriterion.objects.create(rubric=rubric, title='Cấu trúc HTML5', max_points=Decimal('5.00'), order=1)
+        RubricCriterion.objects.create(rubric=rubric, title='Trình bày CSS', max_points=Decimal('5.00'), order=2)
+
+        # 1. Create Web Project Resource with reference mockup, shared starter media & Rubric
+        res = Resource.objects.create(title='Web CLB Tin học', owner=self.prof_gv, subject=self.subj, handler_code='web_project')
+        from django.utils.datastructures import MultiValueDict
+        files_mv = MultiValueDict({
+            'reference_images': [SimpleUploadedFile('mockup.png', tiny_png, content_type='image/png')],
+            'shared_assets': [
+                SimpleUploadedFile('bg.png', tiny_png, content_type='image/png'),
+                SimpleUploadedFile('theme.mp3', tiny_mp3, content_type='audio/mpeg'),
+            ],
+        })
+        get_handler('web_project').on_save(
+            res,
+            {
+                'prompt_body': 'Thiết kế **trang CLB Tin học** dùng `shared/bg.png` và `shared/theme.mp3`.',
+                'rubric': rubric,
+                'allow_js': True,
+                'allow_student_assets': True,
+                'allow_audio_assets': True,
+                'max_asset_mb': 1,
+                'max_total_asset_mb': 1,
+                'enable_class_showcase': False,
+                'showcase_allow_code': False,
+                'max_attempts': 0,
+                'starter_html': '',
+                'starter_css': '',
+            },
+            uploaded_files=files_mv,
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(module=self.mod, resource=res, pinned_version=res.current_version, max_score=Decimal('10.00'))
+
+        ref_asset = WebProjectAsset.objects.get(resource=res, scope='teacher_reference')
+        shared_png = WebProjectAsset.objects.get(resource=res, scope='teacher_shared', asset_kind='image')
+
+        # 2. Student 1 opens player -> sees mockup, Rubric, hideTemplates: true; outsider blocked from shared asset
+        r_play = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'hideTemplates: true')
+        self.assertContains(r_play, 'Rubric Web 12')
+        self.assertContains(r_play, 'mockup.png')
+        self.assertEqual(c_s1.get(reverse('lms:web_project_asset', args=[ref_asset.id])).status_code, 200)
+        self.assertEqual(c_s1.get(reverse('lms:web_project_asset', args=[shared_png.id])).status_code, 200)
+        self.assertEqual(c_out.get(reverse('lms:web_project_asset', args=[shared_png.id])).status_code, 403)
+
+        # 3. Student 1 uploads valid PNG -> OK; fake PNG -> 400; oversized >1MB -> 400
+        up_url = reverse('lms:api_web_project_upload_asset', args=[ci.id])
+        r_ok = c_s1.post(up_url, {'file': SimpleUploadedFile('hero.png', tiny_png, content_type='image/png')})
+        self.assertEqual(r_ok.status_code, 200)
+        s1_asset_id = r_ok.json()['asset']['id']
+        self.assertEqual(r_ok.json()['asset']['virtual_path'], 'uploads/hero.png')
+
+        r_fake = c_s1.post(up_url, {'file': SimpleUploadedFile('evil.png', b'<?php echo 1; ?>', content_type='image/png')})
+        self.assertEqual(r_fake.status_code, 400)
+
+        r_big = c_s1.post(up_url, {'file': SimpleUploadedFile('huge.png', tiny_png + b'\x00' * (1024 * 1024 + 100), content_type='image/png')})
+        self.assertEqual(r_big.status_code, 400)
+
+        # 4. STRICT ANTI-IDOR: Student 2 & Outsider CANNOT access or delete Student 1's private asset!
+        s1_asset_url = reverse('lms:web_project_asset', args=[s1_asset_id])
+        s1_del_url = reverse('lms:api_web_project_delete_asset', args=[s1_asset_id])
+        self.assertEqual(c_s1.get(s1_asset_url).status_code, 200)
+        self.assertEqual(c_gv.get(s1_asset_url).status_code, 200)
+        self.assertEqual(c_s2.get(s1_asset_url).status_code, 403)
+        self.assertEqual(c_out.get(s1_asset_url).status_code, 403)
+        self.assertEqual(c_s2.post(s1_del_url).status_code, 403)
+
+        # 5. Student 1 submits project -> ZIP bundles HTML + CSS + shared/* + uploads/*
+        r_sub = c_s1.post(reverse('lms:web_project_submit', args=[ci.id]), {
+            'web_project_json': json.dumps({
+                'index.html': '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"></head><body><img src="uploads/hero.png"><audio src="shared/theme.mp3"></audio></body></html>',
+                'style.css': 'body { background: url("shared/bg.png"); }',
+            }),
+            'student_note': 'Sản phẩm CLB Tin học',
+        })
+        self.assertEqual(r_sub.status_code, 302)
+        att = Attempt.objects.filter(course_item=ci, profile=self.prof_s1).latest('id')
+        zip_abs = safe_resolve_private_path(att.answers['file_path'])
+        with zipfile.ZipFile(zip_abs, 'r') as zf:
+            names = set(zf.namelist())
+        self.assertIn('index.html', names)
+        self.assertIn('style.css', names)
+        self.assertIn('shared/bg.png', names)
+        self.assertIn('shared/theme.mp3', names)
+        self.assertIn('uploads/hero.png', names)
+
+        # 6. Class Showcase: blocked when disabled -> enabled by teacher -> Student 2 sees live web, NOT source code!
+        showcase_url = reverse('lms:web_project_showcase', args=[ci.id])
+        self.assertEqual(c_s2.get(showcase_url).status_code, 403)
+        self.assertEqual(c_s2.post(reverse('lms:web_project_toggle_showcase', args=[ci.id])).status_code, 403)
+
+        self.assertEqual(c_gv.post(reverse('lms:web_project_toggle_showcase', args=[ci.id]), {'action': 'toggle_showcase'}).status_code, 302)
+        r_sc = c_s2.get(showcase_url)
+        self.assertEqual(r_sc.status_code, 200)
+        self.assertContains(r_sc, 'Sản phẩm CLB Tin học')
+        # showcase_allow_code=False -> Student 2 cannot open code review page directly!
+        self.assertEqual(c_s2.get(reverse('lms:attempt_review', args=[att.id])).status_code, 403)
+        # Outsider from outside classroom STILL blocked (403)!
+        self.assertEqual(c_out.get(showcase_url).status_code, 403)
+
+        # 7. AI Prompt for Web Project renders cleanly
+        p_txt = render_ai_prompt('web_project_create', {'subject': 'Tin học', 'grade': 'Khối 12', 'title': 'CLB Tin học', 'tech_scope': 'HTML+CSS', 'media_note': 'Ảnh + Audio', 'desc_line': '', 'extra_note_line': ''})
+        self.assertIn('Rubric', p_txt)
+        self.assertIn('shared/', p_txt)
+
+    def test_interactive_lesson_markdown_html_linked_resource_and_attendance_only_no_grade(self):
+        from lms.models import ReadingLog
+        from lms.services.ai_prompts import render_ai_prompt
+        from lms.services.export_excel import build_gradebook_matrix
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+
+        # Existing HTML demo in Library to integrate/link into the new lesson
+        existing_demo = Resource.objects.create(title='Demo QuickSort cũ', owner=self.prof_gv, subject=self.subj, handler_code='html_ai')
+        get_handler('html_ai').on_save(
+            existing_demo,
+            {'package_file': SimpleUploadedFile('qs.html', b'<html><body><h1>QUICKSORT_LINKED_DEMO</h1></body></html>', content_type='text/html')},
+            user=self.teacher,
+        )
+
+        # Create Interactive Lesson combining Markdown + HTML Slide + Linked existing resource (attendance-only!)
+        res_lesson = Resource.objects.create(title='Bài giảng Sắp xếp', owner=self.prof_gv, subject=self.subj, handler_code='interactive_lesson')
+        get_handler('interactive_lesson').on_save(
+            res_lesson,
+            {
+                'lesson_mode': 'hybrid',
+                'min_study_minutes': 1,
+                'iframe_height': 580,
+                'markdown_body': '## Thuật toán **QuickSort**\n\nĐộ phức tạp trung bình $O(n \\log n)$.',
+                'html_source': '<!DOCTYPE html><html><body><h1>SLIDE_DEMO_HTML_OK</h1></body></html>',
+                'linked_resource': existing_demo,
+            },
+            user=self.teacher,
+        )
+
+        # Adding via Course Builder auto-sets practice / weight=0 / max_score=0 (non-graded!)
+        r_add = c_gv.post(reverse('lms:item_add_from_library', args=[self.course.id]), {
+            'resource_id': res_lesson.id,
+            'module_id': self.mod.id,
+        })
+        self.assertEqual(r_add.status_code, 302)
+        ci = CourseItem.objects.get(module=self.mod, resource=res_lesson)
+        self.assertEqual(ci.grade_category, 'practice')
+        self.assertEqual(ci.weight, Decimal('0.00'))
+        self.assertEqual(ci.max_score, Decimal('0.00'))
+
+        # Student views player -> sees Markdown, Slide iframe URL, linked resource, and attendance badge
+        r_play = c_s1.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, '<strong>QuickSort</strong>')
+        self.assertContains(r_play, 'Demo QuickSort cũ')
+        self.assertContains(r_play, 'Không chấm điểm')
+
+        # Student can freely fetch HTML slide asset & linked demo asset with sandbox CSP (no exam lockout!)
+        r_asset = c_s1.get(reverse('lms:lesson_item_asset', args=[ci.id, 'index.html']))
+        self.assertEqual(r_asset.status_code, 200)
+        self.assertIn('sandbox allow-scripts', r_asset['Content-Security-Policy'])
+        self.assertIn(b'SLIDE_DEMO_HTML_OK', b''.join(r_asset.streaming_content))
+
+        r_linked = c_s1.get(reverse('lms:lesson_linked_asset', args=[ci.id, 'index.html']))
+        self.assertEqual(r_linked.status_code, 200)
+        self.assertIn(b'QUICKSORT_LINKED_DEMO', b''.join(r_linked.streaming_content))
+
+        # Active reading heartbeat records online time & attendance ONLY (raw_score & normalized_score MUST stay None!)
+        r_ping = c_s1.post(
+            reverse('lms:api_reading_ping'),
+            data=json.dumps({'course_item_id': ci.id, 'current_page': 1, 'total_pages': 1}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_ping.status_code, 200)
+        self.assertTrue(r_ping.json()['ok'])
+
+        ge = GradeEntry.objects.get(course_item=ci, profile=self.prof_s1)
+        self.assertIsNone(ge.raw_score)
+        self.assertIsNone(ge.normalized_score)
+        self.assertEqual(ge.max_score, Decimal('0.00'))
+        self.assertTrue(ge.detail.get('attendance_only'))
+        self.assertFalse(ge.detail.get('completed'))  # 15s < 60s (1 minute threshold)
+
+        # Simulate reaching 70s active study time -> marks "Đã học" (completed=True), STILL zero numeric grade!
+        rl = ReadingLog.objects.get(course_item=ci, profile=self.prof_s1)
+        rl.active_seconds = 70
+        rl.save(update_fields=['active_seconds'])
+        from lms.services.grading import sync_reading_to_grade_entry
+        ge = sync_reading_to_grade_entry(ci, self.prof_s1, rl)
+        self.assertTrue(ge.detail.get('completed'))
+        self.assertIsNone(ge.normalized_score)
+
+        # Gradebook matrix excludes interactive_lesson from GPA and displays attendance status!
+        matrix = build_gradebook_matrix(self.classroom)
+        s1_row = [row for row in matrix['rows'] if row['profile'].id == self.prof_s1.id][0]
+        lesson_cell = [c for c in s1_row['cells'] if c['item'].id == ci.id][0]
+        self.assertTrue(lesson_cell['is_attendance_only'])
+        self.assertTrue(lesson_cell['attendance_completed'])
+        self.assertIsNone(lesson_cell['score'])
+        self.assertIsNone(s1_row['weighted_avg'])
+
+        # Teacher player view displays Attendance summary table
+        r_gv = c_gv.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_gv.status_code, 200)
+        self.assertContains(r_gv, 'Thống kê Chuyên cần học bài')
+        self.assertContains(r_gv, 'Đã học')
+
+        # AI Prompt for Interactive Lesson renders cleanly
+        p_txt = render_ai_prompt('interactive_lesson_create', {'subject': 'Tin học', 'grade': 'Khối 11', 'title': 'QuickSort', 'output_style': 'Demo thuật toán', 'desc_line': '', 'extra_note_line': ''})
+        self.assertIn('CSOJ_LESSON_PING', p_txt)
+        self.assertIn('KHÔNG chấm điểm', p_txt)

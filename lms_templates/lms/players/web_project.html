@@ -1,0 +1,320 @@
+{% extends "lms/players/base_shell.html" %}
+
+{% block shell_content %}
+    {# === 1. Teacher Requirements + Reference Mockup Images === #}
+    <div class="lms-card lms-card-subtle">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h4 style="margin:0;"><i class="fa fa-html5" style="color:#ea580c;"></i> Yêu cầu bài tập Thiết kế Web</h4>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                {% if showcase_enabled and course_item.id %}
+                    <a href="{{ url('lms:web_project_showcase', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                        <i class="fa fa-th-large"></i> Phòng trưng bày lớp
+                    </a>
+                {% endif %}
+                {% if is_staff_view and course_item.resource_id %}
+                    <a href="{{ url('lms:web_project_manage_assets', course_item.resource_id) }}" class="lms-btn lms-btn-sm">
+                        <i class="fa fa-picture-o"></i> Quản lý Hình mẫu &amp; Tài nguyên
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if prompt_html %}
+            <div style="margin-bottom:10px;">{{ prompt_html }}</div>
+        {% endif %}
+
+        {% if ref_assets %}
+            <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
+                <div style="font-weight:700; margin-bottom:8px; color:#9a3412;">
+                    <i class="fa fa-image"></i> Hình mẫu tham khảo (bấm vào ảnh để phóng to):
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
+                    {% for ra in ref_assets %}
+                        <div style="border:1px solid var(--lms-border); border-radius:8px; padding:6px; background:var(--lms-bg); text-align:center;">
+                            <a href="{{ url('lms:web_project_asset', ra.id) }}" target="_blank" rel="noopener"
+                               onclick="lmsOpenRefLightbox('{{ url('lms:web_project_asset', ra.id) }}', '{{ (ra.caption or ra.logical_name)|escapejs }}'); return false;">
+                                <img src="{{ url('lms:web_project_asset', ra.id) }}" alt="{{ ra.caption or ra.logical_name }}"
+                                     style="width:100%; max-height:200px; object-fit:contain; border-radius:4px; cursor:zoom-in; background:#f8fafc;">
+                            </a>
+                            <div class="lms-muted" style="font-size:0.8em; margin-top:4px;">{{ ra.caption or ra.logical_name }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    {# === 2. 2D Rubric Matrix (visible to students before submitting & teachers as reference) === #}
+    {% if rubric_matrix and rubric_matrix['rows'] %}
+        <div class="lms-card">
+            <details {% if not is_staff_view %}open{% endif %}>
+                <summary style="cursor:pointer; font-weight:700; font-size:1.02em; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <span><i class="fa fa-th"></i> Bảng tiêu chí chấm điểm (Rubric): {{ rubric_matrix['rubric'].title }}</span>
+                    <span class="lms-badge lms-badge-info">Tổng {{ rubric_matrix['total_max'] }} điểm · {{ rubric_matrix['rows']|length }} tiêu chí</span>
+                </summary>
+                <div class="lms-rubric-matrix-wrap" style="margin-top:8px;">
+                    <table class="lms-rubric-matrix lms-rm-responsive">
+                        <thead>
+                            <tr>
+                                <th class="lms-rm-crit-col">Tiêu chí đánh giá</th>
+                                {% for col in rubric_matrix['columns'] %}
+                                    <th>
+                                        <div>{{ col.label }}</div>
+                                        <span class="lms-rm-col-pct">{{ col.pct }}%</span>
+                                    </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rubric_matrix['rows'] %}
+                                {% set c = row['criterion'] %}
+                                <tr>
+                                    <td class="lms-rm-crit-cell">
+                                        <div style="display:flex; justify-content:space-between; gap:6px;">
+                                            <strong>{{ loop.index }}. {{ c.title }}</strong>
+                                            <span class="lms-badge" style="white-space:nowrap;">{{ c.max_points }}đ</span>
+                                        </div>
+                                        {% if c.description %}<div class="lms-muted" style="margin-top:4px; font-size:0.85em;">{{ c.description }}</div>{% endif %}
+                                    </td>
+                                    {% for lv in row['levels'] %}
+                                        <td class="lms-rm-cell">
+                                            <div class="lms-rm-cell-head">
+                                                <span class="lms-rm-mobile-lbl">{{ lv.label }} ({{ lv.pct }}%)</span>
+                                                <span class="lms-rm-pts-pill">{{ lv.points }}đ</span>
+                                            </div>
+                                            <div class="lms-rm-desc">{{ lv.desc or '—' }}</div>
+                                        </td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    {% endif %}
+
+    {% if not is_staff_view %}
+        {# === Student Peer Review tasks for THIS project === #}
+        {% if my_peer_assignments %}
+            <div class="lms-card" style="border-left:4px solid var(--lms-warning); background:var(--lms-surface);">
+                <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> Nhiệm vụ Chấm chéo của bạn cho dự án này</h4>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                    {% for pa in my_peer_assignments %}
+                        <a href="{{ url('lms:peer_review_evaluate', pa.id) }}"
+                           class="lms-btn lms-btn-sm {% if pa.status == 'completed' %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                            <i class="fa {% if pa.status == 'completed' %}fa-check-circle{% else %}fa-columns{% endif %}"></i>
+                            {% if pa.status == 'completed' %}Đã chấm{% else %}Chấm ngay:{% endif %}
+                            {{ pa.anonymous_label or ('Dự án #' ~ loop.index) }}
+                            {% if pa.status == 'completed' %} ({{ pa.total_score }}đ){% endif %}
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
+        {# === 3. Student Monaco Web Studio (Templates HIDDEN + Image/Audio Asset Manager) === #}
+        <div class="lms-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div>
+                    <h4 style="margin:0;"><i class="fa fa-code" style="color:#2563eb;"></i> Trình soạn thảo Thiết kế Web (HTML / CSS{% if item_config.allow_js is not defined or item_config.allow_js %} / JS{% endif %})</h4>
+                    <div class="lms-muted" style="font-size:0.86em;">
+                        Bấm nút <strong>Tài nguyên</strong> trên thanh công cụ để xem ảnh/âm thanh giáo viên cung cấp (<code>shared/...</code>)
+                        {% if item_config.allow_student_assets is not defined or item_config.allow_student_assets %}
+                            hoặc tải ảnh{% if item_config.allow_audio_assets is not defined or item_config.allow_audio_assets %}/âm thanh{% endif %} riêng (tối đa {{ item_config.max_asset_mb or 2 }} MB/tệp, tổng {{ item_config.max_total_asset_mb or 10 }} MB) để chèn vào web.
+                        {% endif %}
+                    </div>
+                </div>
+                {% if max_attempts and not preview_mode %}
+                    <span class="lms-badge lms-badge-info">Số lượt nộp: <strong>{{ attempts_used }} / {{ max_attempts }}</strong></span>
+                {% endif %}
+            </div>
+
+            {% if grade_entry and grade_entry.final_score is not none %}
+                {% if course_item.scores_published %}
+                    <div class="lms-alert lms-alert-success" style="margin-bottom:10px;">
+                        Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
+                    </div>
+                {% else %}
+                    <div class="lms-alert lms-alert-info" style="margin-bottom:10px;">
+                        <i class="fa fa-lock"></i> Dự án đã được chấm. Giáo viên đang tạm khóa công bố điểm.
+                    </div>
+                {% endif %}
+            {% endif %}
+
+            {% if not can_submit_new %}
+                <div class="lms-alert lms-alert-info">
+                    <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ <strong>{{ max_attempts }} / {{ max_attempts }}</strong> lượt nộp dự án cho phép.
+                </div>
+            {% else %}
+                <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:web_project_submit', course_item.id) }}{% endif %}"
+                      method="post" class="lms-form"
+                      {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event);"{% endif %}>
+                    {% csrf_token %}
+                    <input type="hidden" name="web_project_json" id="lms-wp-json" value="">
+                    <textarea id="lms-wp-html-hidden" name="text_answer" style="display:none;"></textarea>
+
+                    <div id="lms-wp-studio-host" style="margin-bottom:12px;"></div>
+
+                    <p style="margin-bottom:10px;">
+                        <label>Ghi chú nộp bài (tùy chọn):</label>
+                        <input type="text" name="student_note" placeholder="Mô tả ngắn ý tưởng thiết kế hoặc điểm nổi bật trong trang web của bạn...">
+                    </p>
+
+                    <button type="submit" class="lms-btn lms-btn-primary" style="padding:9px 18px !important;">
+                        <i class="fa fa-paper-plane"></i> Nộp dự án Web (đóng gói kèm ảnh/âm thanh)
+                    </button>
+                </form>
+
+                <script type="application/json" id="lms-wp-asset-cfg">{{ ws_asset_config_json|safe }}</script>
+                <script type="application/json" id="lms-wp-init-files">{{ initial_files_json|safe }}</script>
+                <script>
+                document.addEventListener('DOMContentLoaded', function () {
+                    var host = document.getElementById('lms-wp-studio-host');
+                    if (!host || !window.LmsWebStudio) return;
+                    var assetCfg = null;
+                    var initFiles = null;
+                    try { assetCfg = JSON.parse(document.getElementById('lms-wp-asset-cfg').textContent || 'null'); } catch (e) {}
+                    try { initFiles = JSON.parse(document.getElementById('lms-wp-init-files').textContent || 'null'); } catch (e) {}
+                    var csrfInp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+                    if (assetCfg && csrfInp) assetCfg.csrfToken = csrfInp.value;
+
+                    window.LmsWebStudio.mount(host, {
+                        height: 540,
+                        htmlTarget: '#lms-wp-html-hidden',
+                        jsonTarget: '#lms-wp-json',
+                        allowJs: {{ 'true' if (item_config.allow_js is not defined or item_config.allow_js) else 'false' }},
+                        hideTemplates: true,
+                        initialFiles: initFiles,
+                        assetConfig: assetCfg,
+                        storageKey: 'wp_{{ course_item.id|default(0) }}'
+                    });
+                });
+                </script>
+            {% endif %}
+        </div>
+
+        {% if my_attempts %}
+            <div class="lms-card">
+                <h4 style="margin-top:0;">Lịch sử các lần nộp dự án</h4>
+                <table class="lms-table">
+                    <thead><tr><th>Lần</th><th>Thời gian nộp</th><th>Gói dự án</th><th>Điểm</th><th>Xem lại</th></tr></thead>
+                    <tbody>
+                        {% for att in my_attempts %}
+                            <tr>
+                                <td>#{{ att.attempt_number }}</td>
+                                <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                <td>
+                                    <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
+                                    {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} tài nguyên</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if att.score is not none %}
+                                        {% if course_item.scores_published %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-muted">Chờ công bố</span>{% endif %}
+                                    {% else %}<span class="lms-muted">Chờ chấm</span>{% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url('lms:attempt_review', att.id) }}" class="lms-btn lms-btn-sm">
+                                        <i class="fa fa-eye"></i> Xem Web &amp; Code
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+    {% else %}
+        {# === 4. Teacher / Staff Control Panel: Showcase, Peer Review, Rubric & Split-Screen Grading === #}
+        <div class="lms-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <h4 style="margin:0;"><i class="fa fa-users"></i> Bài nộp dự án của học sinh ({{ all_submissions|length }})</h4>
+                {% if course_item.id %}
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <form action="{{ url('lms:web_project_toggle_showcase', course_item.id) }}" method="post" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_showcase">
+                            <button type="submit" class="lms-btn lms-btn-sm {% if showcase_enabled %}lms-btn-success{% else %}lms-btn-outline-primary{% endif %}">
+                                <i class="fa fa-th-large"></i>
+                                {% if showcase_enabled %}Phòng trưng bày lớp: ĐANG MỞ{% else %}Mở Phòng trưng bày lớp{% endif %}
+                            </button>
+                        </form>
+                        {% if showcase_enabled %}
+                            <form action="{{ url('lms:web_project_toggle_showcase', course_item.id) }}" method="post" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="toggle_code">
+                                <button type="submit" class="lms-btn lms-btn-sm">
+                                    <i class="fa fa-code"></i> {{ 'Đang cho xem Code' if showcase_allow_code else 'Đang ẩn Code bạn bè' }}
+                                </button>
+                            </form>
+                            <a href="{{ url('lms:web_project_showcase', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                <i class="fa fa-external-link"></i> Xem Phòng trưng bày
+                            </a>
+                        {% endif %}
+                        <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
+                            <i class="fa fa-comments"></i> Cấu hình Chấm chéo &amp; Rubric
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if all_submissions %}
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead><tr><th>Học sinh</th><th>Lần</th><th>Nộp lúc</th><th>Gói dự án</th><th>Điểm</th><th>Chấm điểm (Split-screen)</th></tr></thead>
+                        <tbody>
+                            {% for att in all_submissions %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ att.profile.user.get_full_name() or att.profile.user.username }}</strong>
+                                        <div class="lms-muted">{{ att.profile.user.username }}</div>
+                                    </td>
+                                    <td>#{{ att.attempt_number }}</td>
+                                    <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                    <td>
+                                        <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
+                                        {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} media</span>{% endif %}
+                                    </td>
+                                    <td>
+                                        {% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                            <i class="fa fa-columns"></i> Xem Web + Chấm Rubric
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="lms-muted">Chưa có học sinh nào nộp dự án web.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# Lightbox modal for zooming teacher reference mockup images #}
+    <div id="lms-ref-lightbox" class="lms-modal-backdrop" onclick="if (event.target === this) this.classList.remove('open');">
+        <div class="lms-modal" style="max-width:92vw; width:960px;">
+            <div class="lms-card-header">
+                <h4 id="lms-ref-lb-title" style="margin:0;">Hình mẫu tham khảo</h4>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-ref-lightbox').classList.remove('open')">✕</button>
+            </div>
+            <div style="text-align:center; max-height:78vh; overflow:auto;">
+                <img id="lms-ref-lb-img" src="" alt="" style="max-width:100%; height:auto; border-radius:6px;">
+            </div>
+        </div>
+    </div>
+    <script>
+    function lmsOpenRefLightbox(url, caption) {
+        var m = document.getElementById('lms-ref-lightbox');
+        var img = document.getElementById('lms-ref-lb-img');
+        var title = document.getElementById('lms-ref-lb-title');
+        if (img) img.src = url;
+        if (title) title.textContent = caption || 'Hình mẫu tham khảo';
+        if (m) m.classList.add('open');
+    }
+    </script>
+{% endblock %}

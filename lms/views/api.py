@@ -294,6 +294,14 @@ def api_reading_ping(request):
 
     sync_reading_to_grade_entry(course_item, profile, log)
 
+    cfg = effective_item_config(course_item)
+    min_study_minutes = int(cfg.get('min_study_minutes', cfg.get('min_reading_minutes', 0)) or 0)
+    is_studied = (
+        log.active_seconds >= min_study_minutes * 60
+        if min_study_minutes > 0
+        else log.active_seconds > 0
+    )
+
     return JsonResponse({
         'ok': True,
         'throttled': throttled,
@@ -303,6 +311,8 @@ def api_reading_ping(request):
         'total_pages': log.total_pages,
         'visited_pages_count': visited_count,
         'completion_pct': str(log.completion_pct),
+        'is_studied': is_studied,
+        'min_study_minutes': min_study_minutes,
     })
 
 

@@ -35,7 +35,7 @@ CODE_EXTS = {
     '.md', '.txt', '.csv', '.sql', '.yaml', '.yml',
 }
 READABLE_ZIP_CODE_EXTS = HTML_EXTS | CODE_EXTS
-SAFE_ZIP_PREVIEW_ASSET_EXTS = READABLE_ZIP_CODE_EXTS | IMAGE_EXTS | {'.svg', '.woff', '.woff2', '.ttf', '.mp3', '.wav', '.ogg'}
+SAFE_ZIP_PREVIEW_ASSET_EXTS = READABLE_ZIP_CODE_EXTS | IMAGE_EXTS | {'.svg', '.woff', '.woff2', '.ttf', '.mp3', '.wav', '.ogg', '.m4a', '.aac'}
 
 MAX_CODE_PREVIEW_BYTES = 200 * 1024  # 200 KB per file
 MAX_ZIP_PREVIEW_FILES = 200
@@ -62,7 +62,7 @@ def verify_attempt_zip_token(attempt_id, token):
 
 
 def can_view_attempt_submission(user, attempt):
-    """Return (allowed: bool, role: 'staff'|'owner'|'peer_reviewer'|None) for an Attempt."""
+    """Return (allowed: bool, role: 'staff'|'owner'|'peer_reviewer'|'showcase'|None) for an Attempt."""
     if not user or not user.is_authenticated or not attempt:
         return False, None
     profile = get_profile(user)
@@ -72,9 +72,15 @@ def can_view_attempt_submission(user, attempt):
     if profile and attempt.profile_id == profile.id:
         return True, 'owner'
     if profile:
-        from lms.models import PeerReviewAssignment
+        from lms.models import ClassEnrollment, PeerReviewAssignment
         if PeerReviewAssignment.objects.filter(submission_attempt=attempt, reviewer=profile).exists():
             return True, 'peer_reviewer'
+        # Classroom Project Showcase: active classmates in the SAME classroom can view submitted web projects
+        if classroom and attempt.status in ('submitted', 'graded'):
+            from lms.services.grading import effective_item_config
+            if effective_item_config(attempt.course_item).get('enable_class_showcase'):
+                if ClassEnrollment.objects.filter(classroom=classroom, profile=profile, status='active').exists():
+                    return True, 'showcase'
     return False, None
 
 

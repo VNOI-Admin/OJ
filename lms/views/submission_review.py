@@ -52,6 +52,10 @@ def _get_authorized_attempt(request, attempt_id):
 def attempt_review_page(request, attempt_id):
     """Standalone interactive Review viewer when clicking any submission link."""
     attempt, role = _get_authorized_attempt(request, attempt_id)
+    if role == 'showcase':
+        from lms.services.grading import effective_item_config
+        if not effective_item_config(attempt.course_item).get('showcase_allow_code'):
+            raise PermissionDenied('Giáo viên chỉ mở xem trang web trong Phòng trưng bày, không cho xem mã nguồn.')
     classroom = attempt.course_item.classroom
     anonymous = (role == 'peer_reviewer')
     preview_data = inspect_attempt_preview(attempt, anonymous=anonymous)

@@ -1,0 +1,155 @@
+{# Specialized builder for HTML/CSS/JS Web Design Project (requirements, mockups, shared assets, Rubric, quotas, AI prompt) #}
+<div style="padding:14px; border:1px solid #fed7aa; border-radius:8px; background:#fff7ed; margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div style="font-weight:700; color:#9a3412;">
+            <i class="fa fa-html5"></i> Bước 2: Yêu cầu dự án Web, Rubric &amp; Quản lý Tài nguyên
+        </div>
+        {% if is_edit and resource %}
+            <a href="{{ url('lms:web_project_manage_assets', resource.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-picture-o"></i> Quản lý Hình mẫu &amp; Ảnh/Âm thanh đã tải
+            </a>
+        {% endif %}
+    </div>
+
+    <div style="margin-bottom:12px;">
+        <label for="{{ handler_form.prompt_body.id_for_label }}">Yêu cầu đề bài &amp; Tiêu chí thiết kế (Markdown + LaTeX):</label>
+        {{ handler_form.prompt_body }}
+        {{ handler_form.prompt_body.errors }}
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div>
+            <label for="{{ handler_form.rubric.id_for_label }}">Bảng tiêu chí chấm điểm (Rubric):</label>
+            {{ handler_form.rubric }}
+            {{ handler_form.rubric.errors }}
+        </div>
+        <div>
+            <label for="{{ handler_form.max_attempts.id_for_label }}">Số lần nộp tối đa (0 = không giới hạn):</label>
+            {{ handler_form.max_attempts }}
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; padding:12px; background:#fff; border:1px dashed #fdba74; border-radius:8px; margin-bottom:12px;">
+        <div>
+            <label style="font-weight:700; color:#9a3412;"><i class="fa fa-image"></i> Tải lên Hình mẫu đề bài (Mockup — chọn nhiều ảnh):</label>
+            <input type="file" name="reference_images" multiple accept=".png,.jpg,.jpeg,.gif,.webp">
+            <div class="lms-muted" style="font-size:0.82em; margin-top:4px;">Ảnh giao diện mẫu để học sinh quan sát &amp; phóng to khi làm bài.</div>
+        </div>
+        <div>
+            <label style="font-weight:700; color:#0f766e;"><i class="fa fa-music"></i> Tải lên Nguồn Ảnh / Âm thanh cung cấp sẵn (<code>shared/...</code>):</label>
+            <input type="file" name="shared_assets" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.wav,.ogg,.m4a,.aac">
+            <div class="lms-muted" style="font-size:0.82em; margin-top:4px;">HS dùng trực tiếp bằng <code>shared/tên_tệp</code> trong thẻ <code>&lt;img&gt;</code>, <code>&lt;audio&gt;</code> hoặc CSS.</div>
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom:10px;">
+        <div>
+            <label for="{{ handler_form.max_asset_mb.id_for_label }}">Giới hạn mỗi tệp HS tải lên (MB):</label>
+            {{ handler_form.max_asset_mb }}
+        </div>
+        <div>
+            <label for="{{ handler_form.max_total_asset_mb.id_for_label }}">Tổng dung lượng tối đa / HS / bài (MB):</label>
+            {{ handler_form.max_total_asset_mb }}
+        </div>
+    </div>
+
+    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.allow_student_assets }} <span>Cho phép HS tải ảnh/âm thanh riêng</span></label>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.allow_audio_assets }} <span>Cho phép tệp âm thanh (.mp3, .wav, .ogg, .m4a)</span></label>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.allow_js }} <span>Cho phép viết JavaScript (<code>script.js</code>)</span></label>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.enable_class_showcase }} <span>Mở Phòng trưng bày cho cả lớp xem</span></label>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.showcase_allow_code }} <span>Cho phép xem Code trong Phòng trưng bày</span></label>
+    </div>
+
+    <details style="margin-top:8px; padding-top:8px; border-top:1px dashed #fdba74;">
+        <summary style="cursor:pointer; font-weight:600; font-size:0.9em; color:#7c2d12;">
+            <i class="fa fa-code"></i> Mã khung khởi tạo tùy chọn (để trống nếu muốn HS tự viết từ trang trắng; nút Code mẫu của Monaco đã tự động ẩn)
+        </summary>
+        <div style="margin-top:8px;">
+            <p><label for="{{ handler_form.starter_html.id_for_label }}">Starter HTML (tùy chọn):</label>{{ handler_form.starter_html }}</p>
+            <p><label for="{{ handler_form.starter_css.id_for_label }}">Starter CSS (tùy chọn):</label>{{ handler_form.starter_css }}</p>
+        </div>
+    </details>
+</div>
+
+{# === Bước 3: Prompt AI tạo Đề bài Thiết kế Web + Rubric + Bộ khung gợi ý === #}
+<div class="lms-wp-prompt-box" style="margin:14px 0; padding:14px 16px; border:1px solid #c4b5fd; border-radius:8px; background:#f5f3ff;">
+    <script type="application/json" class="js-wp-prompt-tpl">{{ lms_ai_prompt_template_json('web_project_create') }}</script>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div style="font-weight:700; color:#5b21b6;">
+            <i class="fa fa-magic"></i> Prompt AI soạn Đề bài Thiết kế Web HTML/CSS &amp; Rubric
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% if request.user.is_superuser %}
+                <a href="{{ url('lms:ai_prompt_edit', 'web_project_create') }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                </a>
+            {% endif %}
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsCopyWpPrompt(this)">
+                <i class="fa fa-copy"></i> Sao chép Prompt cho AI
+            </button>
+        </div>
+    </div>
+    <input type="text" class="js-wp-extra" placeholder="Ghi chú thêm cho AI (VD: Trang giới thiệu câu lạc bộ Tin học, dùng Flexbox, có nhạc nền & 3 ảnh)..."
+           style="width:100%; margin-bottom:8px; padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px; background:#fff;">
+    <textarea class="js-wp-prompt-out" rows="9" readonly
+              style="width:100%; font-family:monospace; font-size:12px; padding:10px; border:1px solid #ddd6fe; border-radius:6px; background:#fff; color:#0f172a; line-height:1.45;"></textarea>
+    <span class="js-wp-copy-msg" style="font-size:0.86em; font-weight:600; color:#059669;"></span>
+</div>
+<script>
+(function () {
+    function getTxt(sel) {
+        if (!sel || sel.selectedIndex < 0) return '';
+        var o = sel.options[sel.selectedIndex];
+        return (o && o.value) ? (o.textContent || '').trim() : '';
+    }
+    function initWpPrompt() {
+        var box = document.querySelector('.lms-wp-prompt-box');
+        if (!box || box.dataset.bound === '1') return;
+        box.dataset.bound = '1';
+        var form = box.closest('form');
+        var tpl = '';
+        try { tpl = JSON.parse(box.querySelector('.js-wp-prompt-tpl').textContent || '""'); } catch (e) {}
+        var out = box.querySelector('.js-wp-prompt-out');
+        var extra = box.querySelector('.js-wp-extra');
+
+        function rebuild() {
+            var subj = getTxt(form && form.querySelector('select[name="subject"]')) || 'Tin học';
+            var gSel = form && form.querySelector('select[name="grade_level"]');
+            var grade = (gSel && gSel.value && gSel.value !== '0') ? ('Khối ' + gSel.value) : 'THPT';
+            var title = (form && form.querySelector('input[name="title"]') && form.querySelector('input[name="title"]').value.trim()) || '[Tên dự án Thiết kế Web]';
+            var desc = (form && form.querySelector('textarea[name="description"]') && form.querySelector('textarea[name="description"]').value.trim()) || '';
+            var allowJs = !!(form && form.querySelector('input[name="allow_js"]') && form.querySelector('input[name="allow_js"]').checked);
+            var allowAudio = !!(form && form.querySelector('input[name="allow_audio_assets"]') && form.querySelector('input[name="allow_audio_assets"]').checked);
+            var ctx = {
+                subject: subj,
+                grade: grade,
+                title: title,
+                desc_line: desc ? ('- Mô tả thêm: ' + desc) : '',
+                tech_scope: allowJs ? 'HTML5 + CSS ngoài (style.css) + JavaScript cơ bản (script.js)' : 'HTML5 + CSS ngoài (style.css), không yêu cầu JavaScript',
+                media_note: allowAudio ? 'Có hỗ trợ chèn ảnh (shared/... hoặc uploads/...) và âm thanh (<audio>)' : 'Có hỗ trợ chèn hình ảnh (shared/... hoặc uploads/...)',
+                extra_note_line: (extra && extra.value.trim()) ? ('- Yêu cầu bổ sung: ' + extra.value.trim()) : ''
+            };
+            var rendered = String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, k) {
+                return Object.prototype.hasOwnProperty.call(ctx, k) ? ctx[k] : m;
+            }).replace(/\n{3,}/g, '\n\n').trim();
+            if (out) out.value = rendered;
+        }
+        if (form) form.addEventListener('input', rebuild);
+        if (form) form.addEventListener('change', rebuild);
+        if (extra) extra.addEventListener('input', rebuild);
+        rebuild();
+    }
+    window.lmsCopyWpPrompt = function (btn) {
+        var box = btn.closest('.lms-wp-prompt-box');
+        var out = box && box.querySelector('.js-wp-prompt-out');
+        var msg = box && box.querySelector('.js-wp-copy-msg');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(out.value).catch(function () {});
+        else document.execCommand('copy');
+        if (msg) { msg.textContent = '✓ Đã sao chép Prompt! Dán vào ChatGPT / Gemini / Claude.'; setTimeout(function () { msg.textContent = ''; }, 3000); }
+    };
+    document.addEventListener('DOMContentLoaded', initWpPrompt);
+})();
+</script>

@@ -1516,12 +1516,70 @@
         '    background: #1d4ed8;\n' +
         '}\n';
 
+    var BLANK_WEB_HTML =
+        '<!DOCTYPE html>\n' +
+        '<html lang="vi">\n' +
+        '<head>\n' +
+        '    <meta charset="UTF-8">\n' +
+        '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+        '    <title>Bài làm</title>\n' +
+        '    <link rel="stylesheet" href="style.css">\n' +
+        '</head>\n' +
+        '<body>\n' +
+        '    \n' +
+        '</body>\n' +
+        '</html>\n';
+
+    var BLANK_WEB_CSS = '/* Viết mã CSS của bạn tại đây */\n';
+
     function normalizeRelFilename(href) {
         var s = String(href || '').trim().split('?')[0].split('#')[0];
         if (!s || /^https?:\/\//i.test(s) || /^\/\//.test(s) || /^data:/i.test(s)) return '';
         s = s.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '');
         var parts = s.split('/');
         return parts[parts.length - 1].toLowerCase();
+    }
+
+    function rewritePreviewAssetUrls(html, assetMap) {
+        if (!assetMap || typeof assetMap !== 'object') return html;
+        var byPath = {};
+        var byBase = {};
+        Object.keys(assetMap).forEach(function (k) {
+            var norm = String(k || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '').toLowerCase();
+            if (!norm) return;
+            byPath[norm] = assetMap[k];
+            var base = norm.split('/').pop();
+            if (byBase[base] === undefined) byBase[base] = assetMap[k];
+            else byBase[base] = null; // ambiguous
+        });
+        if (!Object.keys(byPath).length) return html;
+
+        function resolveRef(rawRef) {
+            var clean = String(rawRef || '').trim();
+            if (!clean || /^(https?:|\/\/|data:|blob:|mailto:|javascript:|#)/i.test(clean)) return null;
+            var stripped = clean.split('?')[0].split('#')[0].replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '').toLowerCase();
+            if (byPath[stripped]) return byPath[stripped];
+            var base = stripped.split('/').pop();
+            if (byBase[base]) return byBase[base];
+            return null;
+        }
+
+        // 1. HTML src / poster / data-src attributes
+        html = html.replace(/(\b(?:src|poster|data-src)\s*=\s*)(["'])([^"']+)\2/gi, function (m, pfx, q, ref) {
+            var mapped = resolveRef(ref);
+            return mapped ? (pfx + q + mapped + q) : m;
+        });
+        // 2. CSS url(...)
+        html = html.replace(/url\(\s*(["']?)([^)"']+)\1\s*\)/gi, function (m, q, ref) {
+            var mapped = resolveRef(ref);
+            return mapped ? ('url(' + q + mapped + q + ')') : m;
+        });
+        // 3. Quoted image/audio literals inside inline JS
+        html = html.replace(/(["'`])([^"'`\r\n<>]+?\.(?:png|jpe?g|gif|webp|mp3|wav|ogg|m4a|aac))\1/gi, function (m, q, ref) {
+            var mapped = resolveRef(ref);
+            return mapped ? (q + mapped + q) : m;
+        });
+        return html;
     }
 
     /**
@@ -1615,6 +1673,10 @@
             else html = html + '\n' + jsBlock;
         }
 
+        if (opts.assetMap) {
+            html = rewritePreviewAssetUrls(html, opts.assetMap);
+        }
+
         return {
             html: html,
             unlinkedCss: unlinkedCss,
@@ -1673,7 +1735,10 @@
             htmlTarget: ds.wsHtmlTarget || '',
             jsonTarget: ds.wsJsonTarget || '',
             singleFile: ds.wsSingleFile === '1',
-            allowJs: ds.wsAllowJs !== '0'
+            allowJs: ds.wsAllowJs !== '0',
+            hideTemplates: ds.wsHideTemplates === '1',
+            initialFiles: null,
+            assetConfig: null
         }, customOpts || {});
 
         var htmlTargetEl = opts.htmlTarget ? document.querySelector(opts.htmlTarget) : null;
@@ -1685,8 +1750,14 @@
         var initialHtml = (htmlTargetEl && htmlTargetEl.value) || (initHtmlNode && initHtmlNode.textContent) || '';
         var initialCss = (initCssNode && initCssNode.textContent) || '';
 
+        if (opts.initialFiles && typeof opts.initialFiles === 'object') {
+            Object.keys(opts.initialFiles).forEach(function (k) {
+                files[k] = String(opts.initialFiles[k] || '');
+            });
+        }
+
         // Restore draft if available and no explicit initial value
-        if (opts.storageKey && !initialHtml.trim() && !initialCss.trim()) {
+        if (!Object.keys(files).length && opts.storageKey && !initialHtml.trim() && !initialCss.trim()) {
             try {
                 var savedRaw = localStorage.getItem('csoj_lms_ws_' + opts.storageKey);
                 if (savedRaw) {
@@ -1697,12 +1768,14 @@
                 }
             } catch (e) {}
         }
+        var fallbackHtml = opts.hideTemplates ? BLANK_WEB_HTML : DEFAULT_WEB_HTML;
+        var fallbackCss = opts.hideTemplates ? BLANK_WEB_CSS : DEFAULT_WEB_CSS;
         if (!Object.keys(files).length) {
             if (opts.singleFile) {
-                files['index.html'] = initialHtml || DEFAULT_WEB_HTML;
+                files['index.html'] = initialHtml || fallbackHtml;
             } else {
-                files['index.html'] = initialHtml || DEFAULT_WEB_HTML;
-                files['style.css'] = initialHtml ? initialCss : (initialCss || DEFAULT_WEB_CSS);
+                files['index.html'] = initialHtml || fallbackHtml;
+                files['style.css'] = initialHtml ? initialCss : (initialCss || fallbackCss);
                 if (opts.allowJs) files['script.js'] = '';
             }
         }
@@ -1716,7 +1789,37 @@
         var autoInjectUnlinked = true;
         var lastBuiltHtml = '';
 
+        var assetState = {
+            enabled: !!(opts.assetConfig && typeof opts.assetConfig === 'object'),
+            shared: (opts.assetConfig && Array.isArray(opts.assetConfig.sharedAssets)) ? opts.assetConfig.sharedAssets.slice() : [],
+            student: (opts.assetConfig && Array.isArray(opts.assetConfig.studentAssets)) ? opts.assetConfig.studentAssets.slice() : [],
+            allowUpload: !!(opts.assetConfig && opts.assetConfig.allowStudentUpload),
+            allowAudio: !!(opts.assetConfig && opts.assetConfig.allowAudio),
+            maxFileMb: (opts.assetConfig && opts.assetConfig.maxFileMb) || 2,
+            maxTotalMb: (opts.assetConfig && opts.assetConfig.maxTotalMb) || 10,
+            uploadUrl: (opts.assetConfig && opts.assetConfig.uploadUrl) || '',
+            deleteUrlTemplate: (opts.assetConfig && opts.assetConfig.deleteUrlTemplate) || '',
+            csrfToken: (opts.assetConfig && opts.assetConfig.csrfToken) || ''
+        };
+
+        function buildCurrentAssetMap() {
+            var map = {};
+            assetState.shared.forEach(function (a) { if (a && a.virtual_path && a.url) map[a.virtual_path] = a.url; });
+            assetState.student.forEach(function (a) { if (a && a.virtual_path && a.url) map[a.virtual_path] = a.url; });
+            return map;
+        }
+
         // Build Web Studio DOM
+        var starterBtnHtml = opts.hideTemplates
+            ? ''
+            : '<button type="button" class="lms-ws-btn js-ws-starter" title="Chèn bộ khung HTML5 + style.css mẫu"><i class="fa fa-file-code-o"></i> Mẫu HTML+CSS</button>';
+        var assetsBtnHtml = assetState.enabled
+            ? '<button type="button" class="lms-ws-btn js-ws-assets-toggle" title="Quản lý ảnh / âm thanh để chèn vào web"><i class="fa fa-picture-o"></i> Tài nguyên (<span class="js-ws-asset-cnt">0</span>)</button>'
+            : '';
+        var assetsDrawerHtml = assetState.enabled
+            ? '<div class="js-ws-assets-drawer" style="display:none; padding:10px 12px; border-bottom:1px solid #cbd5e1; background:#f8fafc;"></div>'
+            : '';
+
         root.innerHTML =
             '<div class="lms-ws-topbar">' +
                 '<div class="lms-ws-files js-ws-files"></div>' +
@@ -1726,10 +1829,12 @@
                         '<button type="button" class="js-ws-layout" data-layout="code"><i class="fa fa-code"></i> Code</button>' +
                         '<button type="button" class="js-ws-layout" data-layout="preview"><i class="fa fa-eye"></i> Xem trước</button>' +
                     '</div>' +
-                    '<button type="button" class="lms-ws-btn js-ws-starter" title="Chèn bộ khung HTML5 + style.css mẫu"><i class="fa fa-file-code-o"></i> Mẫu HTML+CSS</button>' +
+                    assetsBtnHtml +
+                    starterBtnHtml +
                     '<button type="button" class="lms-ws-btn js-ws-download" title="Tải tệp HTML hoàn chỉnh về máy"><i class="fa fa-download"></i> Tải HTML</button>' +
                 '</div>' +
             '</div>' +
+            assetsDrawerHtml +
             '<div class="lms-ws-hint-bar js-ws-hint" style="display:none;"></div>' +
             '<div class="lms-ws-body is-split js-ws-body" style="height:' + opts.height + 'px;">' +
                 '<div class="lms-ws-code-pane js-ws-code-pane">' +
@@ -1813,7 +1918,10 @@
 
         function updatePreview() {
             syncTargets();
-            var built = buildWebPreviewHtml(files, { autoInjectUnlinked: autoInjectUnlinked });
+            var built = buildWebPreviewHtml(files, {
+                autoInjectUnlinked: autoInjectUnlinked,
+                assetMap: assetState.enabled ? buildCurrentAssetMap() : null
+            });
             lastBuiltHtml = built.html;
             if (iframeEl) iframeEl.srcdoc = built.html;
 
@@ -1981,16 +2089,174 @@
             updatePreview();
             downloadText('index.html', lastBuiltHtml);
         });
-        root.querySelector('.js-ws-starter').addEventListener('click', function () {
-            if ((files['index.html'] || '').trim() && !confirm('Chèn bộ khung mẫu HTML5 + style.css (sẽ thay thế nội dung hiện tại)?')) return;
-            files['index.html'] = DEFAULT_WEB_HTML;
-            if (models['index.html']) models['index.html'].setValue(DEFAULT_WEB_HTML);
-            if (!opts.singleFile) {
-                files['style.css'] = DEFAULT_WEB_CSS;
-                if (models['style.css']) models['style.css'].setValue(DEFAULT_WEB_CSS);
+        var starterBtn = root.querySelector('.js-ws-starter');
+        if (starterBtn) {
+            starterBtn.addEventListener('click', function () {
+                if ((files['index.html'] || '').trim() && !confirm('Chèn bộ khung mẫu HTML5 + style.css (sẽ thay thế nội dung hiện tại)?')) return;
+                files['index.html'] = DEFAULT_WEB_HTML;
+                if (models['index.html']) models['index.html'].setValue(DEFAULT_WEB_HTML);
+                if (!opts.singleFile) {
+                    files['style.css'] = DEFAULT_WEB_CSS;
+                    if (models['style.css']) models['style.css'].setValue(DEFAULT_WEB_CSS);
+                }
+                updatePreview();
+            });
+        }
+
+        // Built-in Image / Audio Asset Manager Drawer (Teacher Shared + Student Uploads)
+        var assetsToggleBtn = root.querySelector('.js-ws-assets-toggle');
+        var assetsDrawer = root.querySelector('.js-ws-assets-drawer');
+        var assetsCntEl = root.querySelector('.js-ws-asset-cnt');
+
+        function insertSnippetAtCursor(snippet) {
+            if (editor && monacoRef) {
+                var sel = editor.getSelection();
+                editor.executeEdits('lms-asset-insert', [{
+                    range: sel || new monacoRef.Range(1, 1, 1, 1),
+                    text: snippet,
+                    forceMoveMarkers: true
+                }]);
+                editor.focus();
+            } else {
+                files[activeFile] = (files[activeFile] || '') + '\n' + snippet;
             }
             updatePreview();
-        });
+        }
+
+        function escWs(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function renderAssetsDrawer() {
+            if (!assetState.enabled || !assetsDrawer) return;
+            var totalCount = assetState.shared.length + assetState.student.length;
+            if (assetsCntEl) assetsCntEl.textContent = String(totalCount);
+
+            var usedBytes = 0;
+            assetState.student.forEach(function (a) { usedBytes += (a.size_bytes || 0); });
+            var usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+            var pct = Math.min(100, Math.round((usedBytes / (assetState.maxTotalMb * 1024 * 1024)) * 100));
+
+            function renderCard(a, canDelete) {
+                var isAudio = a.asset_kind === 'audio';
+                var tagSnippet = isAudio
+                    ? ('<audio controls src="' + a.virtual_path + '"></audio>')
+                    : ('<img src="' + a.virtual_path + '" alt="' + a.logical_name + '" style="max-width:100%;">');
+                var thumb = isAudio
+                    ? ('<audio controls preload="none" src="' + escWs(a.url) + '" style="width:160px; height:30px;"></audio>')
+                    : ('<img src="' + escWs(a.url) + '" alt="' + escWs(a.logical_name) + '" style="width:46px; height:36px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">');
+                return '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; flex-wrap:wrap;">' +
+                    '<div style="display:flex; align-items:center; gap:8px; min-width:0;">' +
+                        thumb +
+                        '<div style="min-width:0;">' +
+                            '<div style="font-size:0.84em; font-weight:600; word-break:break-all;"><code>' + escWs(a.virtual_path) + '</code></div>' +
+                            '<div style="font-size:0.75em; color:#64748b;">' + (isAudio ? 'Âm thanh' : 'Hình ảnh') + ' · ' + (a.size_kb || 0) + ' KB</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+                        '<button type="button" class="lms-ws-btn js-ws-ins-tag" data-snippet="' + escWs(tagSnippet) + '" title="Chèn thẻ vào vị trí con trỏ"><i class="fa fa-plus"></i> Chèn thẻ</button>' +
+                        '<button type="button" class="lms-ws-btn js-ws-copy-path" data-path="' + escWs(a.virtual_path) + '" title="Chép đường dẫn tương đối"><i class="fa fa-copy"></i> Copy</button>' +
+                        (canDelete ? '<button type="button" class="lms-ws-btn js-ws-del-asset" data-id="' + a.id + '" style="color:#dc2626;" title="Xóa tệp"><i class="fa fa-trash"></i></button>' : '') +
+                    '</div>' +
+                '</div>';
+            }
+
+            var acceptAttr = '.png,.jpg,.jpeg,.gif,.webp' + (assetState.allowAudio ? ',.mp3,.wav,.ogg,.m4a,.aac' : '');
+            var uploadBlock = assetState.allowUpload && assetState.uploadUrl
+                ? '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+                    '<div><strong>Tài nguyên của bạn (<code>uploads/...</code>)</strong> ' +
+                        '<span style="font-size:0.8em; color:#475569;">Đã dùng: <strong>' + usedMb + ' / ' + assetState.maxTotalMb + ' MB</strong> (' + pct + '%) · Tối đa ' + assetState.maxFileMb + ' MB/tệp</span></div>' +
+                    '<div style="display:flex; align-items:center; gap:6px;">' +
+                        '<input type="file" class="js-ws-asset-file" accept="' + acceptAttr + '" style="display:none;">' +
+                        '<button type="button" class="lms-ws-btn lms-ws-btn-primary js-ws-asset-upload-btn"><i class="fa fa-upload"></i> Tải ảnh' + (assetState.allowAudio ? ' / âm thanh' : '') + ' lên</button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="js-ws-asset-msg" style="font-size:0.82em; margin-bottom:6px; display:none;"></div>'
+                : '<div style="font-size:0.84em; color:#64748b; margin-bottom:6px;"><i class="fa fa-info-circle"></i> Bài tập này dùng tài nguyên có sẵn từ giáo viên (không bật upload tài nguyên riêng).</div>';
+
+            var sharedHtml = assetState.shared.length
+                ? '<div style="margin-bottom:10px;"><div style="font-size:0.86em; font-weight:700; color:#1e3a8a; margin-bottom:5px;"><i class="fa fa-folder-open"></i> Tài nguyên Giáo viên cung cấp (<code>shared/...</code>)</div>' +
+                  '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:6px;">' +
+                  assetState.shared.map(function (a) { return renderCard(a, false); }).join('') + '</div></div>'
+                : '';
+
+            var studentHtml = assetState.student.length
+                ? '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:6px;">' +
+                  assetState.student.map(function (a) { return renderCard(a, true); }).join('') + '</div>'
+                : (assetState.allowUpload ? '<div style="font-size:0.82em; color:#64748b;">Chưa tải tệp nào. Bấm nút <strong>Tải ảnh / âm thanh lên</strong> để thêm tài nguyên dùng trong trang web của bạn.</div>' : '');
+
+            assetsDrawer.innerHTML = sharedHtml + '<div>' + uploadBlock + studentHtml + '</div>';
+
+            assetsDrawer.querySelectorAll('.js-ws-ins-tag').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    insertSnippetAtCursor(b.getAttribute('data-snippet') || '');
+                });
+            });
+            assetsDrawer.querySelectorAll('.js-ws-copy-path').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var p = b.getAttribute('data-path') || '';
+                    if (navigator.clipboard) navigator.clipboard.writeText(p).catch(function () {});
+                    var old = b.innerHTML;
+                    b.innerHTML = '<i class="fa fa-check"></i> Đã chép';
+                    setTimeout(function () { b.innerHTML = old; }, 1100);
+                });
+            });
+            var upBtn = assetsDrawer.querySelector('.js-ws-asset-upload-btn');
+            var fileInp = assetsDrawer.querySelector('.js-ws-asset-file');
+            var msgEl = assetsDrawer.querySelector('.js-ws-asset-msg');
+            if (upBtn && fileInp) {
+                upBtn.addEventListener('click', function () { fileInp.click(); });
+                fileInp.addEventListener('change', function () {
+                    var f = fileInp.files && fileInp.files[0];
+                    if (!f) return;
+                    if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#1d4ed8'; msgEl.textContent = 'Đang tải lên ' + f.name + '...'; }
+                    var fd = new FormData();
+                    fd.append('file', f);
+                    fetch(assetState.uploadUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': assetState.csrfToken },
+                        body: fd
+                    }).then(function (r) { return r.json(); }).then(function (res) {
+                        if (res && res.ok && res.asset) {
+                            assetState.student.push(res.asset);
+                            renderAssetsDrawer();
+                            updatePreview();
+                        } else {
+                            if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#dc2626'; msgEl.textContent = (res && res.error) || 'Không thể tải tệp lên.'; }
+                        }
+                    }).catch(function () {
+                        if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#dc2626'; msgEl.textContent = 'Lỗi kết nối khi tải tệp.'; }
+                    });
+                });
+            }
+            assetsDrawer.querySelectorAll('.js-ws-del-asset').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    if (!confirm('Xóa tài nguyên này khỏi bài làm?')) return;
+                    var aid = b.getAttribute('data-id');
+                    var delUrl = assetState.deleteUrlTemplate.replace('0', aid);
+                    fetch(delUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': assetState.csrfToken }
+                    }).then(function (r) { return r.json(); }).then(function (res) {
+                        if (res && res.ok) {
+                            assetState.student = assetState.student.filter(function (x) { return String(x.id) !== String(aid); });
+                            renderAssetsDrawer();
+                            updatePreview();
+                        }
+                    }).catch(function () {});
+                });
+            });
+        }
+
+        if (assetsToggleBtn && assetsDrawer) {
+            renderAssetsDrawer();
+            assetsToggleBtn.addEventListener('click', function () {
+                var open = assetsDrawer.style.display === 'none';
+                assetsDrawer.style.display = open ? 'block' : 'none';
+                assetsToggleBtn.classList.toggle('lms-ws-btn-primary', open);
+            });
+        }
 
         function syncFsBtn() {
             var isFs = (document.fullscreenElement === previewPane) || previewPane.classList.contains('is-ws-fs-fallback');

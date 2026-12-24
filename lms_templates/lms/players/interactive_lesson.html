@@ -1,0 +1,186 @@
+{% extends "lms/players/base_shell.html" %}
+
+{% block lms_media %}
+    {% include "mathjax-load.html" %}
+{% endblock %}
+
+{% block shell_content %}
+    {# === Top Study Attendance Status Bar (Non-Graded!) === #}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; margin-bottom:12px; border:1px solid #a5f3fc; border-radius:8px; background:#ecfeff;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span class="lms-badge" style="background:#0891b2; color:#fff;">
+                <i class="fa fa-television"></i> Học liệu bài giảng / Chuyên cần (Không chấm điểm)
+            </span>
+            {% if not is_staff_view and not preview_mode %}
+                <span id="lms-lesson-status-badge" class="lms-badge {% if is_studied %}lms-badge-success{% elif reading_log %}lms-badge-info{% else %}lms-badge-warning{% endif %}">
+                    {% if is_studied %}<i class="fa fa-check-circle"></i> Đã học
+                    {% elif reading_log %}<i class="fa fa-clock-o"></i> Đang học
+                    {% else %}<i class="fa fa-circle-o"></i> Bắt đầu học{% endif %}
+                </span>
+                <span class="lms-badge">
+                    <i class="fa fa-hourglass-half"></i> Thời gian online thực:
+                    <strong id="lms-reading-time">
+                        {% if reading_log %}{{ reading_log.active_seconds // 60 }}p {{ reading_log.active_seconds % 60 }}s{% else %}0p 0s{% endif %}
+                    </strong>
+                </span>
+                {% if min_study_minutes %}
+                    <span class="lms-muted" style="font-size:0.86em;">(Mốc chuyên cần: ≥ {{ min_study_minutes }} phút)</span>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% if has_html_demo %}
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')">
+                <i class="fa fa-arrows-alt"></i> Trình chiếu toàn màn hình
+            </button>
+        {% endif %}
+    </div>
+
+    {# === 1. Interactive HTML AI Slide / Algorithm Demo Stage === #}
+    {% if has_html_demo %}
+        <div id="lms-lesson-demo-stage" class="lms-card" style="padding:0; overflow:hidden; margin-bottom:14px; background:#0f172a;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#1e293b; color:#f8fafc;">
+                <span style="font-size:0.9em; font-weight:600;">
+                    <i class="fa fa-play-circle" style="color:#38bdf8;"></i> Slide bài giảng / Mô phỏng tương tác
+                </span>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-lesson-iframe').contentWindow.location.reload()" style="background:#334155; color:#fff; border-color:#475569;">
+                        <i class="fa fa-refresh"></i> Tải lại
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')">
+                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                    </button>
+                </div>
+            </div>
+            <iframe id="lms-lesson-iframe"
+                    src="{{ demo_url }}"
+                    sandbox="allow-scripts allow-forms"
+                    referrerpolicy="no-referrer"
+                    style="width:100%; height:{{ iframe_height }}px; border:0; display:block; background:#fff;"></iframe>
+        </div>
+    {% endif %}
+
+    {# === 2. Markdown + LaTeX + Code Lesson Content === #}
+    {% if markdown_html %}
+        <div class="lms-card" style="padding:18px 22px; line-height:1.7;">
+            {{ markdown_html }}
+        </div>
+    {% endif %}
+
+    {# === 3. Optional Integrated / Linked Resource from Library === #}
+    {% if linked_res %}
+        <div class="lms-card" style="border-left:4px solid #0891b2; background:var(--lms-surface);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div>
+                    <strong><i class="fa fa-link" style="color:#0891b2;"></i> Học liệu tích hợp: {{ linked_res.title }}</strong>
+                    <span class="lms-badge">{{ linked_res.handler_code }}</span>
+                </div>
+                {% if linked_demo_url %}
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="lmsToggleLessonFullscreen('lms-linked-demo-stage')">
+                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                    </button>
+                {% endif %}
+            </div>
+            {% if linked_demo_url %}
+                <div id="lms-linked-demo-stage" style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff;">
+                    <iframe src="{{ linked_demo_url }}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"
+                            style="width:100%; height:560px; border:0; display:block;"></iframe>
+                </div>
+            {% endif %}
+            {% if linked_embed_url %}
+                <div style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff;">
+                    <iframe src="{{ linked_embed_url }}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"
+                            style="width:100%; height:540px; border:0; display:block;"></iframe>
+                </div>
+            {% endif %}
+            {% if linked_markdown_html %}
+                <div style="margin-top:10px;">{{ linked_markdown_html }}</div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# === 4. Teacher Attendance Dashboard (Chuyên cần lớp học — Không chấm điểm) === #}
+    {% if is_staff_view and classroom %}
+        <div class="lms-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <div>
+                    <h4 style="margin:0;"><i class="fa fa-calendar-check-o" style="color:#0891b2;"></i> Thống kê Chuyên cần học bài ({{ attendance_summary.studied }}/{{ attendance_summary.total }} HS đã học)</h4>
+                    <div class="lms-muted" style="font-size:0.86em;">
+                        Học liệu chuyên cần không chấm điểm · Trung bình thời gian học: <strong>{{ attendance_summary.avg_minutes }} phút</strong>
+                        {% if min_study_minutes %} · Mốc đạt: ≥ {{ min_study_minutes }} phút{% endif %}
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="lms-badge lms-badge-success">Đã học: {{ attendance_summary.studied }}</span>
+                    <span class="lms-badge lms-badge-info">Đang học: {{ attendance_summary.in_progress }}</span>
+                    <span class="lms-badge">Chưa học: {{ attendance_summary.not_started }}</span>
+                </div>
+            </div>
+
+            {% if attendance_rows %}
+                <div class="lms-table-wrap">
+                    <table class="lms-table">
+                        <thead><tr><th>#</th><th>Học sinh</th><th>Trạng thái chuyên cần</th><th>Thời gian online thực</th><th>Hoạt động gần nhất</th></tr></thead>
+                        <tbody>
+                            {% for r in attendance_rows %}
+                                <tr>
+                                    <td>{{ loop.index }}</td>
+                                    <td>
+                                        <strong>{{ r.profile.user.get_full_name() or r.profile.user.username }}</strong>
+                                        <span class="lms-muted">({{ r.profile.user.username }})</span>
+                                    </td>
+                                    <td>
+                                        {% if r.status == 'studied' %}
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã học</span>
+                                        {% elif r.status == 'in_progress' %}
+                                            <span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> Đang học</span>
+                                        {% else %}
+                                            <span class="lms-muted">Chưa học</span>
+                                        {% endif %}
+                                    </td>
+                                    <td><strong>{{ r.minutes_display }}</strong></td>
+                                    <td>{{ r.last_ping_at.strftime('%d/%m/%Y %H:%M') if r.last_ping_at else '-' }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="lms-muted">Lớp chưa có học sinh nào.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block shell_extra_js %}
+<script>
+function lmsToggleLessonFullscreen(stageId) {
+    var el = document.getElementById(stageId);
+    if (!el) return;
+    if (document.fullscreenElement === el) {
+        document.exitFullscreen && document.exitFullscreen().catch(function () {});
+        return;
+    }
+    if (el.requestFullscreen) {
+        el.requestFullscreen().catch(function () {});
+    }
+}
+document.addEventListener('fullscreenchange', function () {
+    var iframe = document.getElementById('lms-lesson-iframe');
+    var stage = document.getElementById('lms-lesson-demo-stage');
+    if (iframe && stage) {
+        iframe.style.height = (document.fullscreenElement === stage) ? 'calc(100vh - 46px)' : '{{ iframe_height }}px';
+    }
+});
+// Count interactions inside iframe (postMessage ping or focus) as active study time!
+window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'CSOJ_LESSON_PING' && window.lmsMarkReadingInteraction) {
+        window.lmsMarkReadingInteraction();
+    }
+});
+window.addEventListener('blur', function () {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME' && window.lmsMarkReadingInteraction) {
+        window.lmsMarkReadingInteraction();
+    }
+});
+</script>
+{% endblock %}

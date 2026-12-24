@@ -1,0 +1,89 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-th-large" style="color:#ea580c;"></i> Phòng trưng bày Dự án Web: {{ course_item.display_title }}</h3>
+            <div class="lms-muted">
+                Lớp: <strong>{{ classroom.name }}</strong> · {{ cards|length }} sản phẩm đã nộp
+                {% if allow_code %} · <span class="lms-badge lms-badge-info">Cho phép xem mã nguồn</span>{% else %} · <span class="lms-badge">Chỉ xem giao diện chạy thật</span>{% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-arrow-left"></i> Quay lại bài tập
+            </a>
+            {% if is_staff_view %}
+                <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
+                    <i class="fa fa-comments"></i> Quản lý Chấm chéo
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if cards %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)); gap:16px;">
+            {% for c in cards %}
+                <div class="lms-card" style="margin:0; padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                        <div>
+                            <strong><i class="fa fa-user-circle"></i> {{ c.student_name }}</strong>
+                            <span class="lms-muted" style="font-size:0.84em;">({{ c.username }})</span>
+                        </div>
+                        <span class="lms-muted" style="font-size:0.8em;">
+                            {{ c.attempt.submitted_at.strftime('%d/%m %H:%M') if c.attempt.submitted_at else '' }}
+                        </span>
+                    </div>
+
+                    {% if c.preview.web_preview_url %}
+                        <div style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff; margin-bottom:10px;">
+                            <iframe src="{{ c.preview.web_preview_url }}"
+                                    sandbox="allow-scripts allow-forms"
+                                    referrerpolicy="no-referrer"
+                                    loading="lazy"
+                                    style="width:100%; height:260px; border:0; display:block;"></iframe>
+                        </div>
+                    {% else %}
+                        <div class="lms-muted" style="padding:20px; text-align:center; border:1px dashed var(--lms-border); border-radius:6px; margin-bottom:10px;">
+                            Không có tệp HTML xem trước.
+                        </div>
+                    {% endif %}
+
+                    {% if c.attempt.answers.student_note %}
+                        <div class="lms-muted" style="font-size:0.86em; margin-bottom:8px;">
+                            <em>"{{ c.attempt.answers.student_note }}"</em>
+                        </div>
+                    {% endif %}
+
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            {% if c.preview.web_preview_url %}
+                                <a href="{{ c.preview.web_preview_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm lms-btn-primary">
+                                    <i class="fa fa-external-link"></i> Mở toàn màn hình
+                                </a>
+                            {% endif %}
+                            {% if allow_code %}
+                                <a href="{{ url('lms:attempt_review', c.attempt.id) }}" class="lms-btn lms-btn-sm">
+                                    <i class="fa fa-code"></i> Xem Code
+                                </a>
+                            {% endif %}
+                        </div>
+                        {% if c.peer_task %}
+                            <a href="{{ url('lms:peer_review_evaluate', c.peer_task.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
+                                <i class="fa fa-star"></i> {{ 'Xem chấm chéo' if c.peer_task.status == 'completed' else 'Chấm chéo bài này' }}
+                            </a>
+                        {% elif is_staff_view %}
+                            <a href="{{ url('lms:assignment_grade_split', c.attempt.id) }}" class="lms-btn lms-btn-sm lms-btn-success">
+                                <i class="fa fa-check"></i> Chấm Rubric
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="lms-alert lms-alert-info">Chưa có học sinh nào nộp dự án để trưng bày.</div>
+    {% endif %}
+</div>
+{% endblock %}
