@@ -1981,6 +1981,32 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertIn('Rubric', p_txt)
         self.assertIn('shared/', p_txt)
 
+        # 8. Optional Teacher Starter Code: blank by default -> upload .zip starter -> student immediately sees starter code!
+        self.assertContains(r_play, '<script type="application/json" id="lms-wp-init-files">null</script>')
+        import io as _io
+        zbuf = _io.BytesIO()
+        with zipfile.ZipFile(zbuf, 'w') as zf:
+            zf.writestr('index.html', '<h1>TEACHER_STARTER_HTML</h1>')
+            zf.writestr('style.css', 'h1 { color: crimson; }')
+            zf.writestr('script.js', 'console.log("STARTER_JS_OK");')
+        res_st = Resource.objects.create(title='Web With Starter', owner=self.prof_gv, subject=self.subj, handler_code='web_project')
+        get_handler('web_project').on_save(
+            res_st,
+            {
+                'prompt_body': 'Sửa tiếp từ code khung GV.',
+                'allow_js': True,
+                'enable_starter_code': True,
+                'starter_package': SimpleUploadedFile('starter.zip', zbuf.getvalue(), content_type='application/zip'),
+            },
+            user=self.teacher,
+        )
+        ci_st = CourseItem.objects.create(module=self.mod, resource=res_st, pinned_version=res_st.current_version)
+        r_st_play = c_s1.get(reverse('lms:course_item_play', args=[ci_st.id]))
+        self.assertEqual(r_st_play.status_code, 200)
+        self.assertContains(r_st_play, 'TEACHER_STARTER_HTML')
+        self.assertContains(r_st_play, 'color: crimson')
+        self.assertContains(r_st_play, 'STARTER_JS_OK')
+
     def test_interactive_lesson_markdown_html_linked_resource_and_attendance_only_no_grade(self):
         from lms.models import ReadingLog
         from lms.services.ai_prompts import render_ai_prompt

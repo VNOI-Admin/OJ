@@ -61,15 +61,69 @@
         <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">{{ handler_form.showcase_allow_code }} <span>Cho phép xem Code trong Phòng trưng bày</span></label>
     </div>
 
-    <details style="margin-top:8px; padding-top:8px; border-top:1px dashed #fdba74;">
-        <summary style="cursor:pointer; font-weight:600; font-size:0.9em; color:#7c2d12;">
-            <i class="fa fa-code"></i> Mã khung khởi tạo tùy chọn (để trống nếu muốn HS tự viết từ trang trắng; nút Code mẫu của Monaco đã tự động ẩn)
-        </summary>
-        <div style="margin-top:8px;">
-            <p><label for="{{ handler_form.starter_html.id_for_label }}">Starter HTML (tùy chọn):</label>{{ handler_form.starter_html }}</p>
-            <p><label for="{{ handler_form.starter_css.id_for_label }}">Starter CSS (tùy chọn):</label>{{ handler_form.starter_css }}</p>
+    <div style="margin-top:12px; padding:12px; background:#fff; border:1px solid #fdba74; border-radius:8px;">
+        <label style="display:flex; align-items:flex-start; gap:8px; margin:0; cursor:pointer;">
+            {{ handler_form.enable_starter_code }}
+            <span>
+                <strong style="color:#9a3412;"><i class="fa fa-file-code-o"></i> Nạp Code mẫu / Code khung khởi tạo cho học sinh (Tùy chọn)</strong>
+                <div class="lms-muted" style="font-size:0.84em; margin-top:2px;">
+                    Nếu <strong>bật</strong>: học sinh mở bài lên sẽ thấy ngay bộ code bạn nạp sẵn (có thể sửa tiếp hoặc bấm khôi phục khung).
+                    Nếu <strong>bỏ tích</strong> (mặc định): trình soạn thảo của học sinh sẽ <strong>để trống hoàn toàn</strong> để tự gõ từ đầu.
+                </div>
+            </span>
+        </label>
+
+        <div id="wp-starter-code-box" style="margin-top:12px; padding-top:10px; border-top:1px dashed #fed7aa; display:none;">
+            <div style="padding:10px 12px; background:#fff7ed; border:1px dashed #fb923c; border-radius:6px; margin-bottom:12px;">
+                <label for="{{ handler_form.starter_package.id_for_label }}" style="font-weight:700; color:#9a3412;">
+                    <i class="fa fa-upload"></i> Cách 1: Nạp nhanh tệp code mẫu từ máy (<code>.html</code>, <code>.css</code>, <code>.js</code> hoặc gói <code>.zip</code>)
+                </label>
+                {{ handler_form.starter_package }}
+                {{ handler_form.starter_package.errors }}
+                <div class="lms-muted" style="font-size:0.82em; margin-top:4px;">
+                    Hỗ trợ nạp tệp <code>index.html</code> đơn hoặc file <code>.zip</code> chứa <code>index.html</code>, <code>style.css</code>, <code>script.js</code> (tự động điền vào khung code cho học sinh khi lưu).
+                </div>
+            </div>
+
+            <div style="font-weight:600; font-size:0.9em; color:#334155; margin-bottom:6px;">
+                <i class="fa fa-code"></i> Cách 2: Hoặc gõ / chỉnh sửa trực tiếp code khung khởi tạo:
+            </div>
+            <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-wp-st-tab" data-tab="html" onclick="lmsSwitchWpStarterTab('html')">index.html</button>
+                <button type="button" class="lms-btn lms-btn-sm js-wp-st-tab" data-tab="css" onclick="lmsSwitchWpStarterTab('css')">style.css</button>
+                <button type="button" class="lms-btn lms-btn-sm js-wp-st-tab" data-tab="js" onclick="lmsSwitchWpStarterTab('js')">script.js</button>
+            </div>
+            <div id="wp-st-pane-html">{{ handler_form.starter_html }}{{ handler_form.starter_html.errors }}</div>
+            <div id="wp-st-pane-css" style="display:none;">{{ handler_form.starter_css }}{{ handler_form.starter_css.errors }}</div>
+            <div id="wp-st-pane-js" style="display:none;">{{ handler_form.starter_js }}{{ handler_form.starter_js.errors }}</div>
         </div>
-    </details>
+    </div>
+    <script>
+    function lmsToggleWpStarterBox() {
+        var chk = document.getElementById('id_enable_starter_code');
+        var box = document.getElementById('wp-starter-code-box');
+        if (chk && box) {
+            box.style.display = chk.checked ? 'block' : 'none';
+        }
+    }
+    function lmsSwitchWpStarterTab(tab) {
+        ['html', 'css', 'js'].forEach(function (k) {
+            var p = document.getElementById('wp-st-pane-' + k);
+            if (p) p.style.display = (k === tab) ? 'block' : 'none';
+        });
+        document.querySelectorAll('.js-wp-st-tab').forEach(function (b) {
+            b.classList.toggle('lms-btn-primary', b.getAttribute('data-tab') === tab);
+        });
+        if (window.dispatchEvent) window.dispatchEvent(new Event('resize'));
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        var chk = document.getElementById('id_enable_starter_code');
+        if (chk) {
+            chk.addEventListener('change', lmsToggleWpStarterBox);
+            lmsToggleWpStarterBox();
+        }
+    });
+    </script>
 </div>
 
 {# === Bước 3: Prompt AI tạo Đề bài Thiết kế Web + Rubric + Bộ khung gợi ý === #}

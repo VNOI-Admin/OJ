@@ -1738,28 +1738,38 @@
         var initialHtml = (htmlTargetEl && htmlTargetEl.value) || (initHtmlNode && initHtmlNode.textContent) || '';
         var initialCss = (initCssNode && initCssNode.textContent) || '';
 
-        if (opts.initialFiles && typeof opts.initialFiles === 'object') {
-            Object.keys(opts.initialFiles).forEach(function (k) {
-                files[k] = String(opts.initialFiles[k] || '');
-            });
+        var hasTeacherStarter = !!(opts.initialFiles && typeof opts.initialFiles === 'object' && Object.keys(opts.initialFiles).length);
+        var starterSig = '';
+        if (hasTeacherStarter) {
+            try {
+                var rawSig = JSON.stringify(opts.initialFiles);
+                var h = 0;
+                for (var si = 0; si < rawSig.length; si++) h = ((h << 5) - h + rawSig.charCodeAt(si)) | 0;
+                starterSig = '_s' + Math.abs(h).toString(36);
+            } catch (e) {}
         }
 
-        // Restore draft if available and no explicit initial value
-        var storagePrefix = opts.hideTemplates ? 'csoj_lms_ws2_' : 'csoj_lms_ws_';
-        if (!Object.keys(files).length && opts.storageKey && !initialHtml.trim() && !initialCss.trim()) {
+        // Restore student draft for this exact starter version first; otherwise load teacher starter or blank
+        var storagePrefix = (opts.hideTemplates ? 'csoj_lms_ws2_' : 'csoj_lms_ws_');
+        var fullStorageKey = opts.storageKey ? (storagePrefix + opts.storageKey + starterSig) : '';
+        if (fullStorageKey && !initialHtml.trim() && !initialCss.trim()) {
             try {
-                var savedRaw = localStorage.getItem(storagePrefix + opts.storageKey);
+                var savedRaw = localStorage.getItem(fullStorageKey);
                 if (savedRaw) {
                     var parsedSaved = JSON.parse(savedRaw);
                     if (parsedSaved && typeof parsedSaved === 'object') {
                         var savedHtml = String(parsedSaved['index.html'] || '');
-                        // Never resurrect old showcase sample code in student assignment mode
                         if (!(opts.hideTemplates && savedHtml.indexOf('Xin chào Web Studio!') !== -1)) {
                             files = parsedSaved;
                         }
                     }
                 }
             } catch (e) {}
+        }
+        if (!Object.keys(files).length && hasTeacherStarter) {
+            Object.keys(opts.initialFiles).forEach(function (k) {
+                files[k] = String(opts.initialFiles[k] || '');
+            });
         }
         var fallbackHtml = opts.hideTemplates ? BLANK_WEB_HTML : DEFAULT_WEB_HTML;
         var fallbackCss = opts.hideTemplates ? BLANK_WEB_CSS : DEFAULT_WEB_CSS;
@@ -1774,6 +1784,7 @@
         }
         if (files['index.html'] === undefined) files['index.html'] = '';
         if (!opts.singleFile && files['style.css'] === undefined) files['style.css'] = '';
+        if (!opts.singleFile && opts.allowJs && files['script.js'] === undefined) files['script.js'] = '';
 
         var activeFile = 'index.html';
         var layoutMode = 'split'; // 'split' | 'code' | 'preview'
@@ -1806,7 +1817,9 @@
 
         // Build Web Studio DOM
         var starterBtnHtml = opts.hideTemplates
-            ? ''
+            ? (hasTeacherStarter
+                ? '<button type="button" class="lms-ws-btn js-ws-reset-starter" title="Khôi phục lại code khung khởi tạo ban đầu của giáo viên"><i class="fa fa-undo"></i> Code khung GV</button>'
+                : '')
             : '<button type="button" class="lms-ws-btn js-ws-starter" title="Chèn bộ khung HTML5 + style.css mẫu"><i class="fa fa-file-code-o"></i> Mẫu HTML+CSS</button>';
         var drawerStartOpen = !!(assetState.enabled && opts.openAssetsByDefault);
         var assetsBtnHtml = assetState.enabled
@@ -1889,10 +1902,10 @@
             if (jsonTargetEl) {
                 try { jsonTargetEl.value = JSON.stringify(files); } catch (e) {}
             }
-            if (opts.storageKey) {
+            if (fullStorageKey) {
                 clearTimeout(draftTimer);
                 draftTimer = setTimeout(function () {
-                    try { localStorage.setItem(storagePrefix + opts.storageKey, JSON.stringify(files)); } catch (e) {}
+                    try { localStorage.setItem(fullStorageKey, JSON.stringify(files)); } catch (e) {}
                 }, 600);
             }
         }
@@ -2095,6 +2108,21 @@
                     files['style.css'] = DEFAULT_WEB_CSS;
                     if (models['style.css']) models['style.css'].setValue(DEFAULT_WEB_CSS);
                 }
+                updatePreview();
+            });
+        }
+
+        var resetStarterBtn = root.querySelector('.js-ws-reset-starter');
+        if (resetStarterBtn && hasTeacherStarter) {
+            resetStarterBtn.addEventListener('click', function () {
+                if (!confirm('Khôi phục lại đúng code khung ban đầu của giáo viên (mọi chỉnh sửa hiện tại sẽ bị ghi đè)?')) return;
+                ['index.html', 'style.css', 'script.js'].forEach(function (fn) {
+                    if (files[fn] !== undefined || opts.initialFiles[fn] !== undefined) {
+                        var v = String(opts.initialFiles[fn] || '');
+                        files[fn] = v;
+                        if (models[fn]) models[fn].setValue(v);
+                    }
+                });
                 updatePreview();
             });
         }

@@ -2,13 +2,16 @@
 
 import json
 import os
+import posixpath
+import zipfile
 
 from django import forms
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.shortcuts import render
 from django.urls import reverse
 
-from lms.forms.widgets import LmsMarkdownWidget
+from lms.forms.widgets import LmsMarkdownWidget, LmsMonacoEditorWidget
 from lms.models import (
     Attempt,
     GradeEntry,
@@ -37,6 +40,58 @@ def _visible_rubrics_for_user(user):
     if dept_ids:
         q |= Q(share_scope='department', shared_departments__id__in=dept_ids)
     return Rubric.objects.filter(q).distinct().order_by('-id')
+
+
+def _extract_starter_files_from_upload(uploaded_file):
+    """Extract optional teacher starter code (index.html, style.css, script.js) from a single file or .zip."""
+    if not uploaded_file:
+        return {}
+    if int(getattr(uploaded_file, 'size', 0) or 0) > 2 * 1024 * 1024:
+        raise ValidationError('Tệp code mẫu vượt quá 2 MB.')
+    orig = os.path.basename(getattr(uploaded_file, 'name', '') or '')
+    ext = os.path.splitext(orig)[1].lower()
+    result = {}
+
+    if ext in ('.html', '.htm'):
+        result['starter_html'] = uploaded_file.read(512 * 1024).decode('utf-8', errors='replace')
+    elif ext == '.css':
+        result['starter_css'] = uploaded_file.read(512 * 1024).decode('utf-8', errors='replace')
+    elif ext == '.js':
+        result['starter_js'] = uploaded_file.read(512 * 1024).decode('utf-8', errors='replace')
+    elif ext == '.zip':
+        uploaded_file.seek(0)
+        if not zipfile.is_zipfile(uploaded_file):
+            raise ValidationError('Tệp .zip code mẫu không hợp lệ.')
+        uploaded_file.seek(0)
+        with zipfile.ZipFile(uploaded_file, 'r') as zf:
+            html_cands, css_cands, js_cands = [], [], []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                norm = posixpath.normpath(info.filename.replace('\\', '/')).lstrip('/')
+                if not norm or norm.startswith('..') or '/../' in f'/{norm}/' or norm.startswith('__MACOSX/'):
+                    continue
+                if info.file_size > 512 * 1024:
+                    continue
+                e = os.path.splitext(norm)[1].lower()
+                if e in ('.html', '.htm'):
+                    html_cands.append((0 if os.path.basename(norm).lower() == 'index.html' else 1, norm.count('/'), info))
+                elif e == '.css':
+                    css_cands.append((0 if os.path.basename(norm).lower() == 'style.css' else 1, norm.count('/'), info))
+                elif e == '.js':
+                    js_cands.append((0 if os.path.basename(norm).lower() == 'script.js' else 1, norm.count('/'), info))
+            if html_cands:
+                html_cands.sort(key=lambda x: (x[0], x[1]))
+                result['starter_html'] = zf.read(html_cands[0][2])[:512 * 1024].decode('utf-8', errors='replace')
+            if css_cands:
+                css_cands.sort(key=lambda x: (x[0], x[1]))
+                result['starter_css'] = zf.read(css_cands[0][2])[:512 * 1024].decode('utf-8', errors='replace')
+            if js_cands:
+                js_cands.sort(key=lambda x: (x[0], x[1]))
+                result['starter_js'] = zf.read(js_cands[0][2])[:512 * 1024].decode('utf-8', errors='replace')
+    else:
+        raise ValidationError('Code mẫu chỉ hỗ trợ tệp .html, .css, .js hoặc gói .zip.')
+    return result
 
 
 class WebProjectResourceForm(forms.Form):
@@ -100,15 +155,44 @@ class WebProjectResourceForm(forms.Form):
         required=False,
         label='Số lần nộp bài tối đa (0 = không giới hạn)',
     )
+    enable_starter_code = forms.BooleanField(
+        required=False,
+        initial=False,
+        label='Cung cấp Code mẫu / Code khung khởi tạo sẵn cho học sinh (bỏ tích để học sinh gõ trống từ đầu)',
+    )
+    starter_package = forms.FileField(
+        required=False,
+        label='Nạp tệp code mẫu từ máy (.html, .css, .js hoặc .zip chứa index.html + style.css + script.js)',
+    )
     starter_html = forms.CharField(
         required=False,
-        widget=forms.Textarea(attrs={'rows': 4, 'style': 'font-family:monospace; font-size:12.5px;', 'placeholder': 'Để trống để học sinh tự viết từ khung trắng HTML5 cơ bản...'}),
-        label='Mã khung HTML khởi tạo (tùy chọn — để trống để HS tự viết từ đầu)',
+        widget=LmsMonacoEditorWidget(
+            language='html',
+            height=260,
+            filename='index.html',
+            attrs={'placeholder': 'Mã HTML khởi tạo cho học sinh (để trống nếu không cấp code mẫu)...'},
+        ),
+        label='Code mẫu index.html',
     )
     starter_css = forms.CharField(
         required=False,
-        widget=forms.Textarea(attrs={'rows': 3, 'style': 'font-family:monospace; font-size:12.5px;', 'placeholder': 'Để trống để học sinh tự viết CSS từ đầu...'}),
-        label='Mã khung CSS khởi tạo (tùy chọn — để trống để HS tự viết từ đầu)',
+        widget=LmsMonacoEditorWidget(
+            language='css',
+            height=220,
+            filename='style.css',
+            attrs={'placeholder': 'Mã CSS khởi tạo cho học sinh (tùy chọn)...'},
+        ),
+        label='Code mẫu style.css',
+    )
+    starter_js = forms.CharField(
+        required=False,
+        widget=LmsMonacoEditorWidget(
+            language='javascript',
+            height=180,
+            filename='script.js',
+            attrs={'placeholder': 'Mã JavaScript khởi tạo cho học sinh (tùy chọn)...'},
+        ),
+        label='Code mẫu script.js (tùy chọn)',
     )
 
     def __init__(self, *args, user=None, is_edit=False, **kwargs):
@@ -143,6 +227,9 @@ class WebProjectHandler(BaseResourceHandler):
         cfg = resource.config or {}
         ver = resource.current_version
         payload = (ver.payload or {}) if ver else {}
+        s_html = payload.get('starter_html', '')
+        s_css = payload.get('starter_css', '')
+        s_js = payload.get('starter_js', '')
         return {
             'prompt_body': payload.get('prompt_body', ''),
             'rubric': cfg.get('rubric_id') or None,
@@ -154,8 +241,10 @@ class WebProjectHandler(BaseResourceHandler):
             'enable_class_showcase': bool(cfg.get('enable_class_showcase', False)),
             'showcase_allow_code': bool(cfg.get('showcase_allow_code', False)),
             'max_attempts': int(cfg.get('max_attempts', 0)),
-            'starter_html': payload.get('starter_html', ''),
-            'starter_css': payload.get('starter_css', ''),
+            'enable_starter_code': bool(s_html or s_css or s_js),
+            'starter_html': s_html,
+            'starter_css': s_css,
+            'starter_js': s_js,
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -234,11 +323,31 @@ class WebProjectHandler(BaseResourceHandler):
                     size_bytes=meta['size_bytes'],
                 )
 
+        # Resolve optional teacher starter code (file upload overrides or merges with Monaco inputs)
+        starter_pkg = cleaned_data.get('starter_package') or (uploaded_files.get('starter_package') if uploaded_files else None)
+        enable_starter = bool(cleaned_data.get('enable_starter_code') or starter_pkg)
+        starter_html = ''
+        starter_css = ''
+        starter_js = ''
+        if enable_starter:
+            starter_html = cleaned_data.get('starter_html') or ''
+            starter_css = cleaned_data.get('starter_css') or ''
+            starter_js = cleaned_data.get('starter_js') or ''
+            if starter_pkg:
+                extracted = _extract_starter_files_from_upload(starter_pkg)
+                if extracted.get('starter_html'):
+                    starter_html = extracted['starter_html']
+                if extracted.get('starter_css'):
+                    starter_css = extracted['starter_css']
+                if extracted.get('starter_js'):
+                    starter_js = extracted['starter_js']
+
         return resource.create_new_version(
             payload={
                 'prompt_body': cleaned_data.get('prompt_body', ''),
-                'starter_html': cleaned_data.get('starter_html', ''),
-                'starter_css': cleaned_data.get('starter_css', ''),
+                'starter_html': starter_html,
+                'starter_css': starter_css,
+                'starter_js': starter_js,
                 'rubric_id': rubric_obj.id if rubric_obj else None,
             },
             config_snapshot=cfg,
@@ -259,8 +368,9 @@ class WebProjectHandler(BaseResourceHandler):
         payload = (version.payload or {}) if version else {}
 
         prompt_body = payload.get('prompt_body', '')
-        starter_html = (payload.get('starter_html') or '').strip()
-        starter_css = (payload.get('starter_css') or '').strip()
+        starter_html = payload.get('starter_html') or ''
+        starter_css = payload.get('starter_css') or ''
+        starter_js = payload.get('starter_js') or ''
 
         # Reference mockups & teacher shared assets (from Resource)
         ref_assets = list(
@@ -358,12 +468,14 @@ class WebProjectHandler(BaseResourceHandler):
         showcase_enabled = bool(cfg.get('enable_class_showcase', False))
         showcase_allow_code = bool(cfg.get('showcase_allow_code', False))
 
-        # Initial Web Studio files: prefer starter_html/starter_css if teacher provided them
+        # Initial Web Studio files: populate ONLY when teacher explicitly provided starter code; else None (100% blank)
         initial_files = {}
-        if starter_html:
+        if starter_html.strip():
             initial_files['index.html'] = starter_html
-        if starter_css:
+        if starter_css.strip():
             initial_files['style.css'] = starter_css
+        if starter_js.strip() and cfg.get('allow_js', True):
+            initial_files['script.js'] = starter_js
 
         ws_asset_config = {
             'sharedAssets': [_serialize_asset(a) for a in shared_assets],
