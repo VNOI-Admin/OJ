@@ -1516,21 +1516,8 @@
         '    background: #1d4ed8;\n' +
         '}\n';
 
-    var BLANK_WEB_HTML =
-        '<!DOCTYPE html>\n' +
-        '<html lang="vi">\n' +
-        '<head>\n' +
-        '    <meta charset="UTF-8">\n' +
-        '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
-        '    <title>Bài làm</title>\n' +
-        '    <link rel="stylesheet" href="style.css">\n' +
-        '</head>\n' +
-        '<body>\n' +
-        '    \n' +
-        '</body>\n' +
-        '</html>\n';
-
-    var BLANK_WEB_CSS = '/* Viết mã CSS của bạn tại đây */\n';
+    var BLANK_WEB_HTML = '';
+    var BLANK_WEB_CSS = '';
 
     function normalizeRelFilename(href) {
         var s = String(href || '').trim().split('?')[0].split('#')[0];
@@ -1737,6 +1724,7 @@
             singleFile: ds.wsSingleFile === '1',
             allowJs: ds.wsAllowJs !== '0',
             hideTemplates: ds.wsHideTemplates === '1',
+            openAssetsByDefault: ds.wsOpenAssets === '1',
             initialFiles: null,
             assetConfig: null
         }, customOpts || {});
@@ -1757,13 +1745,18 @@
         }
 
         // Restore draft if available and no explicit initial value
+        var storagePrefix = opts.hideTemplates ? 'csoj_lms_ws2_' : 'csoj_lms_ws_';
         if (!Object.keys(files).length && opts.storageKey && !initialHtml.trim() && !initialCss.trim()) {
             try {
-                var savedRaw = localStorage.getItem('csoj_lms_ws_' + opts.storageKey);
+                var savedRaw = localStorage.getItem(storagePrefix + opts.storageKey);
                 if (savedRaw) {
                     var parsedSaved = JSON.parse(savedRaw);
                     if (parsedSaved && typeof parsedSaved === 'object') {
-                        files = parsedSaved;
+                        var savedHtml = String(parsedSaved['index.html'] || '');
+                        // Never resurrect old showcase sample code in student assignment mode
+                        if (!(opts.hideTemplates && savedHtml.indexOf('Xin chào Web Studio!') !== -1)) {
+                            files = parsedSaved;
+                        }
                     }
                 }
             } catch (e) {}
@@ -1779,7 +1772,7 @@
                 if (opts.allowJs) files['script.js'] = '';
             }
         }
-        if (!files['index.html']) files['index.html'] = '';
+        if (files['index.html'] === undefined) files['index.html'] = '';
         if (!opts.singleFile && files['style.css'] === undefined) files['style.css'] = '';
 
         var activeFile = 'index.html';
@@ -1794,6 +1787,8 @@
             shared: (opts.assetConfig && Array.isArray(opts.assetConfig.sharedAssets)) ? opts.assetConfig.sharedAssets.slice() : [],
             student: (opts.assetConfig && Array.isArray(opts.assetConfig.studentAssets)) ? opts.assetConfig.studentAssets.slice() : [],
             allowUpload: !!(opts.assetConfig && opts.assetConfig.allowStudentUpload),
+            allowUploadConfigured: !!(opts.assetConfig && (opts.assetConfig.allowStudentUpload || opts.assetConfig.allowStudentUploadConfigured)),
+            isPreviewMode: !!(opts.assetConfig && opts.assetConfig.isPreviewMode),
             allowAudio: !!(opts.assetConfig && opts.assetConfig.allowAudio),
             maxFileMb: (opts.assetConfig && opts.assetConfig.maxFileMb) || 2,
             maxTotalMb: (opts.assetConfig && opts.assetConfig.maxTotalMb) || 10,
@@ -1813,11 +1808,12 @@
         var starterBtnHtml = opts.hideTemplates
             ? ''
             : '<button type="button" class="lms-ws-btn js-ws-starter" title="Chèn bộ khung HTML5 + style.css mẫu"><i class="fa fa-file-code-o"></i> Mẫu HTML+CSS</button>';
+        var drawerStartOpen = !!(assetState.enabled && opts.openAssetsByDefault);
         var assetsBtnHtml = assetState.enabled
-            ? '<button type="button" class="lms-ws-btn js-ws-assets-toggle" title="Quản lý ảnh / âm thanh để chèn vào web"><i class="fa fa-picture-o"></i> Tài nguyên (<span class="js-ws-asset-cnt">0</span>)</button>'
+            ? '<button type="button" class="lms-ws-btn ' + (drawerStartOpen ? 'lms-ws-btn-primary ' : '') + 'js-ws-assets-toggle" title="Quản lý & tải lên ảnh / âm thanh để chèn vào web"><i class="fa fa-picture-o"></i> Tài nguyên &amp; Tải ảnh (<span class="js-ws-asset-cnt">0</span>)</button>'
             : '';
         var assetsDrawerHtml = assetState.enabled
-            ? '<div class="js-ws-assets-drawer" style="display:none; padding:10px 12px; border-bottom:1px solid #cbd5e1; background:#f8fafc;"></div>'
+            ? '<div class="js-ws-assets-drawer" style="display:' + (drawerStartOpen ? 'block' : 'none') + '; padding:10px 12px; border-bottom:1px solid #cbd5e1; background:#f8fafc;"></div>'
             : '';
 
         root.innerHTML =
@@ -1896,7 +1892,7 @@
             if (opts.storageKey) {
                 clearTimeout(draftTimer);
                 draftTimer = setTimeout(function () {
-                    try { localStorage.setItem('csoj_lms_ws_' + opts.storageKey, JSON.stringify(files)); } catch (e) {}
+                    try { localStorage.setItem(storagePrefix + opts.storageKey, JSON.stringify(files)); } catch (e) {}
                 }, 600);
             }
         }
@@ -2173,7 +2169,12 @@
                     '</div>' +
                   '</div>' +
                   '<div class="js-ws-asset-msg" style="font-size:0.82em; margin-bottom:6px; display:none;"></div>'
-                : '<div style="font-size:0.84em; color:#64748b; margin-bottom:6px;"><i class="fa fa-info-circle"></i> Bài tập này dùng tài nguyên có sẵn từ giáo viên (không bật upload tài nguyên riêng).</div>';
+                : (assetState.isPreviewMode && assetState.allowUploadConfigured
+                    ? '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">' +
+                        '<div><strong>Tài nguyên của học sinh (<code>uploads/...</code>)</strong> <span style="font-size:0.8em; color:#64748b;">(Chế độ xem trước — tối đa ' + assetState.maxFileMb + ' MB/tệp, tổng ' + assetState.maxTotalMb + ' MB)</span></div>' +
+                        '<button type="button" class="lms-ws-btn lms-ws-btn-primary" disabled title="Khi học sinh làm bài thật trong lớp sẽ bấm nút này để tải tệp lên"><i class="fa fa-upload"></i> Tải ảnh' + (assetState.allowAudio ? ' / âm thanh' : '') + ' lên (Xem trước)</button>' +
+                      '</div>'
+                    : '<div style="font-size:0.84em; color:#64748b; margin-bottom:6px;"><i class="fa fa-info-circle"></i> Bài tập này dùng tài nguyên có sẵn từ giáo viên (không bật upload tài nguyên riêng).</div>');
 
             var sharedHtml = assetState.shared.length
                 ? '<div style="margin-bottom:10px;"><div style="font-size:0.86em; font-weight:700; color:#1e3a8a; margin-bottom:5px;"><i class="fa fa-folder-open"></i> Tài nguyên Giáo viên cung cấp (<code>shared/...</code>)</div>' +

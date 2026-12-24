@@ -5,14 +5,37 @@ import mimetypes
 import os
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db.models import Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
+
+_WEB_ASSET_SIGNER = TimestampSigner(salt='lms.web_asset_preview.v1')
+_WEB_ASSET_TOKEN_MAX_AGE = 60 * 60 * 4  # 4 hours
+
+
+def sign_web_asset_token(asset_id, user_id):
+    return _WEB_ASSET_SIGNER.sign(f'{int(asset_id)}:{int(user_id)}')
+
+
+def verify_web_asset_token(asset_id, token):
+    """Return user_id if token is valid for `asset_id` and not expired, else None."""
+    if not token:
+        return None
+    try:
+        raw = _WEB_ASSET_SIGNER.unsign(token, max_age=_WEB_ASSET_TOKEN_MAX_AGE)
+        aid_str, uid_str = raw.split(':', 1)
+        if int(aid_str) == int(asset_id):
+            return int(uid_str)
+    except (BadSignature, SignatureExpired, ValueError):
+        return None
+    return None
 
 from lms.models import (
     Attempt,
@@ -99,15 +122,33 @@ def _can_access_web_asset(user, asset):
     return False
 
 
-@login_required
 @require_GET
 def secure_web_project_asset(request, asset_id):
-    """Serve a WebProjectAsset image/audio file from private storage after strict ACL verification."""
+    """Serve a WebProjectAsset image/audio file from private storage after strict ACL verification.
+
+    Supports both normal authenticated session requests AND short-lived HMAC-signed `?tok=` tokens
+    (bound to asset_id + user_id) so sandboxed srcdoc iframes (opaque origin, no cookies) can render
+    images/audio live without ever granting allow-same-origin.
+    """
     asset = get_object_or_404(
         WebProjectAsset.objects.select_related('resource', 'course_item__module__course__classroom', 'owner'),
         pk=asset_id,
     )
-    if not _can_access_web_asset(request.user, asset):
+    authorized = False
+    if request.user and request.user.is_authenticated:
+        authorized = _can_access_web_asset(request.user, asset)
+    if not authorized:
+        tok = (request.GET.get('tok') or '').strip()
+        uid = verify_web_asset_token(asset.id, tok)
+        if uid:
+            UserModel = get_user_model()
+            tok_user = UserModel.objects.filter(pk=uid, is_active=True).first()
+            if tok_user and _can_access_web_asset(tok_user, asset):
+                authorized = True
+
+    if not authorized:
+        if not (request.user and request.user.is_authenticated):
+            return JsonResponse({'ok': False, 'error': 'Authentication required'}, status=403)
         raise PermissionDenied('Bạn không có quyền truy cập tài nguyên này (chống truy cập chéo).')
 
     try:
@@ -196,7 +237,7 @@ def api_web_project_upload_asset(request, item_id):
             'virtual_path': asset.virtual_path,
             'size_bytes': asset.size_bytes,
             'size_kb': asset.size_kb,
-            'url': reverse('lms:web_project_asset', args=[asset.id]),
+            'url': f"{reverse('lms:web_project_asset', args=[asset.id])}?tok={sign_web_asset_token(asset.id, request.user.id)}",
         },
     })
 

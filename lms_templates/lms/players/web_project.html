@@ -185,6 +185,7 @@
                         jsonTarget: '#lms-wp-json',
                         allowJs: {{ 'true' if (item_config.allow_js is not defined or item_config.allow_js) else 'false' }},
                         hideTemplates: true,
+                        openAssetsByDefault: true,
                         initialFiles: initFiles,
                         assetConfig: assetCfg,
                         storageKey: 'wp_{{ course_item.id|default(0) }}'

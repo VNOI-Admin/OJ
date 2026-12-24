@@ -281,7 +281,11 @@ class WebProjectHandler(BaseResourceHandler):
                 ).order_by('logical_name', 'id')
             )
 
+        from lms.views.web_project import sign_web_asset_token
+
         def _serialize_asset(a):
+            tok = sign_web_asset_token(a.id, request.user.id) if request.user.is_authenticated else ''
+            base_url = reverse('lms:web_project_asset', args=[a.id])
             return {
                 'id': a.id,
                 'scope': a.scope,
@@ -290,7 +294,7 @@ class WebProjectHandler(BaseResourceHandler):
                 'virtual_path': a.virtual_path,
                 'size_bytes': a.size_bytes,
                 'size_kb': a.size_kb,
-                'url': reverse('lms:web_project_asset', args=[a.id]),
+                'url': f'{base_url}?tok={tok}' if tok else base_url,
             }
 
         my_attempts = (
@@ -365,6 +369,8 @@ class WebProjectHandler(BaseResourceHandler):
             'sharedAssets': [_serialize_asset(a) for a in shared_assets],
             'studentAssets': [_serialize_asset(a) for a in student_assets],
             'allowStudentUpload': bool(cfg.get('allow_student_assets', True) and is_real_item and not preview_mode),
+            'allowStudentUploadConfigured': bool(cfg.get('allow_student_assets', True)),
+            'isPreviewMode': bool(preview_mode),
             'allowAudio': bool(cfg.get('allow_audio_assets', True)),
             'maxFileMb': int(cfg.get('max_asset_mb', 2)),
             'maxTotalMb': int(cfg.get('max_total_asset_mb', 10)),

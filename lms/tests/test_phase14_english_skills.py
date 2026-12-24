@@ -1930,12 +1930,18 @@ class LmsEnglishSkillsTestCase(TestCase):
 
         # 4. STRICT ANTI-IDOR: Student 2 & Outsider CANNOT access or delete Student 1's private asset!
         s1_asset_url = reverse('lms:web_project_asset', args=[s1_asset_id])
+        s1_signed_url = r_ok.json()['asset']['url']
         s1_del_url = reverse('lms:api_web_project_delete_asset', args=[s1_asset_id])
         self.assertEqual(c_s1.get(s1_asset_url).status_code, 200)
         self.assertEqual(c_gv.get(s1_asset_url).status_code, 200)
         self.assertEqual(c_s2.get(s1_asset_url).status_code, 403)
         self.assertEqual(c_out.get(s1_asset_url).status_code, 403)
         self.assertEqual(c_s2.post(s1_del_url).status_code, 403)
+        # Sandboxed srcdoc iframe (no cookies) CAN load with valid signed ?tok=, NEVER without or with forged token!
+        c_anon = Client()
+        self.assertEqual(c_anon.get(s1_signed_url).status_code, 200)
+        self.assertEqual(c_anon.get(s1_asset_url).status_code, 403)
+        self.assertEqual(c_anon.get(f'{s1_asset_url}?tok=forged:token').status_code, 403)
 
         # 5. Student 1 submits project -> ZIP bundles HTML + CSS + shared/* + uploads/*
         r_sub = c_s1.post(reverse('lms:web_project_submit', args=[ci.id]), {
