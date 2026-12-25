@@ -25,6 +25,8 @@ GROUP_TASK_SUPPORTED_HANDLERS = frozenset({
     'web_project',
     'code_exercise',
     'html_ai',
+    'quiz',
+    'english_listening',
     'english_speaking',
 })
 

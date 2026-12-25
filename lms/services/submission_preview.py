@@ -331,10 +331,17 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
         'speaking_outline': '',
         'speaking_duration_sec': 0,
         'html_ai': None,
+        'listening': None,
+        'quiz_review': None,
     }
 
+    handler_code = (
+        attempt.course_item.resource.handler_code
+        if (attempt.course_item and attempt.course_item.resource) else ''
+    )
+
     # Special case: HTML+JS AI interactive attempt (per-question breakdown + live HTML review + anti-cheat + regrade history)
-    if attempt.course_item and attempt.course_item.resource and attempt.course_item.resource.handler_code == 'html_ai':
+    if handler_code == 'html_ai':
         import json as _json
         det = attempt.result_detail or {}
         raw_items = det.get('items') if isinstance(det.get('items'), list) else []
@@ -390,6 +397,184 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
             'raw_answers_pretty': _json.dumps(answers, ensure_ascii=False, indent=2) if answers else '',
             'review_html_url': review_html_url,
             'review_payload_json': review_payload_json,
+            'anti_cheat_logs': logs,
+        }
+        return info
+
+    # Special case: English Multi-Part Listening attempt (per-question review/regrade + transcripts)
+    if handler_code == 'english_listening':
+        det = attempt.result_detail or {}
+        raw_items = det.get('items') if isinstance(det.get('items'), list) else []
+        norm_items = []
+        for idx, it in enumerate(raw_items):
+            if not isinstance(it, dict):
+                continue
+            pts = it.get('points', it.get('max_score', 1))
+            earned = it.get('earned', it.get('score', 0))
+            norm_items.append({
+                'idx': idx,
+                'number': it.get('number') or (idx + 1),
+                'label': f"Câu {it.get('number') or (idx + 1)}",
+                'prompt': str(it.get('prompt') or ''),
+                'student_answer': '' if it.get('student_answer') is None else str(it.get('student_answer')),
+                'correct_answer': '' if it.get('correct_answer') is None else str(it.get('correct_answer')),
+                'explanation': str(it.get('explanation') or ''),
+                'is_correct': bool(it.get('is_correct')),
+                'score': earned,
+                'max_score': pts,
+                'teacher_adjusted': bool(it.get('teacher_adjusted')),
+            })
+        parts_snap = (attempt.attempt_snapshot or {}).get('parts') or []
+        transcripts = [
+            {'title': p.get('title') or f'Part {i + 1}', 'transcript': (p.get('transcript') or '').strip()}
+            for i, p in enumerate(parts_snap)
+            if isinstance(p, dict) and (p.get('transcript') or '').strip()
+        ]
+        info['mode'] = 'listening_attempt'
+        info['display_filename'] = f'Bài thi Nghe Tiếng Anh (Lần #{attempt.attempt_number})'
+        info['listening'] = {
+            'correct_count': det.get('correct_count', 0),
+            'total_questions': det.get('total_questions') or len(norm_items),
+            'accuracy_pct': det.get('accuracy_pct'),
+            'original_auto_score': det.get('original_auto_score'),
+            'regrade_history': det.get('regrade_history') or [],
+            'items': norm_items,
+            'transcripts': transcripts,
+            'play_counts': (answers.get('play_counts') or {}) if isinstance(answers, dict) else {},
+        }
+        return info
+
+    # Special case: CT 2018 Quiz attempt (MCQ, True/False 4 ý, Short Answer, Essay + Attachments, Reading Passage / Cluster)
+    if handler_code == 'quiz':
+        det = attempt.result_detail or {}
+        snap_questions = (attempt.attempt_snapshot or {}).get('questions') or []
+        qsub = getattr(attempt, 'quiz_submission', None)
+        bd_all = (qsub.grading_breakdown or {}) if qsub else {}
+        att_files_by_qid = {}
+        if qsub:
+            for ea in qsub.essay_attachments.all():
+                att_files_by_qid.setdefault(str(ea.question_id_snapshot), []).append({
+                    'id': ea.id,
+                    'filename': ea.original_filename,
+                    'url': reverse('lms:secure_essay_attachment', args=[ea.id]),
+                })
+
+        def _fmt_tf_answer(q_dict, ans_obj):
+            stmts = q_dict.get('statements') or []
+            if not isinstance(ans_obj, dict):
+                return '—'
+            parts_s = []
+            for st in stmts:
+                k = str(st.get('key', '')).lower()
+                v = ans_obj.get(k)
+                lbl = 'Đ' if v is True else ('S' if v is False else '—')
+                parts_s.append(f'{k}) {lbl}')
+            return ' · '.join(parts_s) if parts_s else '—'
+
+        def _fmt_tf_correct(q_dict):
+            stmts = q_dict.get('statements') or []
+            return ' · '.join(
+                f"{str(st.get('key', '')).lower()}) {'Đ' if st.get('is_true') else 'S'}"
+                for st in stmts
+            ) or '—'
+
+        q_rows = []
+        row_idx = 0
+        for q in snap_questions:
+            qid = str(q.get('question_id', ''))
+            qtype = q.get('question_type', 'mcq')
+            bd = bd_all.get(qid) or {}
+            disp_num = q.get('display_index') or (row_idx + 1)
+
+            if qtype in ('reading_passage', 'cluster'):
+                sub_bd_all = bd.get('sub_breakdown') or {}
+                passage_stem = q.get('stem') or ''
+                passage_title = q.get('passage_title') or ''
+                sub_qs = q.get('sub_questions') or []
+                q_ans_map = (answers.get(qid) or {}) if isinstance(answers, dict) else {}
+                for s_i, sq in enumerate(sub_qs):
+                    sqid = str(sq.get('id', f'sq{s_i + 1}'))
+                    sqt = sq.get('question_type', 'mcq')
+                    sbd = sub_bd_all.get(sqid) or {}
+                    s_ans = q_ans_map.get(sqid) if isinstance(q_ans_map, dict) else None
+                    if sqt == 'mcq':
+                        stu_txt = str(sbd.get('student_answer') or s_ans or '')
+                        cor_txt = str(sq.get('correct') or '')
+                    elif sqt == 'true_false':
+                        stu_txt = _fmt_tf_answer(sq, s_ans)
+                        cor_txt = _fmt_tf_correct(sq)
+                    elif sqt == 'short_answer':
+                        stu_txt = str(sbd.get('student_answer') or s_ans or '')
+                        cor_txt = ' | '.join(str(x) for x in (sq.get('accepted_answers') or []))
+                    else:
+                        stu_txt = str(sbd.get('student_answer') or s_ans or '')
+                        cor_txt = str(sq.get('model_answer') or sq.get('grading_guide') or '')
+                    sc_val = float(sbd.get('earned', 0) or 0)
+                    mx_val = float(sbd.get('max_points', sq.get('points', 1)) or 0)
+                    q_rows.append({
+                        'idx': row_idx,
+                        'key': f'{qid}::sub::{sqid}',
+                        'label': f"Câu {disp_num}.{sq.get('display_sub_index') or (s_i + 1)}",
+                        'question_type': sqt,
+                        'passage_title': passage_title if s_i == 0 else '',
+                        'passage_stem': passage_stem if s_i == 0 else '',
+                        'stem': sq.get('stem') or '',
+                        'student_answer': stu_txt,
+                        'correct_answer': cor_txt,
+                        'explanation': sq.get('explanation') or '',
+                        'attachments': [],
+                        'is_correct': bool(sbd.get('is_correct')) if sqt != 'essay' else (mx_val > 0 and sc_val >= mx_val * 0.999),
+                        'score': round(sc_val, 2),
+                        'max_score': round(mx_val, 2),
+                        'teacher_adjusted': bool(sbd.get('teacher_adjusted') or sbd.get('manually_graded')),
+                    })
+                    row_idx += 1
+            else:
+                raw_a = answers.get(qid) if isinstance(answers, dict) else None
+                if qtype == 'mcq':
+                    stu_txt = str(bd.get('student_answer') or raw_a or '')
+                    cor_txt = str(q.get('correct') or '')
+                elif qtype == 'true_false':
+                    stu_txt = _fmt_tf_answer(q, raw_a)
+                    cor_txt = _fmt_tf_correct(q)
+                elif qtype == 'short_answer':
+                    stu_txt = str(bd.get('student_answer') or raw_a or '')
+                    cor_txt = ' | '.join(str(x) for x in (q.get('accepted_answers') or []))
+                else:
+                    stu_txt = str(bd.get('student_answer') or raw_a or '')
+                    cor_txt = str(q.get('model_answer') or q.get('grading_guide') or '')
+                sc_val = float(bd.get('earned', 0) or 0)
+                mx_val = float(bd.get('max_points', q.get('points', 1)) or 0)
+                q_rows.append({
+                    'idx': row_idx,
+                    'key': qid,
+                    'label': f'Câu {disp_num}',
+                    'question_type': qtype,
+                    'passage_title': '',
+                    'passage_stem': '',
+                    'stem': q.get('stem') or '',
+                    'student_answer': stu_txt,
+                    'correct_answer': cor_txt,
+                    'explanation': q.get('explanation') or '',
+                    'attachments': att_files_by_qid.get(qid, []),
+                    'is_correct': bool(bd.get('is_correct')) if qtype != 'essay' else (mx_val > 0 and sc_val >= mx_val * 0.999),
+                    'score': round(sc_val, 2),
+                    'max_score': round(mx_val, 2),
+                    'teacher_adjusted': bool(bd.get('teacher_adjusted') or bd.get('manually_graded')),
+                })
+                row_idx += 1
+
+        logs = list(attempt.anti_cheat_logs.order_by('created_at'))
+        info['mode'] = 'quiz_attempt'
+        info['display_filename'] = f'Bài kiểm tra CT 2018 (Lần #{attempt.attempt_number})'
+        info['quiz_review'] = {
+            'total_questions': len(q_rows),
+            'correct_count': sum(1 for r in q_rows if r['is_correct']),
+            'needs_manual': bool(qsub and qsub.needs_manual_grading),
+            'elapsed_seconds': attempt.elapsed_seconds,
+            'original_auto_score': det.get('original_auto_score'),
+            'regrade_history': det.get('regrade_history') or [],
+            'items': q_rows,
             'anti_cheat_logs': logs,
         }
         return info
@@ -531,3 +716,166 @@ def resolve_attempt_pdf_path(attempt):
         pdf_abs, _ = _ensure_office_preview_pdf(attempt, abs_path)
         return pdf_abs
     return None
+
+
+def apply_per_item_regrade_overrides(attempt, raw_items_json, *, acting_user=None):
+    """Apply teacher's per-question score edits uniformly across `html_ai`, `english_listening`, and `quiz`.
+
+    Returns True if any per-item overrides were applied and saved onto `attempt` (and `QuizSubmission` for quiz).
+    """
+    import json as _json
+    from decimal import Decimal, ROUND_HALF_UP
+    from django.utils import timezone as _tz
+
+    raw = (raw_items_json or '').strip()
+    if not raw:
+        return False
+    try:
+        overrides = _json.loads(raw)
+    except ValueError:
+        return False
+    if not isinstance(overrides, dict) or not overrides:
+        return False
+
+    handler_code = (
+        attempt.course_item.resource.handler_code
+        if (attempt.course_item and attempt.course_item.resource) else ''
+    )
+    det = dict(attempt.result_detail or {})
+    if attempt.score is not None and det.get('original_auto_score') is None and not det.get('regrade_history'):
+        det['original_auto_score'] = str(attempt.score)
+
+    if handler_code in ('html_ai', 'english_listening') and isinstance(det.get('items'), list):
+        updated_items = []
+        new_correct = 0
+        for idx, it in enumerate(det['items']):
+            item_copy = dict(it) if isinstance(it, dict) else {'label': f'Câu {idx + 1}'}
+            k = str(idx)
+            if k in overrides:
+                try:
+                    mx = float(item_copy.get('max_score', item_copy.get('points', 1)) or 0)
+                    nv = max(0.0, min(mx if mx > 0 else 999.0, float(overrides[k])))
+                    old_v = float(item_copy.get('score', item_copy.get('earned', 0)) or 0)
+                    if abs(nv - old_v) > 1e-6:
+                        item_copy['teacher_adjusted'] = True
+                    item_copy['score'] = round(nv, 2)
+                    if handler_code == 'english_listening' or 'earned' in item_copy:
+                        item_copy['earned'] = round(nv, 2)
+                    item_copy['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
+                except (TypeError, ValueError):
+                    pass
+            if item_copy.get('is_correct'):
+                new_correct += 1
+            updated_items.append(item_copy)
+
+        det['items'] = updated_items
+        total_q = len(updated_items)
+        if total_q > 0:
+            det['correct_count'] = new_correct
+            det['wrong_count'] = max(0, total_q - new_correct)
+            det['total_questions'] = total_q
+            det['accuracy_pct'] = round((new_correct / total_q) * 100)
+            if handler_code == 'html_ai':
+                det['summary'] = f'Đúng {new_correct}/{total_q} mục (GV đã rà soát)'
+        attempt.result_detail = det
+        attempt.save(update_fields=['result_detail', 'updated_at'])
+        return True
+
+    if handler_code == 'quiz':
+        qsub = getattr(attempt, 'quiz_submission', None)
+        snap_qs = (attempt.attempt_snapshot or {}).get('questions') or []
+        if not qsub or not snap_qs:
+            return False
+
+        def _q2(v):
+            return Decimal(str(v)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+        bd = dict(qsub.grading_breakdown or {})
+        row_idx = 0
+        total_auto = Decimal('0.00')
+        total_manual = Decimal('0.00')
+
+        for q in snap_qs:
+            qid = str(q.get('question_id', ''))
+            qtype = q.get('question_type', 'mcq')
+            q_entry = dict(bd.get(qid) or {})
+
+            if qtype in ('reading_passage', 'cluster'):
+                sub_bd = dict(q_entry.get('sub_breakdown') or {})
+                sub_qs = q.get('sub_questions') or []
+                sub_sum = Decimal('0.00')
+                sub_raw_max = Decimal('0.00')
+                sub_correct = 0
+                for s_i, sq in enumerate(sub_qs):
+                    sqid = str(sq.get('id', f'sq{s_i + 1}'))
+                    se = dict(sub_bd.get(sqid) or {})
+                    mx = float(se.get('max_points', sq.get('points', 1)) or 0)
+                    sub_raw_max += Decimal(str(mx))
+                    k = str(row_idx)
+                    if k in overrides:
+                        try:
+                            nv = max(0.0, min(mx if mx > 0 else 999.0, float(overrides[k])))
+                            old_v = float(se.get('earned', 0) or 0)
+                            if abs(nv - old_v) > 1e-6:
+                                se['teacher_adjusted'] = True
+                            se['earned'] = str(_q2(nv))
+                            se['max_points'] = str(_q2(mx))
+                            if sq.get('question_type') == 'essay':
+                                se['manually_graded'] = True
+                            else:
+                                se['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
+                        except (TypeError, ValueError):
+                            pass
+                    earned_d = _q2(Decimal(str(se.get('earned', '0') or '0')))
+                    sub_sum += earned_d
+                    if se.get('is_correct'):
+                        sub_correct += 1
+                    sub_bd[sqid] = se
+                    row_idx += 1
+                target_pts = _q2(Decimal(str(q.get('points', sub_raw_max or 1))))
+                scaled = _q2(sub_sum * target_pts / sub_raw_max) if (sub_raw_max > 0 and abs(sub_raw_max - target_pts) > Decimal('0.01')) else _q2(sub_sum)
+                q_entry['sub_breakdown'] = sub_bd
+                q_entry['earned'] = str(scaled)
+                q_entry['correct_count'] = sub_correct
+                q_entry['needs_manual'] = False
+                total_auto += scaled
+                bd[qid] = q_entry
+            else:
+                mx = float(q_entry.get('max_points', q.get('points', 1)) or 0)
+                k = str(row_idx)
+                if k in overrides:
+                    try:
+                        nv = max(0.0, min(mx if mx > 0 else 999.0, float(overrides[k])))
+                        old_v = float(q_entry.get('earned', 0) or 0)
+                        if abs(nv - old_v) > 1e-6:
+                            q_entry['teacher_adjusted'] = True
+                        q_entry['earned'] = str(_q2(nv))
+                        q_entry['max_points'] = str(_q2(mx))
+                        if qtype == 'essay':
+                            q_entry['manually_graded'] = True
+                        else:
+                            q_entry['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
+                    except (TypeError, ValueError):
+                        pass
+                earned_d = _q2(Decimal(str(q_entry.get('earned', '0') or '0')))
+                if qtype == 'essay':
+                    total_manual += earned_d
+                else:
+                    total_auto += earned_d
+                bd[qid] = q_entry
+                row_idx += 1
+
+        qsub.grading_breakdown = bd
+        qsub.auto_score = _q2(total_auto)
+        qsub.manual_score = _q2(total_manual)
+        qsub.total_score = _q2(total_auto + total_manual)
+        qsub.needs_manual_grading = False
+        if acting_user and getattr(acting_user, 'profile', None):
+            qsub.graded_by = acting_user.profile
+            qsub.graded_at = _tz.now()
+        qsub.save()
+        attempt.result_detail = det
+        attempt.save(update_fields=['result_detail', 'updated_at'])
+        return True
+
+    return False

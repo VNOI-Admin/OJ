@@ -251,56 +251,20 @@ def assignment_grade_split(request, attempt_id):
             messages.error(request, f'Điểm phải nằm trong [0, {course_item.max_score}].')
             return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
 
-        import json as _json
         from django.utils import timezone as _tz
+        from lms.services.submission_preview import apply_per_item_regrade_overrides
 
         feedback = (request.POST.get('feedback') or '').strip()
         old_score = attempt.score
-        detail = dict(attempt.result_detail or {})
+        raw_items_json = (request.POST.get('items_scores_json') or '').strip()
+        items_applied = apply_per_item_regrade_overrides(attempt, raw_items_json, acting_user=request.user)
 
-        # Preserve initial auto-graded score on first teacher regrade
+        detail = dict(attempt.result_detail or {})
         if old_score is not None and detail.get('original_auto_score') is None and not detail.get('regrade_history'):
             detail['original_auto_score'] = str(old_score)
 
-        # Apply optional per-item score edits (for HTML+JS AI attempts)
-        raw_items_json = (request.POST.get('items_scores_json') or '').strip()
-        if raw_items_json and isinstance(detail.get('items'), list):
-            try:
-                overrides = _json.loads(raw_items_json)
-            except ValueError:
-                overrides = None
-            if isinstance(overrides, dict):
-                updated_items = []
-                new_correct = 0
-                for idx, it in enumerate(detail['items']):
-                    item_copy = dict(it) if isinstance(it, dict) else {'label': f'Câu {idx + 1}'}
-                    k = str(idx)
-                    if k in overrides:
-                        try:
-                            mx = float(item_copy.get('max_score', 1) or 0)
-                            nv = float(overrides[k])
-                            nv = max(0.0, min(mx if mx > 0 else 999.0, nv))
-                            old_v = float(item_copy.get('score', 0) or 0)
-                            if abs(nv - old_v) > 1e-6:
-                                item_copy['teacher_adjusted'] = True
-                            item_copy['score'] = round(nv, 2)
-                            item_copy['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
-                        except (TypeError, ValueError):
-                            pass
-                    if item_copy.get('is_correct'):
-                        new_correct += 1
-                    updated_items.append(item_copy)
-                detail['items'] = updated_items
-                total_q = len(updated_items)
-                if total_q > 0:
-                    detail['correct_count'] = new_correct
-                    detail['wrong_count'] = max(0, total_q - new_correct)
-                    detail['total_questions'] = total_q
-                    detail['accuracy_pct'] = round((new_correct / total_q) * 100)
-                    detail['summary'] = f'Đúng {new_correct}/{total_q} mục (GV đã rà soát)'
-
         # Record regrade history audit trail when modifying an already-scored attempt
-        if old_score is not None and (old_score != score or raw_items_json):
+        if old_score is not None and (old_score != score or items_applied):
             hist = list(detail.get('regrade_history') or [])
             hist.append({
                 'at': _tz.now().isoformat(),
@@ -318,6 +282,15 @@ def assignment_grade_split(request, attempt_id):
         detail['graded_by'] = request.user.username
         attempt.result_detail = detail
         attempt.save(update_fields=['score', 'max_score', 'status', 'result_detail', 'updated_at'])
+
+        # Sync QuizSubmission total_score if teacher edited total directly on a Quiz attempt
+        qsub = getattr(attempt, 'quiz_submission', None)
+        if qsub and qsub.total_score != score:
+            qsub.total_score = score
+            qsub.needs_manual_grading = False
+            qsub.graded_by = get_profile(request.user)
+            qsub.graded_at = _tz.now()
+            qsub.save(update_fields=['total_score', 'needs_manual_grading', 'graded_by', 'graded_at'])
 
         if not recompute_peer_grade(attempt):
             sync_attempts_to_grade_entry(course_item, attempt.profile)

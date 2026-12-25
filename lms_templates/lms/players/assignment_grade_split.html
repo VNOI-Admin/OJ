@@ -1,5 +1,9 @@
 {% extends "lms/base_lms.html" %}
 
+{% block lms_media %}
+    {% include "lms/partials/mathjax_load.html" %}
+{% endblock %}
+
 {% block lms_body %}
 {# === Teacher Split-Screen Grading Top Navigation Bar === #}
 <div class="lms-split-toolbar">

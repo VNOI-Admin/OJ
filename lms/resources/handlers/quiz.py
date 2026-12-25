@@ -108,6 +108,11 @@ class QuizHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
 
         pstate = resolve_player_preview_state(request, course_item)
@@ -125,6 +130,18 @@ class QuizHandler(BaseResourceHandler):
         quiz_id = (version.payload or {}).get('quiz_id') if version else cfg.get('quiz_id')
         quiz = Quiz.objects.filter(pk=quiz_id).first() if quiz_id else None
 
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
+
         attempt_error = None
         client_snapshot = {'questions': [], 'total_points': '0.00'}
         quiz_preview_active = False
@@ -132,6 +149,7 @@ class QuizHandler(BaseResourceHandler):
         max_attempts = int(cfg.get('max_attempts') or 0)
         can_start_new = False
         has_locked_attempt = False
+        student_attempts = []
 
         if preview_mode:
             attempt = None
@@ -144,29 +162,46 @@ class QuizHandler(BaseResourceHandler):
                 quiz_preview_active = True
             review_policy = {'show_score': False, 'show_answers': False}
         else:
-            past_attempts = (
-                list(
-                    course_item.attempts.filter(profile=profile)
+            if group_mode and task_grp and not staff_view:
+                past_attempts = list(
+                    course_item.attempts.filter(task_group=task_grp)
                     .exclude(status='in_progress')
-                    .select_related('quiz_submission')
+                    .select_related('quiz_submission', 'profile__user')
                     .order_by('-attempt_number')
                 )
-                if (profile and is_real_item) else []
-            )
+            else:
+                past_attempts = (
+                    list(
+                        course_item.attempts.filter(profile=profile)
+                        .exclude(status='in_progress')
+                        .select_related('quiz_submission')
+                        .order_by('-attempt_number')
+                    )
+                    if (profile and is_real_item) else []
+                )
             has_locked_attempt = any(a.status == 'locked' for a in past_attempts)
-            can_start_new = (not has_locked_attempt) and (max_attempts == 0 or len(past_attempts) < max_attempts)
+            group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not staff_view) else True
+            can_start_new = group_can_submit and (not has_locked_attempt) and (max_attempts == 0 or len(past_attempts) < max_attempts)
 
             if quiz and profile and not staff_view and is_real_item:
                 active = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
                 if active:
                     attempt = active
+                elif group_mode and not group_can_submit:
+                    attempt = None
+                    if request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1':
+                        attempt_error = group_ctx.get('group_block_reason') or 'Bạn không có quyền đại diện nộp bài cho nhóm.'
                 elif has_locked_attempt and (request.GET.get('start') == '1' or request.GET.get('new_attempt') == '1'):
                     attempt = None
                     attempt_error = 'Lượt làm bài trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
                 elif request.GET.get('new_attempt') == '1':
-                    attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=True)
+                    if group_mode and max_attempts > 0 and len(past_attempts) >= max_attempts:
+                        attempt = None
+                        attempt_error = f'Nhóm đã hoàn thành đủ {max_attempts} lượt làm bài cho phép.'
+                    else:
+                        attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=True)
                 elif request.GET.get('start') == '1' and len(past_attempts) == 0:
-                    # Only auto-create on ?start=1 when student has 0 completed attempts;
+                    # Only auto-create on ?start=1 when student/group has 0 completed attempts;
                     # pressing browser Back onto ?start=1 after submitting will NOT reopen a new exam!
                     attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=False)
                 else:
@@ -184,15 +219,15 @@ class QuizHandler(BaseResourceHandler):
             review_id = request.GET.get('review')
             if review_id and review_id.isdigit() and profile and is_real_item:
                 cand = course_item.attempts.filter(pk=int(review_id)).select_related('quiz_submission').first()
-                if cand and (staff_view or cand.profile_id == profile.id) and cand.status != 'in_progress':
+                is_teammate_cand = bool(task_grp and cand and cand.task_group_id == task_grp.id)
+                if cand and (staff_view or cand.profile_id == profile.id or is_teammate_cand) and cand.status != 'in_progress':
                     review_attempt = cand
 
             pending_manual_count = 0
-            student_attempts = []
             if staff_view and is_real_item:
                 pending_manual_count = course_item.attempts.filter(quiz_submission__needs_manual_grading=True).count()
                 student_attempts = list(
-                    course_item.attempts.select_related('profile__user', 'quiz_submission')
+                    course_item.attempts.select_related('profile__user', 'quiz_submission', 'task_group')
                     .order_by('-started_at', '-id')[:120]
                 )
 
@@ -218,10 +253,12 @@ class QuizHandler(BaseResourceHandler):
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'can_edit_quiz': bool(quiz and (request.user.is_superuser or (profile and quiz.owner_id == profile.id))),
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

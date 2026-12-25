@@ -64,6 +64,11 @@ def api_speaking_draw(request, item_id):
         return JsonResponse({'ok': False, 'error': 'Học liệu này không phải bài thi Nói.'}, status=400)
 
     profile = get_profile(request.user)
+    from lms.services.group_tasks import check_student_can_submit_group_task
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        return JsonResponse({'ok': False, 'error': grp_block}, status=403)
+
     version = course_item.effective_version
     prompts = ((version.payload or {}).get('prompts') or []) if version else []
     if not prompts:
@@ -79,9 +84,12 @@ def api_speaking_draw(request, item_id):
         .first()
     )
     if att is None:
-        done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
+        if task_grp:
+            done_cnt = Attempt.objects.filter(course_item=course_item, task_group=task_grp).exclude(status='in_progress').count()
+        else:
+            done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
         if max_attempts > 0 and done_cnt >= max_attempts:
-            return JsonResponse({'ok': False, 'error': f'Bạn đã hết số lượt làm bài ({max_attempts} lượt).'}, status=400)
+            return JsonResponse({'ok': False, 'error': f'Đã hết số lượt làm bài ({max_attempts} lượt).'}, status=400)
 
         speaking_mode = resolve_speaking_mode(cfg)
         selected_code = ''
@@ -119,6 +127,7 @@ def api_speaking_draw(request, item_id):
         att = Attempt.objects.create(
             course_item=course_item,
             profile=profile,
+            task_group=task_grp,
             resource_version=version,
             attempt_number=done_cnt + 1,
             status='in_progress',
@@ -274,10 +283,14 @@ def api_speaking_submit(request, attempt_id):
     attempt.save(update_fields=['answers', 'status', 'submitted_at', 'is_late', 'updated_at'])
     sync_attempts_to_grade_entry(attempt.course_item, profile)
 
+    if attempt.task_group_id:
+        done_msg = f'Đã nộp bài thi Nói đại diện cho {attempt.task_group.name}! Giáo viên sẽ nghe, hậu kiểm & gán điểm cho nhóm.'
+    else:
+        done_msg = 'Đã nộp bài thi Nói thành công! Giáo viên sẽ nghe và chấm điểm cho bạn.'
     return JsonResponse({
         'ok': True,
         'attempt_id': attempt.id,
-        'message': 'Đã nộp bài thi Nói thành công! Giáo viên sẽ nghe và chấm điểm cho bạn.',
+        'message': done_msg,
     })
 
 
@@ -331,10 +344,19 @@ def api_speaking_external_submit(request, item_id):
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     profile = get_profile(request.user)
+    from lms.services.group_tasks import check_student_can_submit_group_task, parse_member_checkin_from_post
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        messages.error(request, grp_block)
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
     max_attempts = int(cfg.get('max_attempts') or 0)
-    done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
+    if task_grp:
+        done_cnt = Attempt.objects.filter(course_item=course_item, task_group=task_grp).exclude(status='in_progress').count()
+    else:
+        done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
     if max_attempts > 0 and done_cnt >= max_attempts:
-        messages.error(request, f'Bạn đã hết số lượt nộp bài ({max_attempts} lượt).')
+        messages.error(request, f'Đã hết số lượt nộp bài ({max_attempts} lượt).')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     audio_file = request.FILES.get('audio_file')
@@ -369,9 +391,21 @@ def api_speaking_external_submit(request, item_id):
     outline_text = (request.POST.get('outline_text') or '').strip()[:8000]
     now = timezone.now()
 
+    ans_payload = {
+        'audio_path': rel_path,
+        'original_filename': orig_name,
+        'audio_mime': mime_by_ext.get(ext, 'audio/mpeg'),
+        'duration_sec': 0,
+        'outline_text': outline_text,
+        'upload_source': 'external_file',
+    }
+    if task_grp:
+        ans_payload['group_checkin'] = parse_member_checkin_from_post(request.POST, task_grp)
+
     Attempt.objects.create(
         course_item=course_item,
         profile=profile,
+        task_group=task_grp,
         resource_version=version,
         attempt_number=done_cnt + 1,
         status='submitted',
@@ -383,17 +417,13 @@ def api_speaking_external_submit(request, item_id):
             'drawn_prompt': chosen,
             'speaking_mode': 'external_upload',
         },
-        answers={
-            'audio_path': rel_path,
-            'original_filename': orig_name,
-            'audio_mime': mime_by_ext.get(ext, 'audio/mpeg'),
-            'duration_sec': 0,
-            'outline_text': outline_text,
-            'upload_source': 'external_file',
-        },
+        answers=ans_payload,
     )
     sync_attempts_to_grade_entry(course_item, profile)
-    messages.success(request, f'Đã nộp tệp ghi âm "{orig_name}" thành công! Giáo viên sẽ nghe và chấm điểm cho bạn.')
+    if task_grp:
+        messages.success(request, f'Đã nộp tệp ghi âm "{orig_name}" đại diện cho {task_grp.name}! Đang chờ giáo viên hậu kiểm & duyệt điểm nhóm.')
+    else:
+        messages.success(request, f'Đã nộp tệp ghi âm "{orig_name}" thành công! Giáo viên sẽ nghe và chấm điểm cho bạn.')
     return redirect('lms:course_item_play', item_id=course_item.id)
 
 
@@ -507,6 +537,11 @@ def api_listening_start(request, item_id):
         return JsonResponse({'ok': False, 'error': 'Học liệu này không phải bài thi Nghe.'}, status=400)
 
     profile = get_profile(request.user)
+    from lms.services.group_tasks import check_student_can_submit_group_task
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        return JsonResponse({'ok': False, 'error': grp_block}, status=403)
+
     version = course_item.effective_version
     parts = ((version.payload or {}).get('parts') or []) if version else []
     if not parts:
@@ -521,13 +556,17 @@ def api_listening_start(request, item_id):
         .first()
     )
     if att is None:
-        done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
+        if task_grp:
+            done_cnt = Attempt.objects.filter(course_item=course_item, task_group=task_grp).exclude(status='in_progress').count()
+        else:
+            done_cnt = Attempt.objects.filter(course_item=course_item, profile=profile).exclude(status='in_progress').count()
         if max_attempts > 0 and done_cnt >= max_attempts:
-            return JsonResponse({'ok': False, 'error': f'Bạn đã hết số lượt làm bài ({max_attempts} lượt).'}, status=400)
+            return JsonResponse({'ok': False, 'error': f'Đã hết số lượt làm bài ({max_attempts} lượt).'}, status=400)
         now = timezone.now()
         att = Attempt.objects.create(
             course_item=course_item,
             profile=profile,
+            task_group=task_grp,
             resource_version=version,
             attempt_number=done_cnt + 1,
             status='in_progress',

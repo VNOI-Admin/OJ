@@ -640,4 +640,214 @@ class LmsGroupTasksAndAuditTestCase(TestCase):
         self.assertEqual(att.task_group_id, g1.id)
         self.assertIn('Bảng hậu kiểm từng thành viên Nhóm SQL 1', r_attach.content.decode('utf-8'))
 
+    def test_quiz_group_task_audit_gate_teammate_review_and_per_question_regrade(self):
+        from lms.models import Question, Quiz, QuizQuestion, QuizSubmission
+
+        q1 = Question.objects.create(
+            owner=self.teacher_profile, subject=self.subject, question_type='mcq',
+            stem='Kết quả 2 + 2?',
+            payload={'choices': [{'key': 'A', 'text': '3'}, {'key': 'B', 'text': '4'}], 'correct': 'B'},
+        )
+        q2 = Question.objects.create(
+            owner=self.teacher_profile, subject=self.subject, question_type='short_answer',
+            stem='Thủ đô Việt Nam?',
+            payload={'accepted_answers': ['Hà Nội']},
+        )
+        q3 = Question.objects.create(
+            owner=self.teacher_profile, subject=self.subject, question_type='essay',
+            stem='Nêu vai trò của CSDL.',
+            payload={'model_answer': 'Lưu trữ và truy xuất dữ liệu nhất quán.'},
+        )
+        quiz = Quiz.objects.create(
+            title='Đề Kiểm tra Nhóm CT 2018', owner=self.teacher_profile, subject=self.subject,
+            shuffle_questions=False,
+        )
+        QuizQuestion.objects.create(quiz=quiz, question=q1, order=1, points=Decimal('3.00'))
+        QuizQuestion.objects.create(quiz=quiz, question=q2, order=2, points=Decimal('3.00'))
+        QuizQuestion.objects.create(quiz=quiz, question=q3, order=3, points=Decimal('4.00'))
+
+        res_q = Resource.objects.create(
+            title=quiz.title, owner=self.teacher_profile, handler_code='quiz', subject=self.subject,
+            config={'quiz_id': quiz.id, 'time_limit_minutes': 30, 'max_attempts': 1},
+        )
+        ver_q = res_q.create_new_version(payload={'quiz_id': quiz.id}, created_by=self.teacher_profile)
+        item_q = CourseItem.objects.create(
+            module=self.module, resource=res_q, pinned_version=ver_q,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'leader_only'},
+        )
+        g1 = CourseItemGroup.objects.create(course_item=item_q, name='Nhóm Q1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_q, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_q, profile=self.students[1][1], role='member')
+        g2 = CourseItemGroup.objects.create(course_item=item_q, name='Nhóm Q2', leader=self.students[3][1], order=2)
+        CourseItemGroupMember.objects.create(group=g2, course_item=item_q, profile=self.students[3][1], role='leader')
+
+        c1, c2, c4, c_gv = Client(), Client(), Client(), Client()
+        c1.force_login(self.students[0][0])
+        c2.force_login(self.students[1][0])
+        c4.force_login(self.students[3][0])
+        c_gv.force_login(self.teacher)
+
+        # Non-leader (stu2) blocked from starting quiz under leader_only
+        c2.get(reverse('lms:course_item_play', args=[item_q.id]) + '?start=1')
+        self.assertEqual(Attempt.objects.filter(course_item=item_q).count(), 0)
+
+        # Leader (stu1) starts & submits quiz with member check-in
+        c1.get(reverse('lms:course_item_play', args=[item_q.id]) + '?start=1')
+        att = Attempt.objects.filter(course_item=item_q, task_group=g1).first()
+        self.assertIsNotNone(att)
+        c1.post(reverse('lms:quiz_submit', args=[att.id]), {
+            f'q_{q1.id}': 'B',
+            f'q_{q2.id}': 'Ha Noi',
+            f'q_{q3.id}': 'Giúp lưu trữ an toàn.',
+            'grp_checkin_submitted': '1',
+            f'grp_checkin_present_{self.students[0][1].id}': '1',
+            f'grp_checkin_present_{self.students[1][1].id}': '1',
+        }, follow=True)
+
+        # Mandatory Audit Gate: NO numeric GradeEntry for stu1 or stu2 before teacher approves!
+        ge1_pre = GradeEntry.objects.filter(course_item=item_q, profile=self.students[0][1]).first()
+        if ge1_pre:
+            self.assertIsNone(ge1_pre.raw_score)
+        self.assertFalse(GradeEntry.objects.filter(course_item=item_q, profile=self.students[1][1]).exists())
+
+        # Teammate stu2 CAN view attempt_review; Nhóm Q2 (stu4) gets 403
+        self.assertEqual(c2.get(reverse('lms:attempt_review', args=[att.id])).status_code, 200)
+        self.assertEqual(c4.get(reverse('lms:attempt_review', args=[att.id])).status_code, 403)
+
+        # Teacher opens 2-pane split review -> sees all 3 quiz questions + Group Audit table
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertEqual(r_split.status_code, 200)
+        html = r_split.content.decode('utf-8')
+        self.assertIn('Nêu vai trò của CSDL.', html)
+        self.assertIn('Bảng hậu kiểm từng thành viên Nhóm Q1', html)
+
+        # Teacher grades q2 (3.0) + essay q3 (3.5) via items_scores_json and approves Nhóm Q1 (stu1=100%, stu2=80%)
+        r_app = c_gv.post(reverse('lms:item_group_approve_grades', args=[att.id]), {
+            'group_score': '9.50',
+            'group_feedback': 'Nhóm làm bài rất tốt!',
+            'items_scores_json': json.dumps({'0': 3, '1': 3, '2': 3.5}),
+            f'mem_part_{self.students[0][1].id}': 'present',
+            f'mem_pct_{self.students[0][1].id}': '100',
+            f'mem_part_{self.students[1][1].id}': 'partial',
+            f'mem_pct_{self.students[1][1].id}': '80',
+        }, follow=True)
+        self.assertEqual(r_app.status_code, 200)
+
+        qsub = QuizSubmission.objects.get(attempt=att)
+        self.assertFalse(qsub.needs_manual_grading)
+        self.assertEqual(qsub.total_score, Decimal('9.50'))
+        self.assertEqual(GradeEntry.objects.get(course_item=item_q, profile=self.students[0][1]).final_score, Decimal('9.50'))
+        self.assertEqual(GradeEntry.objects.get(course_item=item_q, profile=self.students[1][1]).final_score, Decimal('7.60'))
+
+    def test_english_listening_and_speaking_group_tasks_and_2pane_regrade(self):
+        # --- 1. English Listening ---
+        parts = [{
+            'id': 'part1',
+            'title': 'Part 1: Daily Routine',
+            'transcript': 'Tom wakes up at seven every morning.',
+            'max_plays': 2,
+            'questions': [
+                {'id': 'lq1', 'number': 1, 'type': 'mcq', 'prompt': 'What time does Tom wake up?', 'points': 5,
+                 'choices': [{'key': 'A', 'text': '6:00'}, {'key': 'B', 'text': '7:00'}], 'answer': 'B'},
+                {'id': 'lq2', 'number': 2, 'type': 'fill', 'prompt': 'Tom wakes up every _______.', 'points': 5,
+                 'accepted_answers': ['morning']},
+            ],
+        }]
+        res_lst = Resource.objects.create(
+            title='Bài Nghe Nhóm Unit 1', owner=self.teacher_profile, handler_code='english_listening', subject=self.subject,
+        )
+        ver_lst = res_lst.create_new_version(payload={'parts': parts}, created_by=self.teacher_profile)
+        item_lst = CourseItem.objects.create(
+            module=self.module, resource=res_lst, pinned_version=ver_lst,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+        gl1 = CourseItemGroup.objects.create(course_item=item_lst, name='Nhóm Nghe 1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=gl1, course_item=item_lst, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=gl1, course_item=item_lst, profile=self.students[1][1], role='member')
+
+        c1, c2, c4, c_gv = Client(), Client(), Client(), Client()
+        c1.force_login(self.students[0][0])
+        c2.force_login(self.students[1][0])
+        c4.force_login(self.students[3][0])
+        c_gv.force_login(self.teacher)
+
+        r_st = c1.post(reverse('lms:api_listening_start', args=[item_lst.id]))
+        self.assertEqual(r_st.status_code, 200)
+        att_id = r_st.json()['attempt_id']
+        r_sb = c1.post(
+            reverse('lms:api_listening_submit', args=[att_id]),
+            data=json.dumps({'responses': {'lq1': 'B', 'lq2': 'mornings'}}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_sb.status_code, 200)
+        att_l = Attempt.objects.get(pk=att_id)
+        self.assertEqual(att_l.task_group_id, gl1.id)
+        # Audit Gate holds GradeEntry before teacher approval
+        self.assertFalse(GradeEntry.objects.filter(course_item=item_lst, profile=self.students[1][1]).exists())
+        # Teammate c2 can review; unassigned c4 gets 403
+        self.assertEqual(c2.get(reverse('lms:attempt_review', args=[att_l.id])).status_code, 200)
+        self.assertEqual(c4.get(reverse('lms:attempt_review', args=[att_l.id])).status_code, 403)
+
+        # Teacher opens split review -> sees transcript + per-question table -> regrades lq2 (0 -> 4) & approves 100%
+        r_lsplit = c_gv.get(reverse('lms:assignment_grade_split', args=[att_l.id]))
+        self.assertEqual(r_lsplit.status_code, 200)
+        self.assertIn('Tom wakes up at seven', r_lsplit.content.decode('utf-8'))
+        c_gv.post(reverse('lms:item_group_approve_grades', args=[att_l.id]), {
+            'group_score': '9.00',
+            'quick_approve_all': '1',
+            'items_scores_json': json.dumps({'0': 5, '1': 4}),
+        }, follow=True)
+        self.assertEqual(GradeEntry.objects.get(course_item=item_lst, profile=self.students[0][1]).final_score, Decimal('9.00'))
+        self.assertEqual(GradeEntry.objects.get(course_item=item_lst, profile=self.students[1][1]).final_score, Decimal('9.00'))
+
+        # --- 2. English Speaking (leader_only + external audio upload + teammate access + audit) ---
+        res_spk = Resource.objects.create(
+            title='Thuyết trình Nói Nhóm', owner=self.teacher_profile, handler_code='english_speaking', subject=self.subject,
+            config={'speaking_mode': 'external_upload'},
+        )
+        ver_spk = res_spk.create_new_version(
+            payload={'prompts': [{'id': 'p1', 'code': 'DE01', 'title': 'Green School', 'body': 'Talk about green school.'}]},
+            created_by=self.teacher_profile,
+        )
+        item_spk = CourseItem.objects.create(
+            module=self.module, resource=res_spk, pinned_version=ver_spk,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'leader_only', 'speaking_mode': 'external_upload'},
+        )
+        gs1 = CourseItemGroup.objects.create(course_item=item_spk, name='Nhóm Nói 1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=gs1, course_item=item_spk, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=gs1, course_item=item_spk, profile=self.students[1][1], role='member')
+
+        audio_up = SimpleUploadedFile('team_talk.mp3', b'ID3' + b'\x00' * 256, content_type='audio/mpeg')
+        # Non-leader c2 blocked
+        c2.post(reverse('lms:api_speaking_external_submit', args=[item_spk.id]), {'audio_file': audio_up, 'prompt_code': 'DE01'})
+        self.assertEqual(Attempt.objects.filter(course_item=item_spk).count(), 0)
+
+        # Leader c1 submits external audio + outline
+        audio_up2 = SimpleUploadedFile('team_talk.mp3', b'ID3' + b'\x00' * 256, content_type='audio/mpeg')
+        c1.post(reverse('lms:api_speaking_external_submit', args=[item_spk.id]), {
+            'audio_file': audio_up2,
+            'prompt_code': 'DE01',
+            'outline_text': '1. Intro\n2. Solutions',
+            'grp_checkin_submitted': '1',
+            f'grp_checkin_present_{self.students[0][1].id}': '1',
+            f'grp_checkin_present_{self.students[1][1].id}': '1',
+        }, follow=True)
+        att_s = Attempt.objects.filter(course_item=item_spk, task_group=gs1).first()
+        self.assertIsNotNone(att_s)
+        # Teammate c2 can access speaking audio & review; unassigned c4 gets 403
+        self.assertEqual(c2.get(reverse('lms:attempt_review', args=[att_s.id])).status_code, 200)
+        self.assertEqual(c2.get(reverse('lms:secure_speaking_audio', args=[att_s.id])).status_code, 200)
+        self.assertEqual(c4.get(reverse('lms:secure_speaking_audio', args=[att_s.id])).status_code, 403)
+        # Teacher audits & approves 100% -> both teammates receive 8.50
+        c_gv.post(reverse('lms:item_group_approve_grades', args=[att_s.id]), {
+            'group_score': '8.50',
+            'quick_approve_all': '1',
+        }, follow=True)
+        self.assertEqual(GradeEntry.objects.get(course_item=item_spk, profile=self.students[0][1]).final_score, Decimal('8.50'))
+        self.assertEqual(GradeEntry.objects.get(course_item=item_spk, profile=self.students[1][1]).final_score, Decimal('8.50'))
+
+
 

@@ -649,6 +649,9 @@ def quiz_submit_view(request, attempt_id):
     is_expired = attempt.is_expired_server_side(grace_seconds=20)
     snapshot = attempt.attempt_snapshot or {}
     answers = extract_quiz_answers_from_post(request.POST, snapshot, base_answers=attempt.answers)
+    if attempt.task_group_id:
+        from lms.services.group_tasks import parse_member_checkin_from_post
+        answers['group_checkin'] = parse_member_checkin_from_post(request.POST, attempt.task_group)
 
     qsub = grade_quiz_attempt(attempt, answers, is_auto_expire=is_expired)
 
@@ -676,7 +679,14 @@ def quiz_submit_view(request, attempt_id):
                 except ValidationError as exc:
                     messages.warning(request, f'Không thể lưu tệp đính kèm câu tự luận: {"; ".join(exc.messages)}')
 
-    messages.success(request, 'Đã nộp bài kiểm tra thành công!')
+    if attempt.task_group_id:
+        messages.success(
+            request,
+            f'Đã nộp bài kiểm tra đại diện cho {attempt.task_group.name}! '
+            'Điểm sẽ được gán cho từng thành viên sau khi giáo viên hậu kiểm.',
+        )
+    else:
+        messages.success(request, 'Đã nộp bài kiểm tra thành công!')
     return redirect(f"{redirect('lms:course_item_play', item_id=attempt.course_item_id).url}?review={attempt.id}")
 
 
@@ -734,8 +744,14 @@ def secure_essay_attachment(request, attachment_id):
     attempt = att_file.quiz_submission.attempt
     profile = get_profile(request.user)
     classroom = attempt.course_item.classroom
+    from lms.models import CourseItemGroupMember
+    is_teammate = bool(
+        profile and attempt.task_group_id
+        and CourseItemGroupMember.objects.filter(group_id=attempt.task_group_id, profile=profile).exists()
+    )
     if not (
         (profile and attempt.profile_id == profile.id)
+        or is_teammate
         or (classroom and is_class_staff(request.user, classroom))
     ):
         raise PermissionDenied('Không có quyền tải tệp đính kèm này.')

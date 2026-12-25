@@ -3,6 +3,7 @@
 {% block shell_content %}
     {% if not is_staff_view %}
         <div style="display:none;">{% csrf_token %}</div>
+        {% include "lms/partials/group_task_student_banner.html" %}
 
         {# Optional Rubric Preview before Speaking Exam #}
         {% if rubric_matrix and rubric_matrix['rows'] %}
@@ -49,10 +50,12 @@
         {% endif %}
 
         {% if not can_start_new %}
-            <div class="lms-alert lms-alert-info" style="margin-bottom:14px;">
-                <i class="fa fa-check-circle"></i> <strong>Bạn đã hoàn thành đủ {{ max_attempts }} / {{ max_attempts }} lượt làm bài thi Nói cho phép.</strong>
-                Xem lại trạng thái và điểm bài đã nộp ở bảng lịch sử bên dưới.
-            </div>
+            {% if not group_block_reason %}
+                <div class="lms-alert lms-alert-info" style="margin-bottom:14px;">
+                    <i class="fa fa-check-circle"></i> <strong>Bạn đã hoàn thành đủ {{ max_attempts }} / {{ max_attempts }} lượt làm bài thi Nói cho phép.</strong>
+                    Xem lại trạng thái và điểm bài đã nộp ở bảng lịch sử bên dưới.
+                </div>
+            {% endif %}
         {% elif speaking_mode == 'external_upload' %}
             <div class="lms-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
@@ -101,6 +104,7 @@
                         <label><strong>Chọn tệp ghi âm bài nói (*):</strong></label>
                         <input type="file" name="audio_file" id="ext-audio-file" accept=".mp3,.m4a,.wav,.ogg,.webm,.aac,audio/*" required>
                     </p>
+                    {% include "lms/partials/group_task_checkin_fields.html" %}
                     <div id="ext-audio-preview-wrap" style="display:none; margin-bottom:12px;">
                         <div class="lms-muted" style="font-size:0.86em; margin-bottom:4px;">Nghe thử tệp đã chọn trước khi nộp:</div>
                         <audio id="ext-audio-preview" controls style="width:100%; max-width:480px;"></audio>
@@ -1040,24 +1044,49 @@
         </script>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:14px 0 8px 0;">
-            <h4 style="margin:0;">Danh sách bài nộp Nói của học sinh ({{ all_submissions|length }})</h4>
-            <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
-                    {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
-                </button>
-            </form>
+            <h4 style="margin:0;">
+                Danh sách bài nộp Nói của học sinh ({{ all_submissions|length }})
+                {% if is_group_task and group_audit_summary %}
+                    <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
+                    {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
+                    {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                {% endif %}
+            </h4>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                {% if course_item.id %}
+                    <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
+                        <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
+                    </a>
+                {% endif %}
+                <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                    <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                        {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm{% else %}<i class="fa fa-lock"></i> Đang khóa điểm{% endif %}
+                    </button>
+                </form>
+            </div>
         </div>
         {% if all_submissions %}
             <table class="lms-table">
-                <thead><tr><th>Học sinh</th><th>Mã đề / Chủ đề</th><th>Hình thức / Thời lượng</th><th>Điểm</th><th>Chấm điểm</th></tr></thead>
+                <thead><tr><th>Học sinh / Nhóm</th><th>Mã đề / Chủ đề</th><th>Hình thức / Thời lượng</th><th>Điểm</th><th style="width:1%; text-align:center;">Chấm điểm</th></tr></thead>
                 <tbody>
                     {% for sub in all_submissions %}
                         {% set dp = (sub.attempt_snapshot or {}).get('drawn_prompt') %}
+                        {% set sdet = sub.result_detail or {} %}
                         <tr>
                             <td>
-                                <strong>{{ sub.profile.user.username }}</strong>
+                                {% if sub.task_group %}
+                                    <div style="margin-bottom:2px;">
+                                        <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ sub.task_group.name }}</span>
+                                        {% if sdet.get('group_approved') %}
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                        {% else %}
+                                            <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                                <strong>{{ sub.profile.user.get_full_name() or sub.profile.user.username }}</strong>
                                 <div class="lms-muted">{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
                             </td>
                             <td>{% if dp and dp.get('code') %}<code>{{ dp.get('code') }}</code> · {% endif %}{{ dp.title if dp else '—' }}</td>
@@ -1072,9 +1101,11 @@
                             <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}</td>
                             <td style="text-align:center; white-space:nowrap;">
                                 <div class="lms-action-row">
-                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-icon lms-btn-primary"
-                                       title="Nghe bài nói &amp; Chấm Rubric 2 khung" aria-label="Nghe và chấm điểm">
-                                        <i class="fa fa-headphones"></i>
+                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}"
+                                       class="lms-btn lms-btn-icon {% if sub.task_group and not sdet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
+                                       title="{% if sub.task_group %}Nghe bài nói &amp; Hậu kiểm nhóm {{ sub.task_group.name }}{% else %}Nghe bài nói &amp; Chấm Rubric 2 khung{% endif %}"
+                                       aria-label="Nghe và chấm điểm">
+                                        <i class="fa {% if sub.task_group %}fa-gavel{% else %}fa-headphones{% endif %}"></i>
                                     </a>
                                     <form action="{{ url('lms:attempt_delete', sub.id) }}" method="post" style="display:inline;"
                                           onsubmit="return confirm('Xóa lượt nộp Nói #{{ sub.attempt_number }} của {{ sub.profile.user.username|escapejs }} để học sinh thi lại?');">

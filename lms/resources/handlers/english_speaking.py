@@ -237,6 +237,24 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             for i, p in enumerate(prompts, start=1)
         ]
 
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
+
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
+
         in_progress_attempt = None
         submitted_attempts = []
         grade_entry = None
@@ -246,11 +264,14 @@ class EnglishSpeakingHandler(BaseResourceHandler):
                 .order_by('-id')
                 .first()
             )
-            submitted_attempts = list(
-                Attempt.objects.filter(course_item=course_item, profile=profile)
-                .exclude(status='in_progress')
-                .order_by('-attempt_number', '-id')
-            )
+            if group_mode and task_grp:
+                submitted_attempts = [a for a in (group_ctx.get('group_attempts') or []) if a.status != 'in_progress']
+            else:
+                submitted_attempts = list(
+                    Attempt.objects.filter(course_item=course_item, profile=profile)
+                    .exclude(status='in_progress')
+                    .order_by('-attempt_number', '-id')
+                )
             grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
 
         all_submissions = []
@@ -258,7 +279,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
                 .exclude(status='in_progress')
-                .select_related('profile__user')
+                .select_related('profile__user', 'task_group')
                 .order_by('-submitted_at', '-id')
             )
 
@@ -267,7 +288,8 @@ class EnglishSpeakingHandler(BaseResourceHandler):
         available_rubrics = list(visible_rubrics_for_user(request.user)[:50]) if staff_view else []
         max_attempts = int(cfg.get('max_attempts') or 0)
         attempts_used = len(submitted_attempts)
-        can_start_new = bool(preview_mode or in_progress_attempt or max_attempts == 0 or attempts_used < max_attempts)
+        group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not preview_mode and not staff_view) else True
+        can_start_new = bool(preview_mode or in_progress_attempt or (group_can_submit and (max_attempts == 0 or attempts_used < max_attempts)))
 
         from lms.services.english_skills import enrich_speaking_prompt_html
 
@@ -315,11 +337,13 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'all_submissions': all_submissions,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'speaking_cfg_json': json.dumps(speaking_client_cfg, ensure_ascii=False),
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
             'disable_shell_timer': True,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

@@ -193,6 +193,11 @@ class EnglishListeningHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
 
         profile = get_profile(request.user)
@@ -204,6 +209,18 @@ class EnglishListeningHandler(BaseResourceHandler):
         cfg = effective_item_config(course_item)
         payload = (version.payload or {}) if version else {}
         parts = payload.get('parts') or []
+
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
 
         def _audio_url(part_id):
             if is_real_item:
@@ -221,11 +238,14 @@ class EnglishListeningHandler(BaseResourceHandler):
                 .order_by('-id')
                 .first()
             )
-            past_attempts = list(
-                Attempt.objects.filter(course_item=course_item, profile=profile)
-                .exclude(status='in_progress')
-                .order_by('-attempt_number', '-id')
-            )
+            if group_mode and task_grp:
+                past_attempts = [a for a in (group_ctx.get('group_attempts') or []) if a.status != 'in_progress']
+            else:
+                past_attempts = list(
+                    Attempt.objects.filter(course_item=course_item, profile=profile)
+                    .exclude(status='in_progress')
+                    .order_by('-attempt_number', '-id')
+                )
             grade_entry = GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
 
         all_submissions = []
@@ -233,13 +253,14 @@ class EnglishListeningHandler(BaseResourceHandler):
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
                 .exclude(status='in_progress')
-                .select_related('profile__user')
+                .select_related('profile__user', 'task_group')
                 .order_by('-submitted_at', '-id')
             )
 
         max_attempts = int(cfg.get('max_attempts') or 0)
         attempts_used = len(past_attempts)
-        can_start_new = (max_attempts == 0) or (attempts_used < max_attempts)
+        group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not preview_mode and not staff_view) else True
+        can_start_new = group_can_submit and ((max_attempts == 0) or (attempts_used < max_attempts))
 
         expose_questions_in_html = bool(staff_view or preview_mode or active_attempt)
         listening_client_cfg = {
@@ -271,10 +292,12 @@ class EnglishListeningHandler(BaseResourceHandler):
             'attempts_used': attempts_used,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'listening_cfg_json': json.dumps(listening_client_cfg, ensure_ascii=False),
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

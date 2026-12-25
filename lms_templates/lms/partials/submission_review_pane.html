@@ -5,6 +5,10 @@
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             {% if pv['mode'] == 'html_ai_attempt' %}
                 <span class="lms-badge lms-badge-primary"><i class="fa fa-flask"></i> Bài tương tác HTML+JS (AI)</span>
+            {% elif pv['mode'] == 'quiz_attempt' %}
+                <span class="lms-badge lms-badge-warning"><i class="fa fa-check-square-o"></i> Đề kiểm tra CT 2018</span>
+            {% elif pv['mode'] == 'listening_attempt' %}
+                <span class="lms-badge lms-badge-info"><i class="fa fa-headphones"></i> Bài Nghe Tiếng Anh</span>
             {% elif pv['mode'] == 'audio_speaking' %}
                 <span class="lms-badge lms-badge-danger"><i class="fa fa-microphone"></i> Bài thi Nói Tiếng Anh</span>
             {% elif pv['mode'] == 'pdf' %}
@@ -248,96 +252,263 @@
             </details>
         {% endif %}
 
-        <script>
-        if (!window.lmsSwitchHaiTab) {
-            window.lmsSwitchHaiTab = function (aid, tab, btn) {
-                var tBox = document.getElementById('hai-tab-table-' + aid);
-                var iBox = document.getElementById('hai-tab-iframe-' + aid);
-                var fBar = document.getElementById('hai-filter-bar-' + aid);
-                document.querySelectorAll('.js-hai-tab-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
-                if (btn) btn.classList.add('lms-btn-primary');
-                if (tab === 'iframe' && iBox) {
-                    if (tBox) tBox.style.display = 'none';
-                    if (fBar) fBar.style.display = 'none';
-                    iBox.style.display = 'block';
-                    var ifr = document.getElementById('hai-rv-iframe-' + aid);
-                    var pEl = document.getElementById('hai-rv-payload-' + aid);
-                    if (ifr && (!ifr.getAttribute('src') || ifr.getAttribute('src') === 'about:blank')) {
-                        var payload = null;
-                        try { payload = JSON.parse((pEl && pEl.textContent) || 'null'); } catch (e) {}
-                        ifr.addEventListener('load', function () {
-                            if (!payload) return;
-                            try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {}
-                            setTimeout(function () { try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {} }, 350);
-                        });
-                        ifr.setAttribute('src', ifr.getAttribute('data-lazy-src'));
-                    }
-                } else {
-                    if (tBox) tBox.style.display = 'block';
-                    if (fBar) fBar.style.display = 'flex';
-                    if (iBox) iBox.style.display = 'none';
-                }
-            };
-            window.lmsFilterHaiRows = function (aid, mode, btn) {
-                document.querySelectorAll('.js-hai-flt-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
-                if (btn) btn.classList.add('lms-btn-primary');
-                document.querySelectorAll('.js-hai-row-' + aid).forEach(function (tr) {
-                    var ok = tr.getAttribute('data-correct') === '1';
-                    tr.style.display = (mode === 'all' || (mode === 'right' && ok) || (mode === 'wrong' && !ok)) ? '' : 'none';
-                });
-            };
-            window.lmsQuickSetHaiItem = function (aid, idx, val) {
-                var tbl = document.getElementById('hai-items-table-' + aid);
-                if (!tbl) return;
-                var inp = tbl.querySelector('input.js-hai-item-score[data-idx="' + idx + '"]');
-                if (inp) {
-                    inp.value = val;
-                    window.lmsRecomputeHaiRegrade(aid);
-                }
-            };
-            window.lmsRecomputeHaiRegrade = function (aid) {
-                var tbl = document.getElementById('hai-items-table-' + aid);
-                if (!tbl) return;
-                var sum = 0;
-                var sumMax = 0;
-                var map = {};
-                tbl.querySelectorAll('input.js-hai-item-score').forEach(function (inp) {
-                    var idx = inp.getAttribute('data-idx');
-                    var mx = parseFloat(inp.getAttribute('data-max') || '1') || 0;
-                    var v = parseFloat(inp.value);
-                    if (isNaN(v)) v = 0;
-                    v = Math.max(0, Math.min(mx > 0 ? mx : 999, v));
-                    sum += v;
-                    sumMax += mx;
-                    map[idx] = v;
-                    var tr = inp.closest('tr');
-                    if (tr) {
-                        var isOk = mx > 0 ? (v >= mx * 0.999) : (v > 0);
-                        tr.setAttribute('data-correct', isOk ? '1' : '0');
-                        var kq = tr.querySelector('.js-hai-kq-cell');
-                        if (kq) {
-                            kq.innerHTML = isOk
-                                ? '<span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>'
-                                : (v > 0
-                                    ? '<span class="lms-badge lms-badge-warning"><i class="fa fa-adjust"></i></span>'
-                                    : '<span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>');
-                        }
-                    }
-                });
-                var hidden = document.getElementById('lms-split-items-scores-json');
-                if (hidden) hidden.value = JSON.stringify(map);
-                var scoreInp = document.getElementById('lms-split-score-input');
-                if (scoreInp) {
-                    var maxItem = parseFloat(scoreInp.getAttribute('max') || '10') || 10;
-                    var finalScore = (sumMax > 0 && Math.abs(sumMax - maxItem) > 0.01)
-                        ? Math.min(maxItem, (sum * maxItem / sumMax))
-                        : Math.min(maxItem, sum);
-                    scoreInp.value = finalScore.toFixed(2);
-                    if (window.lmsRecalcGroupAudit) window.lmsRecalcGroupAudit();
-                }
-            };
-        }
-        </script>
+    {# === -0.5. CT 2018 Quiz Attempt Review & Per-Question Regrade === #}
+    {% elif pv['mode'] == 'quiz_attempt' and pv['quiz_review'] %}
+        {% set qr = pv['quiz_review'] %}
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px; padding:8px 10px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+            <span class="lms-badge lms-badge-primary">Đúng {{ qr['correct_count'] }}/{{ qr['total_questions'] }} câu</span>
+            <span class="lms-badge"><i class="fa fa-clock-o"></i> {{ qr['elapsed_seconds'] }}s</span>
+            {% if qr['needs_manual'] %}<span class="lms-badge lms-badge-warning">Có câu tự luận chờ chấm</span>{% endif %}
+            {% if qr['original_auto_score'] is not none %}
+                <span class="lms-badge lms-badge-info">Điểm gốc: {{ qr['original_auto_score'] }}đ</span>
+            {% endif %}
+            {% if qr['anti_cheat_logs'] %}
+                <span class="lms-badge lms-badge-danger"><i class="fa fa-shield"></i> {{ qr['anti_cheat_logs']|length }} cảnh báo giám sát</span>
+            {% endif %}
+        </div>
+
+        {% if qr['items'] %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                <span class="lms-muted" style="font-size:0.84em;">
+                    {% if enable_item_regrade %}Sửa trực tiếp điểm từng câu (MCQ/Đúng-Sai/TLN/Tự luận) → hệ thống tự cộng tổng điểm sang khung bên phải.{% endif %}
+                </span>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="lms-btn lms-btn-compact lms-btn-primary js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'all', this)">Tất cả</button>
+                    <button type="button" class="lms-btn lms-btn-compact js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'wrong', this)">Chỉ câu sai / chưa đạt</button>
+                    <button type="button" class="lms-btn lms-btn-compact js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'right', this)">Chỉ câu đúng</button>
+                </div>
+            </div>
+
+            <div class="lms-table-wrap">
+                <table class="lms-table" style="font-size:0.86em;" id="hai-items-table-{{ pv['attempt_id'] }}">
+                    <thead>
+                        <tr>
+                            <th>Câu hỏi &amp; Nội dung</th>
+                            <th>Bài làm của HS</th>
+                            <th>Đáp án chuẩn / Gợi ý</th>
+                            <th style="width:46px; text-align:center;">KQ</th>
+                            <th style="width:{% if enable_item_regrade %}155px{% else %}74px{% endif %}; text-align:center;">Điểm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in qr['items'] %}
+                            {% if it['passage_stem'] %}
+                                <tr style="background:var(--lms-surface);">
+                                    <td colspan="5" style="padding:8px 10px; border-left:3px solid var(--lms-primary);">
+                                        {% if it['passage_title'] %}<strong>{{ it['passage_title'] }}</strong>{% endif %}
+                                        <div style="font-size:0.9em; margin-top:4px;">{{ it['passage_stem']|lms_md }}</div>
+                                    </td>
+                                </tr>
+                            {% endif %}
+                            <tr class="js-hai-row-{{ pv['attempt_id'] }}" data-idx="{{ it['idx'] }}" data-correct="{{ '1' if it['is_correct'] else '0' }}" data-max="{{ it['max_score'] }}">
+                                <td style="max-width:250px;">
+                                    <div>
+                                        <strong>{{ it['label'] }}</strong>
+                                        <span class="lms-badge" style="font-size:0.74em;">{{ it['question_type'] }}</span>
+                                        {% if it['teacher_adjusted'] %}<span class="lms-badge lms-badge-info" style="font-size:0.74em;">GV chấm</span>{% endif %}
+                                    </div>
+                                    <div style="font-size:0.88em; margin-top:3px;">{{ it['stem']|lms_md }}</div>
+                                </td>
+                                <td style="max-width:210px; word-break:break-word;">
+                                    {% if it['question_type'] == 'essay' or '\n' in it['student_answer'] or it['student_answer']|length > 48 %}
+                                        <div style="padding:5px 7px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:5px; max-height:160px; overflow:auto;">
+                                            {{ it['student_answer']|lms_md if it['student_answer'] else '—' }}
+                                        </div>
+                                    {% else %}
+                                        <code>{{ it['student_answer'] or '—' }}</code>
+                                    {% endif %}
+                                    {% if it['attachments'] %}
+                                        <div style="margin-top:4px;">
+                                            {% for af in it['attachments'] %}
+                                                <a href="{{ af['url'] }}" class="lms-btn lms-btn-compact" style="margin-top:2px;"><i class="fa fa-paperclip"></i> {{ af['filename'] }}</a>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td style="max-width:200px; word-break:break-word;">
+                                    {% if it['question_type'] == 'essay' %}
+                                        <div style="font-size:0.86em; max-height:140px; overflow:auto;">{{ it['correct_answer']|lms_md if it['correct_answer'] else '—' }}</div>
+                                    {% else %}
+                                        <code>{{ it['correct_answer'] or '—' }}</code>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align:center;" class="js-hai-kq-cell">
+                                    {% if it['is_correct'] %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align:center; white-space:nowrap;">
+                                    {% if enable_item_regrade %}
+                                        <div class="lms-action-row" style="justify-content:center;">
+                                            <input type="number" step="0.05" min="0" max="{{ it['max_score'] }}"
+                                                   value="{{ it['score'] }}"
+                                                   data-idx="{{ it['idx'] }}"
+                                                   data-max="{{ it['max_score'] }}"
+                                                   class="js-hai-item-score"
+                                                   oninput="window.lmsRecomputeHaiRegrade && window.lmsRecomputeHaiRegrade('{{ pv['attempt_id'] }}')"
+                                                   style="width:58px; padding:3px 5px; font-weight:700; text-align:center;">
+                                            <span class="lms-muted" style="font-size:0.82em;">/{{ it['max_score'] }}</span>
+                                            <button type="button" class="lms-btn lms-btn-icon lms-btn-success" style="width:24px !important; min-width:24px !important; height:24px !important; font-size:0.78em !important;"
+                                                    title="Chấm đúng đủ {{ it['max_score'] }}đ"
+                                                    onclick="window.lmsQuickSetHaiItem('{{ pv['attempt_id'] }}', {{ it['idx'] }}, {{ it['max_score'] }})">
+                                                <i class="fa fa-check"></i>
+                                            </button>
+                                            <button type="button" class="lms-btn lms-btn-icon lms-btn-danger" style="width:24px !important; min-width:24px !important; height:24px !important; font-size:0.78em !important;"
+                                                    title="Chấm 0đ"
+                                                    onclick="window.lmsQuickSetHaiItem('{{ pv['attempt_id'] }}', {{ it['idx'] }}, 0)">
+                                                <i class="fa fa-times"></i>
+                                            </button>
+                                        </div>
+                                    {% else %}
+                                        <strong>{{ it['score'] }}</strong> / {{ it['max_score'] }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="lms-muted" style="padding:14px; text-align:center;">Chưa có dữ liệu câu hỏi của lượt làm bài này.</div>
+        {% endif %}
+
+        {% if qr['anti_cheat_logs'] %}
+            <details style="margin-top:10px; border:1px solid #fecaca; border-radius:8px; padding:8px 10px; background:#fef2f2;">
+                <summary style="cursor:pointer; font-weight:700; color:#991b1b; font-size:0.88em;">
+                    <i class="fa fa-shield"></i> Nhật ký cảnh báo giám sát ({{ qr['anti_cheat_logs']|length }} sự kiện)
+                </summary>
+                <ul style="margin:6px 0 0 18px; padding:0; font-size:0.85em; color:#7f1d1d;">
+                    {% for lg in qr['anti_cheat_logs'] %}
+                        <li><strong>{{ lg.created_at.strftime('%d/%m %H:%M:%S') }}</strong> — {{ lg.get_event_type_display() }}{% if lg.detail %}: {{ lg.detail }}{% endif %}</li>
+                    {% endfor %}
+                </ul>
+            </details>
+        {% endif %}
+
+        {% if qr['regrade_history'] %}
+            <details style="margin-top:10px; border:1px solid var(--lms-border); border-radius:8px; padding:8px 10px; background:var(--lms-surface);">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.86em;">
+                    <i class="fa fa-history"></i> Lịch sử chấm lại của giáo viên ({{ qr['regrade_history']|length }} lần)
+                </summary>
+                <ul style="margin:6px 0 0 18px; padding:0; font-size:0.84em;">
+                    {% for rh in qr['regrade_history'] %}
+                        <li><strong>{{ rh.get('at', '')[:16]|replace('T', ' ') }}</strong> · <code>{{ rh.get('by', 'gv') }}</code>: {{ rh.get('old_score', '—') }}đ → <strong>{{ rh.get('new_score', '—') }}đ</strong>{% if rh.get('reason') %} — <em>{{ rh.get('reason') }}</em>{% endif %}</li>
+                    {% endfor %}
+                </ul>
+            </details>
+        {% endif %}
+
+    {# === -0.2. English Listening Attempt Review & Per-Question Regrade + Transcripts === #}
+    {% elif pv['mode'] == 'listening_attempt' and pv['listening'] %}
+        {% set lst = pv['listening'] %}
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px; padding:8px 10px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+            <span class="lms-badge lms-badge-primary">Đúng {{ lst['correct_count'] }}/{{ lst['total_questions'] }}{% if lst['accuracy_pct'] is not none %} ({{ lst['accuracy_pct'] }}%){% endif %}</span>
+            {% if lst['original_auto_score'] is not none %}
+                <span class="lms-badge lms-badge-info">Điểm gốc máy chấm: {{ lst['original_auto_score'] }}đ</span>
+            {% endif %}
+        </div>
+
+        {% if lst['items'] %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                <span class="lms-muted" style="font-size:0.84em;">
+                    {% if enable_item_regrade %}Sửa điểm từng câu nghe (vd: chính tả gần đúng) → tự cộng tổng điểm sang khung bên phải.{% endif %}
+                </span>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="lms-btn lms-btn-compact lms-btn-primary js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'all', this)">Tất cả</button>
+                    <button type="button" class="lms-btn lms-btn-compact js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'wrong', this)">Chỉ câu sai</button>
+                    <button type="button" class="lms-btn lms-btn-compact js-hai-flt-{{ pv['attempt_id'] }}" onclick="lmsFilterHaiRows('{{ pv['attempt_id'] }}', 'right', this)">Chỉ câu đúng</button>
+                </div>
+            </div>
+
+            <div class="lms-table-wrap">
+                <table class="lms-table" style="font-size:0.86em;" id="hai-items-table-{{ pv['attempt_id'] }}">
+                    <thead>
+                        <tr>
+                            <th>Câu hỏi</th>
+                            <th>Bài làm của HS</th>
+                            <th>Đáp án đúng</th>
+                            <th style="width:46px; text-align:center;">KQ</th>
+                            <th style="width:{% if enable_item_regrade %}155px{% else %}74px{% endif %}; text-align:center;">Điểm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in lst['items'] %}
+                            <tr class="js-hai-row-{{ pv['attempt_id'] }}" data-idx="{{ it['idx'] }}" data-correct="{{ '1' if it['is_correct'] else '0' }}" data-max="{{ it['max_score'] }}">
+                                <td style="max-width:250px;">
+                                    <strong>{{ it['label'] }}</strong>
+                                    {% if it['teacher_adjusted'] %}<span class="lms-badge lms-badge-info" style="font-size:0.74em;">GV sửa</span>{% endif %}
+                                    {% if it['prompt'] %}<div style="font-size:0.88em; margin-top:2px;">{{ it['prompt']|lms_md_inline }}</div>{% endif %}
+                                </td>
+                                <td><code>{{ it['student_answer'] or '—' }}</code></td>
+                                <td><code>{{ it['correct_answer'] or '—' }}</code></td>
+                                <td style="text-align:center;" class="js-hai-kq-cell">
+                                    {% if it['is_correct'] %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align:center; white-space:nowrap;">
+                                    {% if enable_item_regrade %}
+                                        <div class="lms-action-row" style="justify-content:center;">
+                                            <input type="number" step="0.05" min="0" max="{{ it['max_score'] }}"
+                                                   value="{{ it['score'] }}"
+                                                   data-idx="{{ it['idx'] }}"
+                                                   data-max="{{ it['max_score'] }}"
+                                                   class="js-hai-item-score"
+                                                   oninput="window.lmsRecomputeHaiRegrade && window.lmsRecomputeHaiRegrade('{{ pv['attempt_id'] }}')"
+                                                   style="width:58px; padding:3px 5px; font-weight:700; text-align:center;">
+                                            <span class="lms-muted" style="font-size:0.82em;">/{{ it['max_score'] }}</span>
+                                            <button type="button" class="lms-btn lms-btn-icon lms-btn-success" style="width:24px !important; min-width:24px !important; height:24px !important; font-size:0.78em !important;"
+                                                    title="Chấm đúng đủ {{ it['max_score'] }}đ"
+                                                    onclick="window.lmsQuickSetHaiItem('{{ pv['attempt_id'] }}', {{ it['idx'] }}, {{ it['max_score'] }})">
+                                                <i class="fa fa-check"></i>
+                                            </button>
+                                            <button type="button" class="lms-btn lms-btn-icon lms-btn-danger" style="width:24px !important; min-width:24px !important; height:24px !important; font-size:0.78em !important;"
+                                                    title="Chấm 0đ"
+                                                    onclick="window.lmsQuickSetHaiItem('{{ pv['attempt_id'] }}', {{ it['idx'] }}, 0)">
+                                                <i class="fa fa-times"></i>
+                                            </button>
+                                        </div>
+                                    {% else %}
+                                        <strong>{{ it['score'] }}</strong> / {{ it['max_score'] }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        {% if lst['transcripts'] %}
+            <details style="margin-top:10px; border:1px solid var(--lms-border); border-radius:8px; padding:8px 10px; background:var(--lms-surface);">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.86em;">
+                    <i class="fa fa-file-text-o"></i> Xem Lời thoại bài nghe (Transcript — {{ lst['transcripts']|length }} Part)
+                </summary>
+                {% for tr in lst['transcripts'] %}
+                    <div style="margin-top:8px; padding:8px; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px;">
+                        <strong>{{ tr['title'] }}</strong>
+                        <div style="font-size:0.88em; margin-top:4px;">{{ tr['transcript']|lms_md }}</div>
+                    </div>
+                {% endfor %}
+            </details>
+        {% endif %}
+
+        {% if lst['regrade_history'] %}
+            <details style="margin-top:10px; border:1px solid var(--lms-border); border-radius:8px; padding:8px 10px; background:var(--lms-surface);">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.86em;">
+                    <i class="fa fa-history"></i> Lịch sử chấm lại của giáo viên ({{ lst['regrade_history']|length }} lần)
+                </summary>
+                <ul style="margin:6px 0 0 18px; padding:0; font-size:0.84em;">
+                    {% for rh in lst['regrade_history'] %}
+                        <li><strong>{{ rh.get('at', '')[:16]|replace('T', ' ') }}</strong> · <code>{{ rh.get('by', 'gv') }}</code>: {{ rh.get('old_score', '—') }}đ → <strong>{{ rh.get('new_score', '—') }}đ</strong>{% if rh.get('reason') %} — <em>{{ rh.get('reason') }}</em>{% endif %}</li>
+                    {% endfor %}
+                </ul>
+            </details>
+        {% endif %}
 
     {# === 0. English Speaking Recording + Drawn Prompt Card === #}
     {% elif pv['mode'] == 'audio_speaking' and pv['audio_url'] %}
@@ -678,6 +849,94 @@
 </div>
 
 <script>
+if (!window.lmsSwitchHaiTab) {
+    window.lmsSwitchHaiTab = function (aid, tab, btn) {
+        var tBox = document.getElementById('hai-tab-table-' + aid);
+        var iBox = document.getElementById('hai-tab-iframe-' + aid);
+        var fBar = document.getElementById('hai-filter-bar-' + aid);
+        document.querySelectorAll('.js-hai-tab-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+        if (btn) btn.classList.add('lms-btn-primary');
+        if (tab === 'iframe' && iBox) {
+            if (tBox) tBox.style.display = 'none';
+            if (fBar) fBar.style.display = 'none';
+            iBox.style.display = 'block';
+            var ifr = document.getElementById('hai-rv-iframe-' + aid);
+            var pEl = document.getElementById('hai-rv-payload-' + aid);
+            if (ifr && (!ifr.getAttribute('src') || ifr.getAttribute('src') === 'about:blank')) {
+                var payload = null;
+                try { payload = JSON.parse((pEl && pEl.textContent) || 'null'); } catch (e) {}
+                ifr.addEventListener('load', function () {
+                    if (!payload) return;
+                    try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {}
+                    setTimeout(function () { try { ifr.contentWindow.postMessage(payload, '*'); } catch (e) {} }, 350);
+                });
+                ifr.setAttribute('src', ifr.getAttribute('data-lazy-src'));
+            }
+        } else {
+            if (tBox) tBox.style.display = 'block';
+            if (fBar) fBar.style.display = 'flex';
+            if (iBox) iBox.style.display = 'none';
+        }
+    };
+    window.lmsFilterHaiRows = function (aid, mode, btn) {
+        document.querySelectorAll('.js-hai-flt-' + aid).forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+        if (btn) btn.classList.add('lms-btn-primary');
+        document.querySelectorAll('.js-hai-row-' + aid).forEach(function (tr) {
+            var ok = tr.getAttribute('data-correct') === '1';
+            tr.style.display = (mode === 'all' || (mode === 'right' && ok) || (mode === 'wrong' && !ok)) ? '' : 'none';
+        });
+    };
+    window.lmsQuickSetHaiItem = function (aid, idx, val) {
+        var tbl = document.getElementById('hai-items-table-' + aid);
+        if (!tbl) return;
+        var inp = tbl.querySelector('input.js-hai-item-score[data-idx="' + idx + '"]');
+        if (inp) {
+            inp.value = val;
+            window.lmsRecomputeHaiRegrade(aid);
+        }
+    };
+    window.lmsRecomputeHaiRegrade = function (aid) {
+        var tbl = document.getElementById('hai-items-table-' + aid);
+        if (!tbl) return;
+        var sum = 0;
+        var sumMax = 0;
+        var map = {};
+        tbl.querySelectorAll('input.js-hai-item-score').forEach(function (inp) {
+            var idx = inp.getAttribute('data-idx');
+            var mx = parseFloat(inp.getAttribute('data-max') || '1') || 0;
+            var v = parseFloat(inp.value);
+            if (isNaN(v)) v = 0;
+            v = Math.max(0, Math.min(mx > 0 ? mx : 999, v));
+            sum += v;
+            sumMax += mx;
+            map[idx] = v;
+            var tr = inp.closest('tr');
+            if (tr) {
+                var isOk = mx > 0 ? (v >= mx * 0.999) : (v > 0);
+                tr.setAttribute('data-correct', isOk ? '1' : '0');
+                var kq = tr.querySelector('.js-hai-kq-cell');
+                if (kq) {
+                    kq.innerHTML = isOk
+                        ? '<span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>'
+                        : (v > 0
+                            ? '<span class="lms-badge lms-badge-warning"><i class="fa fa-adjust"></i></span>'
+                            : '<span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>');
+                }
+            }
+        });
+        var hidden = document.getElementById('lms-split-items-scores-json');
+        if (hidden) hidden.value = JSON.stringify(map);
+        var scoreInp = document.getElementById('lms-split-score-input');
+        if (scoreInp) {
+            var maxItem = parseFloat(scoreInp.getAttribute('max') || '10') || 10;
+            var finalScore = (sumMax > 0 && Math.abs(sumMax - maxItem) > 0.01)
+                ? Math.min(maxItem, (sum * maxItem / sumMax))
+                : Math.min(maxItem, sum);
+            scoreInp.value = finalScore.toFixed(2);
+            if (window.lmsRecalcGroupAudit) window.lmsRecalcGroupAudit();
+        }
+    };
+}
 if (!window.lmsSwitchHtmlReviewMode) {
     window.lmsSwitchHtmlReviewMode = function (aid, mode, btn) {
         var root = document.getElementById('lms-review-root-' + aid);

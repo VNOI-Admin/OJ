@@ -106,6 +106,22 @@
                                         {% else %}
                                             <span class="lms-muted">—</span>
                                         {% endif %}
+                                    {% elif course_item.resource.handler_code == 'quiz' %}
+                                        {% if ga.status != 'in_progress' %}
+                                            <a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ ga.id }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                                                <i class="fa fa-eye"></i> Xem bài nhóm
+                                            </a>
+                                        {% else %}
+                                            <span class="lms-muted">—</span>
+                                        {% endif %}
+                                    {% elif course_item.resource.handler_code == 'english_listening' %}
+                                        {% if ga.status != 'in_progress' and course_item.scores_published %}
+                                            <a href="{{ url('lms:attempt_review', ga.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                                                <i class="fa fa-eye"></i> Xem bài nhóm
+                                            </a>
+                                        {% else %}
+                                            <span class="lms-muted">—</span>
+                                        {% endif %}
                                     {% else %}
                                         <a href="{{ url('lms:attempt_review', ga.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
                                             <i class="fa fa-eye"></i> Xem bài của nhóm

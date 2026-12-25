@@ -3,6 +3,7 @@
 {% block shell_content %}
     {% if not is_staff_view %}
         <div style="display:none;">{% csrf_token %}</div>
+        {% include "lms/partials/group_task_student_banner.html" %}
 
         <div id="lms-lst-intro" class="lms-card lms-card-subtle" {% if active_attempt or preview_mode %}style="display:none;"{% endif %}>
             <h4 style="margin-top:0;"><i class="fa fa-headphones" style="color:#0284c7;"></i> Bài thi / Luyện Nghe Tiếng Anh ({{ safe_parts|length }} Part)</h4>
@@ -16,9 +17,9 @@
             </ul>
             {% if can_start_new %}
                 <button type="button" id="lst-btn-start" class="lms-btn lms-btn-primary" style="padding:10px 22px !important;">
-                    <i class="fa fa-play"></i> Bắt đầu làm bài Nghe
+                    <i class="fa fa-play"></i> {% if is_group_task and task_group %}Bắt đầu làm bài Nghe ({{ task_group.name }}){% else %}Bắt đầu làm bài Nghe{% endif %}
                 </button>
-            {% else %}
+            {% elif not group_block_reason %}
                 <div class="lms-alert lms-alert-info">Bạn đã hoàn thành đủ {{ max_attempts }} lượt làm bài cho phép.</div>
             {% endif %}
         </div>
@@ -357,26 +358,82 @@
             </div>
         </details>
 
-        <h4>Kết quả làm bài của học sinh ({{ all_submissions|length }})</h4>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h4 style="margin:0;">
+                Kết quả làm bài của học sinh ({{ all_submissions|length }})
+                {% if is_group_task and group_audit_summary %}
+                    <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
+                    {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
+                    {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                {% endif %}
+            </h4>
+            {% if course_item.id %}
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    {% if all_submissions %}
+                        <a href="{{ url('lms:assignment_grade_split', all_submissions[0].id) }}" class="lms-btn lms-btn-sm lms-btn-primary"
+                           title="Mở giao diện 2 khung rà soát từng câu nghe & chấm lại / hậu kiểm nhóm">
+                            <i class="fa fa-pencil-square-o"></i> Rà soát &amp; Chấm lại
+                        </a>
+                    {% endif %}
+                    <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
+                        <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
+                    </a>
+                    <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                        <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                            {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
         {% if all_submissions %}
             <table class="lms-table">
-                <thead><tr><th>Học sinh</th><th>Lần</th><th>Nộp lúc</th><th>Đúng / Tổng</th><th>Điểm</th><th style="width:1%; text-align:center;">Thao tác</th></tr></thead>
+                <thead><tr><th>Học sinh / Nhóm</th><th>Lần</th><th>Nộp lúc</th><th>Đúng / Tổng</th><th>Điểm</th><th style="width:1%; text-align:center;">Thao tác</th></tr></thead>
                 <tbody>
                     {% for sub in all_submissions %}
+                        {% set sdet = sub.result_detail or {} %}
                         <tr>
-                            <td><strong>{{ sub.profile.user.username }}</strong></td>
+                            <td>
+                                {% if sub.task_group %}
+                                    <div style="margin-bottom:2px;">
+                                        <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ sub.task_group.name }}</span>
+                                        {% if sdet.get('group_approved') %}
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                        {% else %}
+                                            <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                                <strong>{{ sub.profile.user.get_full_name() or sub.profile.user.username }}</strong>
+                                <div class="lms-muted">{{ sub.profile.user.username }}</div>
+                            </td>
                             <td>#{{ sub.attempt_number }}</td>
                             <td>{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</td>
-                            <td>{{ (sub.result_detail or {}).get('correct_count', 0) }} / {{ (sub.result_detail or {}).get('total_questions', 0) }}</td>
-                            <td><strong>{{ sub.score }} / {{ sub.max_score }}</strong></td>
-                            <td style="text-align:center;">
-                                <form action="{{ url('lms:attempt_delete', sub.id) }}" method="post" style="display:inline;"
-                                      onsubmit="return confirm('Xóa lượt làm bài Nghe #{{ sub.attempt_number }} của {{ sub.profile.user.username|escapejs }} để học sinh làm lại?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài làm để học sinh làm lại" aria-label="Xóa bài làm">
-                                        <i class="fa fa-trash"></i>
-                                    </button>
-                                </form>
+                            <td>{{ sdet.get('correct_count', 0) }} / {{ sdet.get('total_questions', 0) }}</td>
+                            <td style="white-space:nowrap;">
+                                <strong>{{ sub.score }} / {{ sub.max_score }}</strong>
+                                {% if sdet.get('regrade_history') %}
+                                    <span class="lms-badge lms-badge-info" style="font-size:0.74em;" title="Điểm gốc: {{ sdet.get('original_auto_score', '—') }}đ · GV đã chấm lại">Đã sửa</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align:center; white-space:nowrap;">
+                                <div class="lms-action-row">
+                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}"
+                                       class="lms-btn lms-btn-icon {% if sub.task_group and not sdet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
+                                       title="{% if sub.task_group %}Rà soát &amp; Hậu kiểm điểm {{ sub.task_group.name }}{% else %}Rà soát câu nghe &amp; Chấm lại (2 khung){% endif %}"
+                                       aria-label="Rà soát và chấm lại">
+                                        <i class="fa {% if sub.task_group %}fa-gavel{% else %}fa-pencil-square-o{% endif %}"></i>
+                                    </a>
+                                    <form action="{{ url('lms:attempt_delete', sub.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Xóa lượt làm bài Nghe #{{ sub.attempt_number }} của {{ sub.profile.user.username|escapejs }} để học sinh làm lại?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài làm để học sinh làm lại" aria-label="Xóa bài làm">
+                                            <i class="fa fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}
