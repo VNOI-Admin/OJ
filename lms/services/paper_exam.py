@@ -13,6 +13,7 @@ Features:
 """
 
 import copy
+from decimal import Decimal
 import io
 import random
 import re
@@ -52,6 +53,7 @@ from lms.services.scoring import (
 SECTION_META = [(code, f'{title}') for code, title, _ in QUIZ_SECTION_SPECS]
 
 _PAGE_BREAK_MARKER = 'CSOJLMSPAGEBREAKMARKER'
+_PAPER_OMIT_ITEM_POINTS_TYPES = {'mcq', 'true_false', 'short_answer'}
 _SECTION_INSTRUCTIONS = {
     'mcq': 'Thí sinh trả lời từ câu 1 đến câu {n}. Mỗi câu hỏi thí sinh chỉ chọn một phương án.',
     'true_false': 'Thí sinh trả lời từ câu 1 đến câu {n}. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.',
@@ -60,6 +62,47 @@ _SECTION_INSTRUCTIONS = {
     'cluster': 'Dựa vào dữ kiện chung để trả lời các câu hỏi kèm theo.',
     'essay': 'Thí sinh trình bày lời giải chi tiết vào giấy thi.',
 }
+
+
+def _fmt_points(val):
+    """Format Decimal/numeric points cleanly without trailing zeros (e.g., 6.00 -> '6', 0.25 -> '0.25')."""
+    try:
+        d = Decimal(str(val))
+    except Exception:
+        return str(val or '0')
+    s = format(d, 'f')
+    if '.' in s:
+        s = s.rstrip('0').rstrip('.')
+    return s or '0'
+
+
+def _paper_section_title(sec_data):
+    """Return section heading with computed total/per-question points (also backfills saved legacy batches)."""
+    title = sec_data.get('title') or ''
+    if 'điểm' in title:
+        return title
+    qs = sec_data.get('questions') or []
+    if not qs:
+        return title
+    pts_list = [Decimal(str(q.get('points') or 0)) for q in qs]
+    total = sum(pts_list, Decimal('0'))
+    if total <= 0:
+        return title
+    uniq = set(pts_list)
+    if len(uniq) == 1 and len(qs) > 1:
+        return f'{title} ({_fmt_points(total)} điểm — {len(qs)} câu × {_fmt_points(next(iter(uniq)))} điểm)'
+    if len(uniq) == 1:
+        return f'{title} ({_fmt_points(total)} điểm)'
+    return f'{title} ({_fmt_points(total)} điểm — {len(qs)} câu)'
+
+
+def _paper_question_label(q):
+    """Build printed question label: omit per-question points for CT 2018 objective types (I/II/III)."""
+    qtype = q.get('question_type', '')
+    show_pts = q.get('show_points', qtype not in _PAPER_OMIT_ITEM_POINTS_TYPES)
+    if show_pts and q.get('points') not in (None, ''):
+        return f'Câu {q["index"]} ({_fmt_points(q["points"])}đ)'
+    return f'Câu {q["index"]}'
 
 
 def _visual_choice_len(text):
@@ -157,8 +200,28 @@ def generate_shuffled_exam_variants(
 
             roman = _ROMAN_NUMERALS[sec_pos] if sec_pos < len(_ROMAN_NUMERALS) else str(sec_pos + 1)
             sec_pos += 1
-            sec_title = f'PHẦN {roman}. {sec_base_title}'
-            sec_instr = _SECTION_INSTRUCTIONS.get(qtype, '').format(n=len(items))
+            sec_q_count = len(items)
+            item_pts = [Decimal(str(qq.points or 0)) for qq in items]
+            sec_total_pts = sum(item_pts, Decimal('0'))
+            unique_pts = set(item_pts)
+            is_uniform_pts = (len(unique_pts) == 1 and sec_q_count > 0)
+            per_q_pts = next(iter(unique_pts)) if is_uniform_pts else None
+
+            if sec_total_pts > 0:
+                if is_uniform_pts and sec_q_count > 1:
+                    sec_title = (
+                        f'PHẦN {roman}. {sec_base_title} '
+                        f'({_fmt_points(sec_total_pts)} điểm — {sec_q_count} câu × {_fmt_points(per_q_pts)} điểm)'
+                    )
+                elif is_uniform_pts:
+                    sec_title = f'PHẦN {roman}. {sec_base_title} ({_fmt_points(sec_total_pts)} điểm)'
+                else:
+                    sec_title = f'PHẦN {roman}. {sec_base_title} ({_fmt_points(sec_total_pts)} điểm — {sec_q_count} câu)'
+            else:
+                sec_title = f'PHẦN {roman}. {sec_base_title}'
+
+            sec_instr = _SECTION_INSTRUCTIONS.get(qtype, '').format(n=sec_q_count)
+            omit_item_pts = qtype in _PAPER_OMIT_ITEM_POINTS_TYPES
 
             rendered_qs = []
             for local_i, qq in enumerate(items, start=1):
@@ -174,6 +237,7 @@ def generate_shuffled_exam_variants(
                     'question_type': qtype,
                     'stem': q.stem,
                     'points': str(qq.points),
+                    'show_points': not omit_item_pts,
                     'cognitive_level': q.cognitive_level,
                     'topic_name': q.topic.name if q.topic_id else '',
                 }
@@ -309,6 +373,11 @@ def generate_shuffled_exam_variants(
                 'roman': roman,
                 'title': sec_title,
                 'instruction': sec_instr,
+                'question_count': sec_q_count,
+                'total_points': _fmt_points(sec_total_pts),
+                'per_question_points': _fmt_points(per_q_pts) if is_uniform_pts else '',
+                'uniform_points': is_uniform_pts,
+                'omit_item_points': omit_item_pts,
                 'questions': rendered_qs,
             })
 
@@ -617,7 +686,7 @@ def _build_exam_pandoc_markdown(
         lines.append('')
 
         for sec_data in var['sections']:
-            lines.append(f'### {sec_data["title"]}')
+            lines.append(f'### {_paper_section_title(sec_data)}')
             if sec_data.get('instruction'):
                 lines.append(f'*{sec_data["instruction"]}*')
             lines.append('')
@@ -630,18 +699,19 @@ def _build_exam_pandoc_markdown(
                     and not _has_block_content(stem_md)
                     and len(stem_md) <= 130
                 )
+                q_lbl = _paper_question_label(q)
                 if q['question_type'] in COMPOSITE_QUESTION_TYPES and q.get('passage_title'):
-                    lines.append(f'**Câu {q["index"]} ({q["points"]}đ) — {q["passage_title"]}:**')
+                    lines.append(f'**{q_lbl} — {q["passage_title"]}:**')
                     lines.append('')
                     lines.append(stem_md)
                 elif is_short_inline_sa:
-                    lines.append(f'**Câu {q["index"]} ({q["points"]}đ):** {stem_md}  *Đáp số: .......................*')
+                    lines.append(f'**{q_lbl}:** {stem_md}  *Đáp số: .......................*')
                 elif '\n' in stem_md or '$$' in stem_md or '```' in stem_md or '|' in stem_md:
-                    lines.append(f'**Câu {q["index"]} ({q["points"]}đ):**')
+                    lines.append(f'**{q_lbl}:**')
                     lines.append('')
                     lines.append(stem_md)
                 else:
-                    lines.append(f'**Câu {q["index"]} ({q["points"]}đ):** {stem_md}')
+                    lines.append(f'**{q_lbl}:** {stem_md}')
                 lines.append('')
 
                 if q['question_type'] == 'mcq':
@@ -958,7 +1028,7 @@ def _export_paper_exam_docx_fallback(
             p_sec = doc.add_paragraph()
             p_sec.paragraph_format.space_before = Pt(6)
             p_sec.paragraph_format.space_after = Pt(2)
-            rs = p_sec.add_run(sec_data['title'])
+            rs = p_sec.add_run(_paper_section_title(sec_data))
             rs.bold = True
             rs.font.size = Pt(12)
             if sec_data.get('instruction'):
@@ -973,7 +1043,7 @@ def _export_paper_exam_docx_fallback(
                 pq = doc.add_paragraph()
                 pq.paragraph_format.space_before = Pt(3)
                 pq.paragraph_format.space_after = Pt(2)
-                r_num = pq.add_run(f'Câu {q["index"]} ({q["points"]}đ): ')
+                r_num = pq.add_run(f'{_paper_question_label(q)}: ')
                 r_num.bold = True
                 _add_formatted_runs(pq, q['stem'])
 
@@ -1311,7 +1381,7 @@ def _export_paper_exam_pdf_reportlab(
         story.append(Spacer(1, 3))
 
         for sec_data in var['sections']:
-            story.append(Paragraph(xml_escape(sec_data['title']), st_sec))
+            story.append(Paragraph(xml_escape(_paper_section_title(sec_data)), st_sec))
             if sec_data.get('instruction'):
                 story.append(Paragraph(f'<i>{xml_escape(sec_data["instruction"])}</i>', st_ins))
             for q in sec_data['questions']:
@@ -1322,7 +1392,7 @@ def _export_paper_exam_pdf_reportlab(
                     and len(q['stem']) <= 130
                 )
                 sa_suffix = '&nbsp;&nbsp;&nbsp;<i>Đáp số: .......................</i>' if is_short_sa else ''
-                q_html = f'<b>Câu {q["index"]} ({xml_escape(q["points"])}đ):</b> {markdown_to_reportlab_markup(q["stem"])}{sa_suffix}'
+                q_html = f'<b>{xml_escape(_paper_question_label(q))}:</b> {markdown_to_reportlab_markup(q["stem"])}{sa_suffix}'
                 story.append(Paragraph(q_html, st_q))
                 if q['question_type'] == 'mcq':
                     _append_reportlab_choices(story, q.get('choices', []), st_opt, usable_w, compact=compact_choices)

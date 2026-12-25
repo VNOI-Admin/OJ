@@ -717,6 +717,90 @@ class QuizExamRoomAndShufflingTest(TestCase):
             self.assertIn('- Thí sinh không được sử dụng tài liệu.', full_pdf_txt)
             self.assertIn('- Cán bộ coi thi không giải thích gì thêm.', full_pdf_txt)
 
+    def test_paper_exam_section_header_points_and_omit_objective_item_points(self):
+        """Printed Word & PDF exams omit `(0.25đ)` on Dạng I/II/III questions, place computed section
+        total & per-question points in each section header, while retaining per-question points on Tự luận."""
+        from decimal import Decimal
+        import io
+        import pypdf
+        from docx import Document
+        from lms.models import Question, Quiz, QuizQuestion
+        from lms.services.paper_exam import (
+            export_paper_exam_docx,
+            export_paper_exam_pdf,
+            generate_shuffled_exam_variants,
+        )
+
+        q_quiz = Quiz.objects.create(
+            title='Đề chuẩn CT 2018 bỏ điểm từng câu TN',
+            owner=self.prof_gv,
+            subject=self.subj,
+            grade_level=12,
+        )
+        # 2 MCQ × 0.25đ = 0.5đ; 2 TF × 1đ = 2đ; 2 Short Answer (mixed 0.5đ + 1đ = 1.5đ); 1 Essay 2đ
+        for i in range(1, 3):
+            qm = Question.objects.create(
+                owner=self.prof_gv, subject=self.subj, grade_level=12, question_type='mcq',
+                stem=f'Câu TN {i}?',
+                payload={'choices': [{'key': k, 'text': f'PA {k}'} for k in 'ABCD'], 'correct': 'A'},
+            )
+            QuizQuestion.objects.create(quiz=q_quiz, question=qm, order=i, points=Decimal('0.25'))
+        for i in range(1, 3):
+            qt = Question.objects.create(
+                owner=self.prof_gv, subject=self.subj, grade_level=12, question_type='true_false',
+                stem=f'Câu ĐS {i}?',
+                payload={'statements': [{'key': k, 'text': f'Ý {k}', 'is_true': True} for k in 'abcd']},
+            )
+            QuizQuestion.objects.create(quiz=q_quiz, question=qt, order=10 + i, points=Decimal('1.00'))
+        for i, pts in enumerate((Decimal('0.50'), Decimal('1.00')), start=1):
+            qs = Question.objects.create(
+                owner=self.prof_gv, subject=self.subj, grade_level=12, question_type='short_answer',
+                stem=f'Câu TLN {i}?',
+                payload={'accepted_answers': ['42']},
+            )
+            QuizQuestion.objects.create(quiz=q_quiz, question=qs, order=20 + i, points=pts)
+        qe = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, grade_level=12, question_type='essay',
+            stem='Trình bày thuật toán sắp xếp nhanh.',
+            payload={'model_answer': 'Quicksort'},
+        )
+        QuizQuestion.objects.create(quiz=q_quiz, question=qe, order=30, points=Decimal('2.00'))
+
+        variants = generate_shuffled_exam_variants(q_quiz, num_variants=1, start_code='1201', code_length=4)
+        secs = {s['type']: s for s in variants[0]['sections']}
+        self.assertIn('0.5 điểm — 2 câu × 0.25 điểm', secs['mcq']['title'])
+        self.assertIn('2 điểm — 2 câu × 1 điểm', secs['true_false']['title'])
+        self.assertIn('1.5 điểm — 2 câu', secs['short_answer']['title'])
+        self.assertNotIn('×', secs['short_answer']['title'])  # mixed points -> no uniform multiplier
+        self.assertIn('2 điểm', secs['essay']['title'])
+
+        # Check BOTH Word pipelines (Pandoc + fallback)
+        for use_p in (True, False):
+            doc = Document(io.BytesIO(export_paper_exam_docx(q_quiz, variants, use_pandoc=use_p)))
+            txt = '\n'.join(p.text for p in doc.paragraphs)
+            self.assertIn('0.5 điểm — 2 câu × 0.25 điểm', txt)
+            self.assertIn('2 điểm — 2 câu × 1 điểm', txt)
+            self.assertIn('1.5 điểm — 2 câu', txt)
+            # Dạng 1/2/3 questions must NOT show (0.25đ), (1đ), (0.5đ)
+            self.assertNotIn('(0.25đ)', txt)
+            self.assertNotIn('(1đ)', txt)
+            self.assertNotIn('(1.00đ)', txt)
+            self.assertNotIn('(0.5đ)', txt)
+            self.assertNotIn('(0.50đ)', txt)
+            # Essay still keeps per-question points (2đ)
+            self.assertIn('Câu 1 (2đ):', txt)
+
+        # Check BOTH PDF pipelines (LibreOffice + ReportLab)
+        for use_off in (True, False):
+            reader = pypdf.PdfReader(io.BytesIO(export_paper_exam_pdf(q_quiz, variants, use_office_pipeline=use_off)))
+            pdf_txt = re.sub(r'\s+', ' ', ' '.join(pg.extract_text() or '' for pg in reader.pages))
+            self.assertIn('0.5 điểm — 2 câu × 0.25 điểm', pdf_txt)
+            self.assertIn('2 điểm — 2 câu × 1 điểm', pdf_txt)
+            self.assertNotIn('(0.25đ)', pdf_txt)
+            self.assertNotIn('(1.00đ)', pdf_txt)
+            self.assertIn('Câu 1 (2đ):', pdf_txt)
+
+
 
 
 
