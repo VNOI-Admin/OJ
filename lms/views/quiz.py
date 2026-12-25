@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import (
@@ -464,9 +465,111 @@ def download_excel_template(request):
     return resp
 
 
+def _apply_quiz_settings_post(quiz, request):
+    """Shared canonical Quiz metadata & settings update logic (used by both Quiz List & Quiz Builder)."""
+    new_title = (request.POST.get('title') or '').strip()
+    if new_title:
+        quiz.title = new_title[:255]
+    if 'description' in request.POST:
+        quiz.description = (request.POST.get('description') or '').strip()
+    if 'subject' in request.POST:
+        subj_raw = (request.POST.get('subject') or '').strip()
+        quiz.subject_id = int(subj_raw) if subj_raw.isdigit() else None
+    if 'grade_level' in request.POST:
+        try:
+            quiz.grade_level = int(request.POST.get('grade_level') or 0)
+        except ValueError:
+            pass
+    tf_mode = request.POST.get('tf_scoring_mode', quiz.tf_scoring_mode)
+    if tf_mode in ('progressive', 'equal', 'custom_count', 'per_statement'):
+        quiz.tf_scoring_mode = tf_mode
+    quiz.review_policy = request.POST.get('review_policy', quiz.review_policy)
+    quiz.shuffle_questions = request.POST.get('shuffle_questions') == 'on'
+    quiz.shuffle_choices = request.POST.get('shuffle_choices') == 'on'
+
+    ec_mode = request.POST.get('exam_code_mode') if request.POST.get('exam_code_mode') in ('random', 'fixed') else 'random'
+    try:
+        ec_len = max(2, min(8, int(request.POST.get('exam_code_length') or 4)))
+    except ValueError:
+        ec_len = 4
+    try:
+        ec_num = max(1, min(20, int(request.POST.get('exam_code_num') or 4)))
+    except ValueError:
+        ec_num = 4
+    ec_start = (request.POST.get('exam_code_start') or '').strip()[:12]
+    ec_custom = (request.POST.get('exam_code_custom') or '').strip()[:300]
+    mc = dict(quiz.matrix_config or {})
+    mc['exam_code_config'] = {
+        'mode': ec_mode,
+        'code_length': ec_len,
+        'num_codes': ec_num,
+        'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
+        'custom_codes': ec_custom,
+    }
+    # Persist custom Part II (True/False) scoring thresholds / default per-statement weights
+    prev_tf_cfg = dict(mc.get('tf_scoring_config') or {})
+    count_pcts = {}
+    for k, def_v in (('1', '10'), ('2', '25'), ('3', '50'), ('4', '100')):
+        raw_p = (request.POST.get(f'tf_pct_{k}') or '').strip().replace(',', '.')
+        try:
+            dv = max(Decimal('0'), min(Decimal('100'), Decimal(raw_p))) if raw_p else Decimal(def_v)
+            count_pcts[k] = str(dv.normalize()) if dv == dv.to_integral() else str(dv.quantize(Decimal('0.01')))
+        except Exception:
+            count_pcts[k] = def_v
+    stmt_pts = parse_statement_points_map({
+        k: request.POST.get(f'tf_stmt_pts_{k}') for k in ('a', 'b', 'c', 'd')
+    })
+    prev_tf_cfg['count_pcts'] = count_pcts
+    if stmt_pts:
+        prev_tf_cfg['statement_points'] = stmt_pts
+    mc['tf_scoring_config'] = prev_tf_cfg
+
+    # Persist student exam display mode (all / single / group by section or fixed N per page)
+    disp_preset = (request.POST.get('display_mode_preset') or 'all').strip()
+    if disp_preset == 'single':
+        d_mode, d_group_by = 'single', 'section'
+    elif disp_preset == 'group_section':
+        d_mode, d_group_by = 'group', 'section'
+    elif disp_preset == 'group_count':
+        d_mode, d_group_by = 'group', 'count'
+    else:
+        d_mode, d_group_by = 'all', 'section'
+    try:
+        d_page_size = max(1, min(30, int(request.POST.get('display_page_size') or 5)))
+    except ValueError:
+        d_page_size = 5
+    mc['display_config'] = {
+        'mode': d_mode,
+        'group_by': d_group_by,
+        'page_size': d_page_size,
+        'allow_student_switch': request.POST.get('display_allow_switch') == 'on',
+    }
+
+    quiz.matrix_config = mc
+    quiz.save()
+    if ec_mode == 'fixed':
+        preview_codes = resolve_exam_codes(
+            num_variants=ec_num, start_code=ec_start, code_length=ec_len, custom_codes=ec_custom
+        )
+        return f'Đã lưu thiết lập đề "{quiz.title}" · Mã đề cố định: {", ".join(preview_codes)}.'
+    return f'Đã cập nhật cấu hình đề "{quiz.title}".'
+
+
 @login_required
 def quiz_list(request):
     _require_teacher(request.user)
+    profile = get_profile(request.user)
+
+    # Inline right-pane settings save directly on Quiz List (zero page switch!)
+    if request.method == 'POST' and request.POST.get('action') == 'update_settings':
+        qid = (request.POST.get('quiz_id') or '').strip()
+        target_quiz = get_object_or_404(Quiz, pk=qid)
+        if not (request.user.is_superuser or (profile and target_quiz.owner_id == profile.id)):
+            raise PermissionDenied('Bạn không có quyền chỉnh sửa cấu hình đề này.')
+        msg = _apply_quiz_settings_post(target_quiz, request)
+        messages.success(request, msg)
+        return redirect(f"{reverse('lms:quiz_list')}?edit={target_quiz.id}")
+
     qs = (
         visible_quizzes_queryset(request.user)
         .select_related('subject', 'owner__user')
@@ -482,12 +585,24 @@ def quiz_list(request):
     if grade.isdigit():
         qs = qs.filter(grade_level=int(grade))
 
+    edit_quiz = None
+    edit_id = (request.GET.get('edit') or '').strip()
+    if edit_id.isdigit():
+        cand = Quiz.objects.select_related('subject', 'owner__user').filter(pk=int(edit_id)).first()
+        if cand and (request.user.is_superuser or (profile and cand.owner_id == profile.id)):
+            edit_quiz = cand
+
     pagination = paginate_queryset(request, qs.order_by('-updated_at', '-id'), default_per_page=15)
     return render(request, 'lms/quiz/quiz_list.html', {
         'title': 'Quản lý Đề kiểm tra (Quiz)',
         'nav_tab': ['lms'],
         'quizzes': pagination['items'],
         'pagination': pagination,
+        'my_profile_id': profile.id if profile else None,
+        'edit_quiz': edit_quiz,
+        'edit_exam_code_cfg': get_quiz_exam_code_config(edit_quiz) if edit_quiz else None,
+        'edit_tf_scoring_cfg': get_quiz_tf_scoring_config(edit_quiz) if edit_quiz else None,
+        'edit_display_cfg': get_quiz_display_config(edit_quiz) if edit_quiz else None,
         'subjects': Subject.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,
         'tf_choices': Quiz.TF_SCORING_CHOICES,
@@ -604,92 +719,8 @@ def quiz_builder(request, quiz_id):
             messages.success(request, f'Đã {"đưa đề vào" if created else "cập nhật phiên bản mới trong"} Kho học liệu!')
             return redirect('lms:library_detail', resource_id=resource.id)
         elif action == 'update_settings':
-            new_title = (request.POST.get('title') or '').strip()
-            if new_title:
-                quiz.title = new_title[:255]
-            if 'description' in request.POST:
-                quiz.description = (request.POST.get('description') or '').strip()
-            if 'subject' in request.POST:
-                subj_raw = (request.POST.get('subject') or '').strip()
-                quiz.subject_id = int(subj_raw) if subj_raw.isdigit() else None
-            if 'grade_level' in request.POST:
-                try:
-                    quiz.grade_level = int(request.POST.get('grade_level') or 0)
-                except ValueError:
-                    pass
-            tf_mode = request.POST.get('tf_scoring_mode', quiz.tf_scoring_mode)
-            if tf_mode in ('progressive', 'equal', 'custom_count', 'per_statement'):
-                quiz.tf_scoring_mode = tf_mode
-            quiz.review_policy = request.POST.get('review_policy', quiz.review_policy)
-            quiz.shuffle_questions = request.POST.get('shuffle_questions') == 'on'
-            quiz.shuffle_choices = request.POST.get('shuffle_choices') == 'on'
-            ec_mode = request.POST.get('exam_code_mode') if request.POST.get('exam_code_mode') in ('random', 'fixed') else 'random'
-            try:
-                ec_len = max(2, min(8, int(request.POST.get('exam_code_length') or 4)))
-            except ValueError:
-                ec_len = 4
-            try:
-                ec_num = max(1, min(20, int(request.POST.get('exam_code_num') or 4)))
-            except ValueError:
-                ec_num = 4
-            ec_start = (request.POST.get('exam_code_start') or '').strip()[:12]
-            ec_custom = (request.POST.get('exam_code_custom') or '').strip()[:300]
-            mc = dict(quiz.matrix_config or {})
-            mc['exam_code_config'] = {
-                'mode': ec_mode,
-                'code_length': ec_len,
-                'num_codes': ec_num,
-                'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
-                'custom_codes': ec_custom,
-            }
-            # Persist custom Part II (True/False) scoring thresholds / default per-statement weights
-            prev_tf_cfg = dict(mc.get('tf_scoring_config') or {})
-            count_pcts = {}
-            for k, def_v in (('1', '10'), ('2', '25'), ('3', '50'), ('4', '100')):
-                raw_p = (request.POST.get(f'tf_pct_{k}') or '').strip().replace(',', '.')
-                try:
-                    dv = max(Decimal('0'), min(Decimal('100'), Decimal(raw_p))) if raw_p else Decimal(def_v)
-                    count_pcts[k] = str(dv.normalize()) if dv == dv.to_integral() else str(dv.quantize(Decimal('0.01')))
-                except Exception:
-                    count_pcts[k] = def_v
-            stmt_pts = parse_statement_points_map({
-                k: request.POST.get(f'tf_stmt_pts_{k}') for k in ('a', 'b', 'c', 'd')
-            })
-            prev_tf_cfg['count_pcts'] = count_pcts
-            if stmt_pts:
-                prev_tf_cfg['statement_points'] = stmt_pts
-            mc['tf_scoring_config'] = prev_tf_cfg
-
-            # Persist student exam display mode (all / single / group by section or fixed N per page)
-            disp_preset = (request.POST.get('display_mode_preset') or 'all').strip()
-            if disp_preset == 'single':
-                d_mode, d_group_by = 'single', 'section'
-            elif disp_preset == 'group_section':
-                d_mode, d_group_by = 'group', 'section'
-            elif disp_preset == 'group_count':
-                d_mode, d_group_by = 'group', 'count'
-            else:
-                d_mode, d_group_by = 'all', 'section'
-            try:
-                d_page_size = max(1, min(30, int(request.POST.get('display_page_size') or 5)))
-            except ValueError:
-                d_page_size = 5
-            mc['display_config'] = {
-                'mode': d_mode,
-                'group_by': d_group_by,
-                'page_size': d_page_size,
-                'allow_student_switch': request.POST.get('display_allow_switch') == 'on',
-            }
-
-            quiz.matrix_config = mc
-            quiz.save()
-            if ec_mode == 'fixed':
-                preview_codes = resolve_exam_codes(
-                    num_variants=ec_num, start_code=ec_start, code_length=ec_len, custom_codes=ec_custom
-                )
-                messages.success(request, f'Đã lưu thiết lập đề thi · Mã đề cố định: {", ".join(preview_codes)}.')
-            else:
-                messages.success(request, 'Đã cập nhật thiết lập đề thi.')
+            msg = _apply_quiz_settings_post(quiz, request)
+            messages.success(request, msg)
         return redirect('lms:quiz_builder', quiz_id=quiz.id)
 
     qqs = quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')

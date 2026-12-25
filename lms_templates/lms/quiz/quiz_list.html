@@ -23,9 +23,12 @@
 
         {% if quizzes %}
             {% for qz in quizzes %}
-                <div class="lms-item-row">
+                {% set is_editing_this = (edit_quiz and edit_quiz.id == qz.id) %}
+                {% set can_edit_this = (request.user.is_superuser or (my_profile_id and qz.owner_id == my_profile_id)) %}
+                <div class="lms-item-row" {% if is_editing_this %}style="border-color:var(--lms-primary); background:var(--lms-surface); box-shadow:inset 3px 0 0 var(--lms-primary);"{% endif %}>
                     <div>
                         <strong>{{ qz.title }}</strong>
+                        {% if is_editing_this %}<span class="lms-badge lms-badge-primary">Đang sửa</span>{% endif %}
                         <div class="lms-muted">
                             {{ qz.question_count }} câu · {{ qz.get_tf_scoring_mode_display() }}
                             {% if qz.subject %} · {{ qz.subject.name }}{% endif %}
@@ -38,9 +41,13 @@
                         <a href="{{ url('lms:preview_quiz', qz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem trước đề như học sinh">
                             <i class="fa fa-eye"></i> Xem như HS
                         </a>
-                        <a href="{{ url('lms:quiz_builder', qz.id) }}#quiz-settings-card" class="lms-btn lms-btn-sm" title="Chỉnh sửa tên, môn, khối, cách chấm & cấu hình đề">
-                            <i class="fa fa-sliders"></i> Sửa cấu hình
-                        </a>
+                        {% if can_edit_this %}
+                            <a href="{{ url('lms:quiz_list') }}?edit={{ qz.id }}{% if filters['q'] %}&q={{ filters['q']|urlencode }}{% endif %}{% if filters['subject'] %}&subject={{ filters['subject'] }}{% endif %}{% if filters['grade'] %}&grade={{ filters['grade'] }}{% endif %}"
+                               class="lms-btn lms-btn-sm {% if is_editing_this %}lms-btn-info{% endif %}"
+                               title="Nạp cấu hình đề này sang khung bên phải để chỉnh sửa ngay">
+                                <i class="fa fa-sliders"></i> Sửa cấu hình
+                            </a>
+                        {% endif %}
                         <a href="{{ url('lms:quiz_builder', qz.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn đề</a>
                         <form action="{{ url('lms:quiz_delete', qz.id) }}" method="post" style="display:inline;"
                               onsubmit="return confirm('Xóa đề kiểm tra này?');">
@@ -56,45 +63,68 @@
         {% endif %}
     </div>
 
-    <div class="lms-card">
-        <div class="lms-card-header">
-            <h3><i class="fa fa-plus-circle"></i> Tạo đề kiểm tra mới</h3>
-        </div>
-        <form action="{{ url('lms:quiz_create') }}" method="post" class="lms-form">
-            {% csrf_token %}
-            <p><label>Tên đề kiểm tra:</label><input type="text" name="title" required placeholder="VD: Kiểm tra 15 phút Tin 10 - Chương 3"></p>
-            <p><label>Mô tả:</label><textarea name="description" rows="2" data-lms-md="compact"></textarea></p>
-            <div class="lms-form-grid-2">
-                <p>
-                    <label>Môn học:</label>
-                    <select name="subject" data-lms-select="1" data-placeholder="Chọn môn">
-                        <option value="">-- Chọn môn --</option>
-                        {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select>
-                </p>
-                <p>
-                    <label>Khối:</label>
-                    <select name="grade_level">
-                        {% for val, label in grade_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-                    </select>
-                </p>
+    <div class="lms-card" id="quiz-right-pane">
+        {% if edit_quiz %}
+            <div class="lms-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h3 style="margin:0; color:var(--lms-primary);"><i class="fa fa-sliders"></i> Sửa cấu hình đề kiểm tra</h3>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <a href="{{ url('lms:quiz_builder', edit_quiz.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                        <i class="fa fa-list"></i> Soạn câu hỏi
+                    </a>
+                    <a href="{{ url('lms:quiz_list') }}" class="lms-btn lms-btn-sm">
+                        <i class="fa fa-plus"></i> Tạo đề mới
+                    </a>
+                </div>
             </div>
-            <p>
-                <label>Cách chấm Dạng 2 (Đúng/Sai 4 ý):</label>
-                <select name="tf_scoring_mode">
-                    {% for val, label in tf_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-                </select>
-            </p>
-            <p>
-                <label>Chính sách xem lại bài:</label>
-                <select name="review_policy">
-                    {% for val, label in review_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-                </select>
-            </p>
-            <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label></p>
-            <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label></p>
-            <button type="submit" class="lms-btn lms-btn-primary">Tạo đề &amp; Chọn câu hỏi</button>
-        </form>
+            {% set qsf_quiz = edit_quiz %}
+            {% set qsf_action_url = url('lms:quiz_list') %}
+            {% set qsf_quiz_id_hidden = true %}
+            {% set qsf_tf_cfg = edit_tf_scoring_cfg %}
+            {% set qsf_display_cfg = edit_display_cfg %}
+            {% set qsf_exam_code_cfg = edit_exam_code_cfg %}
+            {% set qsf_submit_label = 'Lưu cấu hình đề' %}
+            {% set qsf_cancel_url = url('lms:quiz_list') %}
+            {% include "lms/partials/quiz_settings_form.html" %}
+        {% else %}
+            <div class="lms-card-header">
+                <h3><i class="fa fa-plus-circle"></i> Tạo đề kiểm tra mới</h3>
+            </div>
+            <form action="{{ url('lms:quiz_create') }}" method="post" class="lms-form">
+                {% csrf_token %}
+                <p><label>Tên đề kiểm tra:</label><input type="text" name="title" required placeholder="VD: Kiểm tra 15 phút Tin 10 - Chương 3"></p>
+                <p><label>Mô tả:</label><textarea name="description" rows="2" data-lms-md="compact"></textarea></p>
+                <div class="lms-form-grid-2">
+                    <p>
+                        <label>Môn học:</label>
+                        <select name="subject" data-lms-select="1" data-placeholder="Chọn môn">
+                            <option value="">-- Chọn môn --</option>
+                            {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label>Khối:</label>
+                        <select name="grade_level">
+                            {% for val, label in grade_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </p>
+                </div>
+                <p>
+                    <label>Cách chấm Dạng 2 (Đúng/Sai 4 ý):</label>
+                    <select name="tf_scoring_mode">
+                        {% for val, label in tf_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </p>
+                <p>
+                    <label>Chính sách xem lại bài:</label>
+                    <select name="review_policy">
+                        {% for val, label in review_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </p>
+                <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label></p>
+                <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label></p>
+                <button type="submit" class="lms-btn lms-btn-primary">Tạo đề &amp; Chọn câu hỏi</button>
+            </form>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

@@ -461,10 +461,36 @@ class LmsAssessmentAndLiveTeachingTestCase(TestCase):
         c_stu = Client()
         c_stu.force_login(self.stu1)
 
-        # 1. Quiz list shows "Sửa cấu hình", and Quiz Builder updates title/description/grade/points
+        # 1. Quiz list shows "Sửa cấu hình" (?edit=<id>) loading inline right-pane form + saves in-place!
         r_ql = c_gv.get(reverse('lms:quiz_list'))
         self.assertEqual(r_ql.status_code, 200)
-        self.assertContains(r_ql, 'Sửa cấu hình')
+        self.assertContains(r_ql, f'?edit={self.quiz.id}')
+
+        r_ql_edit = c_gv.get(f"{reverse('lms:quiz_list')}?edit={self.quiz.id}")
+        self.assertEqual(r_ql_edit.status_code, 200)
+        self.assertContains(r_ql_edit, 'Sửa cấu hình đề kiểm tra')
+        self.assertContains(r_ql_edit, self.quiz.title)
+
+        r_ql_save = c_gv.post(reverse('lms:quiz_list'), {
+            'action': 'update_settings',
+            'quiz_id': str(self.quiz.id),
+            'title': 'Đề CT 2018 Sửa Tại Chỗ',
+            'description': 'Sửa trực tiếp trên nhánh phải',
+            'subject': str(self.subj.id),
+            'grade_level': '11',
+            'tf_scoring_mode': 'progressive',
+            'review_policy': 'after_submit',
+            'shuffle_questions': 'on',
+            'shuffle_choices': 'on',
+        })
+        self.assertEqual(r_ql_save.status_code, 302)
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.title, 'Đề CT 2018 Sửa Tại Chỗ')
+        self.assertEqual(self.quiz.grade_level, 11)
+
+        # Quiz Builder layout: left column has Bốc ngẫu nhiên BEFORE right column Các câu hỏi trong đề
+        r_qb_html = c_gv.get(reverse('lms:quiz_builder', args=[self.quiz.id])).content.decode('utf-8')
+        self.assertLess(r_qb_html.index('Bốc ngẫu nhiên theo Ma trận CT 2018'), r_qb_html.index('Các câu hỏi trong đề'))
 
         r_qs = c_gv.post(reverse('lms:quiz_builder', args=[self.quiz.id]), {
             'action': 'update_settings',

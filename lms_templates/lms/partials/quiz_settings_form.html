@@ -1,0 +1,154 @@
+{# Shared Quiz Metadata & Settings Form — reused in both Quiz List right-pane inline editor & Quiz Builder #}
+<form action="{{ qsf_action_url|default('') }}" method="post" class="lms-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="update_settings">
+    {% if qsf_quiz_id_hidden %}
+        <input type="hidden" name="quiz_id" value="{{ qsf_quiz.id }}">
+    {% endif %}
+    <p>
+        <label>Tên đề kiểm tra:</label>
+        <input type="text" name="title" value="{{ qsf_quiz.title }}" required>
+    </p>
+    <p>
+        <label>Mô tả / Hướng dẫn đề thi:</label>
+        <textarea name="description" rows="2" data-lms-md="compact">{{ qsf_quiz.description }}</textarea>
+    </p>
+    <div class="lms-form-grid-2">
+        <p>
+            <label>Môn học:</label>
+            <select name="subject" data-lms-select="1" data-placeholder="-- Chung --">
+                <option value="">-- Chung --</option>
+                {% for s in subjects %}
+                    <option value="{{ s.id }}" {% if qsf_quiz.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </p>
+        <p>
+            <label>Khối lớp:</label>
+            <select name="grade_level">
+                {% for gval, glabel in grade_choices %}
+                    <option value="{{ gval }}" {% if qsf_quiz.grade_level == gval %}selected{% endif %}>{{ glabel }}</option>
+                {% endfor %}
+            </select>
+        </p>
+    </div>
+    <p>
+        <label>Thang điểm Dạng 2 (Đúng/Sai 4 ý):</label>
+        <select name="tf_scoring_mode" id="qb-tf-mode" onchange="qbToggleTfConfig()">
+            {% for val, label in tf_choices %}<option value="{{ val }}" {% if qsf_quiz.tf_scoring_mode == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </p>
+
+    <div id="qb-tf-custom-count" style="display:{% if qsf_quiz.tf_scoring_mode == 'custom_count' %}block{% else %}none{% endif %}; margin:0 0 10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+        <div style="font-weight:700; font-size:0.88em; margin-bottom:6px;"><i class="fa fa-sliders"></i> Tỷ lệ % điểm theo số ý làm đúng (trên tổng điểm câu)</div>
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+            {% for k in ['1', '2', '3', '4'] %}
+                <div>
+                    <label style="font-size:0.82em;">Đúng {{ k }} ý (%):</label>
+                    <input type="number" step="1" min="0" max="100" name="tf_pct_{{ k }}" value="{{ qsf_tf_cfg.count_pcts.get(k, '') }}">
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div id="qb-tf-per-stmt" style="display:{% if qsf_quiz.tf_scoring_mode == 'per_statement' %}block{% else %}none{% endif %}; margin:0 0 10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+        <div style="font-weight:700; font-size:0.88em; margin-bottom:6px;"><i class="fa fa-list-ol"></i> Điểm mặc định cho từng ý a, b, c, d</div>
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+            {% for k in ['a', 'b', 'c', 'd'] %}
+                <div>
+                    <label style="font-size:0.82em;">Ý {{ k }}):</label>
+                    <input type="number" step="0.05" min="0" name="tf_stmt_pts_{{ k }}" value="{{ qsf_tf_cfg.statement_points.get(k, '0.25') }}">
+                </div>
+            {% endfor %}
+        </div>
+        <div class="lms-muted" style="font-size:0.8em; margin-top:5px;">
+            Ưu tiên: Điểm từng ý cấu hình trong <strong>Ma trận</strong> → Điểm từng ý trong <strong>Câu hỏi</strong> → Bảng mặc định trên. Nếu tổng 4 ý khác điểm câu trong đề, hệ thống tự quy đổi theo đúng tỷ lệ trọng số.
+        </div>
+    </div>
+    <script>
+    function qbToggleTfConfig() {
+        var sel = document.getElementById('qb-tf-mode');
+        if (!sel) return;
+        var b1 = document.getElementById('qb-tf-custom-count');
+        var b2 = document.getElementById('qb-tf-per-stmt');
+        if (b1) b1.style.display = (sel.value === 'custom_count') ? 'block' : 'none';
+        if (b2) b2.style.display = (sel.value === 'per_statement') ? 'block' : 'none';
+    }
+    </script>
+    <p>
+        <label>Chính sách xem lại bài:</label>
+        <select name="review_policy">
+            {% for val, label in review_choices %}<option value="{{ val }}" {% if qsf_quiz.review_policy == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </p>
+    <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" {% if qsf_quiz.shuffle_questions %}checked{% endif %}> Trộn thứ tự câu hỏi trong từng phần (I, II, III, IV)</label></p>
+    <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" {% if qsf_quiz.shuffle_choices %}checked{% endif %}> Trộn phương án A–D (cố định nhãn A. B. C. D.)</label></p>
+
+    <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-columns"></i> Chế độ hiển thị câu hỏi khi học sinh làm bài</div>
+        {% set _dpreset = 'single' if qsf_display_cfg.mode == 'single' else (('group_count' if qsf_display_cfg.group_by == 'count' else 'group_section') if qsf_display_cfg.mode == 'group' else 'all') %}
+        <div style="display:grid; grid-template-columns:1.6fr 0.8fr; gap:8px; align-items:end;">
+            <p style="margin:0;">
+                <label style="font-size:0.84em;">Cách hiển thị mặc định:</label>
+                <select name="display_mode_preset" id="qb-disp-preset" onchange="var ps=document.getElementById('qb-disp-ps-wrap'); if(ps) ps.style.display=(this.value==='group_count')?'block':'none';">
+                    <option value="all" {% if _dpreset == 'all' %}selected{% endif %}>Hiển thị tất cả câu hỏi (cuộn dọc)</option>
+                    <option value="group_section" {% if _dpreset == 'group_section' %}selected{% endif %}>Hiển thị theo từng Phần (PHẦN I, II, III, IV)</option>
+                    <option value="group_count" {% if _dpreset == 'group_count' %}selected{% endif %}>Hiển thị theo nhóm N câu / trang</option>
+                    <option value="single" {% if _dpreset == 'single' %}selected{% endif %}>Hiển thị từng câu hỏi một</option>
+                </select>
+            </p>
+            <p id="qb-disp-ps-wrap" style="margin:0; display:{% if _dpreset == 'group_count' %}block{% else %}none{% endif %};">
+                <label style="font-size:0.84em;">Số câu / nhóm:</label>
+                <input type="number" name="display_page_size" min="1" max="30" value="{{ qsf_display_cfg.page_size }}">
+            </p>
+        </div>
+        <p style="margin:7px 0 0 0;">
+            <label style="font-size:0.86em; display:inline-flex; align-items:center; gap:6px;">
+                <input type="checkbox" name="display_allow_switch" {% if qsf_display_cfg.allow_student_switch %}checked{% endif %}>
+                Cho phép học sinh tự chuyển đổi (Tất cả / Theo nhóm / Từng câu) khi làm bài
+            </label>
+        </p>
+    </div>
+
+    <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-barcode"></i> Chế độ Mã đề (Đồng bộ Online &amp; Word/PDF)</div>
+        <p style="margin-bottom:6px;">
+            <select name="exam_code_mode" id="qb-ec-mode" onchange="var b=document.getElementById('qb-ec-fields'); if(b) b.style.display=(this.value==='fixed')?'block':'none';">
+                <option value="random" {% if qsf_exam_code_cfg.mode != 'fixed' %}selected{% endif %}>Trộn ngẫu nhiên riêng cho từng lượt làm bài</option>
+                <option value="fixed" {% if qsf_exam_code_cfg.mode == 'fixed' %}selected{% endif %}>Phát hành bộ Mã đề cố định (trùng khớp 100% giữa thi máy &amp; đề giấy)</option>
+            </select>
+        </p>
+        <div id="qb-ec-fields" style="display:{% if qsf_exam_code_cfg.mode == 'fixed' %}block{% else %}none{% endif %};">
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+                <p style="margin:4px 0;">
+                    <label style="font-size:0.84em;">Số ký tự mã đề:</label>
+                    <input type="number" name="exam_code_length" min="2" max="8" value="{{ qsf_exam_code_cfg.code_length }}">
+                </p>
+                <p style="margin:4px 0;">
+                    <label style="font-size:0.84em;">Số lượng mã đề:</label>
+                    <input type="number" name="exam_code_num" min="1" max="20" value="{{ qsf_exam_code_cfg.num_codes }}">
+                </p>
+                <p style="margin:4px 0;">
+                    <label style="font-size:0.84em;">Mã đề bắt đầu:</label>
+                    <input type="text" name="exam_code_start" value="{{ qsf_exam_code_cfg.start_code }}" placeholder="VD: 1001">
+                </p>
+            </div>
+            <p style="margin:6px 0 2px 0;">
+                <label style="font-size:0.84em;">Hoặc nhập danh sách mã đề riêng (cách nhau dấu phẩy, tùy chọn):</label>
+                <input type="text" name="exam_code_custom" value="{{ qsf_exam_code_cfg.custom_codes }}" placeholder="VD: 0101, 0102, 0103, 0104 hoặc 1201, 1202">
+            </p>
+            <div class="lms-muted" style="font-size:0.82em;">
+                Mã đề hiện tại: <strong>{{ qsf_exam_code_cfg.codes|join(', ') }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="submit" class="lms-btn lms-btn-primary">
+            <i class="fa fa-save"></i> {{ qsf_submit_label|default('Lưu thiết lập đề thi') }}
+        </button>
+        {% if qsf_cancel_url %}
+            <a href="{{ qsf_cancel_url }}" class="lms-btn">Hủy / Tạo đề mới</a>
+        {% endif %}
+    </div>
+</form>
