@@ -74,6 +74,16 @@ def lms_md_inline(text):
     return mark_safe(f'<span class="lms-md-inline">{rendered}</span>')
 
 
+@library.filter
+def lms_md_excerpt(text, max_chars=160):
+    """Truncate Markdown + LaTeX WITHOUT slicing mid-formula, then render inline HTML."""
+    from lms.services.markdown_render import render_lms_markdown_excerpt
+    rendered = render_lms_markdown_excerpt(text, max_chars=int(max_chars or 160))
+    if not rendered:
+        return mark_safe('')
+    return mark_safe(f'<span class="lms-md-inline">{rendered}</span>')
+
+
 @library.global_function
 def lms_ide_runner_status(request):
     """Return authoritative Try-Run (F9) availability + live config for templates (CSOJ & LMS)."""

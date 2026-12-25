@@ -9,7 +9,7 @@
                 Ma trận Rubric 2 chiều (Tiêu chí × Mức độ quy đổi điểm) · Tổng điểm tối đa: <strong>{{ total_max }}đ</strong> · {{ rubric.get_share_scope_display() }}
             </div>
             {% if rubric.description %}
-                <div class="lms-muted" style="margin-top:4px;">{{ rubric.description }}</div>
+                <div class="lms-muted" style="margin-top:4px;">{{ rubric.description|lms_md_inline }}</div>
             {% endif %}
         </div>
         <a href="{{ url('lms:rubric_list') }}" class="lms-btn"><i class="fa fa-arrow-left"></i> Danh sách Rubric</a>
@@ -120,7 +120,7 @@
                                 <span class="lms-badge lms-badge-info" style="white-space:nowrap;">{{ c.max_points }}đ</span>
                             </div>
                             {% if c.description %}
-                                <div class="lms-muted" style="margin-top:4px; font-size:0.86em;">{{ c.description }}</div>
+                                <div class="lms-muted" style="margin-top:4px; font-size:0.86em;">{{ c.description|lms_md_inline }}</div>
                             {% endif %}
                         </td>
                         {% for lv in row['levels'] %}

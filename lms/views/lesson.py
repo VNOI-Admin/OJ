@@ -28,11 +28,22 @@ def _serve_lesson_package_file(request, version, asset_path):
 
     content_type, _ = mimetypes.guess_type(target_abs)
     ext = os.path.splitext(target_abs)[1].lower()
-    resp = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+    if ext in ('.html', '.htm'):
+        from django.http import HttpResponse
+        from lms.services.math_export import inject_html_ai_local_mathjax
+        with open(target_abs, 'rb') as fh:
+            raw_html = fh.read().decode('utf-8', errors='replace')
+        origin = f'{request.scheme}://{request.get_host()}'
+        processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        if processed != raw_html:
+            resp = HttpResponse(processed, content_type='text/html; charset=utf-8')
+        else:
+            resp = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'text/html; charset=utf-8')
+        resp['Content-Security-Policy'] = build_html_ai_csp(request)
+    else:
+        resp = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Referrer-Policy'] = 'no-referrer'
-    if ext in ('.html', '.htm'):
-        resp['Content-Security-Policy'] = build_html_ai_csp(request)
     return resp
 
 

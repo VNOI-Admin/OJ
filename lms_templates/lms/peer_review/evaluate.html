@@ -89,7 +89,7 @@
                                                     <span class="lms-badge lms-badge-info" style="white-space:nowrap;">{{ c.max_points }}đ</span>
                                                 </div>
                                                 {% if c.description %}
-                                                    <div class="lms-muted" style="margin:3px 0 5px; font-size:0.82em;">{{ c.description }}</div>
+                                                    <div class="lms-muted" style="margin:3px 0 5px; font-size:0.82em;">{{ c.description|lms_md_inline }}</div>
                                                 {% endif %}
                                                 <input type="hidden" name="crit_level_{{ c.id }}" id="crit-level-{{ c.id }}" value="{{ prev_lv }}">
                                                 <input type="hidden" name="crit_score_{{ c.id }}" id="crit-score-{{ c.id }}" value="{{ prev.score if prev else '' }}">

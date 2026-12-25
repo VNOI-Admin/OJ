@@ -75,7 +75,7 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <div style="max-width:480px;">{{ q.stem[:160] }}{% if q.stem|length > 160 %}...{% endif %}</div>
+                                <div style="max-width:480px;">{{ q.stem|lms_md_excerpt(180) }}</div>
                                 <div class="lms-muted">Tác giả: {{ q.owner.user.username }} · {{ q.get_share_scope_display() }}</div>
                             </td>
                             <td>

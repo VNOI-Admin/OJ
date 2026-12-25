@@ -16,6 +16,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from lms.services.math_export import markdown_to_reportlab_markup, sanitize_spreadsheet_cell
+
 _PDF_FONTS_REGISTERED = False
 _PDF_FONT_REGULAR = 'Helvetica'
 _PDF_FONT_BOLD = 'Helvetica-Bold'
@@ -94,7 +96,7 @@ def export_tabular_xlsx(title, headers, rows, *, subtitle='', sheet_name='DuLieu
     ws.row_dimensions[4].height = 24
 
     for r_idx, row in enumerate(rows, start=5):
-        ws.append([cell if cell is not None else '' for cell in row])
+        ws.append([sanitize_spreadsheet_cell(cell) if cell is not None else '' for cell in row])
         for c_idx in range(1, len(headers) + 1):
             c = ws.cell(row=r_idx, column=c_idx)
             c.border = cell_border
@@ -117,12 +119,12 @@ def export_tabular_xlsx(title, headers, rows, *, subtitle='', sheet_name='DuLieu
 
 
 def export_tabular_csv(headers, rows):
-    """Export UTF-8 with BOM CSV so Vietnamese text opens cleanly in Microsoft Excel & LibreOffice."""
+    """Export UTF-8 with BOM CSV (Formula-Injection safe) so Vietnamese text opens cleanly in Excel & LibreOffice."""
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(list(headers))
+    writer.writerow([sanitize_spreadsheet_cell(h) for h in headers])
     for row in rows:
-        writer.writerow(['' if v is None else str(v) for v in row])
+        writer.writerow(['' if v is None else str(sanitize_spreadsheet_cell(v)) for v in row])
     return ('\ufeff' + buf.getvalue()).encode('utf-8')
 
 
@@ -216,7 +218,7 @@ def export_tabular_pdf(title, headers, rows, *, subtitle='', col_widths_ratio=No
                 text = '' if val is None else str(val)
                 if len(text) > 300:
                     text = text[:297] + '...'
-                row_cells.append(Paragraph(xml_escape(text).replace('\n', '<br/>'), style_cell))
+                row_cells.append(Paragraph(markdown_to_reportlab_markup(text), style_cell))
             table_data.append(row_cells)
 
         tbl = Table(table_data, colWidths=widths, repeatRows=1)

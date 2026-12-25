@@ -1,0 +1,29 @@
+{# Offline / LAN-ready CSOJ LMS MathJax 3.2.0 loader supporting $, $$, \(...\), \[...\], VNOJ ~...~, and \begin{...} #}
+<script>
+    window.LMS_MATHJAX_BASE = "{{ static('vnoj/mathjax/3.2.0/es5') }}";
+</script>
+<script type="text/javascript" src="{{ static('lms/js/lms_mathjax_config.js') }}?v=20261225a"></script>
+<script type="text/javascript" src="{{ static('vnoj/mathjax/3.2.0/es5/tex-chtml.min.js') }}"></script>
+<script type="text/javascript">
+    (function () {
+        function runTypeset() {
+            if (!window.MathJax) return;
+            var ready = (window.MathJax.startup && window.MathJax.startup.promise)
+                ? window.MathJax.startup.promise
+                : Promise.resolve();
+            ready.then(function () {
+                if (typeof window.MathJax.typesetPromise === 'function') {
+                    return window.MathJax.typesetPromise();
+                }
+            }).then(function () {
+                document.querySelectorAll('.tex-image').forEach(function (el) { el.style.display = 'none'; });
+                document.querySelectorAll('.tex-text').forEach(function (el) { el.style.display = ''; });
+            }).catch(function () {});
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', runTypeset);
+        } else {
+            runTypeset();
+        }
+    })();
+</script>

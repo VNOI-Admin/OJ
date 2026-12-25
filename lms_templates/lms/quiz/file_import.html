@@ -53,7 +53,7 @@
                 <p><label>Tạo luôn Đề Quiz mới (tùy chọn):</label><input type="text" name="create_quiz_title" placeholder="Để trống nếu chỉ nhập vào Ngân hàng"></p>
                 {% for item in preview_result.valid %}
                     <div class="lms-item-row">
-                        <label><input type="checkbox" name="selected_idx" value="{{ item.index }}" checked> <strong>#{{ item.index }} [{{ item.question_type }}]</strong> {{ item.stem[:140] }}</label>
+                        <label><input type="checkbox" name="selected_idx" value="{{ item.index }}" checked> <strong>#{{ item.index }} [{{ item.question_type }}]</strong> {{ item.stem|lms_md_excerpt(160) }}</label>
                     </div>
                 {% endfor %}
                 <button type="submit" class="lms-btn lms-btn-success" style="margin-top:10px;">Nhập {{ preview_result.valid|length }} câu vào Ngân hàng</button>

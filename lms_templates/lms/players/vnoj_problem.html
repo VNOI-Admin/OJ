@@ -51,8 +51,8 @@
     </div>
 
     {% if course_item.instructions %}
-        <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:12px; white-space:pre-line;">
-            {{ course_item.instructions }}
+        <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:12px;">
+            {{ course_item.instructions|lms_md }}
         </div>
     {% endif %}
 
@@ -84,5 +84,5 @@
 {% endblock %}
 
 {% block lms_js %}
-    {% include "mathjax-load.html" %}
+    {% include "lms/partials/mathjax_load.html" %}
 {% endblock %}

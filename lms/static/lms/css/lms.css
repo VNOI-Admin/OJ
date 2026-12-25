@@ -3169,3 +3169,33 @@ body[data-theme="dark"] .lms-md-textarea:focus {
 .lms-ide-status-pill.warn { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
 .lms-ide-status-pill.err { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 .lms-ide-status-pill.running { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+
+/* === Cross-Platform Responsive MathJax Display & Inline Containers === */
+.lms-math-inline {
+    display: inline;
+    white-space: normal;
+}
+.lms-math-display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 2px;
+    margin: 6px 0;
+}
+.lms-md-body mjx-container[display="true"],
+.lms-math-display mjx-container {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0;
+}
+.lms-md-body mjx-container,
+.lms-md-inline mjx-container {
+    color: inherit;
+    font-size: 1.03em;
+}
+.lms-md-body .lms-math-display mjx-container {
+    margin: 0.35em 0 !important;
+}

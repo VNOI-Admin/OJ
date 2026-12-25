@@ -41,7 +41,7 @@
                                             <strong>{{ loop.index }}. {{ c.title }}</strong>
                                             <span class="lms-badge" style="white-space:nowrap;">{{ c.max_points }}đ</span>
                                         </div>
-                                        {% if c.description %}<div class="lms-muted" style="margin-top:4px; font-size:0.85em;">{{ c.description }}</div>{% endif %}
+                                        {% if c.description %}<div class="lms-muted" style="margin-top:4px; font-size:0.85em;">{{ c.description|lms_md_inline }}</div>{% endif %}
                                     </td>
                                     {% for lv in row['levels'] %}
                                         <td class="lms-rm-cell">

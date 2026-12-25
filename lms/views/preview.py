@@ -122,7 +122,20 @@ def preview_resource_html_asset(request, resource_id, asset_path):
         raise Http404('Tệp không tồn tại.')
 
     content_type, _ = mimetypes.guess_type(target_abs)
-    response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+    ext = os.path.splitext(target_abs)[1].lower()
+    if ext in ('.html', '.htm'):
+        from django.http import HttpResponse
+        from lms.services.math_export import inject_html_ai_local_mathjax
+        with open(target_abs, 'rb') as fh:
+            raw_html = fh.read().decode('utf-8', errors='replace')
+        origin = f'{request.scheme}://{request.get_host()}'
+        processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        if processed != raw_html:
+            response = HttpResponse(processed, content_type='text/html; charset=utf-8')
+        else:
+            response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'text/html; charset=utf-8')
+    else:
+        response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
     response['Content-Security-Policy'] = build_html_ai_csp(request)
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'

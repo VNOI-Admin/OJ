@@ -558,11 +558,15 @@ def secure_html_ai_asset(request, item_id, asset_path):
     lockdown_anti_inspect = bool(cfg.get('lockdown_anti_inspect', True))
     is_staff = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
 
-    if ext in ('.html', '.htm') and lockdown_anti_inspect and not is_staff:
+    if ext in ('.html', '.htm'):
+        from lms.services.math_export import inject_html_ai_local_mathjax
         with open(target_abs, 'rb') as fh:
             raw_html = fh.read().decode('utf-8', errors='replace')
-        injected = inject_html_anti_inspect_guard(raw_html)
-        response = HttpResponse(injected, content_type='text/html; charset=utf-8')
+        origin = f'{request.scheme}://{request.get_host()}'
+        processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        if lockdown_anti_inspect and not is_staff:
+            processed = inject_html_anti_inspect_guard(processed)
+        response = HttpResponse(processed, content_type='text/html; charset=utf-8')
     else:
         response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
 

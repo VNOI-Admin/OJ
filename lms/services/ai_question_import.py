@@ -500,11 +500,10 @@ def parse_excel_questions(uploaded_file, *, default_subject=None, default_topic=
 
 
 def parse_docx_questions(uploaded_file, *, default_subject=None, default_topic=None, default_grade=0):
-    """Parse structured Word (.docx) MCQ paragraphs (`Câu 1: ...`, `A. ...`, `Đáp án: B`) into validated items."""
-    import docx
+    """Parse structured Word (.docx) paragraphs (`Câu 1: ...`, `A. ...`, `Đáp án: B`) preserving native Word Equations (`<m:oMath>`) as LaTeX."""
+    from lms.services.math_export import extract_docx_lines_with_math
 
-    document = docx.Document(uploaded_file)
-    lines = [p.text.strip() for p in document.paragraphs if p.text and p.text.strip()]
+    lines = extract_docx_lines_with_math(uploaded_file)
 
     raw_questions = []
     cur = None
@@ -514,7 +513,13 @@ def parse_docx_questions(uploaded_file, *, default_subject=None, default_topic=N
             raw_questions.append(cur)
 
     for line in lines:
-        m_q = re.match(r'^(?:Câu|Cau|Question)\s*\d+\s*[:.)]\s*(.+)$', line, re.IGNORECASE)
+        # Strip optional markdown bold wrapper around question prefix (e.g. `**Câu 1:** ...` from Pandoc)
+        clean_line = re.sub(r'^\*\*([^*]+)\*\*\s*', r'\1 ', line).strip()
+        # Strip optional bullet prefix `- A. ...` produced when Pandoc exports list choices
+        clean_line = re.sub(r'^[-*]\s+', '', clean_line)
+        clean_line = re.sub(r'^\*\*([A-Da-d][.)])\*\*\s*', r'\1 ', clean_line)
+
+        m_q = re.match(r'^(?:Câu|Cau|Question)\s*\d+\s*(?:\([^)]*\))?\s*[:.)]\s*(.+)$', clean_line, re.IGNORECASE)
         if m_q:
             flush()
             cur = {
@@ -529,21 +534,21 @@ def parse_docx_questions(uploaded_file, *, default_subject=None, default_topic=N
             continue
         if not cur:
             continue
-        m_opt = re.match(r'^([A-D])\s*[.)]\s*(.+)$', line)
+        m_opt = re.match(r'^([A-D])\s*[.)]\s*(.+)$', clean_line)
         if m_opt:
             cur['choices'].append({'key': m_opt.group(1).upper(), 'text': m_opt.group(2).strip()})
             continue
-        m_ans = re.match(r'^(?:Đáp án|Dap an|Answer)\s*[:\-]\s*([A-D])\b', line, re.IGNORECASE)
+        m_ans = re.match(r'^(?:Đáp án|Dap an|Answer)\s*[:\-]\s*([A-D])\b', clean_line, re.IGNORECASE)
         if m_ans:
             cur['correct'] = m_ans.group(1).upper()
             continue
-        m_exp = re.match(r'^(?:Lời giải|Giải thích|Explanation)\s*[:\-]\s*(.+)$', line, re.IGNORECASE)
+        m_exp = re.match(r'^(?:Lời giải|Giải thích|Explanation)\s*[:\-]\s*(.+)$', clean_line, re.IGNORECASE)
         if m_exp:
             cur['explanation'] = m_exp.group(1).strip()
             continue
         # Continuation line of stem
         if not cur['choices']:
-            cur['stem'] += '\n' + line
+            cur['stem'] += '\n' + clean_line
 
     flush()
     if not raw_questions:

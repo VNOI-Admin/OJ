@@ -32,7 +32,7 @@
         if (mathJaxPromise) return mathJaxPromise;
 
         var mjUrl = global.LMS_MATHJAX_URL || '/static/vnoj/mathjax/3.2.0/es5/tex-chtml.min.js';
-        var cfgUrl = global.LMS_MATHJAX_CONFIG_URL || '/static/mathjax_config.js';
+        var cfgUrl = global.LMS_MATHJAX_CONFIG_URL || '/static/lms/js/lms_mathjax_config.js?v=20261225a';
 
         mathJaxPromise = new Promise(function (resolve) {
             function loadCore() {
@@ -61,11 +61,22 @@
         return mathJaxPromise;
     }
 
+    function hasMathInElement(el) {
+        if (!el) return false;
+        if (el.querySelector && el.querySelector('.lms-math')) return true;
+        var txt = el.textContent || '';
+        return (
+            txt.indexOf('$') !== -1 ||
+            txt.indexOf('\\(') !== -1 ||
+            txt.indexOf('\\[') !== -1 ||
+            txt.indexOf('~') !== -1 ||
+            txt.indexOf('\\begin{') !== -1
+        );
+    }
+
     function typesetMath(el) {
         var target = el || document.body;
-        if (!target) return;
-        var txt = target.textContent || '';
-        if (txt.indexOf('$') === -1 && txt.indexOf('\\(') === -1 && txt.indexOf('\\[') === -1) return;
+        if (!target || !hasMathInElement(target)) return;
         ensureMathJaxLoaded().then(function (mj) {
             if (mj && typeof mj.typesetPromise === 'function') {
                 mj.typesetPromise([target]).catch(function () {});
@@ -215,9 +226,11 @@
         helpBox.className = 'lms-md-help';
         helpBox.style.display = 'none';
         helpBox.innerHTML =
-            '<strong>Cú pháp nhanh (Markdown &amp; LaTeX):</strong> ' +
-            '<code>**Đậm**</code> · <code>*Nghiêng*</code> · <code>`code`</code> · <code>```python ... ```</code> · ' +
-            '<code>$x^2 + y^2 = z^2$</code> · <code>$$\\frac{a}{b}$$</code> · <code>[Chữ](https://...)</code> · <code>![Ảnh](url)</code>';
+            '<strong>Cú pháp nhanh (Markdown &amp; LaTeX / chuẩn VNOJ):</strong> ' +
+            '<code>**Đậm**</code> · <code>*Nghiêng*</code> · <code>~~Gạch ngang~~</code> · <code>`code`</code> · ' +
+            '<code>$x^2 + 1$</code> hoặc <code>~x^2 + 1~</code> · <code>$$\\frac{a}{b}$$</code> · ' +
+            '<code>\\(...\\)</code> · <code>\\[...\\]</code> · <code>\\$100</code> (ký hiệu đô la) · ' +
+            '<code>[Chữ](https://...)</code> · <code>![Ảnh](url)</code>';
 
         function runAction(act, btnEl) {
             if (act === 'bold') wrapSelection(ta, '**', '**', 'chữ đậm');
@@ -365,12 +378,11 @@
         scope.querySelectorAll('textarea[data-lms-md]').forEach(function (ta) {
             mount(ta);
         });
-        // Auto-typeset any Markdown + LaTeX viewers on the page if math delimiters exist
-        var mdNodes = scope.querySelectorAll('.lms-md-body, .lms-md-inline');
+        // Auto-typeset any Markdown + LaTeX viewers on the page if math delimiters or .lms-math nodes exist
+        var mdNodes = scope.querySelectorAll('.lms-md-body, .lms-md-inline, .lms-math');
         if (mdNodes.length) {
             for (var i = 0; i < mdNodes.length; i++) {
-                var txt = mdNodes[i].textContent || '';
-                if (txt.indexOf('$') !== -1 || txt.indexOf('\\(') !== -1 || txt.indexOf('\\[') !== -1) {
+                if (hasMathInElement(mdNodes[i])) {
                     typesetMath(scope === document ? document.body : scope);
                     break;
                 }

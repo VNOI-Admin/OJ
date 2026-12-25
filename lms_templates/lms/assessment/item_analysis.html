@@ -105,7 +105,7 @@
                         {% for r in analysis['item_rows'] %}
                             <tr>
                                 <td><strong>{{ r['label'] }}</strong></td>
-                                <td style="max-width:340px;">{{ r['stem'] }}</td>
+                                <td style="max-width:340px;">{{ r['stem']|lms_md_excerpt(180) }}</td>
                                 <td><span class="lms-badge">{{ r['cognitive_level'] }}</span> <div class="lms-muted">{{ r['topic_name'] }}</div></td>
                                 <td>{{ r['correct'] }} / {{ r['total'] }}</td>
                                 <td><strong>{{ r['accuracy_pct'] }}%</strong></td>

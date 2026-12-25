@@ -1,8 +1,8 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_media %}
-    {% if handler_code == 'quiz' %}
-        {% include "mathjax-load.html" %}
+    {% if handler_code in ('quiz', 'interactive_lesson', 'english_listening', 'english_speaking') %}
+        {% include "lms/partials/mathjax_load.html" %}
     {% endif %}
 {% endblock %}
 

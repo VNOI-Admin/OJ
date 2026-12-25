@@ -80,9 +80,9 @@
                         {% set pcode = p.get('code') or ('DE%02d'|format(loop.index)) %}
                         <div class="lms-spk-prompt-card js-ext-topic-card" data-idx="{{ loop.index0 }}" style="{% if not loop.first %}display:none;{% endif %} padding:16px 18px;">
                             <h4 style="margin:0 0 6px 0;"><span class="lms-badge lms-badge-danger">{{ pcode }}</span> {{ p.title }}</h4>
-                            <div style="white-space:pre-line; font-size:0.98em;">{{ p.body }}</div>
+                            <div style="font-size:0.98em;">{{ p.body|lms_md }}</div>
                             {% if p.get('cue_points') %}
-                                <ul style="margin:8px 0 0 20px;">{% for cp in p.cue_points %}<li>{{ cp }}</li>{% endfor %}</ul>
+                                <ul style="margin:8px 0 0 20px;">{% for cp in p.cue_points %}<li>{{ cp|lms_md_inline }}</li>{% endfor %}</ul>
                             {% endif %}
                         </div>
                     {% endfor %}

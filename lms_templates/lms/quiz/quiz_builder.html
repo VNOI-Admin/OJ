@@ -44,7 +44,7 @@
                         <span class="lms-badge lms-badge-primary">{{ qq.question.question_type }}</span>
                         <span class="lms-badge">{{ qq.question.cognitive_level }}</span>
                         <span class="lms-badge">{{ qq.points }}đ</span>
-                        <div style="margin-top:4px;">{{ qq.question.stem[:140] }}</div>
+                        <div style="margin-top:4px;">{{ qq.question.stem|lms_md_excerpt(160) }}</div>
                     </div>
                     <form method="post">
                         {% csrf_token %}
@@ -129,7 +129,7 @@
                     <div class="lms-item-row">
                         <div>
                             <span class="lms-badge">{{ q.question_type }}/{{ q.cognitive_level }}</span>
-                            {{ q.stem[:110] }}
+                            {{ q.stem|lms_md_excerpt(120) }}
                         </div>
                         <form method="post" style="display:flex; gap:4px; align-items:center;">
                             {% csrf_token %}

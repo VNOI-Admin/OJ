@@ -1,7 +1,7 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_media %}
-    {% include "mathjax-load.html" %}
+    {% include "lms/partials/mathjax_load.html" %}
 {% endblock %}
 
 {% block lms_body %}
@@ -158,18 +158,18 @@
                         {% if item.topic_name %}<span class="lms-badge">{{ item.topic_name }}</span>{% endif %}
                         {% if item.is_duplicate %}<span class="lms-badge lms-badge-warning">Trùng nội dung đã có</span>{% endif %}
                     </label>
-                    <div style="margin:6px 0;">{{ item.stem }}</div>
+                    <div style="margin:6px 0;">{{ item.stem|lms_md }}</div>
 
                     {% if item.question_type == 'mcq' %}
                         <ul style="margin:4px 0 4px 20px;">
                             {% for ch in item.payload.choices %}
-                                <li><strong>{{ ch.key }}.</strong> {{ ch.text }} {% if ch.key == item.payload.correct %}<span class="lms-badge lms-badge-success">Đúng</span>{% endif %}</li>
+                                <li><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }} {% if ch.key == item.payload.correct %}<span class="lms-badge lms-badge-success">Đúng</span>{% endif %}</li>
                             {% endfor %}
                         </ul>
                     {% elif item.question_type == 'true_false' %}
                         <ul style="margin:4px 0 4px 20px;">
                             {% for st in item.payload.statements %}
-                                <li><strong>{{ st.key }})</strong> {{ st.text }} → <span class="lms-badge {% if st.is_true %}lms-badge-success{% else %}lms-badge-danger{% endif %}">{{ 'Đúng' if st.is_true else 'Sai' }}</span></li>
+                                <li><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }} → <span class="lms-badge {% if st.is_true %}lms-badge-success{% else %}lms-badge-danger{% endif %}">{{ 'Đúng' if st.is_true else 'Sai' }}</span></li>
                             {% endfor %}
                         </ul>
                     {% elif item.question_type == 'short_answer' %}
@@ -184,7 +184,7 @@
                             {% for sq in (item.payload.sub_questions or []) %}
                                 <li style="margin-bottom:4px;">
                                     <span class="lms-badge">{{ sq.question_type }}</span>
-                                    <strong>({{ sq.points }}đ)</strong> {{ sq.stem }}
+                                    <strong>({{ sq.points }}đ)</strong> {{ sq.stem|lms_md_inline }}
                                     {% if sq.question_type == 'mcq' %}
                                         → <span class="lms-badge lms-badge-success">Đáp án: {{ sq.correct }}</span>
                                     {% elif sq.question_type == 'short_answer' %}
