@@ -30,12 +30,20 @@ DEFAULT_HTML_AI_TEMPLATE = """Hãy tạo cho tôi một bài tập / mô phỏng
 - Trên Điện thoại & Máy tính bảng (màn hình 360px–768px, xoay dọc và ngang): tự động chuyển sang bố cục 1 cột linh hoạt, TUYỆT ĐỐI KHÔNG cuộn ngang (`overflow-x: hidden`), chữ dễ đọc (tối thiểu 15px–16px), các nút bấm/ô chọn có vùng chạm tối thiểu `44×44px` với khoảng cách thoáng để bấm chính xác bằng ngón tay.
 - Nếu có thao tác kéo-thả (drag & drop): phải hỗ trợ cảm ứng trên điện thoại (dùng Pointer Events hoặc cung cấp thêm chế độ Chạm để chọn → Chạm để đặt thay thế kéo-thả).
 
-=== 3. SANDBOX & BẢO MẬT ĐÁP ÁN ===
+=== 3. CÔNG THỨC TOÁN / LATEX (OFFLINE LAN — KHÔNG DÙNG CDN NGOÀI) ===
+- Nếu bài học có công thức Toán / Lý / Hóa / Tin học, viết bằng **LaTeX chuẩn AMS**: inline `$...$` (hoặc `\\(...\\)`), block `$$...$$` (hoặc `\\[...\\]`), môi trường `\\begin{cases}...\\end{cases}`, `\\begin{pmatrix}...\\end{pmatrix}`.
+- Với ký hiệu tiền tệ, viết `\\$100` hoặc `100 USD` (tránh để hai dấu `$` tiền tệ trên cùng dòng).
+- **TUYỆT ĐỐI KHÔNG** nhúng `<script>` / `<link>` CDN bên ngoài (như `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs` cho MathJax/KaTeX) vì CSP sandbox chặn toàn bộ domain ngoài và trường học có thể chạy mạng LAN offline. Máy chủ CSOJ LMS sẽ **tự động nạp MathJax 3 cục bộ** khi phát hiện công thức trong tệp HTML.
+- Mỗi khi JavaScript cập nhật DOM động (chuyển câu hỏi, hiện gợi ý, hiển thị lời giải trong `CSOJ_LMS_REVIEW`), hãy gọi an toàn để dựng lại công thức tức thì:
+  `if (window.MathJax && window.MathJax.typesetPromise) { window.MathJax.typesetPromise([containerEl]).catch(function () {}); }`
+- KHÔNG dùng các macro LaTeX bị chặn bảo mật (`\\def`, `\\newcommand`, `\\href{javascript:...}`, `\\style`, `\\cssId`, `\\input`, `\\write18`, `\\require`).
+
+=== 4. SANDBOX & BẢO MẬT ĐÁP ÁN ===
 - KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi thông báo trực tiếp trên giao diện.
 - Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.
 {{security_rule}}
 
-=== 4. GIAO THỨC LẤY ĐIỂM, CHI TIẾT BÀI LÀM & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
+=== 5. GIAO THỨC LẤY ĐIỂM, CHI TIẾT BÀI LÀM & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
 Lắng nghe 4 sự kiện từ LMS Shell:
 window.addEventListener("message", function (e) {
   var d = e.data || {};
@@ -83,14 +91,19 @@ _QBANK_COMMON_RULES = """NGỮ CẢNH MÔN HỌC:
 {{topic_lines}}
 {{extra_instructions_line}}
 
-QUY TẮC ĐỊNH DẠNG BẮT BUỘC (TƯƠNG THÍCH TRÌNH SOẠN THẢO & HIỂN THỊ MARKDOWN + LATEX CỦA CSOJ LMS):
+QUY TẮC ĐỊNH DẠNG BẮT BUỘC (TƯƠNG THÍCH MARKDOWN + LATEX / VNOJ & XUẤT WORD OMML / PDF CỦA CSOJ LMS):
 1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8), bọc trong ```json ... ``` và KHÔNG thêm lời giải thích ngoài JSON.
 2. Định dạng văn bản bằng **Markdown chuẩn** trong các trường nội dung (`stem`, `choices[*].text`, `statements[*].text`, `model_answer`, `grading_guide`, `explanation`):
-   - Dùng `**in đậm**`, `*in nghiêng*`, danh sách `- ` / `1. `, bảng Markdown (`| Cột 1 | Cột 2 |`), trích dẫn `> `, mã nội dòng `` `code` `` và khối mã nguồn có tô màu cú pháp (```` ```python\\n...\\n``` ```` — nhớ dùng `\\n` trong chuỗi JSON).
-   - Công thức Toán/Lý/Hóa dùng LaTeX chuẩn: inline `$...$`, block `$$...$$`. Luôn escape dấu gạch chéo ngược thành `\\\\` trong chuỗi JSON (ví dụ: `"$\\\\frac{1}{2}$"`, `"$x_1 < x_2$"`).
-   - **KHÔNG** dùng thẻ HTML thô (`<br>`, `<div>`, `<span>`, `<b>`, `<script>`...) — hãy dùng Markdown thuần.
+   - Dùng `**in đậm**`, `*in nghiêng*`, `~~gạch ngang~~`, danh sách `- ` / `1. `, bảng Markdown (`| Cột 1 | Cột 2 |`), trích dẫn `> `, mã nội dòng `` `code` `` và khối mã nguồn có tô màu cú pháp (```` ```python\\n...\\n``` ```` — luôn dùng `\\n` trong chuỗi JSON).
+   - Công thức Toán/Lý/Hóa/Tin dùng **LaTeX chuẩn AMS** để hiển thị đẹp trên web (MathJax 3 cục bộ) và xuất nguyên vẹn sang **Word Equation (OMML) & PDF**:
+     + Công thức nội dòng: `$...$` (nếu đề gốc kiểu VNOJ dùng `~x^2~`, hãy chuẩn hóa sang `$x^2$` để đồng nhất mọi nền tảng).
+     + Công thức khối / nhiều dòng: `$$...$$`, hỗ trợ `\\begin{cases}...\\end{cases}`, `\\begin{align*}...\\end{align*}`, `\\begin{pmatrix}...\\end{pmatrix}`.
+     + Luôn escape dấu gạch chéo ngược trong chuỗi JSON: `\\frac` viết thành `"\\\\frac"`, dấu xuống dòng `\\\\` trong ma trận/hệ phương trình viết thành `"\\\\\\\\"` (ví dụ: `"$$\\\\begin{cases} x + y = 3 \\\\\\\\ x - y = 1 \\\\end{cases}$$"`).
+     + Ký hiệu tiền tệ viết `\\$100` (trong JSON là `"\\\\$100"`) hoặc ghi rõ `100 USD` để không bị nhận nhầm thành công thức toán.
+     + Chỉ dùng lệnh AMS-LaTeX tiêu chuẩn (`\\frac`, `\\sqrt`, `\\sum`, `\\int`, `\\le`, `\\ge`, `\\ne`, `\\in`, `\\mathbb{R}`...); **KHÔNG** dùng macro bị chặn bảo mật (`\\def`, `\\newcommand`, `\\href{javascript:...}`, `\\style`, `\\cssId`, `\\input`, `\\write18`, `\\require`).
+   - **KHÔNG** dùng thẻ HTML thô (`<br>`, `<div>`, `<span>`, `<b>`, `<i>`, `<sup>`, `<sub>`, `<script>`...) — thay `x<sup>2</sup>` bằng `$x^2$`, `x<sub>1</sub>` bằng `$x_1$`, xuống dòng bằng `\\n\\n`.
    - **KHÔNG** lặp lại tiền tố `"A. "`, `"B. "` trong `choices[*].text` hoặc `"a) "` trong `statements[*].text` (hệ thống tự hiển thị nhãn và render Markdown inline).
-   - Riêng `accepted_answers` (dạng trả lời ngắn) giữ chuỗi thuần ngắn gọn, **KHÔNG** bọc Markdown hay LaTeX để máy chấm so khớp chính xác.
+   - Riêng `accepted_answers` (dạng trả lời ngắn) giữ chuỗi thuần ngắn gọn, **KHÔNG** bọc Markdown hay LaTeX và **KHÔNG** bắt đầu bằng dấu `=` thừa (vd dùng `"5"` thay vì `"=5"`) để máy chấm & xuất Excel/CSV chính xác, an toàn.
 3. Mức độ nhận thức `cognitive_level` CHỈ nhận một trong 3 giá trị: `"NB"` (Nhận biết), `"TH"` (Thông hiểu), `"VD"` (Vận dụng).
 4. Cấu trúc từng dạng câu hỏi (`question_type`):
    - `"mcq"` (Dạng 1 - 4 lựa chọn): `choices` gồm đúng 4 phần tử key `"A"`, `"B"`, `"C"`, `"D"`; `correct` là 1 chữ cái `"A"|"B"|"C"|"D"`.
@@ -221,10 +234,12 @@ Hãy tạo chính xác {{count}} bản ghi cho danh mục: "{{spec_label}}".
 {{extra_context_line}}
 {{hint_line}}
 
-QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC):
+QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC — CHUẨN MARKDOWN + LATEX & AN TOÀN DỮ LIỆU CSOJ LMS):
 1. Chỉ trả về DUY NHẤT một mảng JSON hợp lệ (UTF-8), KHÔNG giải thích thêm bên ngoài khối JSON.
-2. Các trường văn bản mô tả / nội dung dài (`description`, `stem`, `explanation`, `model_answer`, `grading_guide`, `prompt_body`...) hỗ trợ **Markdown chuẩn** (`**đậm**`, `*nghiêng*`, danh sách `- `, bảng, `` `code` ``) và **LaTeX** (`$...$`, `$$...$$`, escape `\\\\` trong JSON); KHÔNG dùng thẻ HTML thô. Riêng các trường mã (`code`, `slug`, `accepted_answers`, `correct`) giữ văn bản thuần không định dạng.
-3. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:
+2. Các trường văn bản mô tả / nội dung (`description`, `stem`, `explanation`, `model_answer`, `grading_guide`, `prompt_body`...) hỗ trợ **Markdown chuẩn** (`**đậm**`, `*nghiêng*`, `~~gạch ngang~~`, danh sách `- `, bảng `|...|`, `` `code` ``, khối mã ```` ```lang ````) và **LaTeX chuẩn AMS** (`$...$`, `$$...$$`, escape `\\\\` trong JSON; chuẩn hóa VNOJ `~...~` sang `$...$`; thoát tiền tệ `\\\\$100`).
+3. **KHÔNG** dùng thẻ HTML thô (`<br>`, `<b>`, `<sup>`, `<sub>`, `<script>`) và **KHÔNG** dùng macro LaTeX bị chặn bảo mật (`\\def`, `\\newcommand`, `\\input`, `\\write18`, `\\href{javascript:...}`).
+4. Riêng các trường mã/đáp án ngắn (`code`, `slug`, `accepted_answers`, `correct`) giữ văn bản thuần không bọc Markdown/LaTeX và không mở đầu bằng dấu `=`/`@` thừa.
+5. Mỗi phần tử trong mảng phải tuân thủ đúng các trường sau:
 {{schema_lines}}
 
 VÍ DỤ CẤU TRÚC JSON CHUẨN:
@@ -246,7 +261,7 @@ QUY ĐỊNH ĐỊNH DẠNG ĐẦU RA (BẮT BUỘC — TƯƠNG THÍCH MARKDOWN C
 2. Mỗi phiếu đề gồm:
    - `code`: mã đề ngắn gọn viết hoa (VD `"DE01"`, `"DE02"`).
    - `title`: tên chủ đề ngắn gọn (văn bản thuần, không bọc Markdown).
-   - `body`: yêu cầu chính bằng Tiếng Anh rõ ràng, tự nhiên — **hỗ trợ Markdown** (`**in đậm**` yêu cầu trọng tâm, `*in nghiêng*`, trích dẫn tình huống `> ...`, phân đoạn bằng `\\n\\n`; KHÔNG dùng thẻ HTML thô).
+   - `body`: yêu cầu chính bằng Tiếng Anh rõ ràng, tự nhiên — **hỗ trợ Markdown chuẩn** (`**in đậm**` yêu cầu trọng tâm, `*in nghiêng*`, `~~gạch ngang~~`, trích dẫn tình huống `> ...`, phân đoạn bằng `\\n\\n`; nếu đề có số tiền hãy viết `15 dollars` hoặc `\\\\$15` để tránh xung đột ký hiệu công thức; **KHÔNG** dùng thẻ HTML thô như `<br>`, `<b>`, `<u>`).
    - `cue_points`: mảng 3–5 gợi ý ý tưởng ngắn gọn (hỗ trợ Markdown inline như `**...**`, `*...*`; KHÔNG thêm dấu `- ` ở đầu vì hệ thống tự tạo gạch đầu dòng).
    - `sample_vocab`: (tùy chọn) mảng 4–6 từ vựng/cụm từ gợi ý dạng văn bản thuần.
 
@@ -281,7 +296,7 @@ Hãy chuyển đổi kịch bản bài nghe (Transcript) hoặc tạo mới đ�
 QUY ĐỊNH ĐỊNH DẠNG BẮT BUỘC (`csoj_listening_v1` — TƯƠNG THÍCH MARKDOWN CỦA CSOJ LMS):
 1. CHỈ trả về DUY NHẤT một khối JSON hợp lệ (UTF-8) bọc trong ```json ... ```, KHÔNG thêm lời bình ngoài JSON.
 2. Hỗ trợ **Markdown chuẩn** trong các trường hiển thị cho học sinh (`instructions`, `prompt`, `choices[*].text`, `transcript`, `explanation`):
-   - `instructions`: có thể chứa hướng dẫn hoặc đoạn đọc hiểu ngắn với `**in đậm**`, `*in nghiêng*`, danh sách `- `, bảng Markdown (`| ... |`); KHÔNG dùng thẻ HTML thô.
+   - `instructions`: có thể chứa hướng dẫn hoặc đoạn đọc hiểu ngắn với `**in đậm**`, `*in nghiêng*`, `~~gạch ngang~~`, danh sách `- `, bảng Markdown (`| ... |`); nếu có số tiền hãy viết `15 dollars` hoặc `\\\\$15` (tránh hai dấu `$` tiền tệ trên cùng dòng); **KHÔNG** dùng thẻ HTML thô (`<br>`, `<b>`, `<u>`).
    - `prompt`: có thể nhấn mạnh từ khóa bằng `**...**`, `*...*`; dùng `___` cho chỗ trống ở dạng điền từ.
    - `choices[*].text`: hỗ trợ Markdown inline, **KHÔNG** lặp lại tiền tố `"A. "`, `"B. "` ở đầu.
    - `transcript`: nên định dạng rõ tên người nói bằng `**Speaker A:** ...` và xuống dòng `\\n\\n` giữa các lượt thoại để học sinh dễ đối chiếu sau khi nộp bài.
@@ -359,7 +374,7 @@ Hãy giúp tôi biên soạn trọn bộ yêu cầu cho **Dự án / Bài tập 
 - Tài nguyên đa phương tiện: {{media_note}}
 {{extra_note_line}}
 
-HÃY TRẢ VỀ NỘI DUNG CHUẨN MARKDOWN (để tôi dán thẳng vào khung Yêu cầu đề bài trên CSOJ LMS, KHÔNG dùng thẻ HTML thô trong phần đề bài) GỒM ĐỦ 4 PHẦN:
+HÃY TRẢ VỀ NỘI DUNG CHUẨN MARKDOWN (để tôi dán thẳng vào khung Yêu cầu đề bài trên CSOJ LMS — mọi ví dụ thẻ HTML phải đặt bên trong mã nội dòng `` `<header>` `` hoặc khối mã ```` ```html ... ``` ````, **KHÔNG** viết thẻ HTML thô ngoài khối mã; nếu có công thức kích thước/tính toán dùng LaTeX `$...$`) GỒM ĐỦ 4 PHẦN:
 1. **Bối cảnh & Mục tiêu dự án**: Mô tả ngắn gọn tình huống thực tế và yêu cầu sản phẩm cần đạt.
 2. **Yêu cầu chi tiết về cấu trúc HTML & giao diện CSS**:
    - Liệt kê rõ từng khu vực giao diện (Header, Navigation, Nội dung chính, Footer, Form / Thẻ bài viết...) và kỹ thuật CSS bắt buộc (Flexbox/Grid, bảng màu, font chữ, hiệu ứng `:hover`, Responsive).
@@ -379,11 +394,12 @@ Hãy tạo cho tôi một **Học liệu Bài giảng / Demo tương tác (chỉ
 
 QUY TẮC BẮT BUỘC:
 1. Nếu đầu ra là **Slide bài giảng / Demo thuật toán HTML+CSS+JS**:
-   - Xuất ra DUY NHẤT 1 tệp `index.html` hoàn chỉnh chạy độc lập 100% offline trên mạng LAN (**KHÔNG** dùng CDN ngoài, **KHÔNG** dùng `localStorage`/`alert`/`confirm`).
+   - Xuất ra DUY NHẤT 1 tệp `index.html` hoàn chỉnh chạy độc lập 100% offline trên mạng LAN (**KHÔNG** dùng CDN ngoài kể cả MathJax/KaTeX CDN, **KHÔNG** dùng `localStorage`/`alert`/`confirm`).
+   - Nếu bài giảng có công thức Toán / Tin học (độ phức tạp `$O(N \\log N)$`, công thức `$$...$$`), cứ viết bằng LaTeX chuẩn (`$...$`, `$$...$$`, tiền tệ dùng `\\$100`); máy chủ CSOJ LMS sẽ **tự động nạp MathJax 3 cục bộ** (chạy offline). Khi JS chuyển slide/bước mô phỏng làm đổi DOM, gọi an toàn: `if (window.MathJax && window.MathJax.typesetPromise) { window.MathJax.typesetPromise([slideEl]).catch(function(){}); }`.
    - Giao diện hiện đại, chữ rõ ràng khi trình chiếu máy chiếu (PC) và cuộn/chạm tốt trên điện thoại (Mobile Responsive, không tràn ngang).
    - KHÔNG cần chấm điểm hay gửi `CSOJ_LMS_SUBMIT`; mỗi khi học sinh chuyển slide hoặc nhấn bước mô phỏng, gửi nhẹ `window.parent.postMessage({ type: "CSOJ_LESSON_PING" }, "*");` để LMS ghi nhận học sinh đang chủ động tương tác học bài.
 2. Nếu đầu ra là **Bài giảng văn bản Markdown**:
-   - Dùng Markdown chuẩn (`##`, `###`, `**đậm**`, danh sách, bảng so sánh, trích dẫn `> `), khối mã nguồn (```` ```python ... ``` ````), công thức LaTeX (`$...$`, `$$...$$`); **KHÔNG** dùng thẻ HTML thô."""
+   - Dùng Markdown chuẩn (`##`, `###`, `**đậm**`, `*nghiêng*`, `~~gạch ngang~~`, danh sách, bảng so sánh `| ... |`, trích dẫn `> `), khối mã nguồn (```` ```python ... ``` ````), công thức LaTeX chuẩn AMS (`$...$`, `$$...$$`, `\\begin{cases}...\\end{cases}`, thoát tiền tệ `\\$100`); **KHÔNG** dùng thẻ HTML thô (`<br>`, `<b>`, `<sup>`, `<sub>`) và **KHÔNG** dùng macro LaTeX bị chặn bảo mật (`\\def`, `\\newcommand`, `\\input`, `\\write18`, `\\href{javascript:...}`)."""
 
 
 CORE_SYSTEM_PROMPTS = [
@@ -654,13 +670,18 @@ def get_default_prompt_def(code):
     return None
 
 
-def ensure_default_ai_prompts():
-    """Idempotently seed all system AI prompts into DB without overwriting customized records."""
+def ensure_default_ai_prompts(*, sync_unmodified=True):
+    """Idempotently seed all system AI prompts into DB and upgrade untouched system defaults safely.
+
+    If a system prompt has NEVER been customized by a Super Admin (`updated_by_id is None`),
+    `sync_unmodified=True` upgrades its body to the latest canonical Markdown/LaTeX standard automatically
+    while strictly preserving any prompt customized by an administrator.
+    """
     from lms.models import AiPromptTemplate
 
     created = 0
     for d in _get_all_default_prompt_defs():
-        _, was_created = AiPromptTemplate.objects.get_or_create(
+        obj, was_created = AiPromptTemplate.objects.get_or_create(
             code=d['code'],
             defaults={
                 'title': d['title'],
@@ -675,6 +696,18 @@ def ensure_default_ai_prompts():
         )
         if was_created:
             created += 1
+        elif (
+            sync_unmodified
+            and obj.is_system
+            and obj.updated_by_id is None
+            and (obj.template_body or '').strip() != (d['template_body'] or '').strip()
+        ):
+            obj.title = d['title']
+            obj.description = d['description']
+            obj.template_body = d['template_body']
+            obj.variables_help = d.get('variables_help') or []
+            obj.version = (obj.version or 1) + 1
+            obj.save(update_fields=['title', 'description', 'template_body', 'variables_help', 'version', 'updated_at'])
     return created
 
 

@@ -473,9 +473,9 @@ class QuestionExchangeSpec(BaseDataExchangeSpec):
     icon = 'fa-database'
     description = 'Xuất/Nhập 4 dạng câu hỏi CT 2018: MCQ (Dạng 1), Đúng/Sai 4 ý (Dạng 2), Trả lời ngắn (Dạng 3), Tự luận.'
     ai_prompt_hint = (
-        'question_type chọn trong ["mcq", "true_false", "short_answer", "essay"]. '
-        'cognitive_level chọn trong ["NB", "TH", "VD", "VDC"]. '
-        'stem, choices[*].text, statements[*].text, model_answer, grading_guide và explanation hỗ trợ Markdown chuẩn (**đậm**, *nghiêng*, `code`, bảng, ```code```) và LaTeX ($...$, $$...$$); KHÔNG lặp tiền tố "A. "/"a) " và KHÔNG dùng thẻ HTML thô. Riêng accepted_answers giữ văn bản thuần. '
+        'question_type chọn trong ["mcq", "true_false", "short_answer", "essay", "reading_passage", "cluster"]. '
+        'cognitive_level chọn trong ["NB", "TH", "VD"]. '
+        'stem, choices[*].text, statements[*].text, model_answer, grading_guide và explanation hỗ trợ Markdown chuẩn (**đậm**, *nghiêng*, ~~gạch ngang~~, `code`, bảng, ```code```) và LaTeX AMS ($...$, $$...$$, chuẩn hóa VNOJ ~...~ sang $...$, escape \\\\ trong JSON, tiền tệ \\\\$100); KHÔNG lặp tiền tố "A. "/"a) ", KHÔNG dùng thẻ HTML thô và KHÔNG dùng macro bị chặn (\\def, \\input, \\href{javascript:...}). Riêng accepted_answers giữ văn bản thuần không mở đầu bằng dấu = thừa. '
         'payload cho mcq: {"choices":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"correct":"A"}; '
         'cho true_false: {"statements":[{"key":"a","text":"...","is_true":true},{"key":"b","text":"...","is_true":false},{"key":"c","text":"...","is_true":true},{"key":"d","text":"...","is_true":false}]}; '
         'cho short_answer: {"accepted_answers":["1024"],"case_sensitive":false}; '

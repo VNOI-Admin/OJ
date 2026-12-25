@@ -535,3 +535,73 @@ class LmsMathMarkdownExportTestCase(TestCase):
         self.assertIn('lms_mathjax_config.js', html_open)
         self.assertIn('lms-math-inline', html_open)
         self.assertIn('\\(1 \\le N \\le 10^5\\)', html_open)
+
+    # =========================================================================
+    # 6. AI PROMPT COMPLIANCE WITH SITE MARKDOWN + LATEX + OFFLINE MATHJAX + SAFE DB SYNC
+    # =========================================================================
+
+    def test_all_ai_prompts_enforce_markdown_latex_security_and_safe_sync(self):
+        from lms.models import AiPromptTemplate
+        from lms.services.ai_prompts import (
+            ensure_default_ai_prompts,
+            get_prompt_template_body,
+        )
+
+        ensure_default_ai_prompts()
+
+        # 1. HTML AI prompt enforces offline local MathJax (no external CDN), typesetPromise & blocked macros
+        html_p = get_prompt_template_body('html_ai_resource')
+        self.assertIn('MathJax.typesetPromise', html_p)
+        self.assertIn('cdn.jsdelivr.net', html_p)
+        self.assertIn('\\write18', html_p)
+        self.assertIn('CSOJ_LMS_REVIEW', html_p)
+
+        # 2. Interactive Lesson prompt enforces both offline HTML MathJax and Markdown/LaTeX rules
+        il_p = get_prompt_template_body('interactive_lesson_create')
+        self.assertIn('MathJax.typesetPromise', il_p)
+        self.assertIn('~~gạch ngang~~', il_p)
+        self.assertIn('\\write18', il_p)
+
+        # 3. Question Bank JSON prompts enforce AMS LaTeX, VNOJ ~...~ -> $...$, JSON backslash escaping, Word OMML & no raw HTML
+        for code in ('qbank_convert_json', 'qbank_generate_matrix'):
+            qb_p = get_prompt_template_body(code)
+            self.assertIn('Word Equation (OMML)', qb_p)
+            self.assertIn('~x^2~', qb_p)
+            self.assertIn('\\\\begin{cases}', qb_p)
+            self.assertIn('KHÔNG', qb_p)
+            self.assertIn('\\write18', qb_p)
+
+        # 4. Data Exchange Master + English Speaking/Listening + Web Project enforce Markdown + currency escape + no raw HTML
+        de_p = get_prompt_template_body('data_exchange_master')
+        self.assertIn('LaTeX chuẩn AMS', de_p)
+        self.assertIn('\\write18', de_p)
+
+        spk_p = get_prompt_template_body('english_speaking_prompts')
+        self.assertIn('Markdown chuẩn', spk_p)
+        self.assertIn('15 dollars', spk_p)
+
+        lst_p = get_prompt_template_body('english_listening_json')
+        self.assertIn('15 dollars', lst_p)
+        self.assertIn('~~gạch ngang~~', lst_p)
+
+        wp_p = get_prompt_template_body('web_project_create')
+        self.assertIn('```html', wp_p)
+        self.assertIn('$...$', wp_p)
+
+        # 5. Safe DB sync: upgrades untouched system prompts (updated_by=None) while NEVER overwriting admin customizations!
+        p_untouched = AiPromptTemplate.objects.get(code='html_ai_resource')
+        p_untouched.template_body = 'OLD_STALE_DEFAULT'
+        p_untouched.updated_by = None
+        p_untouched.save(update_fields=['template_body', 'updated_by'])
+
+        p_custom = AiPromptTemplate.objects.get(code='web_project_create')
+        p_custom.template_body = 'CUSTOM_ADMIN_PROMPT_KEEP_ME'
+        p_custom.updated_by = self.teacher_profile
+        p_custom.save(update_fields=['template_body', 'updated_by'])
+
+        ensure_default_ai_prompts(sync_unmodified=True)
+        p_untouched.refresh_from_db()
+        p_custom.refresh_from_db()
+        self.assertIn('MathJax.typesetPromise', p_untouched.template_body)
+        self.assertEqual(p_custom.template_body, 'CUSTOM_ADMIN_PROMPT_KEEP_ME')
+
