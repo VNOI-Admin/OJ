@@ -306,3 +306,52 @@ class LmsDataExchangeAndPaginationTestCase(TestCase):
         for url_name in ('lms:library_list', 'lms:quiz_list', 'lms:rubric_list', 'lms:classroom_list', 'lms:blueprint_list', 'lms:open_manage_dashboard'):
             resp = c_gv.get(reverse(url_name))
             self.assertEqual(resp.status_code, 200, f'Failed rendering {url_name}')
+
+    def test_topic_import_duplicate_codes_across_grades_and_row_savepoint_isolation(self):
+        """Importing topics with colliding code ('A.1') across grades auto-disambiguates without crashing,
+        and a DB IntegrityError or ValueError on 1 row NEVER poisons the transaction for subsequent rows."""
+        from django.db import IntegrityError
+        from lms.services.data_exchange import get_exchange_spec
+        spec = get_exchange_spec('topics')
+        raw_rows = [
+            {'subject_code': self.subj_tin.code, 'grade_level': 10, 'code': 'A.1', 'name': 'Thông tin và xử lý thông tin', 'scope': 'official', 'order': 1},
+            {'subject_code': self.subj_tin.code, 'grade_level': 11, 'code': 'A.1', 'name': 'Hệ điều hành', 'scope': 'official', 'order': 1},
+            {'subject_code': 'MON_KHONG_TON_TAI', 'grade_level': 11, 'code': 'X.1', 'name': 'Dòng lỗi cố ý', 'scope': 'official', 'order': 2},
+            {'subject_code': self.subj_tin.code, 'grade_level': 12, 'code': 'A.1', 'name': 'Trí tuệ nhân tạo', 'scope': 'official', 'order': 1},
+            {'subject_code': self.subj_tin.code, 'grade_level': 10, 'code': 'A.1', 'name': 'Thông tin và xử lý thông tin (cập nhật)', 'scope': 'official', 'order': 1},
+        ]
+        valid_rows, val_errs = spec.validate_raw_rows(raw_rows)
+        self.assertEqual(val_errs, [])
+        stats = spec.commit_import(valid_rows, self.admin_user, update_existing=True)
+
+        # Row 1, 2, 4 created (K10 A.1, K11 K11_A.1, K12 K12_A.1), Row 5 updated K10 A.1, ONLY Row 3 errored!
+        self.assertEqual(stats['created'], 3)
+        self.assertEqual(stats['updated'], 1)
+        self.assertEqual(len(stats['errors']), 1)
+        self.assertIn('MON_KHONG_TON_TAI', stats['errors'][0])
+        self.assertTrue(Topic.objects.filter(subject=self.subj_tin, grade_level=10, code='A.1').exists())
+        self.assertTrue(Topic.objects.filter(subject=self.subj_tin, grade_level=11, code='K11_A.1').exists())
+        self.assertTrue(Topic.objects.filter(subject=self.subj_tin, grade_level=12, code='K12_A.1').exists())
+
+        # Also verify real DB IntegrityError inside row 1 savepoint does NOT poison row 2
+        orig_import_row = spec.import_row
+
+        def flaky_import_row(row, user, context=None, update_existing=True):
+            if row['code'] == 'BOOM':
+                # Trigger an actual DB unique constraint violation inside the atomic block
+                Topic.objects.create(subject=self.subj_tin, grade_level=10, code='A.1', name='Force DB clash')
+            return orig_import_row(row, user, context=context, update_existing=update_existing)
+
+        spec.import_row = flaky_import_row
+        try:
+            iso_rows, _ = spec.validate_raw_rows([
+                {'subject_code': self.subj_tin.code, 'grade_level': 10, 'code': 'BOOM', 'name': 'Trigger DB IntegrityError', 'scope': 'official', 'order': 5},
+                {'subject_code': self.subj_tin.code, 'grade_level': 10, 'code': 'B.1', 'name': 'Mạng máy tính sau lỗi DB', 'scope': 'official', 'order': 6},
+            ])
+            iso_stats = spec.commit_import(iso_rows, self.admin_user, update_existing=True)
+            self.assertEqual(len(iso_stats['errors']), 1)
+            self.assertEqual(iso_stats['created'], 1)
+            self.assertTrue(Topic.objects.filter(subject=self.subj_tin, code='B.1').exists())
+        finally:
+            spec.import_row = orig_import_row
+

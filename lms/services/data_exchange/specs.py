@@ -185,7 +185,11 @@ class TopicExchangeSpec(BaseDataExchangeSpec):
     group = 'catalog'
     icon = 'fa-sitemap'
     description = 'Nhập/xuất chủ đề theo Môn học & Khối lớp (tự đối chiếu tránh trùng giữa chuẩn Trường/Tổ và Cá nhân GV).'
-    ai_prompt_hint = 'subject_code phải khớp mã môn có sẵn (VD: TIN, TOAN). grade_level là 0 (chung) hoặc 10, 11, 12. scope là "official" hoặc "personal".'
+    ai_prompt_hint = (
+        'subject_code phải khớp mã môn có sẵn (VD: TIN, TOAN). grade_level là 0 (chung) hoặc 10, 11, 12. '
+        'scope là "official" hoặc "personal". Mã chủ đề (code) phải DUY NHẤT trong cùng một môn học '
+        '(nếu nhiều khối có cùng ký hiệu A.1 thì gắn tiền tố khối phía trước, VD: K10_A.1, K11_A.1, K12_A.1).'
+    )
     back_url_name = 'lms:organization_hub'
     fields = [
         FieldSpec('subject_code', 'Mã môn', required=True, example='TIN', description='Mã môn học (VD: TIN)', width=12),
@@ -246,7 +250,11 @@ class TopicExchangeSpec(BaseDataExchangeSpec):
             return 'created', res['topic'], res['message']
         if update_existing and not res['reused_official']:
             t = res['topic']
-            t.code = row['code'] or t.code
+            new_code = (row['code'] or '').strip().upper()
+            if new_code and new_code != t.code:
+                if not Topic.objects.filter(subject=subj, code__iexact=new_code).exclude(pk=t.pk).exists():
+                    t.code = new_code
+            t.name = row['name'] or t.name
             t.description = row['description'] or t.description
             t.order = int(row['order'] or t.order)
             t.save()

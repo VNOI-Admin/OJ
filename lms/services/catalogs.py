@@ -101,10 +101,38 @@ def find_or_create_topic_smart(
         eff_owner = profile
         eff_dept = None
 
+    # 4. Prevent IntegrityError on unique_together (subject, code):
+    #    - If same (subject, code, grade_level) already exists in matching scope -> reuse/update cleanly.
+    #    - If same (subject, code) exists for a DIFFERENT grade_level or owner (e.g. Grade 10 'A.1' vs Grade 11 'A.1')
+    #      -> disambiguate code automatically (e.g. 'K11_A.1' or 'A.1_2') instead of crashing!
+    clean_code = (code or '').strip().upper()[:60]
+    if clean_code:
+        clash = Topic.objects.filter(subject=subject, code__iexact=clean_code).first()
+        if clash:
+            same_grade = (clash.grade_level == grade_val)
+            same_official = (clash.scope == 'official' and (eff_scope == 'official' or not clash.department_id or clash.department_id in dept_ids))
+            same_personal = (clash.scope == 'personal' and profile and clash.owner_id == profile.id)
+            if same_grade and (same_official or same_personal):
+                return {
+                    'topic': clash,
+                    'created': False,
+                    'reused_official': (clash.scope == 'official' and eff_scope != 'official'),
+                    'message': f'Chủ đề mã "{clash.code}" ({clash.name}) đã tồn tại — hệ thống đã đối chiếu để cập nhật/tái sử dụng.',
+                }
+            # Different grade or different owner -> auto-disambiguate code cleanly
+            prefix = f'K{grade_val}_' if grade_val else (f'U{profile.id}_' if (eff_scope == 'personal' and profile) else '')
+            base_cand = f'{prefix}{clean_code}'[:54] if prefix else clean_code[:54]
+            cand_code = base_cand
+            suffix = 2
+            while Topic.objects.filter(subject=subject, code__iexact=cand_code).exists():
+                cand_code = f'{base_cand[:50]}_{suffix}'
+                suffix += 1
+            clean_code = cand_code
+
     topic = Topic.objects.create(
         subject=subject,
         parent=parent,
-        code=(code or '').strip().upper(),
+        code=clean_code,
         name=clean_name,
         grade_level=grade_val,
         scope=eff_scope,

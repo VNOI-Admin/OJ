@@ -350,18 +350,18 @@ class BaseDataExchangeSpec:
 
     def commit_import(self, valid_rows, user, context=None, update_existing=True):
         stats = {'created': 0, 'updated': 0, 'skipped': 0, 'errors': []}
-        with transaction.atomic():
-            for idx, row in enumerate(valid_rows, start=1):
-                try:
+        for idx, row in enumerate(valid_rows, start=1):
+            try:
+                with transaction.atomic():
                     status, _obj, note = self.import_row(
                         row, user, context=context, update_existing=update_existing,
                     )
-                    if status in stats:
-                        stats[status] += 1
-                    else:
-                        stats['skipped'] += 1
-                except Exception as exc:
-                    stats['errors'].append(f'Dòng {idx}: {exc}')
+                if status in stats:
+                    stats[status] += 1
+                else:
+                    stats['skipped'] += 1
+            except Exception as exc:
+                stats['errors'].append(f'Dòng {idx}: {exc}')
         return stats
 
     # --- Built-in Reusable Exporters (Excel / CSV / PDF) ---
