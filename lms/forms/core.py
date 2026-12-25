@@ -125,7 +125,15 @@ class CourseItemConfigForm(forms.ModelForm):
     """Dynamic slide-over config form reading handler capability flags."""
 
     # Capability-driven config fields stored inside CourseItem.config JSON
-    time_limit_minutes = forms.IntegerField(min_value=0, required=False, label='Giới hạn thời gian (phút, 0 = không giới hạn)')
+    time_limit_minutes = forms.IntegerField(
+        min_value=0,
+        required=False,
+        label='Giới hạn phút (để trống = kế thừa Học liệu gốc; > 0 = ghi đè riêng lớp này)',
+    )
+    time_limit_unlimited = forms.BooleanField(
+        required=False,
+        label='Không giới hạn thời gian cho lớp này (ghi đè Học liệu gốc)',
+    )
     max_attempts = forms.IntegerField(min_value=0, required=False, label='Số lần làm tối đa (0 = không giới hạn)')
     require_fullscreen = forms.BooleanField(required=False, label='Bắt buộc toàn màn hình (Fullscreen — thoát sẽ cảnh báo & chặn màn hình)')
     max_tab_switches = forms.IntegerField(min_value=0, required=False, label='Số lần vi phạm (chuyển tab / thoát fullscreen) tối đa trước khi tự khóa (0 = chỉ ghi log)')
@@ -186,7 +194,14 @@ class CourseItemConfigForm(forms.ModelForm):
         cfg = dict((self.instance.resource.config or {}) if self.instance and self.instance.pk else {})
         if self.instance and self.instance.pk:
             cfg.update(self.instance.config or {})
-        self.fields['time_limit_minutes'].initial = cfg.get('time_limit_minutes', 0)
+        item_cfg = (self.instance.config or {}) if (self.instance and self.instance.pk) else {}
+        self.fields['time_limit_unlimited'].initial = bool(item_cfg.get('time_limit_unlimited', False))
+        if item_cfg.get('time_limit_unlimited'):
+            self.fields['time_limit_minutes'].initial = 0
+        elif 'time_limit_minutes' in item_cfg and int(item_cfg.get('time_limit_minutes') or 0) > 0:
+            self.fields['time_limit_minutes'].initial = int(item_cfg['time_limit_minutes'])
+        else:
+            self.fields['time_limit_minutes'].initial = cfg.get('time_limit_minutes') or cfg.get('suggested_minutes') or 0
         self.fields['max_attempts'].initial = cfg.get('max_attempts', 0)
         self.fields['require_fullscreen'].initial = cfg.get('require_fullscreen', False)
         self.fields['max_tab_switches'].initial = cfg.get('max_tab_switches', 0)
@@ -204,7 +219,13 @@ class CourseItemConfigForm(forms.ModelForm):
         cfg = dict(obj.config or {})
         handler = obj.resource.get_handler()
         if handler and handler.supports_timer:
-            cfg['time_limit_minutes'] = self.cleaned_data.get('time_limit_minutes') or 0
+            if self.cleaned_data.get('time_limit_unlimited'):
+                cfg['time_limit_unlimited'] = True
+                cfg['time_limit_minutes'] = 0
+            else:
+                cfg['time_limit_unlimited'] = False
+                raw_mins = self.cleaned_data.get('time_limit_minutes')
+                cfg['time_limit_minutes'] = int(raw_mins) if (raw_mins is not None and int(raw_mins) > 0) else 0
         if handler and (handler.supports_attempts or handler.supports_timer):
             cfg['max_attempts'] = self.cleaned_data.get('max_attempts') or 0
         if handler and handler.supports_anti_cheat:

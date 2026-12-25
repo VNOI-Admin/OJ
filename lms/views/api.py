@@ -754,3 +754,110 @@ def attempt_clear_violations_view(request, attempt_id):
             f'Đã xóa {res["deleted_logs"]} cảnh báo vi phạm cho "{username}" (lượt #{attempt.attempt_number}).',
         )
     return redirect('lms:course_item_play', item_id=item_id)
+
+
+@login_required
+@require_GET
+def api_attempt_clock(request, attempt_id):
+    """Lightweight authoritative server-clock sync endpoint for live student countdowns (zero page reload)."""
+    from lms.services.time_control import build_clock_sync_payload
+
+    profile = get_profile(request.user)
+    attempt = get_object_or_404(
+        Attempt.objects.select_related('course_item__module__course__classroom'),
+        pk=attempt_id,
+    )
+    classroom = attempt.course_item.classroom
+    is_staff = bool(classroom and is_class_staff(request.user, classroom))
+    is_owner = bool(profile and attempt.profile_id == profile.id)
+    if not (is_owner or is_staff):
+        return JsonResponse({'ok': False, 'error': 'Forbidden'}, status=403)
+
+    if not is_staff:
+        tok = (request.GET.get('token') or request.headers.get('X-LMS-Attempt-Token') or '').strip()
+        if tok and tok != attempt.attempt_token:
+            return JsonResponse({'ok': False, 'error': 'Invalid attempt token'}, status=403)
+
+    resp = JsonResponse(build_clock_sync_payload(attempt))
+    return apply_no_store_headers(resp)
+
+
+@login_required
+@require_POST
+def course_item_extend_time_view(request, item_id):
+    """Teacher action: live-extend exam time (+X minutes) for ALL active students in a Classroom CourseItem."""
+    from lms.services.time_control import extend_course_item_time
+
+    course_item = get_object_or_404(
+        CourseItem.objects.select_related('module__course__classroom', 'resource'),
+        pk=item_id,
+    )
+    classroom = course_item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được gia hạn thời gian làm bài.')
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect(request.POST.get('next') or reverse('lms:course_item_play', args=[course_item.id]))
+
+    reopen_win = 15 if request.POST.get('reopen_expired') in ('1', 'on', 'true') else 0
+    update_default = request.POST.get('update_default') in ('1', 'on', 'true')
+    reason = (request.POST.get('reason') or '').strip()
+
+    res = extend_course_item_time(
+        course_item,
+        add_minutes,
+        acting_user=request.user,
+        reason=reason,
+        reopen_expired_within_minutes=reopen_win,
+        update_item_default=update_default,
+    )
+    parts = [f'Đã gia hạn +{res["added_minutes"]} phút cho {res["updated_active"]} học sinh đang làm bài (tự động đồng bộ xuống máy HS, không cần tải lại trang).']
+    if res['reopened_count']:
+        parts.append(f'Mở lại {res["reopened_count"]} bài vừa hết giờ.')
+    if res['default_updated']:
+        parts.append('Đã cập nhật thời lượng cho học sinh vào thi sau.')
+    if res['due_at_extended']:
+        parts.append('Đã tự động nới hạn nộp của bài để không chặn học sinh.')
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': True, 'message': ' '.join(parts), **res})
+    messages.success(request, ' '.join(parts))
+    return redirect(request.POST.get('next') or reverse('lms:course_item_play', args=[course_item.id]))
+
+
+@login_required
+@require_POST
+def attempt_extend_time_view(request, attempt_id):
+    """Teacher action: live-extend exam time (+X minutes) for ONE specific student Attempt."""
+    from lms.services.time_control import extend_attempt_time
+
+    attempt = get_object_or_404(
+        Attempt.objects.select_related('course_item__module__course__classroom', 'profile__user'),
+        pk=attempt_id,
+    )
+    classroom = attempt.course_item.classroom
+    if not classroom or not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được gia hạn thời gian cho học sinh.')
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect(request.POST.get('next') or reverse('lms:course_item_play', args=[attempt.course_item_id]))
+
+    reason = (request.POST.get('reason') or '').strip()
+    ok, msg = extend_attempt_time(attempt, add_minutes, acting_user=request.user, reason=reason, reopen_expired=True)
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': ok, 'message': msg, 'expires_at': attempt.expires_at.isoformat() if attempt.expires_at else None})
+    if ok:
+        messages.success(request, f'[{attempt.profile.user.username}] {msg}')
+    else:
+        messages.warning(request, msg)
+    return redirect(request.POST.get('next') or reverse('lms:course_item_play', args=[attempt.course_item_id]))

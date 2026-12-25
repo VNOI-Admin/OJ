@@ -17,9 +17,9 @@
             </span>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            {% if sub.expires_at and sub.status == 'in_progress' %}
-                <span class="lms-badge lms-badge-warning" style="font-size:0.95em;">
-                    <i class="fa fa-clock-o"></i> <span id="lms-timer-display">--:--</span>
+            {% if sub.status == 'in_progress' %}
+                <span class="lms-badge lms-badge-warning" style="font-size:0.95em;{% if not sub.expires_at %} display:none;{% endif %}">
+                    <i class="fa fa-clock-o"></i> <span id="lms-timer-display">{% if sub.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
                 </span>
             {% endif %}
             <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:{% if sub.violation_count %}inline-flex{% else %}none{% endif %};">
@@ -447,7 +447,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261224c"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
@@ -465,6 +465,8 @@ document.addEventListener('DOMContentLoaded', function () {
         initialViolationCount: {{ sub.violation_count }},
         maxTabSwitches: {{ policy.max_tab_switches }},
         remainingSeconds: {% if sub.expires_at and sub.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ sub.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
+        initialExtensionCount: {{ ((sub.result_detail or {}).get('time_extensions') or [])|length }},
+        clockUrl: "{{ clock_url }}",
         antiCheatEnabled: {{ 'true' if policy.monitor_tab_switches else 'false' }},
         requireFullscreen: {{ 'true' if (policy.require_fullscreen and handler_code != 'english_speaking') else 'false' }},
         lockdownAntiInspect: {{ 'true' if policy.lockdown_anti_inspect else 'false' }},

@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from lms.models import AntiCheatLog, Attempt, GradeEntry
+from lms.services.time_control import resolve_effective_time_limit
 
 
 def _q2(value):
@@ -15,6 +16,11 @@ def _q2(value):
 def effective_item_config(course_item):
     cfg = dict(course_item.resource.config or {})
     cfg.update(course_item.config or {})
+    # Resolve authoritative effective time limit according to the 5-tier priority hierarchy
+    eff_time = resolve_effective_time_limit(course_item=course_item)
+    cfg['time_limit_minutes'] = eff_time['minutes']
+    cfg['time_limit_source'] = eff_time['source']
+    cfg['time_limit_source_label'] = eff_time['source_label']
     return cfg
 
 

@@ -38,17 +38,22 @@ DEFAULT_HTML_AI_TEMPLATE = """Hãy tạo cho tôi một bài tập / mô phỏng
   `if (window.MathJax && window.MathJax.typesetPromise) { window.MathJax.typesetPromise([containerEl]).catch(function () {}); }`
 - KHÔNG dùng các macro LaTeX bị chặn bảo mật (`\\def`, `\\newcommand`, `\\href{javascript:...}`, `\\style`, `\\cssId`, `\\input`, `\\write18`, `\\require`).
 
-=== 4. SANDBOX & BẢO MẬT ĐÁP ÁN ===
+=== 4. SANDBOX, ĐỒNG HỒ SERVER & BẢO MẬT ĐÁP ÁN ===
 - KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi thông báo trực tiếp trên giao diện.
+- **QUY TẮC ĐỒNG HỒ (BẮT BUỘC)**: Thời gian làm bài do **máy chủ CSOJ LMS kiểm soát tuyệt đối** (để giáo viên có thể đổi giờ theo từng lớp/QR hoặc bấm gia hạn `+5/+10 phút` trực tiếp giữa giờ). **TUYỆT ĐỐI KHÔNG** tự viết bộ đếm ngược cứng bên trong HTML để tự khóa hoặc tự nộp bài trước lệnh `CSOJ_LMS_FORCE_SUBMIT`! Nếu muốn hiện đồng hồ bên trong HTML, chỉ hiển thị theo `d.remainingSeconds` / `d.isUnlimited` nhận từ `CSOJ_LMS_INIT` và cập nhật ngay khi nhận `CSOJ_LMS_TIME_UPDATE`.
 - Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.
 {{security_rule}}
 
-=== 5. GIAO THỨC LẤY ĐIỂM, CHI TIẾT BÀI LÀM & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
-Lắng nghe 4 sự kiện từ LMS Shell:
+=== 5. GIAO THỨC LẤY ĐIỂM, ĐỒNG BỘ THỜI GIAN & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
+Lắng nghe 5 sự kiện từ LMS Shell:
 window.addEventListener("message", function (e) {
   var d = e.data || {};
   if (d.type === "CSOJ_LMS_INIT") {
-    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có
+    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có;
+    // Đồng bộ hiển thị thời gian (nếu cần) từ d.remainingSeconds / d.isUnlimited (serverControlledTimer = true)
+  }
+  if (d.type === "CSOJ_LMS_TIME_UPDATE") {
+    // Giáo viên vừa gia hạn hoặc điều chỉnh thời gian trực tiếp -> cập nhật lại đồng hồ hiển thị theo d.remainingSeconds / d.isUnlimited (không reset bài làm!)
   }
   if (d.type === "CSOJ_LMS_FORCE_SUBMIT") {
     // Hết giờ máy chủ -> tự động tính điểm phần đã làm và gửi CSOJ_LMS_SUBMIT (auto_submitted: true)

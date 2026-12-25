@@ -20,6 +20,7 @@
                 {% endif %}
             </div>
         </div>
+        {% include "lms/partials/live_time_control_bar.html" %}
     {% endif %}
 
     {% if attempt_error %}
@@ -257,6 +258,65 @@
                 {% endfor %}
             </tbody>
         </table>
+    {% endif %}
+
+    {% if is_staff_view and student_attempts %}
+        <div class="lms-hide-in-fs" style="margin-top:18px;">
+            <h4><i class="fa fa-users"></i> Giám sát phiên làm bài &amp; Gia hạn riêng từng học sinh ({{ student_attempts|length }} lượt)</h4>
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead>
+                        <tr><th>Học sinh</th><th>Lần</th><th>Trạng thái</th><th>Hết giờ lúc</th><th>Điểm</th><th>Thao tác trực tiếp</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for sa in student_attempts %}
+                            {% set det = sa.result_detail or {} %}
+                            <tr>
+                                <td>
+                                    <strong>{{ sa.profile.user.get_full_name() or sa.profile.user.username }}</strong>
+                                    <span class="lms-muted">({{ sa.profile.user.username }})</span>
+                                </td>
+                                <td>#{{ sa.attempt_number }}</td>
+                                <td>
+                                    <span class="lms-badge{% if sa.status == 'in_progress' %} lms-badge-info{% elif sa.status in ('graded', 'submitted') %} lms-badge-success{% elif sa.status in ('locked', 'expired') %} lms-badge-danger{% endif %}">
+                                        {{ sa.get_status_display() }}
+                                    </span>
+                                    {% if det.get('total_extra_minutes') %}
+                                        <span class="lms-badge lms-badge-warning">+{{ det.get('total_extra_minutes') }}p</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ sa.expires_at.strftime('%H:%M:%S %d/%m') if sa.expires_at else 'Không giới hạn' }}</td>
+                                <td>{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
+                                <td style="white-space:nowrap;">
+                                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                        {% if sa.status in ('in_progress', 'expired') %}
+                                            {% for add_m in (5, 10) %}
+                                                <form action="{{ url('lms:attempt_extend_time', sa.id) }}" method="post" style="display:inline;">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="add_minutes" value="{{ add_m }}">
+                                                    <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này">
+                                                        +{{ add_m }}p
+                                                    </button>
+                                                </form>
+                                            {% endfor %}
+                                        {% endif %}
+                                        {% if sa.status == 'locked' or sa.cheat_flag %}
+                                            <form action="{{ url('lms:attempt_clear_violations', sa.id) }}" method="post" style="display:inline;">
+                                                {% csrf_token %}
+                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Xóa vi phạm & mở khóa">
+                                                    <i class="fa fa-unlock-alt"></i> Mở khóa
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     {% endif %}
 {% endblock %}
 

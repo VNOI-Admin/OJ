@@ -122,13 +122,58 @@
                         <label><input type="checkbox" name="show_result_after_submit" value="1" {% if share.show_result_after_submit %}checked{% endif %}> Hiện điểm sau khi nộp</label>
                     </div>
                     <div style="margin-top:12px;">
-                        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình</button>
+                        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình (Tự đồng bộ đồng hồ HS đang thi)</button>
                     </div>
                 </form>
             </details>
         </div>
     </div>
 </div>
+
+{# Live Server-Clock Extension Bar for Open Access QR Sessions (Quiz CT 2018 & HTML AI) #}
+{% if share.effective_handler_code in ('quiz', 'html_ai', 'english_listening') %}
+{% set _open_active_cnt = share.submissions.filter(status='in_progress').count() %}
+<div class="lms-card" style="border-left:4px solid var(--lms-primary); background:var(--lms-surface); padding:12px 14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div>
+            <strong><i class="fa fa-clock-o" style="color:var(--lms-primary);"></i> Gia hạn thời gian trực tiếp phiên QR (Tự đồng bộ xuống HS không cần F5)</strong>
+            <div class="lms-muted" style="font-size:0.84em; margin-top:2px;">
+                Thời lượng hiệu lực: <strong>{% if effective_policy.time_limit_minutes %}{{ effective_policy.time_limit_minutes }} phút{% else %}Không giới hạn{% endif %}</strong>
+                · Đang làm bài: <span class="lms-badge lms-badge-info">{{ _open_active_cnt }} HS</span>
+                {% if share.close_at %} · Đóng phiên: <strong>{{ share.close_at.strftime('%d/%m %H:%M') }}</strong>{% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% for mins_btn in (5, 10, 15) %}
+                <form action="{{ url('lms:open_share_extend_time', share.id) }}" method="post" style="display:inline;"
+                      onsubmit="return confirm('Cộng thêm +{{ mins_btn }} phút cho TẤT CẢ học sinh đang thi qua mã QR {{ share.access_code }}?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="add_minutes" value="{{ mins_btn }}">
+                    <input type="hidden" name="update_default" value="1">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
+                        <i class="fa fa-plus-circle"></i> +{{ mins_btn }} phút
+                    </button>
+                </form>
+            {% endfor %}
+        </div>
+    </div>
+    <details style="font-size:0.88em;">
+        <summary style="cursor:pointer; color:var(--lms-primary); font-weight:600;">
+            <i class="fa fa-sliders"></i> Gia hạn số phút tùy chọn / Mở lại phiên vừa hết giờ
+        </summary>
+        <form action="{{ url('lms:open_share_extend_time', share.id) }}" method="post"
+              style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid var(--lms-border);">
+            {% csrf_token %}
+            <label style="margin:0; font-weight:600;">Thêm (phút):</label>
+            <input type="number" name="add_minutes" min="1" max="180" value="5" required style="width:72px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text);">
+            <input type="text" name="reason" placeholder="Lý do gia hạn (tùy chọn)..." style="flex:1; min-width:180px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text);">
+            <label style="display:inline-flex; align-items:center; gap:5px; margin:0;"><input type="checkbox" name="reopen_expired" value="1"> Mở lại bài vừa hết giờ (15p)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; margin:0;"><input type="checkbox" name="update_default" value="1" checked> Áp dụng cho HS vào sau</label>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-paper-plane"></i> Gia hạn ngay</button>
+        </form>
+    </details>
+</div>
+{% endif %}
 
 {# KPI & Class Summary #}
 <div class="lms-grid-2">
@@ -363,6 +408,17 @@
                                         </form>
 
                                         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                                            {% if s.status in ('in_progress', 'expired') %}
+                                                {% for add_m in (5, 10) %}
+                                                    <form action="{{ url('lms:open_submission_extend_time', share.id, s.id) }}" method="post" style="display:inline;">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="add_minutes" value="{{ add_m }}">
+                                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này">
+                                                            <i class="fa fa-clock-o"></i> +{{ add_m }}p
+                                                        </button>
+                                                    </form>
+                                                {% endfor %}
+                                            {% endif %}
                                             {% if s.status == 'locked' or s.cheat_flag or s.violation_count > 0 %}
                                                 <form action="{{ url('lms:open_submission_unlock', share.id, s.id) }}" method="post"
                                                       onsubmit="return confirm('Xác nhận lỗi kỹ thuật: xóa cảnh báo vi phạm{% if s.status == 'locked' %} và mở khóa cho học sinh làm lại{% endif %}?');">

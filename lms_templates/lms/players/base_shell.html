@@ -30,9 +30,9 @@
             {% endif %}
             {% if attempt %}
                 <span class="lms-badge">Lần #{{ attempt.attempt_number }}</span>
-                {% if attempt.expires_at and attempt.status == 'in_progress' %}
-                    <span class="lms-badge lms-badge-warning" style="font-size:0.92em;">
-                        <i class="fa fa-clock-o"></i> <span id="lms-timer-display">--:--</span>
+                {% if attempt.status == 'in_progress' %}
+                    <span class="lms-badge lms-badge-warning" style="font-size:0.92em;{% if not attempt.expires_at %} display:none;{% endif %}">
+                        <i class="fa fa-clock-o"></i> <span id="lms-timer-display">{% if attempt.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
                     </span>
                 {% endif %}
             {% endif %}
@@ -98,7 +98,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261224c"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -120,6 +120,8 @@ document.addEventListener('DOMContentLoaded', function () {
         initialViolationCount: {{ attempt.anti_cheat_logs.filter(event_type__in=('tab_switch','window_blur','exit_fullscreen')).count() if (attempt and attempt.pk) else 0 }},
         maxTabSwitches: {{ item_config.max_tab_switches or 0 }},
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
+        initialExtensionCount: {{ ((attempt.result_detail or {}).get('time_extensions') or [])|length if attempt else 0 }},
+        clockUrl: "{% if attempt and attempt.id %}{{ url('lms:api_attempt_clock', attempt.id) }}{% endif %}",
         antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat or item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0) else 'false' }},
         requireFullscreen: {{ 'true' if (item_config.require_fullscreen and handler.code != 'english_speaking') else 'false' }},
         lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},

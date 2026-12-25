@@ -429,7 +429,20 @@ def item_config_panel(request, item_id):
     if request.method == 'POST':
         form = CourseItemConfigForm(request.POST, instance=item, classroom=classroom)
         if form.is_valid():
+            old_cfg = dict(item.config or {})
             saved = form.save()
+            # Automatically sync active in-progress Attempts when teacher changes time settings (zero mismatch!)
+            new_cfg = dict(saved.config or {})
+            time_changed = (
+                old_cfg.get('time_limit_minutes') != new_cfg.get('time_limit_minutes')
+                or bool(old_cfg.get('time_limit_unlimited')) != bool(new_cfg.get('time_limit_unlimited'))
+            )
+            sync_note = ''
+            if time_changed:
+                from lms.services.time_control import sync_course_item_time_to_active_attempts
+                sync_res = sync_course_item_time_to_active_attempts(saved, acting_user=request.user)
+                if sync_res['synced'] > 0:
+                    sync_note = f' — đã tự động đồng bộ đồng hồ mới xuống {sync_res["synced"]} học sinh đang làm bài!'
             # Optional prerequisite addition
             req_id = request.POST.get('add_prereq_item_id')
             if req_id and req_id.isdigit():
@@ -448,7 +461,7 @@ def item_config_panel(request, item_id):
                         )
                     except ValidationError as exc:
                         messages.error(request, '; '.join(exc.messages))
-            messages.success(request, f'Đã lưu cấu hình "{saved.display_title}".')
+            messages.success(request, f'Đã lưu cấu hình "{saved.display_title}"{sync_note}.')
             return redirect('lms:course_builder', course_id=item.module.course_id)
     else:
         form = CourseItemConfigForm(instance=item, classroom=classroom)

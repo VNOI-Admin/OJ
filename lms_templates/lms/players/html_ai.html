@@ -152,6 +152,10 @@
         </div>
     {% endif %}
 
+    {% if is_staff_view %}
+        {% include "lms/partials/live_time_control_bar.html" %}
+    {% endif %}
+
     {% if is_staff_view and student_attempts %}
         <div class="lms-hide-in-fs" style="margin-top:20px;">
             <h4><i class="fa fa-bar-chart"></i> Kết quả chi tiết &amp; Nhật ký giám sát học sinh ({{ student_attempts|length }} lượt)</h4>
@@ -236,6 +240,18 @@
                             </td>
                             <td style="white-space:nowrap;">
                                 <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                                    {% if sa.status in ('in_progress', 'expired') %}
+                                        {% for add_m in (5, 10) %}
+                                            <form action="{{ url('lms:attempt_extend_time', sa.id) }}" method="post" style="display:inline;">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="add_minutes" value="{{ add_m }}">
+                                                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này (tự đồng bộ không cần F5)">
+                                                    +{{ add_m }}p
+                                                </button>
+                                            </form>
+                                        {% endfor %}
+                                    {% endif %}
                                     {% if sa.violation_total > 0 or sa.cheat_flag or sa.status == 'locked' %}
                                         <form action="{{ url('lms:attempt_clear_violations', sa.id) }}" method="post" style="display:inline;"
                                               onsubmit="return confirm('Xác nhận lỗi kỹ thuật: xóa toàn bộ cảnh báo vi phạm{% if sa.status == 'locked' %} và MỞ KHÓA cho học sinh làm lại{% endif %}?');">

@@ -69,7 +69,11 @@
             <hr>
             <strong>Cấu hình thời gian &amp; lượt làm bài</strong>
             {% if handler.supports_timer %}
-                <p><label>Giới hạn phút (0 = không giới hạn):</label>{{ form.time_limit_minutes }}</p>
+                <p><label>Giới hạn phút (0 = kế thừa Học liệu gốc; &gt; 0 = ghi đè riêng lớp này):</label>{{ form.time_limit_minutes }}</p>
+                <p><label>{{ form.time_limit_unlimited }} Không giới hạn thời gian cho lớp này (ghi đè Học liệu gốc)</label></p>
+                <div class="lms-muted" style="font-size:0.82em; margin:-6px 0 8px 0;">
+                    <i class="fa fa-refresh"></i> Khi bạn thay đổi thời gian trong lúc học sinh đang làm bài, hệ thống tự động đồng bộ đồng hồ mới xuống máy học sinh mà không cần tải lại trang.
+                </div>
             {% endif %}
             {% if handler.supports_attempts or handler.supports_timer %}
                 <p><label>Số lần làm tối đa (0 = không giới hạn):</label>{{ form.max_attempts }}</p>

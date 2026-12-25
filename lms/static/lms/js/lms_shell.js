@@ -227,61 +227,243 @@
             }
         }
 
-        // 1. Server-synchronized countdown timer (resistant to client clock tampering)
-        if (timerEl && cfg.remainingSeconds != null && cfg.remainingSeconds > 0 && !isLocked) {
-            var localStartMs = Date.now();
-            var initialRemaining = parseInt(cfg.remainingSeconds, 10);
+        // 1. Live Server-Synchronized Countdown Timer (resistant to client clock drift + zero-reload teacher extensions)
+        var currentRemaining = (cfg.remainingSeconds != null) ? Math.max(0, parseInt(cfg.remainingSeconds, 10)) : null;
+        var localAnchorMs = Date.now();
+        var timerIsUnlimited = (currentRemaining === null);
+        var lastExtensionCount = parseInt(cfg.initialExtensionCount || 0, 10) || 0;
+        var timerHandle = null;
+        var clockPollHandle = null;
+        var timeoutFinalizing = false;
+        var toastEl = null;
 
-            function formatSecs(s) {
-                var h = Math.floor(s / 3600);
-                var m = Math.floor((s % 3600) / 60);
-                var sec = s % 60;
-                var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-                return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
+        function showTimeSyncToast(message, isPositive) {
+            if (!rootEl) return;
+            if (!toastEl) {
+                toastEl = document.createElement('div');
+                toastEl.id = 'lms-time-sync-toast';
+                toastEl.style.cssText = 'position:fixed; bottom:18px; right:18px; z-index:99999; max-width:360px; padding:11px 15px; border-radius:9px; font-weight:700; font-size:0.92em; box-shadow:0 8px 24px rgba(15,23,42,0.28); transition:opacity 0.25s ease;';
+                document.body.appendChild(toastEl);
+            }
+            toastEl.style.background = isPositive ? '#059669' : '#d97706';
+            toastEl.style.color = '#ffffff';
+            toastEl.textContent = message;
+            toastEl.style.opacity = '1';
+            toastEl.style.display = 'block';
+            clearTimeout(toastEl._hideTimer);
+            toastEl._hideTimer = setTimeout(function () {
+                if (toastEl) {
+                    toastEl.style.opacity = '0';
+                    setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 300);
+                }
+            }, 6500);
+        }
+
+        function formatSecs(s) {
+            var h = Math.floor(s / 3600);
+            var m = Math.floor((s % 3600) / 60);
+            var sec = s % 60;
+            var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+            return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
+        }
+
+        function getLocalRemainingSeconds() {
+            if (timerIsUnlimited || currentRemaining === null) return null;
+            var elapsed = Math.floor((Date.now() - localAnchorMs) / 1000);
+            return Math.max(0, currentRemaining - elapsed);
+        }
+
+        function notifyIframeTimeUpdate(remSecs, isUnlim, addedMins, totalExtra, reason) {
+            if (cfg.enablePostMessage && iframe && iframe.contentWindow) {
+                try {
+                    iframe.contentWindow.postMessage({
+                        type: 'CSOJ_LMS_TIME_UPDATE',
+                        remainingSeconds: remSecs,
+                        isUnlimited: !!isUnlim,
+                        addedMinutes: addedMins || 0,
+                        totalExtraMinutes: totalExtra || 0,
+                        reason: reason || ''
+                    }, '*');
+                } catch (e) {}
+            }
+        }
+
+        function executeTimeoutSubmission() {
+            if (isLocked) return;
+            if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
+            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            setStatus('Hết giờ làm bài!', 'danger');
+            if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && iframe && iframe.contentWindow) {
+                try {
+                    iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_FORCE_SUBMIT', reason: 'timeout' }, '*');
+                } catch (e) {}
+            }
+            if (typeof cfg.onTimeUp === 'function') {
+                cfg.onTimeUp();
+            } else if (cfg.autoSubmitOnTimeout) {
+                var qForm = document.getElementById('lms-quiz-form');
+                if (qForm) {
+                    if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(shellLockKey);
+                    qForm.submit();
+                }
+            }
+            // Guaranteed server-side expire fallback if HTML iframe didn't respond to FORCE_SUBMIT
+            if (cfg.forceExpireUrl) {
+                setTimeout(function () {
+                    if (isLocked || isSubmitting) return;
+                    postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
+                        isLocked = true;
+                        if (res && res.receipt_url) {
+                            window.lmsMarkExamSubmitted(shellLockKey);
+                            window.location.replace(res.receipt_url);
+                        } else if (cfg.receiptUrl) {
+                            window.lmsMarkExamSubmitted(shellLockKey);
+                            window.location.replace(cfg.receiptUrl);
+                        }
+                    }).catch(function () {
+                        if (cfg.receiptUrl) {
+                            window.lmsMarkExamSubmitted(shellLockKey);
+                            window.location.replace(cfg.receiptUrl);
+                        }
+                    });
+                }, 2500);
+            }
+        }
+
+        function applyServerClock(data) {
+            if (!data || !data.ok) return false;
+            if (data.status === 'locked') {
+                lockExamUI('Bài làm đã bị khóa theo trạng thái máy chủ.');
+                return false;
+            }
+            if (data.status === 'submitted' || data.status === 'graded') {
+                isLocked = true;
+                if (timerHandle) clearInterval(timerHandle);
+                if (clockPollHandle) clearInterval(clockPollHandle);
+                return false;
             }
 
-            function tick() {
-                if (isLocked) return;
-                var elapsed = Math.floor((Date.now() - localStartMs) / 1000);
-                var left = Math.max(0, initialRemaining - elapsed);
+            var prevLeft = getLocalRemainingSeconds();
+            var prevUnlim = timerIsUnlimited;
+            var srvUnlim = !!data.is_unlimited || data.remaining_seconds === null;
+            var srvRem = srvUnlim ? null : Math.max(0, parseInt(data.remaining_seconds, 10));
+            var extCount = parseInt(data.extension_count || 0, 10);
+            var lastExt = data.last_extension || null;
+
+            timerIsUnlimited = srvUnlim;
+            currentRemaining = srvRem;
+            localAnchorMs = Date.now();
+
+            var timerBadgeWrap = timerEl ? timerEl.closest('.lms-badge') : null;
+            if (timerEl) {
+                if (srvUnlim) {
+                    timerEl.textContent = 'Không giới hạn';
+                    if (timerBadgeWrap) {
+                        timerBadgeWrap.style.display = 'inline-flex';
+                        timerBadgeWrap.classList.remove('lms-badge-danger');
+                    }
+                    timerEl.classList.remove('lms-badge-danger');
+                } else {
+                    timerEl.textContent = formatSecs(srvRem);
+                    if (timerBadgeWrap) timerBadgeWrap.style.display = 'inline-flex';
+                    if (srvRem > 60) {
+                        timerEl.classList.remove('lms-badge-danger');
+                        if (timerBadgeWrap) timerBadgeWrap.classList.remove('lms-badge-danger');
+                    }
+                }
+            }
+
+            // Detect meaningful change pushed by teacher (extension, config change, or unlimited toggle)
+            var extIncreased = extCount > lastExtensionCount;
+            var significantShift = (
+                prevUnlim !== srvUnlim
+                || (prevLeft !== null && srvRem !== null && Math.abs(srvRem - prevLeft) >= 12)
+            );
+            if (extIncreased || significantShift) {
+                lastExtensionCount = extCount;
+                var deltaMins = (lastExt && lastExt.added_minutes)
+                    ? parseInt(lastExt.added_minutes, 10)
+                    : ((prevLeft !== null && srvRem !== null) ? Math.round((srvRem - prevLeft) / 60) : 0);
+                var toastText;
+                if (srvUnlim) {
+                    toastText = 'Giáo viên vừa chuyển bài sang chế độ Không giới hạn thời gian!';
+                } else if (deltaMins > 0) {
+                    toastText = 'Giáo viên vừa cộng thêm +' + deltaMins + ' phút! Thời gian còn lại: ' + formatSecs(srvRem);
+                } else {
+                    toastText = 'Giáo viên vừa cập nhật thời gian làm bài. Còn lại: ' + formatSecs(srvRem);
+                }
+                showTimeSyncToast(toastText, srvUnlim || deltaMins >= 0);
+                notifyIframeTimeUpdate(
+                    srvRem,
+                    srvUnlim,
+                    deltaMins,
+                    parseInt(data.total_extra_minutes || 0, 10),
+                    (lastExt && lastExt.reason) || ''
+                );
+            }
+
+            // Ensure tick interval is running if a limit was just applied dynamically
+            if (!srvUnlim && srvRem > 0 && !timerHandle && !isLocked) {
+                timerHandle = setInterval(tick, 1000);
+            }
+            return true;
+        }
+
+        function syncClockFromServer() {
+            if (!cfg.clockUrl || isLocked || cfg.isStaffView || cfg.previewMode) {
+                return Promise.resolve(null);
+            }
+            var sep = cfg.clockUrl.indexOf('?') === -1 ? '?' : '&';
+            var url = cfg.clockUrl + (cfg.attemptToken ? (sep + 'token=' + encodeURIComponent(cfg.attemptToken)) : '');
+            return fetch(url, {
+                method: 'GET',
+                cache: 'no-store',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+                if (data) applyServerClock(data);
+                return data;
+            }).catch(function () { return null; });
+        }
+
+        function tick() {
+            if (isLocked || timerIsUnlimited || currentRemaining === null) return;
+            var left = getLocalRemainingSeconds();
+            if (timerEl) {
                 timerEl.textContent = formatSecs(left);
                 if (left <= 60) {
                     timerEl.classList.add('lms-badge-danger');
-                }
-                if (left <= 0) {
-                    clearInterval(timerHandle);
-                    setStatus('Hết giờ làm bài!', 'danger');
-                    if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && iframe && iframe.contentWindow) {
-                        try {
-                            iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_FORCE_SUBMIT', reason: 'timeout' }, '*');
-                        } catch (e) {}
-                    }
-                    if (typeof cfg.onTimeUp === 'function') cfg.onTimeUp();
-                    // Guaranteed server-side expire fallback if HTML iframe didn't respond to FORCE_SUBMIT
-                    if (cfg.forceExpireUrl) {
-                        setTimeout(function () {
-                            if (isLocked || isSubmitting) return;
-                            postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
-                                isLocked = true;
-                                if (res && res.receipt_url) {
-                                    window.lmsMarkExamSubmitted(shellLockKey);
-                                    window.location.replace(res.receipt_url);
-                                } else if (cfg.receiptUrl) {
-                                    window.lmsMarkExamSubmitted(shellLockKey);
-                                    window.location.replace(cfg.receiptUrl);
-                                }
-                            }).catch(function () {
-                                if (cfg.receiptUrl) {
-                                    window.lmsMarkExamSubmitted(shellLockKey);
-                                    window.location.replace(cfg.receiptUrl);
-                                }
-                            });
-                        }, 2500);
-                    }
+                } else {
+                    timerEl.classList.remove('lms-badge-danger');
                 }
             }
-            tick();
-            var timerHandle = setInterval(tick, 1000);
+            if (left <= 0 && !timeoutFinalizing) {
+                timeoutFinalizing = true;
+                // Final-Second Authoritative Check: never auto-submit before confirming teacher didn't just add time!
+                syncClockFromServer().then(function (srvData) {
+                    if (isLocked) return;
+                    if (srvData && srvData.ok && (srvData.is_unlimited || (srvData.remaining_seconds !== null && srvData.remaining_seconds > 0))) {
+                        timeoutFinalizing = false;
+                        return;
+                    }
+                    executeTimeoutSubmission();
+                });
+            }
+        }
+
+        if (!isLocked && !cfg.isStaffView && !cfg.previewMode) {
+            if (!timerIsUnlimited && currentRemaining !== null) {
+                tick();
+                timerHandle = setInterval(tick, 1000);
+            }
+            // Poll authoritative server clock every 15s (handles BOTH live extensions AND config changes without F5!)
+            if (cfg.clockUrl) {
+                clockPollHandle = setInterval(function () {
+                    if (!isLocked && !timeoutFinalizing) syncClockFromServer();
+                }, 15000);
+                window.addEventListener('online', function () {
+                    if (!isLocked) syncClockFromServer();
+                });
+            }
         }
 
         // 2. Fullscreen Lockdown Gate (masks ALL exam types: HTML+JS, Quiz, Assignment, Embed until fullscreen active)
@@ -490,7 +672,10 @@
                             type: 'CSOJ_LMS_INIT',
                             attemptToken: effectiveToken,
                             maxScore: cfg.maxScore,
-                            savedState: cfg.savedState || null
+                            savedState: cfg.savedState || null,
+                            remainingSeconds: getLocalRemainingSeconds(),
+                            isUnlimited: !!timerIsUnlimited,
+                            serverControlledTimer: true
                         }, '*');
                     } catch (e) {}
                 });

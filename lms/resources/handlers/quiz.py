@@ -188,8 +188,13 @@ class QuizHandler(BaseResourceHandler):
                     review_attempt = cand
 
             pending_manual_count = 0
+            student_attempts = []
             if staff_view and is_real_item:
                 pending_manual_count = course_item.attempts.filter(quiz_submission__needs_manual_grading=True).count()
+                student_attempts = list(
+                    course_item.attempts.select_related('profile__user', 'quiz_submission')
+                    .order_by('-started_at', '-id')[:120]
+                )
 
         ctx = {
             'title': course_item.display_title,
@@ -206,6 +211,7 @@ class QuizHandler(BaseResourceHandler):
             'client_snapshot': client_snapshot,
             'saved_answers': (attempt.answers or {}) if attempt else {},
             'past_attempts': past_attempts,
+            'student_attempts': student_attempts if not preview_mode else [],
             'review_attempt': review_attempt,
             'review_policy': review_policy,
             'pending_manual_count': pending_manual_count,

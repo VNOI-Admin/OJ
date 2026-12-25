@@ -356,6 +356,7 @@ def open_share_play(request, code):
         'submit_url': reverse('lms:open_api_submit', args=[share.access_code]),
         'progress_url': reverse('lms:open_api_progress', args=[share.access_code]),
         'anti_cheat_url': reverse('lms:open_api_anti_cheat', args=[share.access_code]),
+        'clock_url': reverse('lms:open_api_clock', args=[share.access_code]),
         'expire_url': reverse('lms:open_api_expire', args=[share.access_code]),
         'reading_ping_url': reverse('lms:open_api_reading_ping', args=[share.access_code]),
     }
@@ -1028,6 +1029,7 @@ def open_share_detail(request, share_id):
                 share.max_score = ms
         except Exception:
             pass
+        old_time_limit = int(share.time_limit_minutes or 0)
         for int_field in ('time_limit_minutes', 'max_attempts', 'max_tab_switches'):
             raw = (request.POST.get(int_field) or '0').strip()
             if raw.isdigit():
@@ -1036,7 +1038,13 @@ def open_share_detail(request, share_id):
         share.lockdown_anti_inspect = request.POST.get('lockdown_anti_inspect') in ('1', 'on', 'true')
         share.show_result_after_submit = request.POST.get('show_result_after_submit') in ('1', 'on', 'true')
         share.save()
-        messages.success(request, 'Đã lưu cấu hình Học liệu mở.')
+        sync_note = ''
+        if int(share.time_limit_minutes or 0) != old_time_limit:
+            from lms.services.time_control import sync_open_share_time_to_active_submissions
+            sres = sync_open_share_time_to_active_submissions(share, acting_user=request.user)
+            if sres['synced'] > 0:
+                sync_note = f' — đã tự động đồng bộ thời gian mới xuống {sres["synced"]} học sinh đang làm bài!'
+        messages.success(request, f'Đã lưu cấu hình Học liệu mở{sync_note}.')
         return redirect('lms:open_share_detail', share_id=share.id)
 
     base_qs = share.submissions.select_related('profile__user')
@@ -1557,6 +1565,96 @@ def open_api_speaking_external_submit(request, code):
     return redirect('lms:open_share_receipt', code=share.access_code, sub_id=sub.id)
 
 
+@require_GET
+def open_api_clock(request, code):
+    """Lightweight authoritative server-clock sync endpoint for active Open Access QR sessions (zero page reload)."""
+    from lms.services.time_control import build_clock_sync_payload
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub:
+        tok = (request.GET.get('token') or request.headers.get('X-LMS-Attempt-Token') or '').strip()
+        if tok:
+            sub = share.submissions.filter(session_token=tok).first()
+    if not sub:
+        return JsonResponse({'ok': False, 'error': 'Phiên không tồn tại.'}, status=404)
+
+    resp = JsonResponse(build_clock_sync_payload(sub))
+    return apply_no_store_headers(resp)
+
+
+@login_required
+@require_POST
+def open_share_extend_time(request, share_id):
+    """Teacher action: live-extend exam time (+X minutes) for ALL active students in an OpenAccessShare."""
+    from lms.services.time_control import extend_open_share_time
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'quiz'), pk=share_id)
+    _require_share_owner(request.user, share)
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect('lms:open_share_detail', share_id=share.id)
+
+    reopen_win = 15 if request.POST.get('reopen_expired') in ('1', 'on', 'true') else 0
+    update_default = request.POST.get('update_default') in ('1', 'on', 'true')
+    reason = (request.POST.get('reason') or '').strip()
+
+    res = extend_open_share_time(
+        share,
+        add_minutes,
+        acting_user=request.user,
+        reason=reason,
+        reopen_expired_within_minutes=reopen_win,
+        update_share_default=update_default,
+    )
+    parts = [f'Đã gia hạn +{res["added_minutes"]} phút cho {res["updated_active"]} học sinh đang làm bài QR (tự động đồng bộ xuống máy HS).']
+    if res['reopened_count']:
+        parts.append(f'Mở lại {res["reopened_count"]} phiên vừa hết giờ.')
+    if res['default_updated']:
+        parts.append('Đã cập nhật thời lượng cho học sinh vào sau.')
+    if res['close_at_extended']:
+        parts.append('Đã tự động nới giờ đóng phiên QR.')
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': True, 'message': ' '.join(parts), **res})
+    messages.success(request, ' '.join(parts))
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_submission_extend_time(request, share_id, sub_id):
+    """Teacher action: live-extend exam time (+X minutes) for ONE specific OpenSubmission."""
+    from lms.services.time_control import extend_open_submission_time
+
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect('lms:open_share_detail', share_id=share.id)
+
+    reason = (request.POST.get('reason') or '').strip()
+    ok, msg = extend_open_submission_time(sub, add_minutes, acting_user=request.user, reason=reason, reopen_expired=True)
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': ok, 'message': msg, 'expires_at': sub.expires_at.isoformat() if sub.expires_at else None})
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
 @login_required
 @require_POST
 def open_share_regen_code(request, share_id):
@@ -2044,3 +2142,93 @@ def open_api_speaking_external_submit(request, code):
     sub.result_detail = {'summary': f'Nộp file nói ({orig_name}) — chờ GV chấm'}
     sub.save()
     return redirect('lms:open_share_receipt', code=share.access_code, sub_id=sub.id)
+
+
+@require_GET
+def open_api_clock(request, code):
+    """Lightweight authoritative server-clock sync endpoint for active Open Access QR sessions (zero page reload)."""
+    from lms.services.time_control import build_clock_sync_payload
+
+    share = get_object_or_404(OpenAccessShare, access_code__iexact=code.strip().upper())
+    sub = _get_active_cookie_submission(request, share)
+    if not sub:
+        tok = (request.GET.get('token') or request.headers.get('X-LMS-Attempt-Token') or '').strip()
+        if tok:
+            sub = share.submissions.filter(session_token=tok).first()
+    if not sub:
+        return JsonResponse({'ok': False, 'error': 'Phiên không tồn tại.'}, status=404)
+
+    resp = JsonResponse(build_clock_sync_payload(sub))
+    return apply_no_store_headers(resp)
+
+
+@login_required
+@require_POST
+def open_share_extend_time(request, share_id):
+    """Teacher action: live-extend exam time (+X minutes) for ALL active students in an OpenAccessShare."""
+    from lms.services.time_control import extend_open_share_time
+
+    share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'quiz'), pk=share_id)
+    _require_share_owner(request.user, share)
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect('lms:open_share_detail', share_id=share.id)
+
+    reopen_win = 15 if request.POST.get('reopen_expired') in ('1', 'on', 'true') else 0
+    update_default = request.POST.get('update_default') in ('1', 'on', 'true')
+    reason = (request.POST.get('reason') or '').strip()
+
+    res = extend_open_share_time(
+        share,
+        add_minutes,
+        acting_user=request.user,
+        reason=reason,
+        reopen_expired_within_minutes=reopen_win,
+        update_share_default=update_default,
+    )
+    parts = [f'Đã gia hạn +{res["added_minutes"]} phút cho {res["updated_active"]} học sinh đang làm bài QR (tự động đồng bộ xuống máy HS).']
+    if res['reopened_count']:
+        parts.append(f'Mở lại {res["reopened_count"]} phiên vừa hết giờ.')
+    if res['default_updated']:
+        parts.append('Đã cập nhật thời lượng cho học sinh vào sau.')
+    if res['close_at_extended']:
+        parts.append('Đã tự động nới giờ đóng phiên QR.')
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': True, 'message': ' '.join(parts), **res})
+    messages.success(request, ' '.join(parts))
+    return redirect('lms:open_share_detail', share_id=share.id)
+
+
+@login_required
+@require_POST
+def open_submission_extend_time(request, share_id, sub_id):
+    """Teacher action: live-extend exam time (+X minutes) for ONE specific OpenSubmission."""
+    from lms.services.time_control import extend_open_submission_time
+
+    share = get_object_or_404(OpenAccessShare, pk=share_id)
+    _require_share_owner(request.user, share)
+    sub = get_object_or_404(OpenSubmission, pk=sub_id, share=share)
+
+    try:
+        add_minutes = int(request.POST.get('add_minutes') or 0)
+    except (TypeError, ValueError):
+        add_minutes = 0
+    if add_minutes < 1 or add_minutes > 180:
+        messages.error(request, 'Số phút gia hạn phải từ 1 đến 180 phút.')
+        return redirect('lms:open_share_detail', share_id=share.id)
+
+    reason = (request.POST.get('reason') or '').strip()
+    ok, msg = extend_open_submission_time(sub, add_minutes, acting_user=request.user, reason=reason, reopen_expired=True)
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': ok, 'message': msg, 'expires_at': sub.expires_at.isoformat() if sub.expires_at else None})
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect('lms:open_share_detail', share_id=share.id)
