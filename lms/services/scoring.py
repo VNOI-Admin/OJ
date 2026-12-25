@@ -145,7 +145,106 @@ def extract_quiz_answers_from_post(post_data, snapshot, base_answers=None):
     return answers
 
 
-def _relabel_mcq_choices(raw_choices, orig_correct, do_shuffle=False):
+QUIZ_SECTION_SPECS = [
+    ('mcq', 'Câu trắc nghiệm nhiều phương án lựa chọn', 'Mỗi câu hỏi thí sinh chỉ chọn một phương án.'),
+    ('true_false', 'Câu trắc nghiệm đúng sai', 'Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.'),
+    ('short_answer', 'Câu trắc nghiệm trả lời ngắn', 'Thí sinh điền đáp án ngắn gọn vào ô trả lời.'),
+    ('reading_passage', 'Đọc hiểu văn bản', 'Đọc kỹ ngữ liệu và trả lời các câu hỏi kèm theo.'),
+    ('cluster', 'Câu hỏi chùm theo dữ kiện', 'Dựa vào dữ kiện chung để trả lời các câu hỏi kèm theo.'),
+    ('essay', 'Tự luận', 'Thí sinh trình bày lời giải chi tiết.'),
+]
+
+_ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
+
+
+def resolve_exam_codes(*, num_variants=4, start_code='1001', code_length=4, custom_codes=''):
+    """Generate or validate a list of fixed exam codes (default 4 chars, customizable 2..8 chars or custom list).
+
+    Examples:
+        resolve_exam_codes(num_variants=4, code_length=4, start_code='1001') -> ['1001', '1002', '1003', '1004']
+        resolve_exam_codes(num_variants=4, code_length=4, start_code='0101') -> ['0101', '0102', '0103', '0104']
+        resolve_exam_codes(num_variants=4, code_length=3, start_code='101')  -> ['101', '102', '103', '104']
+        resolve_exam_codes(num_variants=4, code_length=5, start_code='')     -> ['10001', '10002', '10003', '10004']
+        resolve_exam_codes(custom_codes='A101, A102, A103')                  -> ['A101', 'A102', 'A103']
+    """
+    raw_custom = str(custom_codes or '').strip()
+    if raw_custom:
+        tokens = re.split(r'[\s,;|]+', raw_custom)
+        cleaned = []
+        seen = set()
+        for tok in tokens:
+            t = re.sub(r'[^A-Za-z0-9_-]', '', tok).upper()[:12]
+            if t and t not in seen:
+                seen.add(t)
+                cleaned.append(t)
+        if cleaned:
+            return cleaned[:20]
+
+    try:
+        n_vars = max(1, min(20, int(num_variants or 4)))
+    except (ValueError, TypeError):
+        n_vars = 4
+    try:
+        c_len = max(2, min(8, int(code_length or 4)))
+    except (ValueError, TypeError):
+        c_len = 4
+
+    raw_start = re.sub(r'[^A-Za-z0-9]', '', str(start_code or '').strip()).upper()
+    if not raw_start:
+        base_num = (10 ** (c_len - 1)) + 1
+        return [str(base_num + i).zfill(c_len) for i in range(n_vars)]
+
+    # Pure digits (e.g. '1001', '0101', '101', '10001')
+    if raw_start.isdigit():
+        base_num = int(raw_start)
+        pad_len = max(c_len, len(raw_start))
+        return [str(base_num + i).zfill(pad_len) for i in range(n_vars)]
+
+    # Prefix + trailing digits (e.g. 'DE01' -> DE01, DE02... or 'T101' -> T101, T102...)
+    m_pref = re.match(r'^([A-Z]+)(\d+)$', raw_start)
+    if m_pref:
+        pref, digits = m_pref.group(1), m_pref.group(2)
+        base_num = int(digits)
+        digit_pad = max(len(digits), max(1, c_len - len(pref)))
+        return [f'{pref}{str(base_num + i).zfill(digit_pad)}' for i in range(n_vars)]
+
+    # Fallback alpha-only prefix
+    return [f'{raw_start}{i + 1}' for i in range(n_vars)]
+
+
+def get_quiz_exam_code_config(quiz):
+    """Read normalized fixed-exam-code settings stored in `quiz.matrix_config['exam_code_config']`."""
+    raw = (getattr(quiz, 'matrix_config', None) or {}).get('exam_code_config') or {}
+    mode = raw.get('mode') if raw.get('mode') in ('random', 'fixed') else 'random'
+    try:
+        code_length = max(2, min(8, int(raw.get('code_length') or 4)))
+    except (ValueError, TypeError):
+        code_length = 4
+    try:
+        num_codes = max(1, min(20, int(raw.get('num_codes') or 4)))
+    except (ValueError, TypeError):
+        num_codes = 4
+    start_code = str(raw.get('start_code') or '').strip()
+    if not start_code:
+        start_code = str((10 ** (code_length - 1)) + 1)
+    custom_codes = str(raw.get('custom_codes') or '').strip()
+    codes = resolve_exam_codes(
+        num_variants=num_codes,
+        start_code=start_code,
+        code_length=code_length,
+        custom_codes=custom_codes,
+    )
+    return {
+        'mode': mode,
+        'code_length': code_length,
+        'num_codes': num_codes,
+        'start_code': start_code,
+        'custom_codes': custom_codes,
+        'codes': codes,
+    }
+
+
+def _relabel_mcq_choices(raw_choices, orig_correct, do_shuffle=False, rng=None):
     """Shuffle MCQ choice contents if requested, while strictly fixing display labels A, B, C, D... top-to-bottom.
 
     Each relabeled choice preserves `orig_key` (server-side only, stripped by `sanitize_snapshot_for_client`)
@@ -153,7 +252,7 @@ def _relabel_mcq_choices(raw_choices, orig_correct, do_shuffle=False):
     """
     choices = [dict(c) for c in (raw_choices or [])]
     if do_shuffle and len(choices) > 1:
-        random.shuffle(choices)
+        (rng or random).shuffle(choices)
     orig_c = str(orig_correct or '').strip().upper()
     relabeled = []
     mapped_correct = orig_c
@@ -182,92 +281,161 @@ def _map_live_correct_to_snapshot(choices_snap, live_correct):
     return live_c
 
 
-def build_quiz_attempt_snapshot(quiz):
-    """Capture an immutable server-side snapshot of quiz questions, shuffled order & canonical answer keys."""
+def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
+    """Capture an immutable server-side snapshot of quiz questions grouped by CT 2018 sections (I-IV).
+
+    - Questions are grouped by CT 2018 format (`mcq` -> `true_false` -> `short_answer` -> `reading_passage`/`cluster` -> `essay`)
+      and shuffled *within each section* when `quiz.shuffle_questions=True`.
+    - When `exam_code` is given OR `quiz` is configured with `mode='fixed'` exam codes, a deterministic
+      PRNG seeded by `(quiz.id, exam_code)` is used so Online LMS and Printed Word/PDF share the EXACT same order!
+    """
     qq_list = list(
         quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')
     )
-    if quiz.shuffle_questions:
-        random.shuffle(qq_list)
+
+    resolved_code = ''
+    if exam_code is not None and str(exam_code).strip():
+        resolved_code = str(exam_code).strip().upper()
+        rng = random.Random(f'csoj_quiz:{quiz.id}:code:{resolved_code}')
+    else:
+        ec_cfg = get_quiz_exam_code_config(quiz)
+        if ec_cfg['mode'] == 'fixed' and ec_cfg['codes']:
+            resolved_code = random.choice(ec_cfg['codes'])
+            rng = random.Random(f'csoj_quiz:{quiz.id}:code:{resolved_code}')
+        else:
+            rng = random.Random()
+
+    grouped = {code: [] for code, _, _ in QUIZ_SECTION_SPECS}
+    other_qqs = []
+    for qq in qq_list:
+        qt = qq.question.question_type
+        if qt in grouped:
+            grouped[qt].append(qq)
+        else:
+            other_qqs.append(qq)
+
+    ordered_sections = []
+    for code, sec_title, sec_subtitle in QUIZ_SECTION_SPECS:
+        items = list(grouped[code])
+        if not items:
+            continue
+        if quiz.shuffle_questions and len(items) > 1:
+            rng.shuffle(items)
+        ordered_sections.append((code, sec_title, sec_subtitle, items))
+    if other_qqs:
+        if quiz.shuffle_questions and len(other_qqs) > 1:
+            rng.shuffle(other_qqs)
+        ordered_sections.append(('other', 'Câu hỏi khác', '', other_qqs))
 
     questions_snap = []
+    sections_meta = []
     total_points = Decimal('0.00')
-    for idx, qq in enumerate(qq_list):
-        q = qq.question
-        payload = dict(q.payload or {})
-        pts = _q2(qq.points)
-        total_points += pts
+    global_idx = 0
 
-        snap_entry = {
-            'question_id': q.id,
-            'display_index': idx + 1,
-            'question_type': q.question_type,
-            'cognitive_level': q.cognitive_level,
-            'topic_name': q.topic.name if q.topic else '',
-            'stem': q.stem,
-            'points': str(pts),
-            'explanation': q.explanation or '',
-        }
+    for sec_pos, (sec_code, sec_title, sec_subtitle, items) in enumerate(ordered_sections):
+        roman = _ROMAN_NUMERALS[sec_pos] if sec_pos < len(_ROMAN_NUMERALS) else str(sec_pos + 1)
+        sec_full_title = f'PHẦN {roman}. {sec_title}'
+        sec_start = global_idx + 1
+        sec_pts = Decimal('0.00')
 
-        if q.question_type == 'mcq':
-            relabeled, mapped_correct = _relabel_mcq_choices(
-                payload.get('choices') or [],
-                payload.get('correct', ''),
-                do_shuffle=bool(quiz.shuffle_choices),
-            )
-            snap_entry['choices'] = relabeled
-            snap_entry['correct'] = mapped_correct
-        elif q.question_type == 'true_false':
-            statements = list(payload.get('statements') or [])
-            snap_entry['statements'] = [
-                {
-                    'key': str(s.get('key', '')).lower(),
-                    'text': str(s.get('text', '')),
-                    'is_true': bool(s.get('is_true', False)),
-                }
-                for s in statements
-            ]
-        elif q.question_type == 'short_answer':
-            snap_entry['accepted_answers'] = [str(a) for a in (payload.get('accepted_answers') or [])]
-            snap_entry['numeric_tolerance'] = payload.get('numeric_tolerance')
-            snap_entry['case_sensitive'] = bool(payload.get('case_sensitive', False))
-        elif q.question_type == 'essay':
-            snap_entry['model_answer'] = str(payload.get('model_answer', ''))
-            snap_entry['grading_guide'] = str(payload.get('grading_guide', ''))
-            snap_entry['allow_attachment'] = bool(payload.get('allow_attachment', True))
-        elif q.question_type in COMPOSITE_QUESTION_TYPES:
-            comp = normalize_composite_payload(payload)
-            sub_list = list(comp['sub_questions'])
-            # Respect per-question setting: keep exact order by default, or shuffle when configured!
-            if comp['shuffle_sub_questions'] and len(sub_list) > 1:
-                random.shuffle(sub_list)
-            do_shuffle_choices = bool(comp['shuffle_sub_choices']) and bool(quiz.shuffle_choices)
-            sub_snaps = []
-            for s_idx, sq in enumerate(sub_list, start=1):
-                sq_copy = dict(sq)
-                sq_copy['display_sub_index'] = s_idx
-                if sq_copy['question_type'] == 'mcq':
-                    relabeled_sub, mapped_sub_correct = _relabel_mcq_choices(
-                        sq_copy.get('choices') or [],
-                        sq_copy.get('correct', ''),
-                        do_shuffle=do_shuffle_choices,
-                    )
-                    sq_copy['choices'] = relabeled_sub
-                    sq_copy['correct'] = mapped_sub_correct
-                sub_snaps.append(sq_copy)
-            snap_entry['passage_title'] = comp['passage_title']
-            snap_entry['shuffle_sub_questions'] = comp['shuffle_sub_questions']
-            snap_entry['shuffle_sub_choices'] = comp['shuffle_sub_choices']
-            snap_entry['sub_questions'] = sub_snaps
+        for local_idx, qq in enumerate(items, start=1):
+            global_idx += 1
+            q = qq.question
+            payload = dict(q.payload or {})
+            pts = _q2(qq.points)
+            total_points += pts
+            sec_pts += pts
 
-        questions_snap.append(snap_entry)
+            snap_entry = {
+                'question_id': q.id,
+                'display_index': global_idx,
+                'section_code': sec_code,
+                'section_roman': roman,
+                'section_title': sec_full_title,
+                'section_subtitle': sec_subtitle,
+                'section_index': local_idx,
+                'question_type': q.question_type,
+                'cognitive_level': q.cognitive_level,
+                'topic_name': q.topic.name if q.topic else '',
+                'stem': q.stem,
+                'points': str(pts),
+                'explanation': q.explanation or '',
+            }
+
+            if q.question_type == 'mcq':
+                relabeled, mapped_correct = _relabel_mcq_choices(
+                    payload.get('choices') or [],
+                    payload.get('correct', ''),
+                    do_shuffle=bool(quiz.shuffle_choices),
+                    rng=rng,
+                )
+                snap_entry['choices'] = relabeled
+                snap_entry['correct'] = mapped_correct
+            elif q.question_type == 'true_false':
+                statements = list(payload.get('statements') or [])
+                snap_entry['statements'] = [
+                    {
+                        'key': str(s.get('key', '')).lower(),
+                        'text': str(s.get('text', '')),
+                        'is_true': bool(s.get('is_true', False)),
+                    }
+                    for s in statements
+                ]
+            elif q.question_type == 'short_answer':
+                snap_entry['accepted_answers'] = [str(a) for a in (payload.get('accepted_answers') or [])]
+                snap_entry['numeric_tolerance'] = payload.get('numeric_tolerance')
+                snap_entry['case_sensitive'] = bool(payload.get('case_sensitive', False))
+            elif q.question_type == 'essay':
+                snap_entry['model_answer'] = str(payload.get('model_answer', ''))
+                snap_entry['grading_guide'] = str(payload.get('grading_guide', ''))
+                snap_entry['allow_attachment'] = bool(payload.get('allow_attachment', True))
+            elif q.question_type in COMPOSITE_QUESTION_TYPES:
+                comp = normalize_composite_payload(payload)
+                sub_list = list(comp['sub_questions'])
+                # Respect per-question setting: keep exact order by default, or shuffle when configured!
+                if comp['shuffle_sub_questions'] and len(sub_list) > 1:
+                    rng.shuffle(sub_list)
+                do_shuffle_choices = bool(comp['shuffle_sub_choices']) and bool(quiz.shuffle_choices)
+                sub_snaps = []
+                for s_idx, sq in enumerate(sub_list, start=1):
+                    sq_copy = dict(sq)
+                    sq_copy['display_sub_index'] = s_idx
+                    if sq_copy['question_type'] == 'mcq':
+                        relabeled_sub, mapped_sub_correct = _relabel_mcq_choices(
+                            sq_copy.get('choices') or [],
+                            sq_copy.get('correct', ''),
+                            do_shuffle=do_shuffle_choices,
+                            rng=rng,
+                        )
+                        sq_copy['choices'] = relabeled_sub
+                        sq_copy['correct'] = mapped_sub_correct
+                    sub_snaps.append(sq_copy)
+                snap_entry['passage_title'] = comp['passage_title']
+                snap_entry['shuffle_sub_questions'] = comp['shuffle_sub_questions']
+                snap_entry['shuffle_sub_choices'] = comp['shuffle_sub_choices']
+                snap_entry['sub_questions'] = sub_snaps
+
+            questions_snap.append(snap_entry)
+
+        sections_meta.append({
+            'code': sec_code,
+            'roman': roman,
+            'title': sec_full_title,
+            'subtitle': sec_subtitle,
+            'question_count': len(items),
+            'start_index': sec_start,
+            'end_index': global_idx,
+            'points': str(_q2(sec_pts)),
+        })
 
     return {
         'quiz_id': quiz.id,
         'quiz_title': quiz.title,
+        'exam_code': resolved_code,
         'tf_scoring_mode': quiz.tf_scoring_mode,
         'review_policy': quiz.review_policy,
         'total_points': str(total_points),
+        'sections': sections_meta,
         'questions': questions_snap,
     }
 
@@ -275,12 +443,17 @@ def build_quiz_attempt_snapshot(quiz):
 def sanitize_snapshot_for_client(snapshot):
     """Return a student-safe copy of attempt_snapshot with ALL answer keys, orig_key, explanations & metadata stripped."""
     if not snapshot:
-        return {'questions': [], 'total_points': '0.00'}
+        return {'questions': [], 'sections': [], 'exam_code': '', 'total_points': '0.00'}
     safe_qs = []
     for q in snapshot.get('questions', []):
         item = {
             'question_id': q['question_id'],
             'display_index': q['display_index'],
+            'section_code': q.get('section_code', ''),
+            'section_roman': q.get('section_roman', ''),
+            'section_title': q.get('section_title', ''),
+            'section_subtitle': q.get('section_subtitle', ''),
+            'section_index': q.get('section_index', q['display_index']),
             'question_type': q['question_type'],
             'stem': q['stem'],
             'points': q['points'],
@@ -314,8 +487,10 @@ def sanitize_snapshot_for_client(snapshot):
     return {
         'quiz_id': snapshot.get('quiz_id'),
         'quiz_title': snapshot.get('quiz_title', ''),
+        'exam_code': snapshot.get('exam_code', ''),
         'tf_scoring_mode': snapshot.get('tf_scoring_mode', 'progressive'),
         'total_points': snapshot.get('total_points', '0.00'),
+        'sections': snapshot.get('sections') or [],
         'questions': safe_qs,
     }
 

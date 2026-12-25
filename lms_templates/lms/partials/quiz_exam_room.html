@@ -1,24 +1,44 @@
 {# Shared CT 2018 Quiz Exam Room (used by Classroom quiz.html & Open QR open_access/play.html) #}
-{# Expects: client_snapshot, saved_answers, qroom_action_url, qroom_multipart, qroom_preview_mode,
-   qroom_autosave_cb, qroom_student_name, qroom_student_sub, qroom_class_label, qroom_group_label,
-   qroom_attempt_num, qroom_has_timer, qroom_submit_label, qroom_show_group_checkin, qroom_flag_storage_key #}
+{# Features: 4-Part CT 2018 Section Headers, Fixed A.B.C.D. choices, Sticky Sidebar (Student Info + Exam Code +
+   Live Server Clock + Section-Grouped Navigator + Submit Modal), Offline localStorage Backup & Auto-Sync,
+   and Keyboard Shortcuts (ArrowLeft/Right, 1-4/A-D, F). #}
 {% set _total_q = client_snapshot.questions|length %}
+{% set _sections = client_snapshot.sections or [] %}
+{% set _exam_code = client_snapshot.exam_code or '' %}
 
-<div class="lms-quiz-layout" id="lms-quiz-exam-room" data-total-q="{{ _total_q }}" data-flag-key="{{ qroom_flag_storage_key|default('lms_qflags') }}">
-    {# === LEFT COLUMN: Questions === #}
+<div class="lms-quiz-net-banner" id="lms-quiz-offline-banner" role="status" aria-live="polite">
+    <i class="fa fa-wifi"></i>
+    <span id="lms-quiz-offline-text"></span>
+</div>
+
+<div class="lms-quiz-layout" id="lms-quiz-exam-room"
+     data-total-q="{{ _total_q }}"
+     data-flag-key="{{ qroom_flag_storage_key|default('lms_qflags') }}"
+     data-draft-key="draft_{{ qroom_flag_storage_key|default('lms_qflags') }}">
+    {# === LEFT COLUMN: Questions (Grouped by CT 2018 Sections I-IV) === #}
     <div class="lms-quiz-main">
         <div class="lms-quiz-toolbar">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span><strong>{{ _total_q }}</strong> câu hỏi · Tổng <strong>{{ client_snapshot.total_points }}đ</strong></span>
+                {% if _exam_code %}
+                    <span class="lms-badge lms-badge-primary"><i class="fa fa-barcode"></i> Mã đề: {{ _exam_code }}</span>
+                {% endif %}
                 <span id="quiz-autosave-status" class="lms-badge">{% if qroom_preview_mode %}Xem trước{% else %}Đã sẵn sàng{% endif %}</span>
             </div>
-            <div style="display:flex; align-items:center; gap:4px;" role="group" aria-label="Chế độ hiển thị câu hỏi">
-                <button type="button" class="lms-btn lms-btn-compact lms-btn-primary" id="qmode-all-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('all')">
-                    <i class="fa fa-list"></i> Tất cả câu
-                </button>
-                <button type="button" class="lms-btn lms-btn-compact" id="qmode-single-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('single')">
-                    <i class="fa fa-file-text-o"></i> Từng câu
-                </button>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span class="lms-quiz-kbd-hint" title="Phím tắt nhanh khi không gõ văn bản">
+                    <kbd>←</kbd><kbd>→</kbd> chuyển câu
+                    <kbd>1–4</kbd>/<kbd>A–D</kbd> chọn
+                    <kbd>F</kbd> gắn cờ
+                </span>
+                <div style="display:flex; align-items:center; gap:4px;" role="group" aria-label="Chế độ hiển thị câu hỏi">
+                    <button type="button" class="lms-btn lms-btn-compact lms-btn-primary" id="qmode-all-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('all')">
+                        <i class="fa fa-list"></i> Tất cả
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-compact" id="qmode-single-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('single')">
+                        <i class="fa fa-file-text-o"></i> Từng câu
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -39,14 +59,38 @@
               {% if qroom_preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');"{% endif %}>
             {% csrf_token %}
 
+            {% set _sec_ns = namespace(last_code='') %}
+            {% set _sec_map = {} %}
+            {% for _s in _sections %}
+                {% set _ = _sec_map.update({_s.code: _s}) %}
+            {% endfor %}
+
             {% for q in client_snapshot.questions %}
                 {% set qid = q.question_id|string %}
                 {% set saved = saved_answers.get(qid) %}
+                {% set _qsec = q.section_code or q.question_type %}
+
+                {% if _qsec != _sec_ns.last_code and _sec_map.get(_qsec) %}
+                    {% set _sinfo = _sec_map.get(_qsec) %}
+                    {% set _sec_ns.last_code = _qsec %}
+                    <div class="lms-quiz-section-hdr js-quiz-sec-hdr" data-sec-code="{{ _sinfo.code }}">
+                        <div class="lms-quiz-section-title">
+                            <span>{{ _sinfo.title }}</span>
+                            <span class="lms-badge">{{ _sinfo.question_count }} câu · {{ _sinfo.points }}đ</span>
+                        </div>
+                        {% if _sinfo.subtitle %}
+                            <div class="lms-quiz-section-sub">{{ _sinfo.subtitle }}</div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
                 <div class="lms-quiz-qcard"
                      id="quiz-qcard-{{ q.display_index }}"
                      data-qidx="{{ q.display_index }}"
                      data-qid="{{ qid }}"
-                     data-qtype="{{ q.question_type }}">
+                     data-qtype="{{ q.question_type }}"
+                     data-sec-code="{{ _qsec }}"
+                     onclick="window.lmsQuizRoom && window.lmsQuizRoom.setActive({{ q.display_index }})">
                     <div class="lms-quiz-qhead">
                         <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                             <strong style="font-size:1.03em;">
@@ -63,8 +107,8 @@
                         <button type="button"
                                 class="lms-qflag-btn"
                                 data-flag-qidx="{{ q.display_index }}"
-                                onclick="window.lmsQuizRoom && window.lmsQuizRoom.toggleFlag({{ q.display_index }})"
-                                title="Đánh dấu câu này để xem lại trước khi nộp bài">
+                                onclick="event.stopPropagation(); window.lmsQuizRoom && window.lmsQuizRoom.toggleFlag({{ q.display_index }})"
+                                title="Đánh dấu câu này để xem lại trước khi nộp bài (phím F)">
                             <i class="fa fa-flag-o"></i> <span class="js-flag-lbl">Xem lại</span>
                         </button>
                     </div>
@@ -199,7 +243,7 @@
         </form>
     </div>
 
-    {# === RIGHT STICKY SIDEBAR: Student Info + Live Clock + Progress + Navigator + Submit === #}
+    {# === RIGHT STICKY SIDEBAR: Student Info + Exam Code + Live Clock + Progress + Section-Grouped Navigator + Submit === #}
     <aside class="lms-quiz-sidebar" id="lms-quiz-sidebar" aria-label="Bảng thông tin và chuyển câu nhanh">
         {# 1. Student Info #}
         <div class="lms-quiz-student-box">
@@ -212,13 +256,14 @@
                 </div>
                 <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px;">
                     {% if qroom_attempt_num %}<span class="lms-badge" style="font-size:0.78em;">Lần #{{ qroom_attempt_num }}</span>{% endif %}
+                    {% if _exam_code %}<span class="lms-badge lms-badge-info" style="font-size:0.78em;"><i class="fa fa-barcode"></i> Mã {{ _exam_code }}</span>{% endif %}
                     {% if qroom_group_label %}<span class="lms-badge lms-badge-primary" style="font-size:0.78em;"><i class="fa fa-users"></i> {{ qroom_group_label }}</span>{% endif %}
                     {% if qroom_preview_mode %}<span class="lms-badge lms-badge-warning" style="font-size:0.78em;">Xem thử</span>{% endif %}
                 </div>
             </div>
         </div>
 
-        {# 2. Live Server-Synced Countdown Clock (same panel!) #}
+        {# 2. Live Server-Synced Countdown Clock #}
         <div class="lms-quiz-clock-box js-lms-timer-pill" id="lms-quiz-sidebar-clock"
              title="Đồng hồ chuẩn giờ máy chủ CSOJ LMS — tự cập nhật khi giáo viên gia hạn, hết giờ tự động nộp bài">
             <div>
@@ -239,7 +284,7 @@
             <div class="lms-quiz-prog-bar"><div class="lms-quiz-prog-fill" id="qnav-prog-fill"></div></div>
         </div>
 
-        {# 4. Navigator Quick Filters + Question Grid #}
+        {# 4. Navigator Quick Filters + Section-Grouped Question Grid #}
         <div>
             <div style="font-weight:700; font-size:0.86em; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
                 <span><i class="fa fa-th"></i> Chuyển nhanh câu hỏi</span>
@@ -250,17 +295,43 @@
                 <button type="button" class="lms-qnav-flt-btn" data-qflt="unanswered" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setNavFilter('unanswered', this)">Chưa làm</button>
                 <button type="button" class="lms-qnav-flt-btn" data-qflt="flagged" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setNavFilter('flagged', this)">Gắn cờ</button>
             </div>
-            <div class="lms-qnav-grid" id="lms-qnav-grid">
-                {% for q in client_snapshot.questions %}
-                    <button type="button"
-                            class="lms-qnav-btn"
-                            data-nav-qidx="{{ q.display_index }}"
-                            onclick="window.lmsQuizRoom && window.lmsQuizRoom.jumpTo({{ q.display_index }})"
-                            title="Đi tới Câu {{ q.display_index }}">
-                        {{ q.display_index }}
-                    </button>
-                {% endfor %}
+
+            <div id="lms-qnav-grid">
+                {% if _sections|length > 1 %}
+                    {% for sec in _sections %}
+                        <div class="lms-qnav-sec-label">
+                            <span>Phần {{ sec.roman }}</span>
+                            <span>{{ sec.question_count }} câu</span>
+                        </div>
+                        <div class="lms-qnav-grid" style="margin-bottom:6px;">
+                            {% for q in client_snapshot.questions %}
+                                {% if (q.section_code or q.question_type) == sec.code %}
+                                    <button type="button"
+                                            class="lms-qnav-btn"
+                                            data-nav-qidx="{{ q.display_index }}"
+                                            onclick="window.lmsQuizRoom && window.lmsQuizRoom.jumpTo({{ q.display_index }})"
+                                            title="Phần {{ sec.roman }} · Câu {{ q.display_index }}">
+                                        {{ q.display_index }}
+                                    </button>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="lms-qnav-grid">
+                        {% for q in client_snapshot.questions %}
+                            <button type="button"
+                                    class="lms-qnav-btn"
+                                    data-nav-qidx="{{ q.display_index }}"
+                                    onclick="window.lmsQuizRoom && window.lmsQuizRoom.jumpTo({{ q.display_index }})"
+                                    title="Đi tới Câu {{ q.display_index }}">
+                                {{ q.display_index }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                {% endif %}
             </div>
+
             <div class="lms-qnav-legend" style="margin-top:8px;">
                 <span><i class="lms-qnav-dot" style="background:var(--lms-primary); border-color:var(--lms-primary);"></i>Đã làm</span>
                 <span><i class="lms-qnav-dot" style="background:rgba(14,165,233,0.22); border-color:#0284c7;"></i>Làm dở</span>
@@ -277,7 +348,7 @@
     </aside>
 </div>
 
-{# Mobile Sticky Mini-Bar (only shown on <= 960px) #}
+{# Mobile Sticky Mini-Bar #}
 <div class="lms-quiz-mobile-bar" id="lms-quiz-mobile-bar">
     <span style="font-size:0.88em;">Đã làm <strong id="qmob-done-count">0</strong>/{{ _total_q }}</span>
     <div style="display:flex; gap:6px;">
@@ -321,18 +392,18 @@
 
     var totalQ = parseInt(room.getAttribute('data-total-q') || '0', 10);
     var flagKey = room.getAttribute('data-flag-key') || 'lms_qflags';
+    var draftKey = room.getAttribute('data-draft-key') || 'draft_lms_qflags';
     var autosaveFnName = "{{ qroom_autosave_cb|default('') }}";
     var isPreview = {{ 'true' if qroom_preview_mode else 'false' }};
     var viewMode = 'all';
     var currentIdx = 1;
     var activeFilter = 'all';
     var flaggedSet = {};
+    var netHideTimer = null;
 
     try {
         var rawF = sessionStorage.getItem(flagKey);
-        if (rawF) {
-            JSON.parse(rawF).forEach(function (n) { flaggedSet[String(n)] = true; });
-        }
+        if (rawF) JSON.parse(rawF).forEach(function (n) { flaggedSet[String(n)] = true; });
     } catch (e) {}
 
     function persistFlags() {
@@ -342,15 +413,89 @@
         } catch (e) {}
     }
 
+    // --- Offline Local Draft Backup (localStorage) ---
+    function saveLocalDraft() {
+        if (isPreview) return;
+        var form = document.getElementById('lms-quiz-form');
+        if (!form) return;
+        try {
+            var map = {};
+            new FormData(form).forEach(function (val, key) {
+                if (key.startsWith('q_') && typeof val === 'string') map[key] = val;
+            });
+            localStorage.setItem(draftKey, JSON.stringify({ ts: Date.now(), fields: map }));
+        } catch (e) {}
+    }
+
+    function restoreLocalDraftIfMissing() {
+        if (isPreview) return false;
+        var form = document.getElementById('lms-quiz-form');
+        if (!form) return false;
+        try {
+            var raw = localStorage.getItem(draftKey);
+            if (!raw) return false;
+            var obj = JSON.parse(raw);
+            if (!obj || !obj.fields) return false;
+            var restored = false;
+            Object.keys(obj.fields).forEach(function (name) {
+                var val = obj.fields[name];
+                var els = form.querySelectorAll('[name="' + name.replace(/"/g, '\\"') + '"]');
+                if (!els.length) return;
+                if (els[0].type === 'radio') {
+                    var anyChecked = false;
+                    els.forEach(function (r) { if (r.checked) anyChecked = true; });
+                    if (!anyChecked) {
+                        els.forEach(function (r) {
+                            if (r.value === val) {
+                                r.checked = true;
+                                syncChoiceVisuals(r);
+                                restored = true;
+                            }
+                        });
+                    }
+                } else if (!els[0].value && val) {
+                    els[0].value = val;
+                    restored = true;
+                }
+            });
+            return restored;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function setNetworkStatus(isOnline, customMsg) {
+        var b = document.getElementById('lms-quiz-offline-banner');
+        var t = document.getElementById('lms-quiz-offline-text');
+        if (!b || !t) return;
+        clearTimeout(netHideTimer);
+        if (!isOnline) {
+            b.className = 'lms-quiz-net-banner is-offline';
+            t.textContent = customMsg || 'Mất kết nối mạng! Bài làm đang được lưu tạm an toàn trên thiết bị này — không đóng trình duyệt; hệ thống sẽ tự đồng bộ khi có mạng lại.';
+        } else {
+            b.className = 'lms-quiz-net-banner is-reconnected';
+            t.textContent = customMsg || 'Đã khôi phục kết nối mạng và đồng bộ lại bài làm thành công ✓';
+            netHideTimer = setTimeout(function () { b.className = 'lms-quiz-net-banner'; }, 4500);
+        }
+    }
+
+    window.addEventListener('offline', function () {
+        saveLocalDraft();
+        setNetworkStatus(false);
+    });
+    window.addEventListener('online', function () {
+        setNetworkStatus(true);
+        if (autosaveFnName && typeof window[autosaveFnName] === 'function') {
+            window[autosaveFnName]();
+        }
+    });
+
     function getCardState(card) {
         var qt = card.getAttribute('data-qtype') || 'mcq';
-        if (qt === 'mcq') {
-            return card.querySelector('input[type="radio"]:checked') ? 'answered' : 'unanswered';
-        }
+        if (qt === 'mcq') return card.querySelector('input[type="radio"]:checked') ? 'answered' : 'unanswered';
         if (qt === 'true_false') {
             var rows = card.querySelectorAll('tbody tr');
-            var total = rows.length || 4;
-            var done = 0;
+            var total = rows.length || 4, done = 0;
             rows.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) done++; });
             if (done === 0) return 'unanswered';
             return done >= total ? 'answered' : 'partial';
@@ -362,9 +507,7 @@
         if (qt === 'essay') {
             var ta = card.querySelector('textarea');
             var fi = card.querySelector('input[type="file"]');
-            var hasTxt = !!(ta && ta.value.trim().length > 0);
-            var hasFile = !!(fi && fi.files && fi.files.length > 0);
-            return (hasTxt || hasFile) ? 'answered' : 'unanswered';
+            return ((ta && ta.value.trim().length > 0) || (fi && fi.files && fi.files.length > 0)) ? 'answered' : 'unanswered';
         }
         if (qt === 'reading_passage' || qt === 'cluster') {
             var subs = card.querySelectorAll('.js-sub-qblock');
@@ -375,8 +518,7 @@
                 if (st === 'mcq') {
                     if (sb.querySelector('input[type="radio"]:checked')) doneS++;
                 } else if (st === 'true_false') {
-                    var rws = sb.querySelectorAll('tbody tr');
-                    var d2 = 0;
+                    var rws = sb.querySelectorAll('tbody tr'), d2 = 0;
                     rws.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) d2++; });
                     if (d2 >= (rws.length || 4)) doneS++;
                     else if (d2 > 0) partS++;
@@ -431,9 +573,7 @@
                 if (st === 'answered') navBtn.classList.add('is-answered');
                 else if (st === 'partial') navBtn.classList.add('is-partial');
                 if (isF) navBtn.classList.add('is-flagged');
-                if (viewMode === 'single' && parseInt(idx, 10) === currentIdx) {
-                    navBtn.classList.add('is-current');
-                }
+                if (parseInt(idx, 10) === currentIdx) navBtn.classList.add('is-current');
                 var showNav = true;
                 if (activeFilter === 'unanswered') showNav = (st !== 'answered');
                 else if (activeFilter === 'flagged') showNav = isF;
@@ -455,9 +595,16 @@
 
     function applyViewMode() {
         var cards = room.querySelectorAll('.lms-quiz-qcard');
+        var activeSecCode = '';
         cards.forEach(function (card) {
             var idx = parseInt(card.getAttribute('data-qidx'), 10);
-            card.style.display = (viewMode === 'all' || idx === currentIdx) ? '' : 'none';
+            var show = (viewMode === 'all' || idx === currentIdx);
+            card.style.display = show ? '' : 'none';
+            if (idx === currentIdx) activeSecCode = card.getAttribute('data-sec-code') || '';
+        });
+        room.querySelectorAll('.js-quiz-sec-hdr').forEach(function (hdr) {
+            if (viewMode === 'all') hdr.style.display = '';
+            else hdr.style.display = (hdr.getAttribute('data-sec-code') === activeSecCode) ? '' : 'none';
         });
         var topNav = document.getElementById('lms-quiz-single-nav-top');
         var botNav = document.getElementById('lms-quiz-single-nav-bot');
@@ -487,6 +634,7 @@
             var topEl = document.getElementById('lms-quiz-single-nav-top');
             if (topEl) topEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         } else {
+            refreshAll();
             var card = document.getElementById('quiz-qcard-' + idx);
             if (card) {
                 card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -559,14 +707,57 @@
             }
             return;
         }
-        try { sessionStorage.removeItem(flagKey); } catch (e) {}
+        try { sessionStorage.removeItem(flagKey); localStorage.removeItem(draftKey); } catch (e) {}
         if (form.requestSubmit) form.requestSubmit();
         else form.submit();
     }
 
+    // --- Keyboard Shortcuts (ignored inside text inputs/textareas/modals) ---
+    document.addEventListener('keydown', function (ev) {
+        var modal = document.getElementById('lms-quiz-submit-modal');
+        if (modal && modal.classList.contains('is-open')) {
+            if (ev.key === 'Escape') closeSubmitModal();
+            return;
+        }
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var tgt = ev.target;
+        var tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+        if (tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
+        if (tag === 'INPUT' && tgt.type !== 'radio' && tgt.type !== 'checkbox' && tgt.type !== 'button') return;
+
+        if (ev.key === 'ArrowRight') {
+            if (currentIdx < totalQ) { ev.preventDefault(); jumpTo(currentIdx + 1); }
+        } else if (ev.key === 'ArrowLeft') {
+            if (currentIdx > 1) { ev.preventDefault(); jumpTo(currentIdx - 1); }
+        } else if (ev.key === 'f' || ev.key === 'F') {
+            ev.preventDefault();
+            window.lmsQuizRoom.toggleFlag(currentIdx);
+        } else {
+            var letterMap = { '1': 'A', '2': 'B', '3': 'C', '4': 'D', 'a': 'A', 'b': 'B', 'c': 'C', 'd': 'D', 'A': 'A', 'B': 'B', 'C': 'C', 'D': 'D' };
+            var pick = letterMap[ev.key];
+            if (pick) {
+                var card = document.getElementById('quiz-qcard-' + currentIdx);
+                if (card && card.getAttribute('data-qtype') === 'mcq') {
+                    var radio = card.querySelector('input[type="radio"][value="' + pick + '"]');
+                    if (radio) {
+                        ev.preventDefault();
+                        radio.checked = true;
+                        window.lmsQuizRoom.onAnswerChange(radio, currentIdx);
+                    }
+                }
+            }
+        }
+    });
+
     window.lmsQuizRoom = {
+        setActive: function (idx) {
+            currentIdx = Math.max(1, Math.min(totalQ, parseInt(idx, 10) || 1));
+            refreshAll();
+        },
         onAnswerChange: function (el, idx) {
+            if (idx) currentIdx = idx;
             syncChoiceVisuals(el);
+            saveLocalDraft();
             refreshAll();
             if (autosaveFnName && typeof window[autosaveFnName] === 'function') {
                 window[autosaveFnName]();
@@ -600,10 +791,11 @@
         openSubmitModal: openSubmitModal,
         closeSubmitModal: closeSubmitModal,
         confirmSubmit: confirmSubmit,
+        setNetworkStatus: setNetworkStatus,
+        clearLocalDraft: function () { try { localStorage.removeItem(draftKey); } catch (e) {} },
         refreshAll: refreshAll
     };
 
-    // Close modal on backdrop click or Escape
     var modalEl = document.getElementById('lms-quiz-submit-modal');
     if (modalEl) {
         modalEl.addEventListener('click', function (ev) {
@@ -611,6 +803,10 @@
         });
     }
 
+    if (restoreLocalDraftIfMissing() && autosaveFnName && typeof window[autosaveFnName] === 'function') {
+        window[autosaveFnName]();
+    }
+    if (navigator.onLine === false) setNetworkStatus(false);
     refreshAll();
 })();
 </script>

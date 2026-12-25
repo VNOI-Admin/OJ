@@ -355,7 +355,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225c"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225d"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
@@ -446,6 +446,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         return out;
     }
+    var hadNetErr = false;
     function save() {
         if (statusEl) statusEl.textContent = 'Đang lưu...';
         fetch(progressUrl, {
@@ -453,8 +454,16 @@ document.addEventListener('DOMContentLoaded', function () {
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
             body: JSON.stringify({ attemptToken: token, answers: collect() })
         }).then(function (r) { return r.json(); }).then(function (res) {
-            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp' : 'Hết phiên';
-        }).catch(function () {});
+            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp ✓' : 'Hết phiên';
+            if (hadNetErr && res && res.ok) {
+                hadNetErr = false;
+                if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(true);
+            }
+        }).catch(function () {
+            hadNetErr = true;
+            if (statusEl) statusEl.textContent = 'Lưu tạm trên máy';
+            if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(false);
+        });
     }
     window.scheduleOpenQuizAutosave = function () {
         if (timer) clearTimeout(timer);

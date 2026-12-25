@@ -1,13 +1,15 @@
-"""Paper Exam Generator: shuffle CT 2018 Quiz into N exam codes (101, 102...) & export Word (.docx OMML) or PDF + Answer Key.
+"""Paper Exam Generator: shuffle CT 2018 Quiz into N fixed exam codes (default 4 chars, customizable 2..8 chars)
+and export official Ministry-style Word (.docx OMML) or PDF + consolidated Answer Key.
 
-Cross-platform Math & Markdown fidelity:
-  - Primary Word (.docx) pipeline: compiles normalized Markdown + LaTeX (supporting $, $$, \\(\\), \\[\\],
-    VNOJ ~...~, \\begin{align/cases/matrix/...}) via `pandoc --sandbox` into ISO/IEC 29500 native Word
-    Equations (`<m:oMath>` / `<m:oMathPara>`), editable in Microsoft Word, LibreOffice Writer & Google Docs.
-  - Primary PDF (.pdf) pipeline: converts the native OMML `.docx` via isolated LibreOffice headless into
-    publication-grade vector PDF with crisp fractions, roots, integrals, matrices, tables, and Vietnamese fonts.
-  - Automatic Fallback pipeline (when Pandoc/LibreOffice is absent): rich `python-docx` & `ReportLab`
-    formatting using `latex_to_readable_unicode` / `markdown_to_reportlab_markup` so exports NEVER fail.
+Features:
+  - Deterministic PRNG seeded by `(quiz.id, exam_code)` matching `build_quiz_attempt_snapshot(quiz, exam_code=...)`
+    so Online LMS and Printed Word/PDF exam codes match 1-to-1!
+  - Dynamic Roman section numbering (`PHẦN I`, `PHẦN II`, `PHẦN III`, `PHẦN IV`...) with official CT 2018 instructions.
+  - Smart automatic row-packing (`_choose_mcq_layout_cols`): packs short MCQ choices into 4 columns (1 row) or
+    2 columns (2 rows) in borderless equal-width tables (plus compact 2-column True/False & compact Short Answer).
+  - Primary Word (.docx) pipeline: `pandoc --sandbox` -> native ISO/IEC 29500 Word Equations (`<m:oMath>`).
+  - Primary PDF (.pdf) pipeline: native OMML `.docx` -> isolated LibreOffice headless vector PDF.
+  - Automatic Fallback pipeline: `python-docx` + `ReportLab` Unicode math & Markdown so exports NEVER fail.
 """
 
 import io
@@ -16,7 +18,10 @@ import re
 from xml.sax.saxutils import escape as xml_escape
 
 from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -33,54 +38,127 @@ from lms.services.math_export import (
     normalize_math_for_pandoc,
     pandoc_markdown_to_docx_bytes,
 )
-from lms.services.scoring import normalize_composite_payload
+from lms.services.scoring import (
+    QUIZ_SECTION_SPECS,
+    _ROMAN_NUMERALS,
+    _relabel_mcq_choices,
+    normalize_composite_payload,
+    resolve_exam_codes,
+)
 
-SECTION_META = [
-    ('mcq', 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn'),
-    ('true_false', 'PHẦN II. Câu trắc nghiệm đúng sai'),
-    ('short_answer', 'PHẦN III. Câu trắc nghiệm trả lời ngắn'),
-    ('reading_passage', 'PHẦN ĐỌC HIỂU (Reading Comprehension)'),
-    ('cluster', 'PHẦN CÂU HỎI CHÙM (1 dữ kiện — nhiều câu hỏi)'),
-    ('essay', 'PHẦN IV. Tự luận'),
-]
+SECTION_META = [(code, f'{title}') for code, title, _ in QUIZ_SECTION_SPECS]
 
 _PAGE_BREAK_MARKER = 'CSOJLMSPAGEBREAKMARKER'
+_SECTION_INSTRUCTIONS = {
+    'mcq': 'Thí sinh trả lời từ câu 1 đến câu {n}. Mỗi câu hỏi thí sinh chỉ chọn một phương án.',
+    'true_false': 'Thí sinh trả lời từ câu 1 đến câu {n}. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.',
+    'short_answer': 'Thí sinh trả lời từ câu 1 đến câu {n}.',
+    'reading_passage': 'Đọc kỹ ngữ liệu và trả lời các câu hỏi kèm theo.',
+    'cluster': 'Dựa vào dữ kiện chung để trả lời các câu hỏi kèm theo.',
+    'essay': 'Thí sinh trình bày lời giải chi tiết vào giấy thi.',
+}
+
+
+def _visual_choice_len(text):
+    """Estimate compact visual character width of a choice/statement (discounting raw LaTeX command boilerplate)."""
+    s = str(text or '').strip()
+    if not s:
+        return 0
+    s = re.sub(r'\\(?:frac|sqrt|text|mathrm|mathbf|left|right|cdot|times|div|leq|geq|neq|approx|infty|pi|alpha|beta|Delta)\b', 'xx', s)
+    s = re.sub(r'[$~{}\\]+', '', s)
+    s = re.sub(r'\*\*|__|`|~~', '', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return len(s)
+
+
+def _has_block_content(text):
+    s = str(text or '')
+    return ('\n' in s) or ('$$' in s) or ('```' in s) or ('|' in s) or ('\\begin{' in s)
+
+
+def _choose_mcq_layout_cols(choices, compact=True):
+    """Decide whether MCQ choices pack into 4 columns (1 row), 2 columns (2 rows), or 1 column (4 rows)."""
+    if not compact or not choices:
+        return 1
+    if any(_has_block_content(c.get('text', '')) for c in choices):
+        return 1
+    max_len = max((_visual_choice_len(c.get('text', '')) for c in choices), default=999)
+    if len(choices) <= 4 and max_len <= 18:
+        return 4
+    if max_len <= 42:
+        return 2
+    return 1
+
+
+def _choose_tf_layout_cols(statements, compact=True):
+    """Pack ultra-short True/False statements into 2 columns when clearly concise."""
+    if not compact or not statements:
+        return 1
+    if any(_has_block_content(st.get('text', '')) for st in statements):
+        return 1
+    max_len = max((_visual_choice_len(st.get('text', '')) for st in statements), default=999)
+    return 2 if max_len <= 32 else 1
 
 
 def generate_shuffled_exam_variants(
     quiz,
     *,
     num_variants=4,
-    start_code=101,
+    start_code='1001',
+    code_length=None,
+    custom_codes='',
     shuffle_questions=True,
     shuffle_choices=True,
 ):
-    """Build `num_variants` shuffled CT 2018 exam papers preserving section grouping (I-IV) + answer keys."""
-    num_variants = max(1, min(10, int(num_variants or 1)))
-    qqs = list(quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id'))
+    """Build shuffled CT 2018 exam variants with customizable exam code length (default 4 chars, e.g. 1001..1004).
 
-    grouped = {k: [] for k, _ in SECTION_META}
+    Uses the EXACT same deterministic RNG seed `csoj_quiz:{quiz.id}:code:{exam_code}` as
+    `build_quiz_attempt_snapshot(quiz, exam_code=...)` so Online & Word/PDF exam codes match 1-to-1.
+    """
+    if code_length is None:
+        raw_s = str(start_code or '').strip()
+        inferred_len = len(raw_s) if raw_s else 4
+        eff_code_len = max(2, min(8, inferred_len))
+    else:
+        eff_code_len = max(2, min(8, int(code_length or 4)))
+
+    exam_codes = resolve_exam_codes(
+        num_variants=num_variants,
+        start_code=start_code,
+        code_length=eff_code_len,
+        custom_codes=custom_codes,
+    )
+
+    qqs = list(quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id'))
+    grouped = {code: [] for code, _, _ in QUIZ_SECTION_SPECS}
     for qq in qqs:
         qtype = qq.question.question_type
         if qtype in grouped:
             grouped[qtype].append(qq)
 
     variants = []
-    for v_idx in range(num_variants):
-        exam_code = str(int(start_code) + v_idx)
-        rng = random.Random(f'{quiz.id}:{exam_code}:{v_idx}')
+    for exam_code in exam_codes:
+        rng = random.Random(f'csoj_quiz:{quiz.id}:code:{exam_code}')
         sections = []
         answer_key = []
+        sec_pos = 0
+        total_q_count = 0
 
-        for qtype, sec_title in SECTION_META:
+        for qtype, sec_base_title, _sec_sub in QUIZ_SECTION_SPECS:
             items = list(grouped[qtype])
             if not items:
                 continue
             if shuffle_questions and len(items) > 1:
                 rng.shuffle(items)
 
+            roman = _ROMAN_NUMERALS[sec_pos] if sec_pos < len(_ROMAN_NUMERALS) else str(sec_pos + 1)
+            sec_pos += 1
+            sec_title = f'PHẦN {roman}. {sec_base_title}'
+            sec_instr = _SECTION_INSTRUCTIONS.get(qtype, '').format(n=len(items))
+
             rendered_qs = []
             for local_i, qq in enumerate(items, start=1):
+                total_q_count += 1
                 q = qq.question
                 payload = dict(q.payload or {})
                 q_entry = {
@@ -93,28 +171,15 @@ def generate_shuffled_exam_variants(
                 }
 
                 if qtype == 'mcq':
-                    orig_choices = list(payload.get('choices') or [])
-                    correct_orig = str(payload.get('correct', '')).strip().upper()
-                    tagged = [
-                        {
-                            'text': str(c.get('text', '')),
-                            'is_correct': str(c.get('key', '')).strip().upper() == correct_orig,
-                        }
-                        for c in orig_choices
-                    ]
-                    if shuffle_choices and len(tagged) > 1:
-                        rng.shuffle(tagged)
-                    letters = ['A', 'B', 'C', 'D', 'E', 'F']
-                    new_choices = []
-                    new_correct = ''
-                    for ci, ch in enumerate(tagged):
-                        key = letters[ci] if ci < len(letters) else str(ci + 1)
-                        new_choices.append({'key': key, 'text': ch['text']})
-                        if ch['is_correct']:
-                            new_correct = key
-                    q_entry['choices'] = new_choices
+                    relabeled, new_correct = _relabel_mcq_choices(
+                        payload.get('choices') or [],
+                        payload.get('correct', ''),
+                        do_shuffle=bool(shuffle_choices),
+                        rng=rng,
+                    )
+                    q_entry['choices'] = [{'key': c['key'], 'text': c['text']} for c in relabeled]
                     q_entry['answer_display'] = new_correct
-                    answer_key.append({'section': 'I', 'num': local_i, 'answer': new_correct or '-'})
+                    answer_key.append({'section': roman, 'num': local_i, 'answer': new_correct or '-'})
 
                 elif qtype == 'true_false':
                     stmts = list(payload.get('statements') or [])
@@ -128,18 +193,18 @@ def generate_shuffled_exam_variants(
                     q_entry['statements'] = new_stmts
                     ans_str = ' '.join(ans_parts)
                     q_entry['answer_display'] = ans_str
-                    answer_key.append({'section': 'II', 'num': local_i, 'answer': ans_str})
+                    answer_key.append({'section': roman, 'num': local_i, 'answer': ans_str})
 
                 elif qtype == 'short_answer':
                     acc = [str(a) for a in (payload.get('accepted_answers') or [])]
                     ans_str = ' / '.join(acc) or '-'
                     q_entry['answer_display'] = ans_str
-                    answer_key.append({'section': 'III', 'num': local_i, 'answer': ans_str})
+                    answer_key.append({'section': roman, 'num': local_i, 'answer': ans_str})
 
                 elif qtype == 'essay':
                     guide = str(payload.get('model_answer') or payload.get('grading_guide') or 'Chấm theo biểu điểm')
                     q_entry['answer_display'] = guide[:120]
-                    answer_key.append({'section': 'IV', 'num': local_i, 'answer': guide[:80]})
+                    answer_key.append({'section': roman, 'num': local_i, 'answer': guide[:80]})
 
                 elif qtype in COMPOSITE_QUESTION_TYPES:
                     norm = normalize_composite_payload(payload)
@@ -147,7 +212,6 @@ def generate_shuffled_exam_variants(
                     if norm.get('shuffle_sub_questions') and len(sub_list) > 1:
                         rng.shuffle(sub_list)
                     do_shuf_ch = bool(shuffle_choices and norm.get('shuffle_sub_choices', True))
-                    sec_tag = 'ĐH' if qtype == 'reading_passage' else 'CH'
                     rendered_subs = []
                     for s_idx, sq in enumerate(sub_list, start=1):
                         sqt = sq['question_type']
@@ -158,22 +222,13 @@ def generate_shuffled_exam_variants(
                             'points': sq['points'],
                         }
                         if sqt == 'mcq':
-                            orig_c = list(sq.get('choices') or [])
-                            corr_o = str(sq.get('correct', '')).strip().upper()
-                            tagged = [
-                                {'text': str(c.get('text', '')), 'is_correct': str(c.get('key', '')).strip().upper() == corr_o}
-                                for c in orig_c
-                            ]
-                            if do_shuf_ch and len(tagged) > 1:
-                                rng.shuffle(tagged)
-                            letters = ['A', 'B', 'C', 'D', 'E', 'F']
-                            new_c, new_corr = [], ''
-                            for ci, ch in enumerate(tagged):
-                                k = letters[ci] if ci < len(letters) else str(ci + 1)
-                                new_c.append({'key': k, 'text': ch['text']})
-                                if ch['is_correct']:
-                                    new_corr = k
-                            sq_entry['choices'] = new_c
+                            rel_sub, new_corr = _relabel_mcq_choices(
+                                sq.get('choices') or [],
+                                sq.get('correct', ''),
+                                do_shuffle=do_shuf_ch,
+                                rng=rng,
+                            )
+                            sq_entry['choices'] = [{'key': c['key'], 'text': c['text']} for c in rel_sub]
                             sq_entry['answer_display'] = new_corr or '-'
                         elif sqt == 'true_false':
                             new_st, parts = [], []
@@ -190,7 +245,7 @@ def generate_shuffled_exam_variants(
                             sq_entry['answer_display'] = str(sq.get('model_answer') or 'Tự luận')[:60]
                         rendered_subs.append(sq_entry)
                         answer_key.append({
-                            'section': sec_tag,
+                            'section': roman,
                             'num': f'{local_i}.{s_idx}',
                             'answer': sq_entry['answer_display'],
                         })
@@ -199,15 +254,122 @@ def generate_shuffled_exam_variants(
 
                 rendered_qs.append(q_entry)
 
-            sections.append({'type': qtype, 'title': sec_title, 'questions': rendered_qs})
+            sections.append({
+                'type': qtype,
+                'roman': roman,
+                'title': sec_title,
+                'instruction': sec_instr,
+                'questions': rendered_qs,
+            })
 
         variants.append({
             'exam_code': exam_code,
             'sections': sections,
             'answer_key': answer_key,
+            'total_questions': total_q_count,
             'total_points': str(quiz.total_points()),
         })
     return variants
+
+
+# ===========================================================================
+# SHARED DOCX XML TABLE HELPERS (BORDERLESS LAYOUT TABLES + BOXED EXAM CODE)
+# ===========================================================================
+
+def _set_table_borders_none(table):
+    """Remove all borders on a python-docx table (for clean Ministry header & packed MCQ choice columns)."""
+    tblPr = table._tbl.tblPr
+    if tblPr is None:
+        tblPr = OxmlElement('w:tblPr')
+        table._tbl.insert(0, tblPr)
+    for old in tblPr.findall(qn('w:tblBorders')):
+        tblPr.remove(old)
+    borders = OxmlElement('w:tblBorders')
+    for edge in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'none')
+        el.set(qn('w:sz'), '0')
+        el.set(qn('w:space'), '0')
+        el.set(qn('w:color'), 'auto')
+        borders.append(el)
+    tblPr.append(borders)
+
+
+def _set_table_borders_grid(table, color='94A3B8', sz='4'):
+    """Apply crisp thin grid borders (used strictly for Answer Key & data tables)."""
+    tblPr = table._tbl.tblPr
+    if tblPr is None:
+        tblPr = OxmlElement('w:tblPr')
+        table._tbl.insert(0, tblPr)
+    for old in tblPr.findall(qn('w:tblBorders')):
+        tblPr.remove(old)
+    borders = OxmlElement('w:tblBorders')
+    for edge in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'single')
+        el.set(qn('w:sz'), sz)
+        el.set(qn('w:space'), '0')
+        el.set(qn('w:color'), color)
+        borders.append(el)
+    tblPr.append(borders)
+
+
+def _set_cell_margins(cell, top=28, bottom=28, left=60, right=60):
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn('w:tcMar')):
+        tcPr.remove(old)
+    tcMar = OxmlElement('w:tcMar')
+    for edge, val in (('top', top), ('bottom', bottom), ('left', left), ('right', right)):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:w'), str(val))
+        el.set(qn('w:type'), 'dxa')
+        tcMar.append(el)
+    tcPr.append(tcMar)
+
+
+def _set_cell_shading(cell, fill_hex='E2E8F0'):
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn('w:shd')):
+        tcPr.remove(old)
+    shd = OxmlElement('w:shd')
+    shd.set(qn('w:val'), 'clear')
+    shd.set(qn('w:color'), 'auto')
+    shd.set(qn('w:fill'), fill_hex)
+    tcPr.append(shd)
+
+
+def _set_cell_box_border(cell, color='1E293B', sz='8'):
+    """Draw a clean official box around a specific cell (e.g., Mã đề thi)."""
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn('w:tcBorders')):
+        tcPr.remove(old)
+    borders = OxmlElement('w:tcBorders')
+    for edge in ('top', 'left', 'bottom', 'right'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'single')
+        el.set(qn('w:sz'), sz)
+        el.set(qn('w:space'), '0')
+        el.set(qn('w:color'), color)
+        borders.append(el)
+    tcPr.append(borders)
+
+
+def _set_equal_col_widths(table, total_cm=17.2):
+    """Distribute equal column widths across a table so 4-col or 2-col choices align cleanly."""
+    if not table.rows:
+        return
+    ncols = len(table.rows[0].cells)
+    if ncols <= 0:
+        return
+    col_w = Cm(total_cm / ncols)
+    table.autofit = False
+    for row in table.rows:
+        for cell in row.cells:
+            cell.width = col_w
+            _set_cell_margins(cell, top=22, bottom=22, left=45, right=45)
+            for p in cell.paragraphs:
+                p.paragraph_format.space_before = Pt(0)
+                p.paragraph_format.space_after = Pt(1)
 
 
 # ===========================================================================
@@ -216,9 +378,7 @@ def generate_shuffled_exam_variants(
 
 def _md_inline_safe(text):
     """Normalize inline Markdown+LaTeX for single-paragraph Pandoc blocks (choices, statements, table cells)."""
-    s = normalize_math_for_pandoc(text).strip()
-    # Keep display math blocks valid while collapsing accidental leading/trailing blanks
-    return s
+    return normalize_math_for_pandoc(text).strip()
 
 
 def _md_table_cell(text):
@@ -226,19 +386,62 @@ def _md_table_cell(text):
     return normalize_math_for_pandoc(text).replace('|', r'\|').replace('\n', ' ').strip()
 
 
+def _append_packed_pandoc_choices(lines, choices, *, compact=True):
+    """Append MCQ choices as 4-column (1 row), 2-column (2 rows), or 1-column list in Pandoc Markdown."""
+    cols = _choose_mcq_layout_cols(choices, compact=compact)
+    if cols in (4, 2):
+        # Empty header row is cleanly stripped by `_postprocess_pandoc_docx()` so body cells keep normal weight
+        # and native `<m:oMath>` equations stay 100% intact inside borderless equal-width columns!
+        lines.append('| ' + ' | '.join([' '] * cols) + ' |')
+        lines.append('|' + '|'.join([':---'] * cols) + '|')
+        for start in range(0, len(choices), cols):
+            chunk = choices[start:start + cols]
+            cells = [f'**{ch["key"]}.** {_md_table_cell(ch["text"])}' for ch in chunk]
+            while len(cells) < cols:
+                cells.append('')
+            lines.append('| ' + ' | '.join(cells) + ' |')
+        lines.append('')
+    else:
+        for ch in choices:
+            lines.append(f'**{ch["key"]}.** {_md_inline_safe(ch["text"])}  ')
+        lines.append('')
+
+
+def _append_packed_pandoc_statements(lines, statements, *, compact=True):
+    """Append True/False statements packed into 2 columns when ultra-short, or 1 per line."""
+    cols = _choose_tf_layout_cols(statements, compact=compact)
+    if cols == 2:
+        lines.append('|   |   |')
+        lines.append('|:---|:---|')
+        for start in range(0, len(statements), 2):
+            chunk = statements[start:start + 2]
+            cells = [f'**{st["key"]})** {_md_table_cell(st["text"])}' for st in chunk]
+            while len(cells) < 2:
+                cells.append('')
+            lines.append('| ' + ' | '.join(cells) + ' |')
+        lines.append('')
+    else:
+        for st in statements:
+            lines.append(f'**{st["key"]})** {_md_inline_safe(st["text"])}  ')
+        lines.append('')
+
+
 def _build_reference_docx_bytes():
-    """Create an in-memory A4 reference .docx with standard Vietnamese exam margins & Times/Liberation Serif font."""
+    """Create an in-memory A4 reference .docx with standard Vietnamese Ministry exam margins & Times New Roman 12pt."""
     ref = Document()
     for sec in ref.sections:
         sec.page_width = Cm(21.0)
         sec.page_height = Cm(29.7)
-        sec.top_margin = Cm(1.8)
-        sec.bottom_margin = Cm(1.8)
+        sec.top_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.6)
         sec.left_margin = Cm(2.0)
         sec.right_margin = Cm(1.8)
     normal = ref.styles['Normal']
     normal.font.name = 'Times New Roman'
     normal.font.size = Pt(12)
+    normal.paragraph_format.space_before = Pt(0)
+    normal.paragraph_format.space_after = Pt(3)
+    normal.paragraph_format.line_spacing = 1.15
     buf = io.BytesIO()
     ref.save(buf)
     return buf.getvalue()
@@ -251,8 +454,9 @@ def _build_exam_pandoc_markdown(
     school_name='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
     exam_title='',
     duration_minutes=45,
+    compact_choices=True,
 ):
-    """Assemble clean Pandoc Markdown for all shuffled variants + consolidated Answer Key table."""
+    """Assemble official Ministry-style Pandoc Markdown for all shuffled variants + consolidated Answer Key table."""
     title_str = (exam_title or quiz.title).upper()
     subj_str = quiz.subject.name if quiz.subject_id else 'Tin học'
     lines = []
@@ -262,26 +466,40 @@ def _build_exam_pandoc_markdown(
             lines.append(_PAGE_BREAK_MARKER)
             lines.append('')
 
-        # 2-column exam header table (standard Vietnamese Ministry of Education layout)
-        lines.append(f'| **{school_name.upper()}** | **{title_str}** |')
+        # Official Ministry 2-column Exam Header (post-processed into borderless header + boxed Mã đề)
+        lines.append('|   |   |')
         lines.append('|:---:|:---:|')
+        lines.append(f'| **{school_name.upper()}** | **{title_str}** |')
         lines.append(
-            f'| Môn: **{subj_str}** — Đề kiểm tra chính thức | Thời gian làm bài: **{duration_minutes} phút** — **MÃ ĐỀ: {var["exam_code"]}** |'
+            f'| **ĐỀ KIỂM TRA CHÍNH THỨC** *(Gồm {var.get("total_questions", 0)} câu)* | Môn: **{subj_str}** · Thời gian: **{duration_minutes} phút** |'
+        )
+        lines.append(
+            f'| *(Không kể thời gian phát đề)* | **MÃ ĐỀ: {var["exam_code"]}** |'
         )
         lines.append('')
-        lines.append('*Họ và tên thí sinh: .........................................................  Lớp: ..............  SBD: ..................*')
+        lines.append('*Họ và tên thí sinh: .........................................................  Lớp: ............  Số báo danh: ................*')
         lines.append('')
 
         for sec_data in var['sections']:
             lines.append(f'### {sec_data["title"]}')
+            if sec_data.get('instruction'):
+                lines.append(f'*{sec_data["instruction"]}*')
             lines.append('')
 
             for q in sec_data['questions']:
                 stem_md = normalize_math_for_pandoc(q['stem']).strip()
+                is_short_inline_sa = (
+                    q['question_type'] == 'short_answer'
+                    and compact_choices
+                    and not _has_block_content(stem_md)
+                    and len(stem_md) <= 130
+                )
                 if q['question_type'] in COMPOSITE_QUESTION_TYPES and q.get('passage_title'):
                     lines.append(f'**Câu {q["index"]} ({q["points"]}đ) — {q["passage_title"]}:**')
                     lines.append('')
                     lines.append(stem_md)
+                elif is_short_inline_sa:
+                    lines.append(f'**Câu {q["index"]} ({q["points"]}đ):** {stem_md}  *Đáp số: .......................*')
                 elif '\n' in stem_md or '$$' in stem_md or '```' in stem_md or '|' in stem_md:
                     lines.append(f'**Câu {q["index"]} ({q["points"]}đ):**')
                     lines.append('')
@@ -291,14 +509,10 @@ def _build_exam_pandoc_markdown(
                 lines.append('')
 
                 if q['question_type'] == 'mcq':
-                    for ch in q.get('choices', []):
-                        lines.append(f'- **{ch["key"]}.** {_md_inline_safe(ch["text"])}')
-                    lines.append('')
+                    _append_packed_pandoc_choices(lines, q.get('choices', []), compact=compact_choices)
                 elif q['question_type'] == 'true_false':
-                    for st in q.get('statements', []):
-                        lines.append(f'- **{st["key"]})** {_md_inline_safe(st["text"])}')
-                    lines.append('')
-                elif q['question_type'] == 'short_answer':
+                    _append_packed_pandoc_statements(lines, q.get('statements', []), compact=compact_choices)
+                elif q['question_type'] == 'short_answer' and not is_short_inline_sa:
                     lines.append('*Đáp số: ...........................................*')
                     lines.append('')
                 elif q['question_type'] == 'essay':
@@ -310,18 +524,16 @@ def _build_exam_pandoc_markdown(
                         lines.append(f'**Câu {q["index"]}.{sq["sub_index"]} ({sq["points"]}đ):** {sq_stem}')
                         lines.append('')
                         if sq['question_type'] == 'mcq':
-                            for ch in sq.get('choices', []):
-                                lines.append(f'- **{ch["key"]}.** {_md_inline_safe(ch["text"])}')
-                            lines.append('')
+                            _append_packed_pandoc_choices(lines, sq.get('choices', []), compact=compact_choices)
                         elif sq['question_type'] == 'true_false':
-                            for st in sq.get('statements', []):
-                                lines.append(f'- **{st["key"]})** {_md_inline_safe(st["text"])}')
-                            lines.append('')
+                            _append_packed_pandoc_statements(lines, sq.get('statements', []), compact=compact_choices)
                         elif sq['question_type'] == 'short_answer':
                             lines.append('*Đáp số: ...........................................*')
                             lines.append('')
 
-        lines.append('**--- HẾT ---**')
+        lines.append('**---------- HẾT ----------**')
+        lines.append('')
+        lines.append('*Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.*')
         lines.append('')
 
     # Consolidated Answer Key page
@@ -346,13 +558,13 @@ def _build_exam_pandoc_markdown(
 
 
 def _postprocess_pandoc_docx(raw_docx_bytes):
-    """Replace page-break markers with real Word page breaks and apply clean table borders without touching `<m:oMath>`."""
+    """Apply official Ministry exam paper styling to Pandoc OMML `.docx` without touching `<m:oMath>` equations."""
     doc = Document(io.BytesIO(raw_docx_bytes))
     for sec in doc.sections:
         sec.page_width = Cm(21.0)
         sec.page_height = Cm(29.7)
-        sec.top_margin = Cm(1.8)
-        sec.bottom_margin = Cm(1.8)
+        sec.top_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.6)
         sec.left_margin = Cm(2.0)
         sec.right_margin = Cm(1.8)
 
@@ -361,17 +573,47 @@ def _postprocess_pandoc_docx(raw_docx_bytes):
         if txt == _PAGE_BREAK_MARKER:
             p.text = ''
             p.add_run().add_break()
-            # Convert soft line break to explicit page break
             for br in p._element.iter('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}br'):
                 br.set('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}type', 'page')
-        elif txt == '--- HẾT ---':
+        elif txt in ('---------- HẾT ----------', '--- HẾT ---') or txt.startswith('Thí sinh không được sử dụng tài liệu'):
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     for tbl in doc.tables:
-        try:
-            tbl.style = 'Table Grid'
-        except Exception:
-            pass
+        if not tbl.rows:
+            continue
+        # Strip empty synthetic Pandoc header row (`| | | | |`) used for borderless layout tables
+        first_row_empty = all(not (c.text or '').strip() for c in tbl.rows[0].cells)
+        if first_row_empty and len(tbl.rows) > 1:
+            tbl._tbl.remove(tbl.rows[0]._tr)
+
+        if not tbl.rows:
+            continue
+        first_cell_txt = (tbl.rows[0].cells[0].text or '').strip()
+        all_tbl_txt = ' '.join((c.text or '') for r in tbl.rows for c in r.cells)
+
+        if first_cell_txt == 'Câu':
+            # Consolidated Answer Key table -> crisp thin grid + shaded header
+            _set_table_borders_grid(tbl, color='94A3B8', sz='4')
+            tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+            for cell in tbl.rows[0].cells:
+                _set_cell_shading(cell, 'E2E8F0')
+                _set_cell_margins(cell, top=45, bottom=45, left=60, right=60)
+            for row in tbl.rows[1:]:
+                for cell in row.cells:
+                    _set_cell_margins(cell, top=32, bottom=32, left=60, right=60)
+        elif 'MÃ ĐỀ:' in all_tbl_txt:
+            # Official Ministry Exam Header -> borderless 2-column + boxed Mã đề cell!
+            _set_table_borders_none(tbl)
+            _set_equal_col_widths(tbl, total_cm=17.2)
+            for row in tbl.rows:
+                for cell in row.cells:
+                    if 'MÃ ĐỀ:' in (cell.text or ''):
+                        _set_cell_box_border(cell, color='1E293B', sz='8')
+                        _set_cell_shading(cell, 'F8FAFC')
+        else:
+            # Choice-packing / statement-packing layout table -> zero borders + equal column widths
+            _set_table_borders_none(tbl)
+            _set_equal_col_widths(tbl, total_cm=17.2)
 
     out = io.BytesIO()
     doc.save(out)
@@ -409,6 +651,56 @@ def _add_formatted_runs(paragraph, raw_text):
         paragraph.add_run(uni_text[pos:])
 
 
+def _render_docx_choices(doc, choices, *, compact=True, indent_cm=0.6):
+    cols = _choose_mcq_layout_cols(choices, compact=compact)
+    if cols in (4, 2):
+        nrows = (len(choices) + cols - 1) // cols
+        tbl = doc.add_table(rows=nrows, cols=cols)
+        _set_table_borders_none(tbl)
+        _set_equal_col_widths(tbl, total_cm=17.2)
+        for idx, ch in enumerate(choices):
+            r_i, c_i = divmod(idx, cols)
+            p = tbl.cell(r_i, c_i).paragraphs[0]
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(1)
+            rc = p.add_run(f'{ch["key"]}. ')
+            rc.bold = True
+            _add_formatted_runs(p, ch['text'])
+    else:
+        for ch in choices:
+            pc = doc.add_paragraph()
+            pc.paragraph_format.left_indent = Cm(indent_cm)
+            pc.paragraph_format.space_before = Pt(0)
+            pc.paragraph_format.space_after = Pt(1)
+            rc = pc.add_run(f'{ch["key"]}. ')
+            rc.bold = True
+            _add_formatted_runs(pc, ch['text'])
+
+
+def _render_docx_statements(doc, statements, *, compact=True, indent_cm=0.6):
+    cols = _choose_tf_layout_cols(statements, compact=compact)
+    if cols == 2:
+        nrows = (len(statements) + 1) // 2
+        tbl = doc.add_table(rows=nrows, cols=2)
+        _set_table_borders_none(tbl)
+        _set_equal_col_widths(tbl, total_cm=17.2)
+        for idx, st in enumerate(statements):
+            r_i, c_i = divmod(idx, 2)
+            p = tbl.cell(r_i, c_i).paragraphs[0]
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(1)
+            p.add_run(f'{st["key"]}) ').bold = True
+            _add_formatted_runs(p, st['text'])
+    else:
+        for st in statements:
+            ps = doc.add_paragraph()
+            ps.paragraph_format.left_indent = Cm(indent_cm)
+            ps.paragraph_format.space_before = Pt(0)
+            ps.paragraph_format.space_after = Pt(1)
+            ps.add_run(f'{st["key"]}) ').bold = True
+            _add_formatted_runs(ps, st['text'])
+
+
 def _export_paper_exam_docx_fallback(
     quiz,
     variants,
@@ -416,12 +708,15 @@ def _export_paper_exam_docx_fallback(
     school_name='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
     exam_title='',
     duration_minutes=45,
+    compact_choices=True,
 ):
-    """Fallback python-docx exporter with clean Unicode math + bold/italic/code formatting."""
+    """Fallback python-docx exporter with official Ministry layout, packed MCQ columns & Unicode math."""
     doc = Document()
     for sec in doc.sections:
-        sec.top_margin = Cm(1.8)
-        sec.bottom_margin = Cm(1.8)
+        sec.page_width = Cm(21.0)
+        sec.page_height = Cm(29.7)
+        sec.top_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.6)
         sec.left_margin = Cm(2.0)
         sec.right_margin = Cm(1.8)
 
@@ -436,36 +731,60 @@ def _export_paper_exam_docx_fallback(
         if v_idx > 0:
             doc.add_page_break()
 
-        htbl = doc.add_table(rows=1, cols=2)
-        htbl.autofit = True
+        htbl = doc.add_table(rows=2, cols=2)
+        _set_table_borders_none(htbl)
+        _set_equal_col_widths(htbl, total_cm=17.2)
+
         c_left = htbl.cell(0, 0).paragraphs[0]
         c_left.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r1 = c_left.add_run(f'{school_name.upper()}\n')
         r1.bold = True
         r1.font.size = Pt(11)
-        c_left.add_run(f'Môn: {subj_str}\nĐề kiểm tra chính thức').font.size = Pt(10.5)
+        r1b = c_left.add_run('ĐỀ KIỂM TRA CHÍNH THỨC\n')
+        r1b.bold = True
+        r1b.font.size = Pt(10.5)
+        c_left.add_run(f'(Đề gồm {var.get("total_questions", 0)} câu)').italic = True
 
         c_right = htbl.cell(0, 1).paragraphs[0]
         c_right.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r2 = c_right.add_run(f'{title_str}\n')
         r2.bold = True
         r2.font.size = Pt(11.5)
-        r3 = c_right.add_run(f'Thời gian làm bài: {duration_minutes} phút\nMÃ ĐỀ: {var["exam_code"]}')
-        r3.bold = True
-        r3.font.size = Pt(11)
+        r2b = c_right.add_run(f'Môn: {subj_str} — Thời gian: {duration_minutes} phút\n')
+        r2b.font.size = Pt(10.5)
+        c_right.add_run('(Không kể thời gian phát đề)').italic = True
+
+        c_l2 = htbl.cell(1, 0).paragraphs[0]
+        c_l2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        c_l2.add_run('——————————')
+
+        c_r2 = htbl.cell(1, 1).paragraphs[0]
+        c_r2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_code = c_r2.add_run(f'MÃ ĐỀ: {var["exam_code"]}')
+        r_code.bold = True
+        r_code.font.size = Pt(11.5)
+        _set_cell_box_border(htbl.cell(1, 1), color='1E293B', sz='8')
+        _set_cell_shading(htbl.cell(1, 1), 'F8FAFC')
 
         p_stu = doc.add_paragraph()
         p_stu.paragraph_format.space_before = Pt(6)
-        p_stu.paragraph_format.space_after = Pt(8)
-        p_stu.add_run('Họ và tên thí sinh: .........................................................  Lớp: ..............  SBD: ..................').italic = True
+        p_stu.paragraph_format.space_after = Pt(6)
+        p_stu.add_run('Họ và tên thí sinh: .........................................................  Lớp: ............  Số báo danh: ................').italic = True
 
         for sec_data in var['sections']:
             p_sec = doc.add_paragraph()
             p_sec.paragraph_format.space_before = Pt(6)
-            p_sec.paragraph_format.space_after = Pt(4)
+            p_sec.paragraph_format.space_after = Pt(2)
             rs = p_sec.add_run(sec_data['title'])
             rs.bold = True
             rs.font.size = Pt(12)
+            if sec_data.get('instruction'):
+                p_ins = doc.add_paragraph()
+                p_ins.paragraph_format.space_before = Pt(0)
+                p_ins.paragraph_format.space_after = Pt(4)
+                ri = p_ins.add_run(sec_data['instruction'])
+                ri.italic = True
+                ri.font.size = Pt(10.5)
 
             for q in sec_data['questions']:
                 pq = doc.add_paragraph()
@@ -476,65 +795,44 @@ def _export_paper_exam_docx_fallback(
                 _add_formatted_runs(pq, q['stem'])
 
                 if q['question_type'] == 'mcq':
-                    for ch in q.get('choices', []):
-                        pc = doc.add_paragraph()
-                        pc.paragraph_format.left_indent = Cm(0.7)
-                        pc.paragraph_format.space_before = Pt(0)
-                        pc.paragraph_format.space_after = Pt(1)
-                        rc = pc.add_run(f'{ch["key"]}. ')
-                        rc.bold = True
-                        _add_formatted_runs(pc, ch['text'])
+                    _render_docx_choices(doc, q.get('choices', []), compact=compact_choices)
                 elif q['question_type'] == 'true_false':
-                    for st in q.get('statements', []):
-                        ps = doc.add_paragraph()
-                        ps.paragraph_format.left_indent = Cm(0.7)
-                        ps.paragraph_format.space_before = Pt(0)
-                        ps.paragraph_format.space_after = Pt(1)
-                        rs_k = ps.add_run(f'{st["key"]}) ')
-                        rs_k.bold = True
-                        _add_formatted_runs(ps, st['text'])
+                    _render_docx_statements(doc, q.get('statements', []), compact=compact_choices)
                 elif q['question_type'] == 'short_answer':
-                    pa = doc.add_paragraph()
-                    pa.paragraph_format.left_indent = Cm(0.7)
-                    pa.add_run('Đáp số: ...........................................').italic = True
+                    if compact_choices and not _has_block_content(q['stem']) and len(q['stem']) <= 130:
+                        pq.add_run('   Đáp số: .......................').italic = True
+                    else:
+                        pa = doc.add_paragraph()
+                        pa.paragraph_format.left_indent = Cm(0.6)
+                        pa.add_run('Đáp số: ...........................................').italic = True
                 elif q['question_type'] == 'essay':
                     pa = doc.add_paragraph()
-                    pa.paragraph_format.left_indent = Cm(0.7)
+                    pa.paragraph_format.left_indent = Cm(0.6)
                     pa.add_run('(Thí sinh làm bài tự luận vào giấy thi)').italic = True
                 elif q['question_type'] in COMPOSITE_QUESTION_TYPES:
                     for sq in q.get('sub_questions', []):
                         psq = doc.add_paragraph()
-                        psq.paragraph_format.left_indent = Cm(0.5)
+                        psq.paragraph_format.left_indent = Cm(0.4)
                         psq.paragraph_format.space_before = Pt(2)
                         psq.paragraph_format.space_after = Pt(1)
-                        rsq = psq.add_run(f'Câu {q["index"]}.{sq["sub_index"]} ({sq["points"]}đ): ')
-                        rsq.bold = True
+                        psq.add_run(f'Câu {q["index"]}.{sq["sub_index"]} ({sq["points"]}đ): ').bold = True
                         _add_formatted_runs(psq, sq['stem'])
                         if sq['question_type'] == 'mcq':
-                            for ch in sq.get('choices', []):
-                                pc = doc.add_paragraph()
-                                pc.paragraph_format.left_indent = Cm(1.1)
-                                pc.paragraph_format.space_before = Pt(0)
-                                pc.paragraph_format.space_after = Pt(1)
-                                pc.add_run(f'{ch["key"]}. ').bold = True
-                                _add_formatted_runs(pc, ch['text'])
+                            _render_docx_choices(doc, sq.get('choices', []), compact=compact_choices, indent_cm=1.0)
                         elif sq['question_type'] == 'true_false':
-                            for st in sq.get('statements', []):
-                                ps = doc.add_paragraph()
-                                ps.paragraph_format.left_indent = Cm(1.1)
-                                ps.paragraph_format.space_before = Pt(0)
-                                ps.paragraph_format.space_after = Pt(1)
-                                ps.add_run(f'{st["key"]}) ').bold = True
-                                _add_formatted_runs(ps, st['text'])
+                            _render_docx_statements(doc, sq.get('statements', []), compact=compact_choices, indent_cm=1.0)
                         elif sq['question_type'] == 'short_answer':
                             pa = doc.add_paragraph()
-                            pa.paragraph_format.left_indent = Cm(1.1)
+                            pa.paragraph_format.left_indent = Cm(1.0)
                             pa.add_run('Đáp số: ...........................................').italic = True
 
         p_end = doc.add_paragraph()
         p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_end.paragraph_format.space_before = Pt(10)
-        p_end.add_run('--- HẾT ---').bold = True
+        p_end.add_run('---------- HẾT ----------').bold = True
+        p_note = doc.add_paragraph()
+        p_note.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_note.add_run('Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.').italic = True
 
     doc.add_page_break()
     p_ans_title = doc.add_paragraph()
@@ -546,10 +844,12 @@ def _export_paper_exam_docx_fallback(
     if variants and variants[0]['answer_key']:
         key_rows = len(variants[0]['answer_key'])
         tbl = doc.add_table(rows=key_rows + 1, cols=len(variants) + 1)
-        tbl.style = 'Table Grid'
+        _set_table_borders_grid(tbl, color='94A3B8', sz='4')
         tbl.cell(0, 0).text = 'Câu'
+        _set_cell_shading(tbl.cell(0, 0), 'E2E8F0')
         for c_i, var in enumerate(variants, start=1):
             tbl.cell(0, c_i).text = f'Mã {var["exam_code"]}'
+            _set_cell_shading(tbl.cell(0, c_i), 'E2E8F0')
         for r_i in range(key_rows):
             ref = variants[0]['answer_key'][r_i]
             tbl.cell(r_i + 1, 0).text = f'P.{ref["section"]} - C.{ref["num"]}'
@@ -569,6 +869,7 @@ def export_paper_exam_docx(
     school_name='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
     exam_title='',
     duration_minutes=45,
+    compact_choices=True,
     use_pandoc=True,
 ):
     """Export shuffled exam variants + consolidated Answer Key into a native-equation Word (.docx).
@@ -583,6 +884,7 @@ def export_paper_exam_docx(
             school_name=school_name,
             exam_title=exam_title,
             duration_minutes=duration_minutes,
+            compact_choices=compact_choices,
         )
         ref_bytes = _build_reference_docx_bytes()
         pandoc_bytes = pandoc_markdown_to_docx_bytes(md_doc, reference_docx_bytes=ref_bytes)
@@ -598,7 +900,64 @@ def export_paper_exam_docx(
         school_name=school_name,
         exam_title=exam_title,
         duration_minutes=duration_minutes,
+        compact_choices=compact_choices,
     )
+
+
+def _append_reportlab_choices(story, choices, st_opt, usable_w, *, compact=True):
+    cols = _choose_mcq_layout_cols(choices, compact=compact)
+    if cols in (4, 2):
+        st_cell = ParagraphStyle('PEOptGrid', parent=st_opt, leftIndent=0, spaceAfter=0, spaceBefore=0)
+        rows = []
+        for start in range(0, len(choices), cols):
+            chunk = choices[start:start + cols]
+            row = [
+                Paragraph(f'<b>{xml_escape(ch["key"])}.</b> {markdown_to_reportlab_markup(ch["text"])}', st_cell)
+                for ch in chunk
+            ]
+            while len(row) < cols:
+                row.append(Paragraph('', st_cell))
+            rows.append(row)
+        t = Table(rows, colWidths=[usable_w / cols] * cols)
+        t.setStyle(TableStyle([
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        story.append(t)
+    else:
+        for ch in choices:
+            story.append(Paragraph(f'<b>{xml_escape(ch["key"])}.</b> {markdown_to_reportlab_markup(ch["text"])}', st_opt))
+
+
+def _append_reportlab_statements(story, statements, st_opt, usable_w, *, compact=True):
+    cols = _choose_tf_layout_cols(statements, compact=compact)
+    if cols == 2:
+        st_cell = ParagraphStyle('PETfGrid', parent=st_opt, leftIndent=0, spaceAfter=0, spaceBefore=0)
+        rows = []
+        for start in range(0, len(statements), 2):
+            chunk = statements[start:start + 2]
+            row = [
+                Paragraph(f'<b>{xml_escape(st["key"])})</b> {markdown_to_reportlab_markup(st["text"])}', st_cell)
+                for st in chunk
+            ]
+            while len(row) < 2:
+                row.append(Paragraph('', st_cell))
+            rows.append(row)
+        t = Table(rows, colWidths=[usable_w / 2] * 2)
+        t.setStyle(TableStyle([
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        story.append(t)
+    else:
+        for st in statements:
+            story.append(Paragraph(f'<b>{xml_escape(st["key"])})</b> {markdown_to_reportlab_markup(st["text"])}', st_opt))
 
 
 def _export_paper_exam_pdf_reportlab(
@@ -608,11 +967,13 @@ def _export_paper_exam_pdf_reportlab(
     school_name='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
     exam_title='',
     duration_minutes=45,
+    compact_choices=True,
 ):
-    """Fallback ReportLab PDF exporter with Unicode math & safe inline Markdown rendering."""
+    """Fallback ReportLab PDF exporter with official Ministry layout, packed MCQ columns & Unicode math."""
     font_reg, font_bold = _ensure_vietnamese_pdf_fonts()
     buf = io.BytesIO()
     margin = 16 * mm
+    usable_w = A4[0] - (2 * margin)
     doc = SimpleDocTemplate(
         buf,
         pagesize=A4,
@@ -624,10 +985,12 @@ def _export_paper_exam_pdf_reportlab(
     )
 
     styles = getSampleStyleSheet()
-    st_h = ParagraphStyle('PEHdr', parent=styles['Normal'], fontName=font_bold, fontSize=11, leading=14, alignment=1)
-    st_sec = ParagraphStyle('PESec', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=14, spaceBefore=6, spaceAfter=3)
+    st_h = ParagraphStyle('PEHdr', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=13.5, alignment=1)
+    st_h_sub = ParagraphStyle('PEHdrSub', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12, alignment=1)
+    st_sec = ParagraphStyle('PESec', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=14, spaceBefore=6, spaceAfter=1)
+    st_ins = ParagraphStyle('PEIns', parent=styles['Normal'], fontName=font_reg, fontSize=8.8, leading=11.5, spaceAfter=3, textColor=colors.HexColor('#334155'))
     st_q = ParagraphStyle('PEQ', parent=styles['Normal'], fontName=font_reg, fontSize=9.8, leading=13, spaceBefore=3, spaceAfter=2)
-    st_opt = ParagraphStyle('PEOpt', parent=styles['Normal'], fontName=font_reg, fontSize=9.5, leading=12.5, leftIndent=14, spaceAfter=1)
+    st_opt = ParagraphStyle('PEOpt', parent=styles['Normal'], fontName=font_reg, fontSize=9.5, leading=12.5, leftIndent=12, spaceAfter=1)
     st_cell = ParagraphStyle('PECell', parent=styles['Normal'], fontName=font_reg, fontSize=8.5, leading=10.5)
     st_chdr = ParagraphStyle('PECHdr', parent=styles['Normal'], fontName=font_bold, fontSize=8.5, leading=10.5, textColor=colors.white)
 
@@ -639,43 +1002,68 @@ def _export_paper_exam_pdf_reportlab(
         if v_idx > 0:
             story.append(PageBreak())
 
-        story.append(Paragraph(xml_escape(f'{school_name.upper()} — {title_str}'), st_h))
-        story.append(Paragraph(
-            xml_escape(f'Môn: {subj_str}  |  Thời gian: {duration_minutes} phút  |  MÃ ĐỀ: {var["exam_code"]}'),
-            st_h,
-        ))
-        story.append(Spacer(1, 5))
-        story.append(Paragraph('Họ tên thí sinh: .........................................................  Lớp: ............  SBD: ...............', st_q))
+        # Official 2-column Ministry header table with boxed Mã đề
+        hdr_tbl = Table(
+            [
+                [
+                    Paragraph(f'<b>{xml_escape(school_name.upper())}</b><br/><b>ĐỀ KIỂM TRA CHÍNH THỨC</b><br/><i>(Đề gồm {var.get("total_questions", 0)} câu)</i>', st_h_sub),
+                    Paragraph(f'<b>{xml_escape(title_str)}</b><br/>Môn: <b>{xml_escape(subj_str)}</b> · Thời gian: <b>{duration_minutes} phút</b><br/><i>(Không kể thời gian phát đề)</i>', st_h_sub),
+                ],
+                [
+                    Paragraph('——————————', st_h_sub),
+                    Paragraph(f'<b>MÃ ĐỀ: {xml_escape(str(var["exam_code"]))}</b>', st_h),
+                ],
+            ],
+            colWidths=[usable_w * 0.45, usable_w * 0.55],
+        )
+        hdr_tbl.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('BOX', (1, 1), (1, 1), 0.9, colors.HexColor('#1E293B')),
+            ('BACKGROUND', (1, 1), (1, 1), colors.HexColor('#F8FAFC')),
+        ]))
+        story.append(hdr_tbl)
         story.append(Spacer(1, 4))
+        story.append(Paragraph('<i>Họ và tên thí sinh: .........................................................  Lớp: ............  Số báo danh: ................</i>', st_q))
+        story.append(Spacer(1, 3))
 
         for sec_data in var['sections']:
             story.append(Paragraph(xml_escape(sec_data['title']), st_sec))
+            if sec_data.get('instruction'):
+                story.append(Paragraph(f'<i>{xml_escape(sec_data["instruction"])}</i>', st_ins))
             for q in sec_data['questions']:
-                q_html = f'<b>Câu {q["index"]} ({xml_escape(q["points"])}đ):</b> {markdown_to_reportlab_markup(q["stem"])}'
+                is_short_sa = (
+                    q['question_type'] == 'short_answer'
+                    and compact_choices
+                    and not _has_block_content(q['stem'])
+                    and len(q['stem']) <= 130
+                )
+                sa_suffix = '&nbsp;&nbsp;&nbsp;<i>Đáp số: .......................</i>' if is_short_sa else ''
+                q_html = f'<b>Câu {q["index"]} ({xml_escape(q["points"])}đ):</b> {markdown_to_reportlab_markup(q["stem"])}{sa_suffix}'
                 story.append(Paragraph(q_html, st_q))
                 if q['question_type'] == 'mcq':
-                    for ch in q.get('choices', []):
-                        story.append(Paragraph(f'<b>{xml_escape(ch["key"])}.</b> {markdown_to_reportlab_markup(ch["text"])}', st_opt))
+                    _append_reportlab_choices(story, q.get('choices', []), st_opt, usable_w, compact=compact_choices)
                 elif q['question_type'] == 'true_false':
-                    for st in q.get('statements', []):
-                        story.append(Paragraph(f'<b>{xml_escape(st["key"])})</b> {markdown_to_reportlab_markup(st["text"])}', st_opt))
-                elif q['question_type'] == 'short_answer':
+                    _append_reportlab_statements(story, q.get('statements', []), st_opt, usable_w, compact=compact_choices)
+                elif q['question_type'] == 'short_answer' and not is_short_sa:
                     story.append(Paragraph('<i>Đáp số: .......................................</i>', st_opt))
+                elif q['question_type'] == 'essay':
+                    story.append(Paragraph('<i>(Thí sinh làm bài tự luận vào giấy thi)</i>', st_opt))
                 elif q['question_type'] in COMPOSITE_QUESTION_TYPES:
                     for sq in q.get('sub_questions', []):
                         sq_html = f'<b>Câu {q["index"]}.{sq["sub_index"]} ({xml_escape(sq["points"])}đ):</b> {markdown_to_reportlab_markup(sq["stem"])}'
                         story.append(Paragraph(sq_html, st_opt))
                         if sq['question_type'] == 'mcq':
-                            for ch in sq.get('choices', []):
-                                story.append(Paragraph(f'&nbsp;&nbsp;<b>{xml_escape(ch["key"])}.</b> {markdown_to_reportlab_markup(ch["text"])}', st_opt))
+                            _append_reportlab_choices(story, sq.get('choices', []), st_opt, usable_w - 10, compact=compact_choices)
                         elif sq['question_type'] == 'true_false':
-                            for st in sq.get('statements', []):
-                                story.append(Paragraph(f'&nbsp;&nbsp;<b>{xml_escape(st["key"])})</b> {markdown_to_reportlab_markup(st["text"])}', st_opt))
+                            _append_reportlab_statements(story, sq.get('statements', []), st_opt, usable_w - 10, compact=compact_choices)
                         elif sq['question_type'] == 'short_answer':
                             story.append(Paragraph('&nbsp;&nbsp;<i>Đáp số: .......................................</i>', st_opt))
 
         story.append(Spacer(1, 8))
-        story.append(Paragraph('--- HẾT ---', st_h))
+        story.append(Paragraph('<b>---------- HẾT ----------</b>', st_h))
+        story.append(Paragraph('<i>Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.</i>', st_h_sub))
 
     story.append(PageBreak())
     story.append(Paragraph(xml_escape(f'BẢNG ĐÁP ÁN TỔNG HỢP — {title_str}'), st_h))
@@ -712,12 +1100,13 @@ def export_paper_exam_pdf(
     school_name='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
     exam_title='',
     duration_minutes=45,
+    compact_choices=True,
     use_office_pipeline=True,
 ):
     """Export shuffled exam variants + consolidated Answer Key into a crisp publication-grade PDF.
 
     Primary pipeline: Pandoc OMML `.docx` -> LibreOffice headless vector PDF (renders true fractions,
-    roots, integrals, matrices, tables, bold/italic, Vietnamese Unicode).
+    roots, integrals, matrices, borderless packed choices, boxed Mã đề, and Vietnamese Unicode).
     Fallback pipeline: Unicode-math + Markdown ReportLab PDF if Pandoc or LibreOffice is unavailable.
     """
     if use_office_pipeline:
@@ -727,6 +1116,7 @@ def export_paper_exam_pdf(
             school_name=school_name,
             exam_title=exam_title,
             duration_minutes=duration_minutes,
+            compact_choices=compact_choices,
             use_pandoc=True,
         )
         pdf_bytes = convert_docx_bytes_to_pdf_bytes(docx_bytes)
@@ -739,4 +1129,5 @@ def export_paper_exam_pdf(
         school_name=school_name,
         exam_title=exam_title,
         duration_minutes=duration_minutes,
+        compact_choices=compact_choices,
     )

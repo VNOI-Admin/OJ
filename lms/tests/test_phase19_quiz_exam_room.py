@@ -334,3 +334,146 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertNotIn('Chủ đề Bí Mật Ẩn Với HS', html)
         keys = re.findall(r'<span class="lms-quiz-choice-key">([A-D])\.</span>', html)
         self.assertEqual(keys[:4], ['A', 'B', 'C', 'D'])
+
+        # Open QR quiz submit -> receipt page renders rich 2-column Student Review when show_result_after_submit=True
+        from lms.models import OpenSubmission
+        sub = OpenSubmission.objects.get(share=share)
+        mcq_s = sub.attempt_snapshot['questions'][0]
+        wrong_key = next(c['key'] for c in mcq_s['choices'] if c['text'] == 'Đà Nẵng')
+        r_sub = c.post(
+            reverse('lms:open_api_submit', args=[share.access_code]),
+            {f'q_{self.q_mcq.id}': wrong_key},
+            follow=True,
+        )
+        self.assertEqual(r_sub.status_code, 200)
+        rec_html = r_sub.content.decode('utf-8')
+        self.assertIn('id="lms-quiz-review-room"', rec_html)
+        self.assertIn('Hà Nội là thủ đô của nước CHXHCN Việt Nam.', rec_html)
+
+        # Item analysis on BOTH quiz_id and QR share_id resolves shuffled distractor to canonical text ('Đà Nẵng')
+        from lms.services.assessment_tools import compute_item_analysis
+        ana_q = compute_item_analysis(self.teacher, quiz_id=self.quiz.id)
+        ana_s = compute_item_analysis(self.teacher, share_id=share.id)
+        self.assertIsNotNone(ana_q)
+        self.assertIsNotNone(ana_s)
+        mcq_row_q = next(r for r in ana_q['item_rows'] if r['key'] == str(self.q_mcq.id))
+        mcq_row_s = next(r for r in ana_s['item_rows'] if r['key'] == str(self.q_mcq.id))
+        self.assertIn('Đà Nẵng', mcq_row_q['top_wrong'])
+        self.assertIn('Đà Nẵng', mcq_row_s['top_wrong'])
+
+    def test_ct2018_sections_fixed_exam_codes_and_word_pdf_compact_packing(self):
+        """4-part CT 2018 section grouping, customizable 3/4/5-char exam codes (default 4),
+        1-to-1 online/paper sync, and Word/PDF borderless compact MCQ row-packing."""
+        import io
+        from docx import Document
+        from lms.services.paper_exam import (
+            _choose_mcq_layout_cols,
+            export_paper_exam_docx,
+            export_paper_exam_pdf,
+            generate_shuffled_exam_variants,
+        )
+        from lms.services.scoring import resolve_exam_codes
+
+        # 1. Flexible exam code lengths (default 4, plus 3, 5, zero-padded, custom list)
+        self.assertEqual(resolve_exam_codes(), ['1001', '1002', '1003', '1004'])
+        self.assertEqual(resolve_exam_codes(num_variants=3, code_length=3, start_code='101'), ['101', '102', '103'])
+        self.assertEqual(resolve_exam_codes(num_variants=3, code_length=4, start_code='0101'), ['0101', '0102', '0103'])
+        self.assertEqual(resolve_exam_codes(num_variants=2, code_length=5, start_code=''), ['10001', '10002'])
+        self.assertEqual(resolve_exam_codes(custom_codes='A101, A102, A103'), ['A101', 'A102', 'A103'])
+
+        # 2. Compact MCQ choice packing thresholds (4-col / 2-col / 1-col)
+        self.assertEqual(
+            _choose_mcq_layout_cols([{'key': k, 'text': t} for k, t in zip('ABCD', ['10', '20', '30', '40'])]),
+            4,
+        )
+        self.assertEqual(
+            _choose_mcq_layout_cols([{'key': k, 'text': 'Phương án có độ dài trung bình ' + k} for k in 'ABCD']),
+            2,
+        )
+        self.assertEqual(
+            _choose_mcq_layout_cols([{'key': k, 'text': 'Phương án rất dài ' + ('x' * 55) + k} for k in 'ABCD']),
+            1,
+        )
+
+        # 3. Add Short Answer + Essay + 2nd MCQ to verify 4-Part CT 2018 sections & in-section shuffle
+        q_mcq2 = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, topic=self.topic,
+            question_type='mcq', cognitive_level='NB', stem='2 + 2 bằng mấy?',
+            payload={'choices': [{'key': 'A', 'text': '3'}, {'key': 'B', 'text': '4'}, {'key': 'C', 'text': '5'}, {'key': 'D', 'text': '6'}], 'correct': 'B'},
+        )
+        q_sa = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, topic=self.topic,
+            question_type='short_answer', cognitive_level='TH', stem='Tính $2^5$:',
+            payload={'accepted_answers': ['32']},
+        )
+        q_es = Question.objects.create(
+            owner=self.prof_gv, subject=self.subj, topic=self.topic,
+            question_type='essay', cognitive_level='VD', stem='Trình bày thuật toán tìm kiếm nhị phân.',
+            payload={'model_answer': 'Chia đôi đoạn tìm kiếm.'},
+        )
+        self.quiz.shuffle_questions = True
+        self.quiz.matrix_config = {
+            'exam_code_config': {'mode': 'fixed', 'code_length': 4, 'num_codes': 4, 'start_code': '1001', 'custom_codes': ''}
+        }
+        self.quiz.save()
+        QuizQuestion.objects.create(quiz=self.quiz, question=q_mcq2, order=4, points=Decimal('1.00'))
+        QuizQuestion.objects.create(quiz=self.quiz, question=q_sa, order=5, points=Decimal('1.00'))
+        QuizQuestion.objects.create(quiz=self.quiz, question=q_es, order=6, points=Decimal('2.00'))
+
+        # Online fixed exam code snapshot MUST group sections strictly I(mcq)->II(tf)->III(sa)->IV(cluster)->V(essay)
+        snap_1002 = build_quiz_attempt_snapshot(self.quiz, exam_code='1002')
+        self.assertEqual(snap_1002['exam_code'], '1002')
+        self.assertEqual([s['code'] for s in snap_1002['sections']], ['mcq', 'true_false', 'short_answer', 'cluster', 'essay'])
+        self.assertEqual([q['question_type'] for q in snap_1002['questions']], ['mcq', 'mcq', 'true_false', 'short_answer', 'cluster', 'essay'])
+
+        # Deterministic 1-to-1 match between Online snapshot & Paper variant for the SAME exam code '1002'!
+        variants = generate_shuffled_exam_variants(self.quiz, num_variants=4, start_code='1001', code_length=4)
+        self.assertEqual([v['exam_code'] for v in variants], ['1001', '1002', '1003', '1004'])
+        v1002 = next(v for v in variants if v['exam_code'] == '1002')
+        paper_mcq_ids = [q['question_id'] for q in v1002['sections'][0]['questions']]
+        online_mcq_ids = [q['question_id'] for q in snap_1002['questions'] if q['question_type'] == 'mcq']
+        self.assertEqual(paper_mcq_ids, online_mcq_ids)
+        self.assertEqual(
+            [c['text'] for c in v1002['sections'][0]['questions'][0]['choices']],
+            [c['text'] for c in snap_1002['questions'][0]['choices']],
+        )
+
+        # 4. Word (.docx both Pandoc OMML & fallback) packs short MCQ choices into 4-col (1 row) table!
+        for use_p in (True, False):
+            docx_bytes = export_paper_exam_docx(self.quiz, variants[:2], compact_choices=True, use_pandoc=use_p)
+            doc = Document(io.BytesIO(docx_bytes))
+            all_text = '\n'.join(p.text for p in doc.paragraphs) + '\n' + '\n'.join(
+                c.text for t in doc.tables for r in t.rows for c in r.cells
+            )
+            self.assertIn('MÃ ĐỀ: 1001', all_text)
+            self.assertIn('MÃ ĐỀ: 1002', all_text)
+            self.assertIn('PHẦN I.', all_text)
+            # Confirm at least one 4-column single-row packed choice table exists (for short MCQ options!)
+            has_4col_packed = any(len(t.rows) == 1 and len(t.rows[0].cells) == 4 for t in doc.tables)
+            self.assertTrue(has_4col_packed, f'Expected 4-column packed MCQ row (use_pandoc={use_p})')
+
+        # 5. PDF export (fallback ReportLab + HTTP endpoint with 5-char codes)
+        pdf_rl = export_paper_exam_pdf(self.quiz, variants[:2], compact_choices=True, use_office_pipeline=False)
+        self.assertTrue(pdf_rl.startswith(b'%PDF-'))
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        r_pdf = c_gv.post(
+            reverse('lms:quiz_paper_export', args=[self.quiz.id]),
+            {
+                'school_name': 'THPT CHUYEN TEST',
+                'exam_title': 'KIEM TRA GIUA KI',
+                'code_length': '5',
+                'num_variants': '2',
+                'start_code': '10001',
+                'duration_minutes': '45',
+                'format': 'pdf',
+                'shuffle_questions': '1',
+                'shuffle_choices': '1',
+                'compact_choices': '1',
+            },
+        )
+        self.assertEqual(r_pdf.status_code, 200)
+        self.assertEqual(r_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(r_pdf.content.startswith(b'%PDF-'))
+

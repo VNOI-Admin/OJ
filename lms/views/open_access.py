@@ -479,6 +479,29 @@ def open_share_receipt(request, code, sub_id):
             'showCorrectAnswers': True,
         }, ensure_ascii=False).replace('<', '\\u003c')
 
+    is_open_quiz_receipt = (
+        share.effective_handler_code == 'quiz'
+        and bool(sub.attempt_snapshot)
+        and sub.status != 'locked'
+    )
+    open_quiz_review_policy = {'show_score': False, 'show_answers': False}
+    if is_open_quiz_receipt:
+        quiz_obj = share.quiz
+        if not quiz_obj and share.resource_id:
+            try:
+                from lms.models import Quiz as _Quiz
+                qid = (share.resource.config or {}).get('quiz_id') or share.resource.object_id
+                if qid:
+                    quiz_obj = _Quiz.objects.filter(pk=qid).first()
+            except Exception:
+                quiz_obj = None
+        can_show_score = bool(is_owner_teacher or share.show_result_after_submit)
+        can_show_answers = bool(
+            is_owner_teacher
+            or (share.show_result_after_submit and (not quiz_obj or quiz_obj.review_policy == 'after_submit'))
+        )
+        open_quiz_review_policy = {'show_score': can_show_score, 'show_answers': can_show_answers}
+
     return apply_no_store_headers(render(request, 'lms/open_access/receipt.html', {
         'title': f'Kết quả: {share.display_title}',
         'nav_tab': ['lms'],
@@ -488,6 +511,8 @@ def open_share_receipt(request, code, sub_id):
         'review_mode': review_mode,
         'review_html_url': review_html_url,
         'review_payload_json': review_payload_json,
+        'is_open_quiz_receipt': is_open_quiz_receipt,
+        'open_quiz_review_policy': open_quiz_review_policy,
         'is_open_minimal': not request.user.is_authenticated,
     }))
 

@@ -1,27 +1,44 @@
-{# Shared Rich 2-Column Student Post-Submit Review for CT 2018 Quizzes #}
-{# Expects: review_attempt, review_policy #}
-<div class="lms-card" style="background:var(--lms-surface); padding:14px;">
+{# Shared Rich 2-Column Student Post-Submit Review for CT 2018 Quizzes (Classroom Attempt & Open QR OpenSubmission) #}
+{% set _rv_policy = open_quiz_review_policy if (open_quiz_review_policy is defined and open_quiz_review_policy) else review_policy %}
+{% set _rv_snap = review_snapshot if (review_snapshot is defined and review_snapshot) else (review_attempt.attempt_snapshot if (review_attempt is defined and review_attempt) else {}) %}
+{% set _rv_ans = review_answers if (review_answers is defined and review_answers is not none) else (review_attempt.answers if (review_attempt is defined and review_attempt) else {}) %}
+{% set _rv_bd = review_breakdown if (review_breakdown is defined and review_breakdown is not none) else ((review_attempt.quiz_submission.grading_breakdown if review_attempt.quiz_submission else {}) if (review_attempt is defined and review_attempt) else {}) %}
+{% set _rv_score = review_score if (review_score is defined) else (review_attempt.score if (review_attempt is defined and review_attempt) else none) %}
+{% set _rv_max = review_max_score if (review_max_score is defined) else (review_attempt.max_score if (review_attempt is defined and review_attempt) else none) %}
+{% set _rv_num = review_attempt_number if (review_attempt_number is defined) else (review_attempt.attempt_number if (review_attempt is defined and review_attempt) else 1) %}
+{% set _rv_sub_at = review_submitted_at if (review_submitted_at is defined) else (review_attempt.submitted_at if (review_attempt is defined and review_attempt) else none) %}
+{% set _rv_elapsed = review_elapsed_seconds if (review_elapsed_seconds is defined) else (review_attempt.elapsed_seconds if (review_attempt is defined and review_attempt) else 0) %}
+{% set _rv_needs_manual = review_needs_manual if (review_needs_manual is defined) else (review_attempt.quiz_submission.needs_manual_grading if (review_attempt is defined and review_attempt and review_attempt.quiz_submission) else false) %}
+{% set _rv_exam_code = (_rv_snap.get('exam_code') if _rv_snap else '') or '' %}
+
+<div class="lms-card" style="background:var(--lms-surface); padding:14px; text-align:left;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-        <h4 style="margin:0;"><i class="fa fa-check-square-o" style="color:var(--lms-primary);"></i> Xem lại bài làm — Lần #{{ review_attempt.attempt_number }}</h4>
+        <h4 style="margin:0;">
+            <i class="fa fa-check-square-o" style="color:var(--lms-primary);"></i> Xem lại bài làm — Lần #{{ _rv_num }}
+            {% if _rv_exam_code %}<span class="lms-badge lms-badge-info" style="margin-left:6px;"><i class="fa fa-barcode"></i> Mã đề: {{ _rv_exam_code }}</span>{% endif %}
+        </h4>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            {% if review_attempt.submitted_at %}
-                <span class="lms-badge"><i class="fa fa-calendar"></i> Nộp lúc {{ review_attempt.submitted_at.strftime('%d/%m/%Y %H:%M') }}</span>
+            {% if _rv_sub_at %}
+                <span class="lms-badge"><i class="fa fa-calendar"></i> Nộp lúc {{ _rv_sub_at.strftime('%d/%m/%Y %H:%M') }}</span>
             {% endif %}
-            {% if review_attempt.elapsed_seconds %}
-                <span class="lms-badge"><i class="fa fa-clock-o"></i> {{ review_attempt.elapsed_seconds // 60 }}p {{ review_attempt.elapsed_seconds % 60 }}s</span>
+            {% if _rv_elapsed %}
+                <span class="lms-badge"><i class="fa fa-clock-o"></i> {{ _rv_elapsed // 60 }}p {{ _rv_elapsed % 60 }}s</span>
             {% endif %}
         </div>
     </div>
 
-    {% if not review_policy.show_score %}
+    {% if not _rv_policy.show_score %}
         <div class="alert alert-info" style="margin:0;">
             <i class="fa fa-lock"></i> Bài làm đã được ghi nhận. Điểm và đáp án sẽ được giáo viên công bố sau.
         </div>
     {% else %}
-        {% if review_policy.show_answers and review_attempt.attempt_snapshot %}
-            {% set bd_all = review_attempt.quiz_submission.grading_breakdown if review_attempt.quiz_submission else {} %}
-            {% set raw_answers = review_attempt.answers or {} %}
-            {% set snap_qs = review_attempt.attempt_snapshot.questions or [] %}
+        {% if _rv_policy.show_answers and _rv_snap and _rv_snap.get('questions') %}
+            {% set bd_all = _rv_bd or {} %}
+            {% set raw_answers = _rv_ans or {} %}
+            {% set snap_qs = _rv_snap.get('questions') or [] %}
+            {% set _rv_sections = _rv_snap.get('sections') or [] %}
+            {% set _rv_sec_map = {} %}
+            {% for _s in _rv_sections %}{% set _ = _rv_sec_map.update({_s.code: _s}) %}{% endfor %}
 
             {# Precompute quick stats #}
             {% set ns = namespace(right=0, wrong=0, partial=0, blank=0) %}
@@ -45,6 +62,7 @@
             <div class="lms-quiz-layout" id="lms-quiz-review-room">
                 {# === LEFT COLUMN: Detailed Question Cards with ALL Options & Explanations === #}
                 <div class="lms-quiz-main">
+                    {% set _rsec_ns = namespace(last_code='') %}
                     {% for q in snap_qs %}
                         {% set qid = q.question_id|string %}
                         {% set bd = bd_all.get(qid, {}) %}
@@ -59,6 +77,18 @@
                             {% set qstate = 'blank' %}
                         {% else %}
                             {% set qstate = 'wrong' %}
+                        {% endif %}
+
+                        {% set _qsec = q.section_code or q.question_type %}
+                        {% if _qsec != _rsec_ns.last_code and _rv_sec_map.get(_qsec) %}
+                            {% set _sinfo = _rv_sec_map.get(_qsec) %}
+                            {% set _rsec_ns.last_code = _qsec %}
+                            <div class="lms-quiz-section-hdr">
+                                <div class="lms-quiz-section-title">
+                                    <span>{{ _sinfo.title }}</span>
+                                    <span class="lms-badge">{{ _sinfo.question_count }} câu · {{ _sinfo.points }}đ</span>
+                                </div>
+                            </div>
                         {% endif %}
 
                         <div class="lms-quiz-qcard js-rev-qcard" id="rev-qcard-{{ q.display_index }}" data-rstate="{{ qstate }}">
@@ -252,9 +282,9 @@
                     <div style="text-align:center; padding:12px 10px; border-radius:9px; background:rgba(22,163,74,0.10); border:1.5px solid rgba(22,163,74,0.35);">
                         <div class="lms-muted" style="font-size:0.82em;">Điểm đạt được</div>
                         <div style="font-size:1.75em; font-weight:800; color:#15803d; line-height:1.15;">
-                            {{ review_attempt.score }} / {{ review_attempt.max_score }}
+                            {{ _rv_score }} / {{ _rv_max }}
                         </div>
-                        {% if review_attempt.quiz_submission and review_attempt.quiz_submission.needs_manual_grading %}
+                        {% if _rv_needs_manual %}
                             <span class="lms-badge lms-badge-warning" style="margin-top:5px;">Chờ GV chấm tự luận</span>
                         {% endif %}
                     </div>
@@ -319,8 +349,8 @@
             </script>
         {% else %}
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
-                <span style="font-size:1.15em;">Điểm đạt được: <strong style="color:#15803d;">{{ review_attempt.score }} / {{ review_attempt.max_score }}</strong></span>
-                {% if review_attempt.quiz_submission and review_attempt.quiz_submission.needs_manual_grading %}
+                <span style="font-size:1.15em;">Điểm đạt được: <strong style="color:#15803d;">{{ _rv_score }} / {{ _rv_max }}</strong></span>
+                {% if _rv_needs_manual %}
                     <span class="lms-badge lms-badge-warning">(Đang chờ giáo viên chấm câu tự luận)</span>
                 {% endif %}
             </div>

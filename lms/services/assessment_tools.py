@@ -198,6 +198,24 @@ def collect_grading_queue(user, *, source_filter='', q=''):
     return queue
 
 
+def _resolve_wrong_answer_label(sq, ans_val):
+    """Map a shuffled MCQ display key (e.g. 'B') back to its canonical option text/orig_key for accurate distractor stats."""
+    raw = str(ans_val or '').strip()
+    if not raw:
+        return ''
+    if sq.get('question_type') == 'mcq':
+        up = raw.upper()
+        for ch in (sq.get('choices') or []):
+            if str(ch.get('key', '')).strip().upper() == up:
+                orig_k = str(ch.get('orig_key') or up).strip().upper()
+                txt = str(ch.get('text', '')).strip()
+                if txt:
+                    short_txt = txt[:28] + ('…' if len(txt) > 28 else '')
+                    return f'{orig_k}: {short_txt}'
+                return orig_k
+    return raw[:40]
+
+
 def compute_item_analysis(user, *, quiz_id=None, share_id=None):
     """Compute per-question accuracy, difficulty, common wrong answers, cognitive-level & topic diagnostics."""
     profile = get_profile(user)
@@ -217,6 +235,34 @@ def compute_item_analysis(user, *, quiz_id=None, share_id=None):
     source_title = ''
     submission_count = 0
 
+    def _accumulate_quiz_snapshot(snap_qs, bd):
+        for sq in snap_qs:
+            qid = str(sq['question_id'])
+            b = item_buckets[qid]
+            if not b['label']:
+                b['label'] = f'Câu {sq.get("display_index", qid)}'
+            b['stem'] = sq.get('stem', '')[:160]
+            b['question_type'] = sq.get('question_type', '')
+            b['cognitive_level'] = sq.get('cognitive_level', 'NB') or 'NB'
+            b['topic_name'] = sq.get('topic_name') or '(Chung)'
+            det = bd.get(qid) or {}
+            is_ok = bool(det.get('is_correct'))
+            b['total'] += 1
+            if is_ok:
+                b['correct'] += 1
+            else:
+                ans_val = det.get('student_answer')
+                if ans_val:
+                    b['wrong_answers'][_resolve_wrong_answer_label(sq, ans_val)] += 1
+            lvl = b['cognitive_level']
+            level_buckets[lvl]['total'] += 1
+            if is_ok:
+                level_buckets[lvl]['correct'] += 1
+            tp = b['topic_name']
+            topic_buckets[tp]['total'] += 1
+            if is_ok:
+                topic_buckets[tp]['correct'] += 1
+
     if quiz_id:
         quiz = visible_quizzes_queryset(user).filter(pk=quiz_id).first()
         if not quiz:
@@ -230,67 +276,24 @@ def compute_item_analysis(user, *, quiz_id=None, share_id=None):
             att = qs.attempt
             if att.score is not None and att.max_score and att.max_score > 0:
                 scores_pct10.append(_q2((att.score / att.max_score) * Decimal('10')))
-            snap_qs = (att.attempt_snapshot or {}).get('questions') or []
-            bd = qs.grading_breakdown or {}
-            for sq in snap_qs:
-                qid = str(sq['question_id'])
-                b = item_buckets[qid]
-                b['label'] = f'Câu {sq.get("display_index", qid)}'
-                b['stem'] = sq.get('stem', '')[:160]
-                b['question_type'] = sq.get('question_type', '')
-                b['cognitive_level'] = sq.get('cognitive_level', 'NB') or 'NB'
-                b['topic_name'] = sq.get('topic_name') or '(Chung)'
-                det = bd.get(qid) or {}
-                is_ok = bool(det.get('is_correct'))
-                b['total'] += 1
-                if is_ok:
-                    b['correct'] += 1
-                else:
-                    ans_val = det.get('student_answer')
-                    if ans_val:
-                        b['wrong_answers'][str(ans_val)[:40]] += 1
-                lvl = b['cognitive_level']
-                level_buckets[lvl]['total'] += 1
-                if is_ok:
-                    level_buckets[lvl]['correct'] += 1
-                tp = b['topic_name']
-                topic_buckets[tp]['total'] += 1
-                if is_ok:
-                    topic_buckets[tp]['correct'] += 1
+            _accumulate_quiz_snapshot(
+                (att.attempt_snapshot or {}).get('questions') or [],
+                qs.grading_breakdown or {},
+            )
 
-        # Also include Open Access submissions for this same Quiz!
+        # Also include Open Access submissions for this same Quiz (both direct share.quiz & Resource-wrapped Quiz)!
         open_subs = OpenSubmission.objects.filter(
-            share__quiz=quiz, status__in=('submitted', 'graded', 'expired', 'locked'),
-        )
+            Q(share__quiz=quiz) | Q(share__resource__handler_code='quiz', share__resource__object_id=quiz.id),
+            status__in=('submitted', 'graded', 'expired', 'locked'),
+        ).distinct()
         for osb in open_subs:
             submission_count += 1
             if osb.score is not None and osb.max_score and osb.max_score > 0:
                 scores_pct10.append(_q2((osb.score / osb.max_score) * Decimal('10')))
-            snap_qs = (osb.attempt_snapshot or {}).get('questions') or []
-            bd = (osb.result_detail or {}).get('breakdown') or {}
-            for sq in snap_qs:
-                qid = str(sq['question_id'])
-                b = item_buckets[qid]
-                b['label'] = f'Câu {sq.get("display_index", qid)}'
-                b['stem'] = sq.get('stem', '')[:160]
-                b['question_type'] = sq.get('question_type', '')
-                b['cognitive_level'] = sq.get('cognitive_level', 'NB') or 'NB'
-                b['topic_name'] = sq.get('topic_name') or '(Chung)'
-                det = bd.get(qid) or {}
-                is_ok = bool(det.get('is_correct'))
-                b['total'] += 1
-                if is_ok:
-                    b['correct'] += 1
-                else:
-                    ans_val = det.get('student_answer')
-                    if ans_val:
-                        b['wrong_answers'][str(ans_val)[:40]] += 1
-                level_buckets[b['cognitive_level']]['total'] += 1
-                if is_ok:
-                    level_buckets[b['cognitive_level']]['correct'] += 1
-                topic_buckets[b['topic_name']]['total'] += 1
-                if is_ok:
-                    topic_buckets[b['topic_name']]['correct'] += 1
+            _accumulate_quiz_snapshot(
+                (osb.attempt_snapshot or {}).get('questions') or [],
+                (osb.result_detail or {}).get('breakdown') or {},
+            )
 
     elif share_id:
         shares_qs = OpenAccessShare.objects.all() if user.is_superuser else OpenAccessShare.objects.filter(owner=profile)
@@ -303,6 +306,12 @@ def compute_item_analysis(user, *, quiz_id=None, share_id=None):
             submission_count += 1
             if osb.score is not None and osb.max_score and osb.max_score > 0:
                 scores_pct10.append(_q2((osb.score / osb.max_score) * Decimal('10')))
+            if share.effective_handler_code == 'quiz' and (osb.attempt_snapshot or {}).get('questions'):
+                _accumulate_quiz_snapshot(
+                    (osb.attempt_snapshot or {}).get('questions') or [],
+                    (osb.result_detail or {}).get('breakdown') or {},
+                )
+                continue
             items = (osb.result_detail or {}).get('items') or []
             for idx, it in enumerate(items, start=1):
                 if not isinstance(it, dict):

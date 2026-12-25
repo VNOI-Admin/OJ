@@ -3838,6 +3838,88 @@ details.lms-staff-preview-fold > .lms-staff-preview-body {
     border-color: var(--lms-primary);
     color: var(--lms-primary);
 }
+.lms-quiz-section-hdr {
+    margin: 14px 0 10px 0;
+    padding: 10px 14px;
+    border-radius: 9px;
+    border-left: 4px solid var(--lms-primary);
+    background: rgba(37, 99, 235, 0.08);
+    border-top: 1px solid var(--lms-border);
+    border-right: 1px solid var(--lms-border);
+    border-bottom: 1px solid var(--lms-border);
+}
+.lms-quiz-section-hdr:first-of-type {
+    margin-top: 0;
+}
+.lms-quiz-section-title {
+    font-weight: 800;
+    font-size: 0.98em;
+    color: var(--lms-primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.lms-quiz-section-sub {
+    font-size: 0.83em;
+    color: var(--lms-muted);
+    margin-top: 2px;
+    font-style: italic;
+}
+.lms-qnav-sec-label {
+    font-size: 0.77em;
+    font-weight: 700;
+    color: var(--lms-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    margin: 7px 0 4px 0;
+    display: flex;
+    justify-content: space-between;
+}
+.lms-qnav-sec-label:first-child {
+    margin-top: 0;
+}
+.lms-quiz-net-banner {
+    display: none;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    font-size: 0.88em;
+    font-weight: 600;
+    align-items: center;
+    gap: 8px;
+}
+.lms-quiz-net-banner.is-offline {
+    display: flex;
+    background: rgba(220, 38, 38, 0.12);
+    border: 1px solid #dc2626;
+    color: #b91c1c;
+}
+.lms-quiz-net-banner.is-reconnected {
+    display: flex;
+    background: rgba(22, 163, 74, 0.12);
+    border: 1px solid #16a34a;
+    color: #15803d;
+}
+.lms-quiz-kbd-hint {
+    font-size: 0.78em;
+    color: var(--lms-muted);
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.lms-quiz-kbd-hint kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    font-size: 0.92em;
+    font-family: ui-monospace, monospace;
+    border: 1px solid var(--lms-border);
+    border-radius: 4px;
+    background: var(--lms-bg);
+    color: var(--lms-text);
+}
 @media (min-width: 961px) {
     .lms-quiz-has-sidebar #lms-timer-pill {
         display: none !important;

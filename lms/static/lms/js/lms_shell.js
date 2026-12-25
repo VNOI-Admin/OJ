@@ -263,6 +263,32 @@
         var clockPollHandle = null;
         var timeoutFinalizing = false;
         var toastEl = null;
+        var warned5m = (currentRemaining !== null && currentRemaining <= 300);
+        var warned1m = (currentRemaining !== null && currentRemaining <= 60);
+
+        function playGentleChime(beeps) {
+            try {
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                var ctx = new AudioCtx();
+                var count = beeps || 1;
+                for (var i = 0; i < count; i++) {
+                    var osc = ctx.createOscillator();
+                    var gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.value = count > 1 ? 880 : 660;
+                    var t0 = ctx.currentTime + i * 0.22;
+                    gain.gain.setValueAtTime(0.001, t0);
+                    gain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + 0.17);
+                }
+                setTimeout(function () { try { ctx.close(); } catch (e) {} }, 900);
+            } catch (e) {}
+        }
 
         function showTimeSyncToast(message, isPositive) {
             if (!rootEl) return;
@@ -523,6 +549,15 @@
             var left = getLocalRemainingSeconds();
             setAllTimersText(formatSecs(left), false);
             updateTimerPillVisual(left, false);
+            if (left <= 300 && left > 60 && !warned5m) {
+                warned5m = true;
+                showTimeSyncToast('Còn 5 phút làm bài — hãy kiểm tra lại các câu chưa làm hoặc đã gắn cờ!', false);
+                playGentleChime(1);
+            } else if (left <= 60 && left > 0 && !warned1m) {
+                warned1m = true;
+                showTimeSyncToast('Chỉ còn 1 phút cuối! Hệ thống sẽ tự động thu bài khi hết giờ.', false);
+                playGentleChime(2);
+            }
             if (left <= 0 && !timeoutFinalizing) {
                 timeoutFinalizing = true;
                 // Final-Second Authoritative Check: never auto-submit before confirming teacher didn't just add time!

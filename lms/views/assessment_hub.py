@@ -47,7 +47,7 @@ from lms.services.paper_exam import (
     export_paper_exam_pdf,
     generate_shuffled_exam_variants,
 )
-from lms.services.scoring import generate_quiz_from_matrix
+from lms.services.scoring import generate_quiz_from_matrix, get_quiz_exam_code_config
 
 
 def _require_teacher(user):
@@ -213,23 +213,37 @@ def item_analysis_view(request):
 
 @login_required
 def quiz_paper_export(request, quiz_id):
-    """Shuffle a CT 2018 Quiz into N paper exam codes (101..10N) and download Word (.docx) or PDF + Answer Key."""
+    """Shuffle a CT 2018 Quiz into N paper exam codes (default 4 chars, customizable 2..8 chars) & export Word/PDF."""
     _require_teacher(request.user)
     quiz = get_object_or_404(visible_quizzes_queryset(request.user).select_related('subject'), pk=quiz_id)
+    ec_cfg = get_quiz_exam_code_config(quiz)
 
     if request.method == 'POST':
         fmt = (request.POST.get('format') or 'docx').strip().lower()
         try:
-            num_variants = max(1, min(8, int(request.POST.get('num_variants') or 4)))
-            start_code = max(100, min(999, int(request.POST.get('start_code') or 101)))
+            num_variants = max(1, min(12, int(request.POST.get('num_variants') or ec_cfg['num_codes'] or 4)))
+        except ValueError:
+            num_variants = 4
+        raw_code_len = (request.POST.get('code_length') or '').strip()
+        if raw_code_len:
+            try:
+                code_length = max(2, min(8, int(raw_code_len)))
+            except ValueError:
+                code_length = 4
+        else:
+            code_length = None if (request.POST.get('start_code') or '').strip() else (ec_cfg['code_length'] or 4)
+        try:
             duration = max(5, min(240, int(request.POST.get('duration_minutes') or 45)))
         except ValueError:
-            num_variants, start_code, duration = 4, 101, 45
+            duration = 45
 
+        start_code = (request.POST.get('start_code') or '').strip()[:12]
+        custom_codes = (request.POST.get('custom_codes') or '').strip()[:300]
         school_name = (request.POST.get('school_name') or 'TRƯỜNG THPT CHUYÊN / CSOJ LMS').strip()[:120]
         exam_title = (request.POST.get('exam_title') or quiz.title).strip()[:160]
         shuffle_q = request.POST.get('shuffle_questions') in ('1', 'on', 'true')
         shuffle_c = request.POST.get('shuffle_choices') in ('1', 'on', 'true')
+        compact_choices = request.POST.get('compact_choices', '1') in ('1', 'on', 'true')
 
         if quiz.quiz_questions.count() == 0:
             messages.error(request, 'Đề kiểm tra chưa có câu hỏi nào. Hãy thêm câu hỏi trước khi xuất đề giấy.')
@@ -239,20 +253,29 @@ def quiz_paper_export(request, quiz_id):
             quiz,
             num_variants=num_variants,
             start_code=start_code,
+            code_length=code_length,
+            custom_codes=custom_codes,
             shuffle_questions=shuffle_q,
             shuffle_choices=shuffle_c,
         )
+        n_out = len(variants)
         if fmt == 'pdf':
-            data = export_paper_exam_pdf(quiz, variants, school_name=school_name, exam_title=exam_title, duration_minutes=duration)
+            data = export_paper_exam_pdf(
+                quiz, variants, school_name=school_name, exam_title=exam_title,
+                duration_minutes=duration, compact_choices=compact_choices,
+            )
             resp = HttpResponse(data, content_type='application/pdf')
-            resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{num_variants}MaDe.pdf"'
+            resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{n_out}MaDe.pdf"'
             return resp
-        data = export_paper_exam_docx(quiz, variants, school_name=school_name, exam_title=exam_title, duration_minutes=duration)
+        data = export_paper_exam_docx(
+            quiz, variants, school_name=school_name, exam_title=exam_title,
+            duration_minutes=duration, compact_choices=compact_choices,
+        )
         resp = HttpResponse(
             data,
             content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         )
-        resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{num_variants}MaDe.docx"'
+        resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{n_out}MaDe.docx"'
         return resp
 
     return render(request, 'lms/assessment/paper_export.html', {
@@ -261,6 +284,7 @@ def quiz_paper_export(request, quiz_id):
         'quiz': quiz,
         'question_count': quiz.quiz_questions.count(),
         'total_points': quiz.total_points(),
+        'exam_code_cfg': ec_cfg,
     })
 
 

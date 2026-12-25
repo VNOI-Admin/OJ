@@ -43,6 +43,12 @@
                     </form>
                 {% endif %}
                 {% if quiz and can_edit_quiz %}
+                    <a href="{{ url('lms:item_analysis') }}?quiz_id={{ quiz.id }}" class="lms-btn lms-btn-sm" title="Phân tích tỷ lệ đúng/sai từng câu & phương án nhiễu">
+                        <i class="fa fa-bar-chart"></i> Phân tích đề
+                    </a>
+                    <a href="{{ url('lms:quiz_paper_export', quiz.id) }}" class="lms-btn lms-btn-sm" title="Xuất đề giấy Word/PDF kèm mã đề">
+                        <i class="fa fa-print"></i> Xuất Word/PDF
+                    </a>
                     <a href="{{ url('lms:quiz_builder', quiz.id) }}" class="lms-btn lms-btn-sm">Sửa đề</a>
                 {% endif %}
             </div>
@@ -152,7 +158,12 @@
                                     <strong>{{ sa.profile.user.get_full_name() or sa.profile.user.username }}</strong>
                                     <span class="lms-muted">({{ sa.profile.user.username }})</span>
                                 </td>
-                                <td>#{{ sa.attempt_number }}</td>
+                                <td>
+                                    #{{ sa.attempt_number }}
+                                    {% if sa.attempt_snapshot and sa.attempt_snapshot.get('exam_code') %}
+                                        <div><span class="lms-badge lms-badge-info" style="font-size:0.74em;">Mã {{ sa.attempt_snapshot.get('exam_code') }}</span></div>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <span class="lms-badge{% if sa.status == 'in_progress' %} lms-badge-info{% elif sa.status in ('graded', 'submitted') %} lms-badge-success{% elif sa.status in ('locked', 'expired') %} lms-badge-danger{% endif %}">
                                         {{ sa.get_status_display() }}
@@ -261,6 +272,7 @@
         return out;
     }
 
+    var hadNetErr = false;
     function doAutosave() {
         if (statusEl) statusEl.textContent = 'Đang lưu nháp...';
         fetch(autosaveUrl, {
@@ -268,8 +280,16 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
             body: JSON.stringify({ attemptToken: token, answers: collectAnswers() })
         }).then(function (r) { return r.json(); }).then(function (res) {
-            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp' : 'Hết phiên';
-        }).catch(function () {});
+            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp ✓' : 'Hết phiên';
+            if (hadNetErr && res && res.ok) {
+                hadNetErr = false;
+                if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(true);
+            }
+        }).catch(function () {
+            hadNetErr = true;
+            if (statusEl) statusEl.textContent = 'Lưu tạm trên máy';
+            if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(false);
+        });
     }
 
     window.scheduleQuizAutosave = function () {

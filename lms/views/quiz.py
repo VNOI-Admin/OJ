@@ -56,10 +56,12 @@ from lms.services.ai_question_import import (
 from lms.services.scoring import (
     extract_quiz_answers_from_post,
     generate_quiz_from_matrix,
+    get_quiz_exam_code_config,
     grade_essay_in_submission,
     grade_quiz_attempt,
     normalize_composite_payload,
     regrade_course_item_quiz,
+    resolve_exam_codes,
 )
 from lms.services.storage import (
     ASSIGNMENT_ALLOWED_EXTS,
@@ -571,8 +573,34 @@ def quiz_builder(request, quiz_id):
             quiz.review_policy = request.POST.get('review_policy', quiz.review_policy)
             quiz.shuffle_questions = request.POST.get('shuffle_questions') == 'on'
             quiz.shuffle_choices = request.POST.get('shuffle_choices') == 'on'
+            ec_mode = request.POST.get('exam_code_mode') if request.POST.get('exam_code_mode') in ('random', 'fixed') else 'random'
+            try:
+                ec_len = max(2, min(8, int(request.POST.get('exam_code_length') or 4)))
+            except ValueError:
+                ec_len = 4
+            try:
+                ec_num = max(1, min(20, int(request.POST.get('exam_code_num') or 4)))
+            except ValueError:
+                ec_num = 4
+            ec_start = (request.POST.get('exam_code_start') or '').strip()[:12]
+            ec_custom = (request.POST.get('exam_code_custom') or '').strip()[:300]
+            mc = dict(quiz.matrix_config or {})
+            mc['exam_code_config'] = {
+                'mode': ec_mode,
+                'code_length': ec_len,
+                'num_codes': ec_num,
+                'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
+                'custom_codes': ec_custom,
+            }
+            quiz.matrix_config = mc
             quiz.save()
-            messages.success(request, 'Đã cập nhật thiết lập đề thi.')
+            if ec_mode == 'fixed':
+                preview_codes = resolve_exam_codes(
+                    num_variants=ec_num, start_code=ec_start, code_length=ec_len, custom_codes=ec_custom
+                )
+                messages.success(request, f'Đã lưu thiết lập đề thi · Mã đề cố định: {", ".join(preview_codes)}.')
+            else:
+                messages.success(request, 'Đã cập nhật thiết lập đề thi.')
         return redirect('lms:quiz_builder', quiz_id=quiz.id)
 
     qqs = quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')
@@ -592,6 +620,7 @@ def quiz_builder(request, quiz_id):
         'type_choices': QUESTION_TYPE_CHOICES,
         'tf_choices': Quiz.TF_SCORING_CHOICES,
         'review_choices': Quiz.REVIEW_POLICY_CHOICES,
+        'exam_code_cfg': get_quiz_exam_code_config(quiz),
     })
 
 

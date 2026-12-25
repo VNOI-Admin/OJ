@@ -75,8 +75,41 @@
                         {% for val, label in review_choices %}<option value="{{ val }}" {% if quiz.review_policy == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </select>
                 </p>
-                <p><label><input type="checkbox" name="shuffle_questions" {% if quiz.shuffle_questions %}checked{% endif %}> Trộn thứ tự câu hỏi</label></p>
-                <p><label><input type="checkbox" name="shuffle_choices" {% if quiz.shuffle_choices %}checked{% endif %}> Trộn phương án A–D</label></p>
+                <p><label><input type="checkbox" name="shuffle_questions" {% if quiz.shuffle_questions %}checked{% endif %}> Trộn thứ tự câu hỏi trong từng phần (I, II, III, IV)</label></p>
+                <p><label><input type="checkbox" name="shuffle_choices" {% if quiz.shuffle_choices %}checked{% endif %}> Trộn phương án A–D (cố định nhãn A. B. C. D.)</label></p>
+
+                <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+                    <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-barcode"></i> Chế độ Mã đề (Đồng bộ Online &amp; Word/PDF)</div>
+                    <p style="margin-bottom:6px;">
+                        <select name="exam_code_mode" id="qb-ec-mode" onchange="var b=document.getElementById('qb-ec-fields'); if(b) b.style.display=(this.value==='fixed')?'block':'none';">
+                            <option value="random" {% if exam_code_cfg.mode != 'fixed' %}selected{% endif %}>Trộn ngẫu nhiên riêng cho từng lượt làm bài</option>
+                            <option value="fixed" {% if exam_code_cfg.mode == 'fixed' %}selected{% endif %}>Phát hành bộ Mã đề cố định (trùng khớp 100% giữa thi máy &amp; đề giấy)</option>
+                        </select>
+                    </p>
+                    <div id="qb-ec-fields" style="display:{% if exam_code_cfg.mode == 'fixed' %}block{% else %}none{% endif %};">
+                        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+                            <p style="margin:4px 0;">
+                                <label style="font-size:0.84em;">Số ký tự mã đề:</label>
+                                <input type="number" name="exam_code_length" min="2" max="8" value="{{ exam_code_cfg.code_length }}">
+                            </p>
+                            <p style="margin:4px 0;">
+                                <label style="font-size:0.84em;">Số lượng mã đề:</label>
+                                <input type="number" name="exam_code_num" min="1" max="20" value="{{ exam_code_cfg.num_codes }}">
+                            </p>
+                            <p style="margin:4px 0;">
+                                <label style="font-size:0.84em;">Mã đề bắt đầu:</label>
+                                <input type="text" name="exam_code_start" value="{{ exam_code_cfg.start_code }}" placeholder="VD: 1001">
+                            </p>
+                        </div>
+                        <p style="margin:6px 0 2px 0;">
+                            <label style="font-size:0.84em;">Hoặc nhập danh sách mã đề riêng (cách nhau dấu phẩy, tùy chọn):</label>
+                            <input type="text" name="exam_code_custom" value="{{ exam_code_cfg.custom_codes }}" placeholder="VD: 0101, 0102, 0103, 0104 hoặc 1201, 1202">
+                        </p>
+                        <div class="lms-muted" style="font-size:0.82em;">
+                            Mã đề hiện tại: <strong>{{ exam_code_cfg.codes|join(', ') }}</strong>
+                        </div>
+                    </div>
+                </div>
                 <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">Lưu thiết lập</button>
             </form>
         </div>

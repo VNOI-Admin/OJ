@@ -1,7 +1,13 @@
 {% extends "lms/base_lms.html" %}
 
+{% block lms_media %}
+    {% if is_open_quiz_receipt %}
+        {% include "lms/partials/mathjax_load.html" %}
+    {% endif %}
+{% endblock %}
+
 {% block lms_body %}
-<div class="lms-card" style="max-width:{{ '960px' if (review_mode == 'keep_html_review' and review_html_url) else '680px' }}; margin:22px auto; padding:24px; text-align:center;">
+<div class="lms-card" style="max-width:{{ '1080px' if (is_open_quiz_receipt and open_quiz_review_policy and open_quiz_review_policy.show_answers) else ('960px' if (review_mode == 'keep_html_review' and review_html_url) else '680px') }}; margin:22px auto; padding:24px; text-align:center;">
     {% if sub.status == 'locked' %}
         <div style="font-size:2.8em; color:#dc2626;"><i class="fa fa-lock"></i></div>
         <h2 style="color:#b91c1c; margin:8px 0;">Bài làm đã bị khóa do vi phạm quy chế</h2>
@@ -83,6 +89,21 @@
                     </table>
                 </div>
             {% endif %}
+        </div>
+    {% endif %}
+
+    {% if is_open_quiz_receipt and open_quiz_review_policy and open_quiz_review_policy.show_answers %}
+        <div style="margin-top:16px; text-align:left;">
+            {% set review_snapshot = sub.attempt_snapshot %}
+            {% set review_answers = sub.answers %}
+            {% set review_breakdown = (sub.result_detail or {}).get('breakdown', {}) %}
+            {% set review_score = sub.score %}
+            {% set review_max_score = sub.max_score %}
+            {% set review_attempt_number = sub.attempt_number %}
+            {% set review_submitted_at = sub.submitted_at %}
+            {% set review_elapsed_seconds = sub.elapsed_seconds %}
+            {% set review_needs_manual = sub.needs_manual_grading %}
+            {% include "lms/partials/quiz_student_review.html" %}
         </div>
     {% endif %}
 
