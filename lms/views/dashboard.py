@@ -87,13 +87,6 @@ def dashboard_view(request):
             )
             .order_by('-created_at')[:20]
         )
-        teaching_course_ids = [c.course_id for c in teaching_classrooms]
-        if teaching_course_ids:
-            recent_alerts = list(
-                AntiCheatLog.objects.filter(course_item__module__course_id__in=teaching_course_ids)
-                .select_related('profile__user', 'course_item__module__course__classroom')
-                .order_by('-created_at')[:8]
-            )
         blueprint_count = visible_blueprints_queryset(request.user).count()
         library_count = visible_resources_queryset(request.user).filter(is_archived=False).count()
 

@@ -29,9 +29,6 @@
         <span class="lms-badge lms-badge-primary">Lớp đang dạy: {{ teaching_classrooms|length }}</span>
         <span class="lms-badge lms-badge-success">Học liệu khả dụng: {{ library_count }}</span>
         <span class="lms-badge">Khóa học mẫu: {{ blueprint_count }}</span>
-        {% if recent_alerts %}
-            <span class="lms-badge lms-badge-danger">Cảnh báo giám sát gần đây: {{ recent_alerts|length }}</span>
-        {% endif %}
     </div>
 
     {% if teaching_classrooms %}
@@ -57,25 +54,6 @@
         </div>
     {% else %}
         <p class="lms-muted">Bạn chưa tạo lớp học nào. Nhấn <strong>Tạo lớp học</strong> để bắt đầu.</p>
-    {% endif %}
-
-    {% if recent_alerts %}
-        <div style="margin-top:16px;">
-            <h4><i class="fa fa-shield"></i> Cảnh báo chống gian lận gần đây</h4>
-            <table class="lms-table">
-                <thead><tr><th>Thời gian</th><th>Học sinh</th><th>Bài học</th><th>Sự kiện</th></tr></thead>
-                <tbody>
-                    {% for log in recent_alerts %}
-                        <tr>
-                            <td>{{ log.created_at.strftime('%d/%m %H:%M') }}</td>
-                            <td>{{ log.profile.user.username }}</td>
-                            <td>{{ log.course_item.display_title }}</td>
-                            <td><span class="lms-badge lms-badge-danger">{{ log.get_event_type_display() }}</span></td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
     {% endif %}
 </div>
 {% endif %}
