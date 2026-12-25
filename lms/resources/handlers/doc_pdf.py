@@ -152,6 +152,20 @@ class DocPdfHandler(BaseResourceHandler):
             pdf_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'pdf'])
             original_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'original'])
 
+        pptx_slides = []
+        if version and version.conversion_status != 'ready' and version.file_path:
+            ext_low = os.path.splitext(version.original_filename or version.file_path)[1].lower()
+            if ext_low == '.pptx':
+                try:
+                    from lms.services.submission_preview import extract_pptx_slides_fallback
+                    pptx_slides = extract_pptx_slides_fallback(safe_resolve_private_path(version.file_path))
+                except Exception:
+                    pptx_slides = []
+
+        can_track_reading = bool(
+            not preview_mode and version and (version.conversion_status == 'ready' or bool(pptx_slides))
+        )
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
@@ -160,11 +174,12 @@ class DocPdfHandler(BaseResourceHandler):
             'reading_log': reading_log,
             'pdf_file_url': pdf_file_url,
             'original_file_url': original_file_url,
+            'pptx_slides': pptx_slides,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
             'handler': self,
             'enable_postmessage': False,
-            'enable_reading_heartbeat': bool(not preview_mode and version and version.conversion_status == 'ready'),
+            'enable_reading_heartbeat': can_track_reading,
         }
         ctx.update(pstate)
         if extra_context:

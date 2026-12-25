@@ -321,6 +321,73 @@ class LmsPhase2TestCase(TestCase):
             self.assertEqual(version.conversion_status, 'failed')
             self.assertIn('LibreOffice', version.conversion_error)
 
+    def test_pptx_fallback_slide_viewer_when_impress_missing(self):
+        """When LibreOffice Impress is not installed, .pptx renders an interactive Slide Viewer
+        (title, bullets, tables, embedded images) in both Student Preview and Classroom Player."""
+        import zipfile
+        buf = io.BytesIO()
+        slide1_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            '<p:cSld><p:spTree>'
+            '<p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>'
+            '<p:txBody><a:p><a:r><a:t>Bài 19: Cấu trúc rẽ nhánh IF</a:t></a:r></a:p></p:txBody></p:sp>'
+            '<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr>'
+            '<p:txBody><a:p><a:r><a:t>Câu lệnh if-else trong Python</a:t></a:r></a:p></p:txBody></p:sp>'
+            '<p:graphicFrame><a:graphic><a:graphicData><a:tbl>'
+            '<a:tr><a:tc><a:txBody><a:p><a:r><a:t>Biểu thức</a:t></a:r></a:p></a:txBody></a:tc>'
+            '<a:tc><a:txBody><a:p><a:r><a:t>Kết quả</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+            '<a:tr><a:tc><a:txBody><a:p><a:r><a:t>5 &gt; 3</a:t></a:r></a:p></a:txBody></a:tc>'
+            '<a:tc><a:txBody><a:p><a:r><a:t>True</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+            '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
+            '<p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic>'
+            '</p:spTree></p:cSld></p:sld>'
+        )
+        rels_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Target="../media/img1.png"/>'
+            '</Relationships>'
+        )
+        tiny_png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 24
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('ppt/slides/slide1.xml', slide1_xml)
+            zf.writestr('ppt/slides/_rels/slide1.xml.rels', rels_xml)
+            zf.writestr('ppt/media/img1.png', tiny_png)
+        buf.seek(0)
+
+        res = Resource.objects.create(title='Cấu trúc rẽ nhánh IF', owner=self.teacher_profile, handler_code='doc_pdf')
+        with patch('lms.resources.handlers.doc_pdf.enqueue_office_conversion') as _m:
+            ver = get_handler('doc_pdf').on_save(
+                res,
+                {'document_file': SimpleUploadedFile('b19_if.pptx', buf.getvalue()), 'min_reading_minutes': 2, 'min_pages_pct': 80},
+                user=self.teacher_user,
+            )
+        ver.conversion_status = 'failed'
+        ver.conversion_error = 'Missing libreoffice-impress-nogui'
+        ver.save(update_fields=['conversion_status', 'conversion_error'])
+
+        # 1. Teacher Preview renders interactive slide viewer cleanly (HTTP 200)
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        r_prev = t_client.get(reverse('lms:preview_resource', args=[res.id]))
+        self.assertEqual(r_prev.status_code, 200)
+        self.assertContains(r_prev, 'Bài 19: Cấu trúc rẽ nhánh IF')
+        self.assertContains(r_prev, 'Câu lệnh if-else trong Python')
+        self.assertContains(r_prev, 'Biểu thức')
+        self.assertContains(r_prev, 'data:image/png;base64,')
+
+        # 2. Student Classroom Player renders slides cleanly & tracks reading heartbeat
+        item = CourseItem.objects.create(module=self.module, resource=res, pinned_version=ver, max_score=Decimal('10.00'))
+        s_client = Client()
+        s_client.force_login(self.student_user)
+        r_play = s_client.get(reverse('lms:course_item_play', args=[item.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'lms-pptx-slide-card')
+        self.assertContains(r_play, 'enableReadingHeartbeat: true')
+
     def test_embed_url_security_and_assignment_workflow(self):
         # Embed URL rejects javascript: scheme
         embed_form_cls = get_handler('embed_url').get_form_class()

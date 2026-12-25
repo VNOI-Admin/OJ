@@ -61,9 +61,23 @@ def convert_office_version_sync(version_id):
 
     src_abs = safe_resolve_private_path(version.file_path)
     out_dir_abs = os.path.dirname(src_abs)
+    ext_low = os.path.splitext(src_abs)[1].lower()
     lo_profile_dir = tempfile.mkdtemp(prefix=f'lo_lms_{uuid.uuid4().hex[:8]}_')
+    tmp_out_dir = tempfile.mkdtemp(prefix=f'lo_out_{uuid.uuid4().hex[:8]}_')
 
     try:
+        if ext_low in ('.pptx', '.ppt', '.odp'):
+            has_impress = (
+                os.path.exists('/usr/lib/libreoffice/program/libsdlo.so')
+                or os.path.exists('/usr/lib64/libreoffice/program/libsdlo.so')
+            )
+            if not has_impress:
+                raise RuntimeError(
+                    'Máy chủ chưa cài module LibreOffice Impress để chuyển đổi PowerPoint (.pptx/.ppt) sang PDF. '
+                    'Quản trị viên vui lòng chạy: sudo apt-get update && sudo apt-get install -y libreoffice-impress-nogui '
+                    'rồi chạy: python manage.py lms_reconvert_docs'
+                )
+
         cmd = [
             soffice,
             '--headless',
@@ -73,7 +87,7 @@ def convert_office_version_sync(version_id):
             '--convert-to',
             'pdf',
             '--outdir',
-            out_dir_abs,
+            tmp_out_dir,
             src_abs,
         ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
@@ -81,10 +95,17 @@ def convert_office_version_sync(version_id):
             raise RuntimeError(proc.stderr or proc.stdout or f'LibreOffice exit code {proc.returncode}')
 
         stem = os.path.splitext(os.path.basename(src_abs))[0]
-        pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
-        if not os.path.isfile(pdf_abs):
-            raise RuntimeError('LibreOffice chạy xong nhưng không tạo ra tệp PDF đích.')
+        gen_pdf = os.path.join(tmp_out_dir, f'{stem}.pdf')
+        if not os.path.isfile(gen_pdf):
+            pdfs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.pdf')]
+            if not pdfs:
+                extra_err = (proc.stderr or proc.stdout or '').strip()[:260]
+                hint = f' ({extra_err})' if extra_err else ''
+                raise RuntimeError(f'LibreOffice chạy xong nhưng không tạo ra tệp PDF đích.{hint}')
+            gen_pdf = os.path.join(tmp_out_dir, pdfs[0])
 
+        pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
+        shutil.copy2(gen_pdf, pdf_abs)
         pdf_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.pdf')
         page_count = count_pdf_pages(pdf_abs)
 
@@ -104,6 +125,7 @@ def convert_office_version_sync(version_id):
         return {'ok': False, 'error': str(exc)}
     finally:
         shutil.rmtree(lo_profile_dir, ignore_errors=True)
+        shutil.rmtree(tmp_out_dir, ignore_errors=True)
 
 
 @shared_task(bind=True, name='lms.convert_office_to_pdf')

@@ -101,6 +101,15 @@ def _ensure_office_preview_pdf(attempt, src_abs):
     if not soffice:
         return None, 'Máy chủ chưa cài LibreOffice (soffice) để chuyển đổi xem trước PDF.'
 
+    ext_low = os.path.splitext(src_abs)[1].lower()
+    if ext_low in ('.pptx', '.ppt', '.odp'):
+        has_impress = (
+            os.path.exists('/usr/lib/libreoffice/program/libsdlo.so')
+            or os.path.exists('/usr/lib64/libreoffice/program/libsdlo.so')
+        )
+        if not has_impress:
+            return None, 'Máy chủ chưa cài module LibreOffice Impress (libreoffice-impress-nogui) để chuyển đổi PowerPoint sang PDF.'
+
     lo_profile = tempfile.mkdtemp(prefix=f'lo_sub_{uuid.uuid4().hex[:8]}_')
     tmp_out = tempfile.mkdtemp(prefix=f'lo_out_{uuid.uuid4().hex[:8]}_')
     try:
@@ -155,6 +164,122 @@ def _extract_docx_fallback_blocks(docx_abs):
         return blocks[:200]
     except Exception:
         return []
+
+
+def extract_pptx_slides_fallback(pptx_abs, *, max_slides=60):
+    """Pure-Python safe PPTX slide extractor (title, bullets, tables, embedded images) when LibreOffice Impress is absent."""
+    import base64
+    import xml.etree.ElementTree as ET
+
+    if not pptx_abs or not os.path.isfile(pptx_abs):
+        return []
+
+    A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    P_NS = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
+    R_NS = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    IMG_MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
+
+    slides_out = []
+    total_img_bytes = 0
+    try:
+        with zipfile.ZipFile(pptx_abs, 'r') as zf:
+            names = set(zf.namelist())
+            slide_files = sorted(
+                [n for n in names if re.fullmatch(r'ppt/slides/slide\d+\.xml', n)],
+                key=lambda x: int(re.search(r'(\d+)', x).group(1)),
+            )[:max_slides]
+
+            for s_idx, s_path in enumerate(slide_files, start=1):
+                info = zf.getinfo(s_path)
+                if info.file_size > 4 * 1024 * 1024:
+                    continue
+                try:
+                    root = ET.fromstring(zf.read(s_path))
+                except ET.ParseError:
+                    continue
+
+                # Parse slide relationships for embedded images
+                rel_map = {}
+                rel_path = s_path.replace('ppt/slides/', 'ppt/slides/_rels/') + '.rels'
+                if rel_path in names and zf.getinfo(rel_path).file_size <= 512 * 1024:
+                    try:
+                        r_root = ET.fromstring(zf.read(rel_path))
+                        for rel in r_root:
+                            rid = rel.attrib.get('Id', '')
+                            tgt = rel.attrib.get('Target', '')
+                            if rid and tgt:
+                                resolved = posixpath.normpath(posixpath.join('ppt/slides', tgt))
+                                rel_map[rid] = resolved
+                    except ET.ParseError:
+                        pass
+
+                title = ''
+                paragraphs = []
+                tables = []
+                images = []
+
+                # Extract text shapes (skip table cells handled separately)
+                for sp in root.iter(f'{P_NS}sp'):
+                    ph = sp.find(f'.//{P_NS}ph')
+                    ph_type = (ph.attrib.get('type', '') if ph is not None else '').lower()
+                    sp_lines = []
+                    for p_el in sp.iter(f'{A_NS}p'):
+                        line = ''.join((t.text or '') for t in p_el.iter(f'{A_NS}t')).strip()
+                        if line:
+                            sp_lines.append(line)
+                    if not sp_lines:
+                        continue
+                    if not title and ph_type in ('title', 'ctrtitle'):
+                        title = ' '.join(sp_lines)
+                    else:
+                        paragraphs.extend(sp_lines)
+
+                # Extract tables
+                for tbl in root.iter(f'{A_NS}tbl'):
+                    rows = []
+                    for tr in tbl.findall(f'{A_NS}tr'):
+                        cells = []
+                        for tc in tr.findall(f'{A_NS}tc'):
+                            cell_txt = ' '.join(
+                                ''.join((t.text or '') for t in p_el.iter(f'{A_NS}t')).strip()
+                                for p_el in tc.iter(f'{A_NS}p')
+                            ).strip()
+                            cells.append(cell_txt)
+                        if any(cells):
+                            rows.append(cells)
+                    if rows:
+                        tables.append(rows)
+
+                # Extract embedded raster images safely (capped to prevent memory bloat)
+                for blip in root.iter(f'{A_NS}blip'):
+                    rid = blip.attrib.get(f'{R_NS}embed', '')
+                    media_path = rel_map.get(rid, '')
+                    if not media_path or media_path not in names:
+                        continue
+                    m_ext = os.path.splitext(media_path)[1].lower()
+                    mime = IMG_MIME.get(m_ext)
+                    if not mime:
+                        continue
+                    m_info = zf.getinfo(media_path)
+                    if m_info.file_size > 600 * 1024 or (total_img_bytes + m_info.file_size) > 4 * 1024 * 1024:
+                        continue
+                    raw_img = zf.read(media_path)
+                    total_img_bytes += len(raw_img)
+                    images.append(f'data:{mime};base64,{base64.b64encode(raw_img).decode("ascii")}')
+
+                if not title and paragraphs:
+                    title = paragraphs.pop(0)
+
+                slides_out.append({
+                    'number': s_idx,
+                    'title': title or f'Slide {s_idx}',
+                    'paragraphs': paragraphs[:40],
+                    'tables': tables[:6],
+                    'images': images[:4],
+                })
+    except Exception:
+        return []
+    return slides_out
 
 
 def _read_text_file_safe(abs_path):
@@ -659,6 +784,20 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                     if ext == '.docx':
                         blocks = _extract_docx_fallback_blocks(abs_path)
                         if blocks:
+                            info['mode'] = 'office_docx_text'
+                            info['docx_blocks'] = blocks
+                        else:
+                            info['mode'] = 'download_only'
+                    elif ext == '.pptx':
+                        slides = extract_pptx_slides_fallback(abs_path)
+                        if slides:
+                            blocks = []
+                            for sl in slides:
+                                blocks.append({'type': 'p', 'text': f'--- Slide {sl["number"]}: {sl["title"]} ---'})
+                                for para in sl['paragraphs']:
+                                    blocks.append({'type': 'p', 'text': f'• {para}'})
+                                for tbl_rows in sl['tables']:
+                                    blocks.append({'type': 'table', 'rows': tbl_rows})
                             info['mode'] = 'office_docx_text'
                             info['docx_blocks'] = blocks
                         else:
