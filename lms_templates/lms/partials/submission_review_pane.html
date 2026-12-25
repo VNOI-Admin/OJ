@@ -301,13 +301,35 @@
                                 </tr>
                             {% endif %}
                             <tr class="js-hai-row-{{ pv['attempt_id'] }}" data-idx="{{ it['idx'] }}" data-correct="{{ '1' if it['is_correct'] else '0' }}" data-max="{{ it['max_score'] }}">
-                                <td style="max-width:250px;">
+                                <td style="max-width:300px;">
                                     <div>
                                         <strong>{{ it['label'] }}</strong>
                                         <span class="lms-badge" style="font-size:0.74em;">{{ it['question_type'] }}</span>
                                         {% if it['teacher_adjusted'] %}<span class="lms-badge lms-badge-info" style="font-size:0.74em;">GV chấm</span>{% endif %}
                                     </div>
                                     <div style="font-size:0.88em; margin-top:3px;">{{ it['stem']|lms_md }}</div>
+                                    {% if it['choices'] %}
+                                        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; font-size:0.84em;">
+                                            {% for ch in it['choices'] %}
+                                                <div style="padding:3px 7px; border-radius:5px; border:1px solid {{ '#16a34a' if ch['is_correct'] else ('#dc2626' if ch['is_chosen'] else 'var(--lms-border)') }}; background:{{ 'rgba(22,163,74,0.10)' if ch['is_correct'] else ('rgba(220,38,38,0.10)' if ch['is_chosen'] else 'var(--lms-surface)') }};">
+                                                    <strong>{{ ch['key'] }}.</strong> {{ ch['text']|lms_md_inline }}
+                                                    {% if ch['is_correct'] %}<span style="color:#16a34a; font-weight:700; margin-left:4px;">✓</span>{% endif %}
+                                                    {% if ch['is_chosen'] and not ch['is_correct'] %}<span style="color:#dc2626; font-weight:700; margin-left:4px;">(HS chọn)</span>{% endif %}
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% elif it['statements'] %}
+                                        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; font-size:0.83em;">
+                                            {% for st in it['statements'] %}
+                                                <div style="padding:3px 7px; border-radius:5px; border:1px solid var(--lms-border); background:var(--lms-surface);">
+                                                    <strong>{{ st['key'] }})</strong> {{ st['text']|lms_md_inline }}
+                                                    <span class="lms-muted" style="margin-left:4px;">
+                                                        [HS: <strong>{{ 'Đ' if st['given'] is sameas true else ('S' if st['given'] is sameas false else '—') }}</strong> | ĐA: <strong style="color:#16a34a;">{{ 'Đ' if st['expected'] else 'S' }}</strong>]
+                                                    </span>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
                                 </td>
                                 <td style="max-width:210px; word-break:break-word;">
                                     {% if it['question_type'] == 'essay' or '\n' in it['student_answer'] or it['student_answer']|length > 48 %}

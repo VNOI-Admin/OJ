@@ -315,27 +315,61 @@
             }
         }
 
-        function updateTimerPillVisual(remSecs, isUnlim) {
-            var wrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
-            if (!wrap) return;
-            wrap.classList.remove('is-warning', 'is-critical', 'lms-badge-danger');
-            if (timerEl) timerEl.classList.remove('lms-badge-danger');
-            if (isUnlim || remSecs === null) return;
-            if (remSecs <= 60) {
-                wrap.classList.add('is-critical');
-            } else if (remSecs <= 300) {
-                wrap.classList.add('is-warning');
+        function getAllTimerDisplays() {
+            var list = [];
+            if (timerEl) list.push(timerEl);
+            document.querySelectorAll('.js-lms-timer-display').forEach(function (el) {
+                if (list.indexOf(el) === -1) list.push(el);
+            });
+            return list;
+        }
+
+        function getAllTimerPills() {
+            var list = [];
+            var primaryWrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
+            if (primaryWrap) list.push(primaryWrap);
+            document.querySelectorAll('.js-lms-timer-pill').forEach(function (el) {
+                if (list.indexOf(el) === -1) list.push(el);
+            });
+            return list;
+        }
+
+        function setAllTimersText(text, showWrap) {
+            getAllTimerDisplays().forEach(function (el) {
+                el.textContent = text;
+            });
+            if (showWrap) {
+                getAllTimerPills().forEach(function (w) {
+                    if (w.classList.contains('lms-quiz-clock-box')) {
+                        w.style.display = 'flex';
+                    } else if (w.style.display === 'none') {
+                        w.style.display = 'inline-flex';
+                    }
+                });
             }
         }
 
+        function updateTimerPillVisual(remSecs, isUnlim) {
+            getAllTimerPills().forEach(function (wrap) {
+                wrap.classList.remove('is-warning', 'is-critical', 'lms-badge-danger');
+                if (isUnlim || remSecs === null) return;
+                if (remSecs <= 60) {
+                    wrap.classList.add('is-critical');
+                } else if (remSecs <= 300) {
+                    wrap.classList.add('is-warning');
+                }
+            });
+            if (timerEl) timerEl.classList.remove('lms-badge-danger');
+        }
+
         function flashTimerExtended() {
-            var wrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
-            if (!wrap) return;
-            wrap.classList.add('is-extended');
-            clearTimeout(wrap._extFlashTimer);
-            wrap._extFlashTimer = setTimeout(function () {
-                wrap.classList.remove('is-extended');
-            }, 3200);
+            getAllTimerPills().forEach(function (wrap) {
+                wrap.classList.add('is-extended');
+                clearTimeout(wrap._extFlashTimer);
+                wrap._extFlashTimer = setTimeout(function () {
+                    wrap.classList.remove('is-extended');
+                }, 3200);
+            });
         }
 
         function executeTimeoutSubmission() {
@@ -423,17 +457,12 @@
             currentRemaining = srvRem;
             localAnchorMs = Date.now();
 
-            var timerBadgeWrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
-            if (timerEl) {
-                if (srvUnlim) {
-                    timerEl.textContent = 'Không giới hạn';
-                    if (timerBadgeWrap) timerBadgeWrap.style.display = 'inline-flex';
-                    updateTimerPillVisual(null, true);
-                } else {
-                    timerEl.textContent = formatSecs(srvRem);
-                    if (timerBadgeWrap) timerBadgeWrap.style.display = 'inline-flex';
-                    updateTimerPillVisual(srvRem, false);
-                }
+            if (srvUnlim) {
+                setAllTimersText('Không giới hạn', true);
+                updateTimerPillVisual(null, true);
+            } else {
+                setAllTimersText(formatSecs(srvRem), true);
+                updateTimerPillVisual(srvRem, false);
             }
 
             // Detect meaningful change pushed by teacher (extension, config change, or unlimited toggle)
@@ -492,10 +521,8 @@
         function tick() {
             if (isLocked || timerIsUnlimited || currentRemaining === null) return;
             var left = getLocalRemainingSeconds();
-            if (timerEl) {
-                timerEl.textContent = formatSecs(left);
-                updateTimerPillVisual(left, false);
-            }
+            setAllTimersText(formatSecs(left), false);
+            updateTimerPillVisual(left, false);
             if (left <= 0 && !timeoutFinalizing) {
                 timeoutFinalizing = true;
                 // Final-Second Authoritative Check: never auto-submit before confirming teacher didn't just add time!

@@ -211,12 +211,14 @@ class LmsPhase3TestCase(TestCase):
         self.assertEqual(attempt.answers.get(str(self.q_mcq.id)), 'A')
 
         # Submit all 4 questions + essay file attachment
-        # MCQ: A (2.00/2.00)
+        # MCQ: pick the display letter mapped to the correct choice in this shuffled snapshot (2.00/2.00)
         # TF: 3/4 correct -> 50% of 4.00 = 2.00
         # Short answer: '3,14' -> 2.00/2.00
         # Essay: needs manual grading (0 until graded)
+        mcq_snap_q = next(q for q in attempt.attempt_snapshot['questions'] if q['question_id'] == self.q_mcq.id)
+        mcq_correct_display_key = mcq_snap_q['correct']
         post_data = {
-            f'q_{self.q_mcq.id}': 'A',
+            f'q_{self.q_mcq.id}': mcq_correct_display_key,
             f'q_{self.q_tf.id}_a': 'true',
             f'q_{self.q_tf.id}_b': 'false',
             f'q_{self.q_tf.id}_c': 'true',
@@ -280,6 +282,7 @@ class LmsPhase3TestCase(TestCase):
 
         # Create orphaned expired attempt with autosaved correct answer
         from lms.services.scoring import build_quiz_attempt_snapshot
+        snap_exp = build_quiz_attempt_snapshot(quiz)
         att = Attempt.objects.create(
             course_item=item,
             profile=self.student_profile,
@@ -287,8 +290,8 @@ class LmsPhase3TestCase(TestCase):
             status='in_progress',
             started_at=timezone.now() - timedelta(minutes=20),
             expires_at=timezone.now() - timedelta(minutes=5),
-            attempt_snapshot=build_quiz_attempt_snapshot(quiz),
-            answers={str(self.q_mcq.id): 'A'},
+            attempt_snapshot=snap_exp,
+            answers={str(self.q_mcq.id): snap_exp['questions'][0]['correct']},
         )
         finalized = finalize_expired_quiz_attempts(course_item=item)
         self.assertEqual(finalized, 1)

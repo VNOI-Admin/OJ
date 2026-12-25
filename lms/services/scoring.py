@@ -145,6 +145,43 @@ def extract_quiz_answers_from_post(post_data, snapshot, base_answers=None):
     return answers
 
 
+def _relabel_mcq_choices(raw_choices, orig_correct, do_shuffle=False):
+    """Shuffle MCQ choice contents if requested, while strictly fixing display labels A, B, C, D... top-to-bottom.
+
+    Each relabeled choice preserves `orig_key` (server-side only, stripped by `sanitize_snapshot_for_client`)
+    so `regrade_course_item_quiz` can accurately remap updated live answer keys to the student's display letter.
+    """
+    choices = [dict(c) for c in (raw_choices or [])]
+    if do_shuffle and len(choices) > 1:
+        random.shuffle(choices)
+    orig_c = str(orig_correct or '').strip().upper()
+    relabeled = []
+    mapped_correct = orig_c
+    for idx, c in enumerate(choices):
+        orig_k = str(c.get('key', '')).strip().upper()
+        new_k = chr(65 + idx) if idx < 26 else str(idx + 1)
+        relabeled.append({
+            'key': new_k,
+            'orig_key': orig_k or new_k,
+            'text': str(c.get('text', '')),
+        })
+        if orig_c and orig_k == orig_c:
+            mapped_correct = new_k
+    return relabeled, mapped_correct
+
+
+def _map_live_correct_to_snapshot(choices_snap, live_correct):
+    """Map a live Question's canonical correct letter (e.g. 'C') to the student's shuffled display letter ('A'..'D')."""
+    live_c = str(live_correct or '').strip().upper()
+    if not live_c:
+        return ''
+    for ch in (choices_snap or []):
+        orig_k = str(ch.get('orig_key') or ch.get('key') or '').strip().upper()
+        if orig_k == live_c:
+            return str(ch.get('key') or live_c).strip().upper()
+    return live_c
+
+
 def build_quiz_attempt_snapshot(quiz):
     """Capture an immutable server-side snapshot of quiz questions, shuffled order & canonical answer keys."""
     qq_list = list(
@@ -173,14 +210,13 @@ def build_quiz_attempt_snapshot(quiz):
         }
 
         if q.question_type == 'mcq':
-            choices = list(payload.get('choices') or [])
-            if quiz.shuffle_choices and len(choices) > 1:
-                random.shuffle(choices)
-            snap_entry['choices'] = [
-                {'key': str(c.get('key', '')).upper(), 'text': str(c.get('text', ''))}
-                for c in choices
-            ]
-            snap_entry['correct'] = str(payload.get('correct', '')).strip().upper()
+            relabeled, mapped_correct = _relabel_mcq_choices(
+                payload.get('choices') or [],
+                payload.get('correct', ''),
+                do_shuffle=bool(quiz.shuffle_choices),
+            )
+            snap_entry['choices'] = relabeled
+            snap_entry['correct'] = mapped_correct
         elif q.question_type == 'true_false':
             statements = list(payload.get('statements') or [])
             snap_entry['statements'] = [
@@ -211,10 +247,13 @@ def build_quiz_attempt_snapshot(quiz):
                 sq_copy = dict(sq)
                 sq_copy['display_sub_index'] = s_idx
                 if sq_copy['question_type'] == 'mcq':
-                    ch_list = list(sq_copy.get('choices') or [])
-                    if do_shuffle_choices and len(ch_list) > 1:
-                        random.shuffle(ch_list)
-                    sq_copy['choices'] = ch_list
+                    relabeled_sub, mapped_sub_correct = _relabel_mcq_choices(
+                        sq_copy.get('choices') or [],
+                        sq_copy.get('correct', ''),
+                        do_shuffle=do_shuffle_choices,
+                    )
+                    sq_copy['choices'] = relabeled_sub
+                    sq_copy['correct'] = mapped_sub_correct
                 sub_snaps.append(sq_copy)
             snap_entry['passage_title'] = comp['passage_title']
             snap_entry['shuffle_sub_questions'] = comp['shuffle_sub_questions']
@@ -234,7 +273,7 @@ def build_quiz_attempt_snapshot(quiz):
 
 
 def sanitize_snapshot_for_client(snapshot):
-    """Return a student-safe copy of attempt_snapshot with ALL answer keys & explanations stripped."""
+    """Return a student-safe copy of attempt_snapshot with ALL answer keys, orig_key, explanations & metadata stripped."""
     if not snapshot:
         return {'questions': [], 'total_points': '0.00'}
     safe_qs = []
@@ -243,8 +282,6 @@ def sanitize_snapshot_for_client(snapshot):
             'question_id': q['question_id'],
             'display_index': q['display_index'],
             'question_type': q['question_type'],
-            'cognitive_level': q.get('cognitive_level', ''),
-            'topic_name': q.get('topic_name', ''),
             'stem': q['stem'],
             'points': q['points'],
         }
@@ -673,7 +710,9 @@ def regrade_course_item_quiz(course_item):
             if live:
                 lp = live.payload or {}
                 if live.question_type == 'mcq':
-                    q_copy['correct'] = str(lp.get('correct', '')).strip().upper()
+                    q_copy['correct'] = _map_live_correct_to_snapshot(
+                        q_copy.get('choices') or [], lp.get('correct', '')
+                    )
                 elif live.question_type == 'true_false':
                     live_map = {str(s.get('key', '')).lower(): bool(s.get('is_true', False)) for s in (lp.get('statements') or [])}
                     q_copy['statements'] = [
@@ -694,7 +733,9 @@ def regrade_course_item_quiz(course_item):
                         if live_sq:
                             sqt = sq_copy.get('question_type')
                             if sqt == 'mcq':
-                                sq_copy['correct'] = str(live_sq.get('correct', '')).strip().upper()
+                                sq_copy['correct'] = _map_live_correct_to_snapshot(
+                                    sq_copy.get('choices') or [], live_sq.get('correct', '')
+                                )
                             elif sqt == 'true_false':
                                 lmap = {str(s.get('key', '')).lower(): bool(s.get('is_true', False)) for s in (live_sq.get('statements') or [])}
                                 sq_copy['statements'] = [

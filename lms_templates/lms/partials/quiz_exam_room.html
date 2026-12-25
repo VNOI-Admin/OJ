@@ -1,0 +1,616 @@
+{# Shared CT 2018 Quiz Exam Room (used by Classroom quiz.html & Open QR open_access/play.html) #}
+{# Expects: client_snapshot, saved_answers, qroom_action_url, qroom_multipart, qroom_preview_mode,
+   qroom_autosave_cb, qroom_student_name, qroom_student_sub, qroom_class_label, qroom_group_label,
+   qroom_attempt_num, qroom_has_timer, qroom_submit_label, qroom_show_group_checkin, qroom_flag_storage_key #}
+{% set _total_q = client_snapshot.questions|length %}
+
+<div class="lms-quiz-layout" id="lms-quiz-exam-room" data-total-q="{{ _total_q }}" data-flag-key="{{ qroom_flag_storage_key|default('lms_qflags') }}">
+    {# === LEFT COLUMN: Questions === #}
+    <div class="lms-quiz-main">
+        <div class="lms-quiz-toolbar">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span><strong>{{ _total_q }}</strong> câu hỏi · Tổng <strong>{{ client_snapshot.total_points }}đ</strong></span>
+                <span id="quiz-autosave-status" class="lms-badge">{% if qroom_preview_mode %}Xem trước{% else %}Đã sẵn sàng{% endif %}</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:4px;" role="group" aria-label="Chế độ hiển thị câu hỏi">
+                <button type="button" class="lms-btn lms-btn-compact lms-btn-primary" id="qmode-all-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('all')">
+                    <i class="fa fa-list"></i> Tất cả câu
+                </button>
+                <button type="button" class="lms-btn lms-btn-compact" id="qmode-single-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('single')">
+                    <i class="fa fa-file-text-o"></i> Từng câu
+                </button>
+            </div>
+        </div>
+
+        <div class="lms-quiz-single-nav" id="lms-quiz-single-nav-top">
+            <button type="button" class="lms-btn lms-btn-sm" id="qsingle-prev-top" onclick="window.lmsQuizRoom && window.lmsQuizRoom.step(-1)">
+                <i class="fa fa-chevron-left"></i> Câu trước
+            </button>
+            <strong id="qsingle-indicator-top">Câu 1 / {{ _total_q }}</strong>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" id="qsingle-next-top" onclick="window.lmsQuizRoom && window.lmsQuizRoom.step(1)">
+                Câu sau <i class="fa fa-chevron-right"></i>
+            </button>
+        </div>
+
+        <form id="lms-quiz-form"
+              action="{{ qroom_action_url }}"
+              method="post"
+              {% if qroom_multipart %}enctype="multipart/form-data"{% endif %}
+              {% if qroom_preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');"{% endif %}>
+            {% csrf_token %}
+
+            {% for q in client_snapshot.questions %}
+                {% set qid = q.question_id|string %}
+                {% set saved = saved_answers.get(qid) %}
+                <div class="lms-quiz-qcard"
+                     id="quiz-qcard-{{ q.display_index }}"
+                     data-qidx="{{ q.display_index }}"
+                     data-qid="{{ qid }}"
+                     data-qtype="{{ q.question_type }}">
+                    <div class="lms-quiz-qhead">
+                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                            <strong style="font-size:1.03em;">
+                                {% if q.question_type == 'reading_passage' %}
+                                    <i class="fa fa-book" style="color:var(--lms-primary);"></i> Bài đọc hiểu · Câu {{ q.display_index }}
+                                {% elif q.question_type == 'cluster' %}
+                                    <i class="fa fa-th-list" style="color:var(--lms-primary);"></i> Câu hỏi chùm · Câu {{ q.display_index }}
+                                {% else %}
+                                    Câu {{ q.display_index }}
+                                {% endif %}
+                            </strong>
+                            <span class="lms-badge">{{ q.points }}đ</span>
+                        </div>
+                        <button type="button"
+                                class="lms-qflag-btn"
+                                data-flag-qidx="{{ q.display_index }}"
+                                onclick="window.lmsQuizRoom && window.lmsQuizRoom.toggleFlag({{ q.display_index }})"
+                                title="Đánh dấu câu này để xem lại trước khi nộp bài">
+                            <i class="fa fa-flag-o"></i> <span class="js-flag-lbl">Xem lại</span>
+                        </button>
+                    </div>
+
+                    {% if q.question_type in ['reading_passage', 'cluster'] %}
+                        <div style="padding:12px 14px; margin-bottom:14px; border-left:4px solid var(--lms-primary); background:var(--lms-bg); border-radius:6px; border-top:1px solid var(--lms-border); border-right:1px solid var(--lms-border); border-bottom:1px solid var(--lms-border);">
+                            {% if q.passage_title %}
+                                <div style="font-weight:700; margin-bottom:6px; color:var(--lms-primary);">{{ q.passage_title }}</div>
+                            {% endif %}
+                            <div>{{ q.stem|lms_md }}</div>
+                        </div>
+
+                        {% for sq in q.sub_questions %}
+                            {% set sq_saved = saved.get(sq.id) if (saved is mapping) else none %}
+                            <div class="js-sub-qblock" data-sqid="{{ sq.id }}" data-sqtype="{{ sq.question_type }}"
+                                 style="padding:11px 13px; margin-bottom:10px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                                    <strong>Câu {{ q.display_index }}.{{ sq.display_sub_index }} <span class="lms-badge">{{ sq.points }}đ</span></strong>
+                                </div>
+                                <div style="margin-bottom:9px;">{{ sq.stem|lms_md }}</div>
+
+                                {% if sq.question_type == 'mcq' %}
+                                    <div class="js-mcq-group">
+                                        {% for ch in sq.choices %}
+                                            <label class="lms-quiz-choice {% if sq_saved == ch.key %}is-selected{% endif %}">
+                                                <input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ ch.key }}"
+                                                       {% if sq_saved == ch.key %}checked{% endif %}
+                                                       onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">
+                                                <span class="lms-quiz-choice-key">{{ ch.key }}.</span>
+                                                <span class="lms-quiz-choice-text">{{ ch.text|lms_md_inline }}</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                {% elif sq.question_type == 'true_false' %}
+                                    <div class="lms-table-wrap">
+                                        <table class="lms-table">
+                                            <thead><tr><th>Phát biểu</th><th style="width:76px; text-align:center;">Đúng</th><th style="width:76px; text-align:center;">Sai</th></tr></thead>
+                                            <tbody>
+                                                {% for st in sq.statements %}
+                                                    {% set st_saved = sq_saved.get(st.key) if (sq_saved is mapping) else none %}
+                                                    <tr>
+                                                        <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
+                                                        <td style="text-align:center;"><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})"></td>
+                                                        <td style="text-align:center;"><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})"></td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {% elif sq.question_type == 'short_answer' %}
+                                    <input type="text" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ sq_saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
+                                           style="width:100%; max-width:420px; padding:8px 11px; border:1px solid var(--lms-border); border-radius:6px;"
+                                           oninput="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">
+                                {% elif sq.question_type == 'essay' %}
+                                    <textarea name="q_{{ qid }}_sub_{{ sq.id }}" rows="4" data-lms-md="compact" placeholder="Nhập câu trả lời tự luận..."
+                                              oninput="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">{{ sq_saved or '' }}</textarea>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div style="margin-bottom:12px;">{{ q.stem|lms_md }}</div>
+
+                        {% if q.question_type == 'mcq' %}
+                            <div class="js-mcq-group">
+                                {% for ch in q.choices %}
+                                    <label class="lms-quiz-choice {% if saved == ch.key %}is-selected{% endif %}">
+                                        <input type="radio" name="q_{{ qid }}" value="{{ ch.key }}"
+                                               {% if saved == ch.key %}checked{% endif %}
+                                               onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">
+                                        <span class="lms-quiz-choice-key">{{ ch.key }}.</span>
+                                        <span class="lms-quiz-choice-text">{{ ch.text|lms_md_inline }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+
+                        {% elif q.question_type == 'true_false' %}
+                            <div class="lms-table-wrap">
+                                <table class="lms-table">
+                                    <thead><tr><th>Phát biểu</th><th style="width:84px; text-align:center;">Đúng</th><th style="width:84px; text-align:center;">Sai</th></tr></thead>
+                                    <tbody>
+                                        {% for st in q.statements %}
+                                            {% set st_saved = saved.get(st.key) if (saved is mapping) else none %}
+                                            <tr>
+                                                <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
+                                                <td style="text-align:center;"><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})"></td>
+                                                <td style="text-align:center;"><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})"></td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                        {% elif q.question_type == 'short_answer' %}
+                            <input type="text" name="q_{{ qid }}" value="{{ saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
+                                   style="width:100%; max-width:420px; padding:8px 11px; border:1px solid var(--lms-border); border-radius:6px;"
+                                   oninput="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">
+
+                        {% elif q.question_type == 'essay' %}
+                            <textarea name="q_{{ qid }}" rows="5" data-lms-md="compact" placeholder="Nhập bài làm tự luận / mã nguồn (hỗ trợ Markdown &amp; LaTeX)..."
+                                      oninput="window.lmsQuizRoom && window.lmsQuizRoom.onAnswerChange(this, {{ q.display_index }})">{{ saved or '' }}</textarea>
+                            {% if qroom_multipart and q.allow_attachment %}
+                                <div style="margin-top:8px;">
+                                    <label class="lms-muted">Đính kèm ảnh chụp / tệp bài làm (tùy chọn):</label>
+                                    <input type="file" name="essay_file_{{ qid }}" onchange="window.lmsQuizRoom && window.lmsQuizRoom.refreshAll()">
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <div class="lms-quiz-single-nav" id="lms-quiz-single-nav-bot">
+                <button type="button" class="lms-btn lms-btn-sm" id="qsingle-prev-bot" onclick="window.lmsQuizRoom && window.lmsQuizRoom.step(-1)">
+                    <i class="fa fa-chevron-left"></i> Câu trước
+                </button>
+                <strong id="qsingle-indicator-bot">Câu 1 / {{ _total_q }}</strong>
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" id="qsingle-next-bot" onclick="window.lmsQuizRoom && window.lmsQuizRoom.step(1)">
+                    Câu sau <i class="fa fa-chevron-right"></i>
+                </button>
+            </div>
+
+            {% if qroom_show_group_checkin %}
+                {% include "lms/partials/group_task_checkin_fields.html" %}
+            {% endif %}
+
+            <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+                <button type="button" class="lms-btn lms-btn-primary" style="padding:10px 18px !important;"
+                        onclick="window.lmsQuizRoom && window.lmsQuizRoom.openSubmitModal()">
+                    <i class="fa fa-paper-plane"></i> {{ qroom_submit_label }}
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {# === RIGHT STICKY SIDEBAR: Student Info + Live Clock + Progress + Navigator + Submit === #}
+    <aside class="lms-quiz-sidebar" id="lms-quiz-sidebar" aria-label="Bảng thông tin và chuyển câu nhanh">
+        {# 1. Student Info #}
+        <div class="lms-quiz-student-box">
+            <div class="lms-quiz-student-avatar" aria-hidden="true"><i class="fa fa-user"></i></div>
+            <div class="lms-quiz-student-meta">
+                <div class="lms-quiz-student-name" title="{{ qroom_student_name }}">{{ qroom_student_name }}</div>
+                <div class="lms-muted" style="font-size:0.88em;">
+                    {% if qroom_student_sub %}<code>{{ qroom_student_sub }}</code>{% endif %}
+                    {% if qroom_class_label %}{% if qroom_student_sub %} · {% endif %}{{ qroom_class_label }}{% endif %}
+                </div>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px;">
+                    {% if qroom_attempt_num %}<span class="lms-badge" style="font-size:0.78em;">Lần #{{ qroom_attempt_num }}</span>{% endif %}
+                    {% if qroom_group_label %}<span class="lms-badge lms-badge-primary" style="font-size:0.78em;"><i class="fa fa-users"></i> {{ qroom_group_label }}</span>{% endif %}
+                    {% if qroom_preview_mode %}<span class="lms-badge lms-badge-warning" style="font-size:0.78em;">Xem thử</span>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        {# 2. Live Server-Synced Countdown Clock (same panel!) #}
+        <div class="lms-quiz-clock-box js-lms-timer-pill" id="lms-quiz-sidebar-clock"
+             title="Đồng hồ chuẩn giờ máy chủ CSOJ LMS — tự cập nhật khi giáo viên gia hạn, hết giờ tự động nộp bài">
+            <div>
+                <div class="lms-quiz-clock-lbl"><i class="fa fa-clock-o"></i> Thời gian còn lại</div>
+                <div style="font-size:0.73em; opacity:0.8;">Chuẩn giờ máy chủ</div>
+            </div>
+            <div class="lms-quiz-clock-val js-lms-timer-display">
+                {% if qroom_has_timer %}--:--{% else %}Không GH{% endif %}
+            </div>
+        </div>
+
+        {# 3. Progress Summary #}
+        <div style="padding:8px 10px; border-radius:8px; background:var(--lms-bg); border:1px solid var(--lms-border); font-size:0.85em;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span>Đã làm: <strong id="qnav-done-count">0</strong> / <strong>{{ _total_q }}</strong></span>
+                <span style="color:#d97706;"><i class="fa fa-flag"></i> <strong id="qnav-flag-count">0</strong></span>
+            </div>
+            <div class="lms-quiz-prog-bar"><div class="lms-quiz-prog-fill" id="qnav-prog-fill"></div></div>
+        </div>
+
+        {# 4. Navigator Quick Filters + Question Grid #}
+        <div>
+            <div style="font-weight:700; font-size:0.86em; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
+                <span><i class="fa fa-th"></i> Chuyển nhanh câu hỏi</span>
+                <span class="lms-muted" style="font-size:0.82em;" id="qnav-unanswered-hint"></span>
+            </div>
+            <div class="lms-qnav-filters" style="margin-bottom:8px;">
+                <button type="button" class="lms-qnav-flt-btn is-active" data-qflt="all" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setNavFilter('all', this)">Tất cả</button>
+                <button type="button" class="lms-qnav-flt-btn" data-qflt="unanswered" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setNavFilter('unanswered', this)">Chưa làm</button>
+                <button type="button" class="lms-qnav-flt-btn" data-qflt="flagged" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setNavFilter('flagged', this)">Gắn cờ</button>
+            </div>
+            <div class="lms-qnav-grid" id="lms-qnav-grid">
+                {% for q in client_snapshot.questions %}
+                    <button type="button"
+                            class="lms-qnav-btn"
+                            data-nav-qidx="{{ q.display_index }}"
+                            onclick="window.lmsQuizRoom && window.lmsQuizRoom.jumpTo({{ q.display_index }})"
+                            title="Đi tới Câu {{ q.display_index }}">
+                        {{ q.display_index }}
+                    </button>
+                {% endfor %}
+            </div>
+            <div class="lms-qnav-legend" style="margin-top:8px;">
+                <span><i class="lms-qnav-dot" style="background:var(--lms-primary); border-color:var(--lms-primary);"></i>Đã làm</span>
+                <span><i class="lms-qnav-dot" style="background:rgba(14,165,233,0.22); border-color:#0284c7;"></i>Làm dở</span>
+                <span><i class="lms-qnav-dot" style="background:var(--lms-bg);"></i>Chưa làm</span>
+                <span><i class="lms-qnav-dot" style="background:#f59e0b; border-color:#f59e0b;"></i>Gắn cờ</span>
+            </div>
+        </div>
+
+        {# 5. Primary Submit Button in Sidebar #}
+        <button type="button" class="lms-btn lms-btn-primary" style="width:100%; justify-content:center; padding:10px 14px !important; font-weight:700;"
+                onclick="window.lmsQuizRoom && window.lmsQuizRoom.openSubmitModal()">
+            <i class="fa fa-paper-plane"></i> {{ qroom_submit_label }}
+        </button>
+    </aside>
+</div>
+
+{# Mobile Sticky Mini-Bar (only shown on <= 960px) #}
+<div class="lms-quiz-mobile-bar" id="lms-quiz-mobile-bar">
+    <span style="font-size:0.88em;">Đã làm <strong id="qmob-done-count">0</strong>/{{ _total_q }}</span>
+    <div style="display:flex; gap:6px;">
+        <button type="button" class="lms-btn lms-btn-sm" onclick="var sb=document.getElementById('lms-quiz-sidebar'); if(sb) sb.scrollIntoView({behavior:'smooth', block:'start'});">
+            <i class="fa fa-th"></i> Câu hỏi
+        </button>
+        <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="window.lmsQuizRoom && window.lmsQuizRoom.openSubmitModal()">
+            <i class="fa fa-paper-plane"></i> Nộp bài
+        </button>
+    </div>
+</div>
+
+{# Pre-Submit Review & Confirmation Modal #}
+<div class="lms-qmodal-backdrop" id="lms-quiz-submit-modal" role="dialog" aria-modal="true" aria-labelledby="qmodal-title">
+    <div class="lms-qmodal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4 id="qmodal-title" style="margin:0;"><i class="fa fa-check-square-o" style="color:var(--lms-primary);"></i> Rà soát trước khi nộp bài</h4>
+            <button type="button" class="lms-btn lms-btn-icon" onclick="window.lmsQuizRoom && window.lmsQuizRoom.closeSubmitModal()" aria-label="Đóng">
+                <i class="fa fa-times"></i>
+            </button>
+        </div>
+        <div id="qmodal-summary-body" style="font-size:0.93em; line-height:1.55;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid var(--lms-border);">
+            <button type="button" class="lms-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.closeSubmitModal()">
+                <i class="fa fa-arrow-left"></i> Quay lại kiểm tra
+            </button>
+            <button type="button" class="lms-btn lms-btn-primary" id="qmodal-confirm-submit-btn"
+                    onclick="window.lmsQuizRoom && window.lmsQuizRoom.confirmSubmit()">
+                <i class="fa fa-paper-plane"></i> Xác nhận nộp bài
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var room = document.getElementById('lms-quiz-exam-room');
+    if (!room) return;
+    var shellRoot = document.getElementById('lms-shell-root');
+    if (shellRoot) shellRoot.classList.add('lms-quiz-has-sidebar');
+
+    var totalQ = parseInt(room.getAttribute('data-total-q') || '0', 10);
+    var flagKey = room.getAttribute('data-flag-key') || 'lms_qflags';
+    var autosaveFnName = "{{ qroom_autosave_cb|default('') }}";
+    var isPreview = {{ 'true' if qroom_preview_mode else 'false' }};
+    var viewMode = 'all';
+    var currentIdx = 1;
+    var activeFilter = 'all';
+    var flaggedSet = {};
+
+    try {
+        var rawF = sessionStorage.getItem(flagKey);
+        if (rawF) {
+            JSON.parse(rawF).forEach(function (n) { flaggedSet[String(n)] = true; });
+        }
+    } catch (e) {}
+
+    function persistFlags() {
+        try {
+            var arr = Object.keys(flaggedSet).filter(function (k) { return flaggedSet[k]; });
+            sessionStorage.setItem(flagKey, JSON.stringify(arr));
+        } catch (e) {}
+    }
+
+    function getCardState(card) {
+        var qt = card.getAttribute('data-qtype') || 'mcq';
+        if (qt === 'mcq') {
+            return card.querySelector('input[type="radio"]:checked') ? 'answered' : 'unanswered';
+        }
+        if (qt === 'true_false') {
+            var rows = card.querySelectorAll('tbody tr');
+            var total = rows.length || 4;
+            var done = 0;
+            rows.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) done++; });
+            if (done === 0) return 'unanswered';
+            return done >= total ? 'answered' : 'partial';
+        }
+        if (qt === 'short_answer') {
+            var inp = card.querySelector('input[type="text"]');
+            return (inp && inp.value.trim().length > 0) ? 'answered' : 'unanswered';
+        }
+        if (qt === 'essay') {
+            var ta = card.querySelector('textarea');
+            var fi = card.querySelector('input[type="file"]');
+            var hasTxt = !!(ta && ta.value.trim().length > 0);
+            var hasFile = !!(fi && fi.files && fi.files.length > 0);
+            return (hasTxt || hasFile) ? 'answered' : 'unanswered';
+        }
+        if (qt === 'reading_passage' || qt === 'cluster') {
+            var subs = card.querySelectorAll('.js-sub-qblock');
+            if (!subs.length) return 'unanswered';
+            var doneS = 0, partS = 0;
+            subs.forEach(function (sb) {
+                var st = sb.getAttribute('data-sqtype') || 'mcq';
+                if (st === 'mcq') {
+                    if (sb.querySelector('input[type="radio"]:checked')) doneS++;
+                } else if (st === 'true_false') {
+                    var rws = sb.querySelectorAll('tbody tr');
+                    var d2 = 0;
+                    rws.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) d2++; });
+                    if (d2 >= (rws.length || 4)) doneS++;
+                    else if (d2 > 0) partS++;
+                } else if (st === 'short_answer') {
+                    var i2 = sb.querySelector('input[type="text"]');
+                    if (i2 && i2.value.trim().length > 0) doneS++;
+                } else if (st === 'essay') {
+                    var t2 = sb.querySelector('textarea');
+                    if (t2 && t2.value.trim().length > 0) doneS++;
+                }
+            });
+            if (doneS === 0 && partS === 0) return 'unanswered';
+            return (doneS >= subs.length) ? 'answered' : 'partial';
+        }
+        return 'unanswered';
+    }
+
+    function syncChoiceVisuals(inputEl) {
+        if (!inputEl || inputEl.type !== 'radio') return;
+        var grp = inputEl.closest('.js-mcq-group');
+        if (!grp) return;
+        grp.querySelectorAll('.lms-quiz-choice').forEach(function (lbl) {
+            var r = lbl.querySelector('input[type="radio"]');
+            lbl.classList.toggle('is-selected', !!(r && r.checked));
+        });
+    }
+
+    function refreshAll() {
+        var cards = room.querySelectorAll('.lms-quiz-qcard');
+        var doneCnt = 0, flagCnt = 0, unansCnt = 0;
+        cards.forEach(function (card) {
+            var idx = card.getAttribute('data-qidx');
+            var st = getCardState(card);
+            var isF = !!flaggedSet[idx];
+            if (st === 'answered') doneCnt++;
+            else unansCnt++;
+            if (isF) flagCnt++;
+
+            card.classList.toggle('is-flagged', isF);
+            var fBtn = card.querySelector('.lms-qflag-btn');
+            if (fBtn) {
+                fBtn.classList.toggle('is-flagged', isF);
+                var ic = fBtn.querySelector('i');
+                if (ic) ic.className = isF ? 'fa fa-flag' : 'fa fa-flag-o';
+                var lb = fBtn.querySelector('.js-flag-lbl');
+                if (lb) lb.textContent = isF ? 'Đã gắn cờ' : 'Xem lại';
+            }
+
+            var navBtn = room.querySelector('.lms-qnav-btn[data-nav-qidx="' + idx + '"]');
+            if (navBtn) {
+                navBtn.classList.remove('is-answered', 'is-partial', 'is-flagged', 'is-current');
+                if (st === 'answered') navBtn.classList.add('is-answered');
+                else if (st === 'partial') navBtn.classList.add('is-partial');
+                if (isF) navBtn.classList.add('is-flagged');
+                if (viewMode === 'single' && parseInt(idx, 10) === currentIdx) {
+                    navBtn.classList.add('is-current');
+                }
+                var showNav = true;
+                if (activeFilter === 'unanswered') showNav = (st !== 'answered');
+                else if (activeFilter === 'flagged') showNav = isF;
+                navBtn.style.display = showNav ? 'inline-flex' : 'none';
+            }
+        });
+
+        var elDone = document.getElementById('qnav-done-count');
+        var elMob = document.getElementById('qmob-done-count');
+        var elFlag = document.getElementById('qnav-flag-count');
+        var elFill = document.getElementById('qnav-prog-fill');
+        var elHint = document.getElementById('qnav-unanswered-hint');
+        if (elDone) elDone.textContent = String(doneCnt);
+        if (elMob) elMob.textContent = String(doneCnt);
+        if (elFlag) elFlag.textContent = String(flagCnt);
+        if (elFill) elFill.style.width = (totalQ > 0 ? Math.round((doneCnt / totalQ) * 100) : 0) + '%';
+        if (elHint) elHint.textContent = unansCnt > 0 ? ('Còn ' + unansCnt + ' câu') : 'Đủ 100%';
+    }
+
+    function applyViewMode() {
+        var cards = room.querySelectorAll('.lms-quiz-qcard');
+        cards.forEach(function (card) {
+            var idx = parseInt(card.getAttribute('data-qidx'), 10);
+            card.style.display = (viewMode === 'all' || idx === currentIdx) ? '' : 'none';
+        });
+        var topNav = document.getElementById('lms-quiz-single-nav-top');
+        var botNav = document.getElementById('lms-quiz-single-nav-bot');
+        var isSingle = (viewMode === 'single' && totalQ > 0);
+        if (topNav) topNav.classList.toggle('is-active', isSingle);
+        if (botNav) botNav.classList.toggle('is-active', isSingle);
+        ['top', 'bot'].forEach(function (pos) {
+            var ind = document.getElementById('qsingle-indicator-' + pos);
+            var pb = document.getElementById('qsingle-prev-' + pos);
+            var nb = document.getElementById('qsingle-next-' + pos);
+            if (ind) ind.textContent = 'Câu ' + currentIdx + ' / ' + totalQ;
+            if (pb) pb.disabled = (currentIdx <= 1);
+            if (nb) nb.disabled = (currentIdx >= totalQ);
+        });
+        var bAll = document.getElementById('qmode-all-btn');
+        var bSin = document.getElementById('qmode-single-btn');
+        if (bAll) bAll.classList.toggle('lms-btn-primary', viewMode === 'all');
+        if (bSin) bSin.classList.toggle('lms-btn-primary', viewMode === 'single');
+        refreshAll();
+    }
+
+    function jumpTo(idx) {
+        idx = Math.max(1, Math.min(totalQ, parseInt(idx, 10) || 1));
+        currentIdx = idx;
+        if (viewMode === 'single') {
+            applyViewMode();
+            var topEl = document.getElementById('lms-quiz-single-nav-top');
+            if (topEl) topEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+            var card = document.getElementById('quiz-qcard-' + idx);
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                card.style.boxShadow = '0 0 0 2.5px rgba(37,99,235,0.45)';
+                setTimeout(function () { card.style.boxShadow = ''; }, 900);
+            }
+        }
+    }
+
+    function openSubmitModal() {
+        var cards = room.querySelectorAll('.lms-quiz-qcard');
+        var doneCnt = 0, unans = [], partials = [], flags = [];
+        cards.forEach(function (card) {
+            var idx = parseInt(card.getAttribute('data-qidx'), 10);
+            var st = getCardState(card);
+            if (st === 'answered') doneCnt++;
+            else if (st === 'partial') partials.push(idx);
+            else unans.push(idx);
+            if (flaggedSet[String(idx)]) flags.push(idx);
+        });
+
+        var html = '<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; text-align:center;">' +
+            '<div style="padding:8px; border-radius:8px; background:rgba(37,99,235,0.10);"><div style="font-size:1.3em; font-weight:800; color:var(--lms-primary);">' + doneCnt + '/' + totalQ + '</div><div class="lms-muted" style="font-size:0.8em;">Đã hoàn thành</div></div>' +
+            '<div style="padding:8px; border-radius:8px; background:' + ((unans.length + partials.length) ? 'rgba(220,38,38,0.10)' : 'rgba(22,163,74,0.10)') + ';"><div style="font-size:1.3em; font-weight:800; color:' + ((unans.length + partials.length) ? '#dc2626' : '#16a34a') + ';">' + (unans.length + partials.length) + '</div><div class="lms-muted" style="font-size:0.8em;">Chưa xong</div></div>' +
+            '<div style="padding:8px; border-radius:8px; background:rgba(245,158,11,0.12);"><div style="font-size:1.3em; font-weight:800; color:#d97706;">' + flags.length + '</div><div class="lms-muted" style="font-size:0.8em;">Gắn cờ xem lại</div></div>' +
+            '</div>';
+
+        if (unans.length) {
+            html += '<div style="margin-bottom:10px;"><strong style="color:#dc2626;"><i class="fa fa-exclamation-circle"></i> Câu chưa trả lời (' + unans.length + '):</strong>' +
+                '<div class="lms-qmodal-chips">' +
+                unans.map(function (n) { return '<button type="button" class="lms-qmodal-chip" onclick="window.lmsQuizRoom.jumpFromModal(' + n + ')">Câu ' + n + '</button>'; }).join('') +
+                '</div></div>';
+        }
+        if (partials.length) {
+            html += '<div style="margin-bottom:10px;"><strong style="color:#0284c7;"><i class="fa fa-adjust"></i> Câu mới làm một phần (' + partials.length + '):</strong>' +
+                '<div class="lms-qmodal-chips">' +
+                partials.map(function (n) { return '<button type="button" class="lms-qmodal-chip" onclick="window.lmsQuizRoom.jumpFromModal(' + n + ')">Câu ' + n + '</button>'; }).join('') +
+                '</div></div>';
+        }
+        if (flags.length) {
+            html += '<div style="margin-bottom:10px;"><strong style="color:#d97706;"><i class="fa fa-flag"></i> Câu bạn đã gắn cờ xem lại (' + flags.length + '):</strong>' +
+                '<div class="lms-qmodal-chips">' +
+                flags.map(function (n) { return '<button type="button" class="lms-qmodal-chip" onclick="window.lmsQuizRoom.jumpFromModal(' + n + ')">Câu ' + n + '</button>'; }).join('') +
+                '</div></div>';
+        }
+        if (!unans.length && !partials.length && !flags.length) {
+            html += '<div class="alert alert-success" style="margin:6px 0;"><i class="fa fa-check-circle"></i> Bạn đã hoàn thành toàn bộ ' + totalQ + ' câu hỏi và không còn câu gắn cờ. Sẵn sàng nộp bài!</div>';
+        } else {
+            html += '<div class="lms-muted" style="font-size:0.86em;">Bấm vào số câu bất kỳ ở trên để quay lại bổ sung, hoặc bấm <strong>Xác nhận nộp bài</strong> để kết thúc ngay.</div>';
+        }
+
+        var body = document.getElementById('qmodal-summary-body');
+        if (body) body.innerHTML = html;
+        var modal = document.getElementById('lms-quiz-submit-modal');
+        if (modal) modal.classList.add('is-open');
+    }
+
+    function closeSubmitModal() {
+        var modal = document.getElementById('lms-quiz-submit-modal');
+        if (modal) modal.classList.remove('is-open');
+    }
+
+    function confirmSubmit() {
+        closeSubmitModal();
+        var form = document.getElementById('lms-quiz-form');
+        if (!form) return;
+        if (isPreview) {
+            if (window.lmsPreviewBlockSubmit) {
+                window.lmsPreviewBlockSubmit({ preventDefault: function () {} }, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');
+            }
+            return;
+        }
+        try { sessionStorage.removeItem(flagKey); } catch (e) {}
+        if (form.requestSubmit) form.requestSubmit();
+        else form.submit();
+    }
+
+    window.lmsQuizRoom = {
+        onAnswerChange: function (el, idx) {
+            syncChoiceVisuals(el);
+            refreshAll();
+            if (autosaveFnName && typeof window[autosaveFnName] === 'function') {
+                window[autosaveFnName]();
+            }
+        },
+        toggleFlag: function (idx) {
+            var k = String(idx);
+            flaggedSet[k] = !flaggedSet[k];
+            persistFlags();
+            refreshAll();
+        },
+        setViewMode: function (mode) {
+            viewMode = (mode === 'single') ? 'single' : 'all';
+            applyViewMode();
+        },
+        step: function (delta) {
+            jumpTo(currentIdx + delta);
+        },
+        setNavFilter: function (flt, btn) {
+            activeFilter = flt || 'all';
+            room.querySelectorAll('.lms-qnav-flt-btn').forEach(function (b) {
+                b.classList.toggle('is-active', b === btn);
+            });
+            refreshAll();
+        },
+        jumpTo: jumpTo,
+        jumpFromModal: function (idx) {
+            closeSubmitModal();
+            jumpTo(idx);
+        },
+        openSubmitModal: openSubmitModal,
+        closeSubmitModal: closeSubmitModal,
+        confirmSubmit: confirmSubmit,
+        refreshAll: refreshAll
+    };
+
+    // Close modal on backdrop click or Escape
+    var modalEl = document.getElementById('lms-quiz-submit-modal');
+    if (modalEl) {
+        modalEl.addEventListener('click', function (ev) {
+            if (ev.target === modalEl) closeSubmitModal();
+        });
+    }
+
+    refreshAll();
+})();
+</script>

@@ -53,132 +53,21 @@
     {% if attempt_error %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
     {% elif (attempt and attempt.status == 'in_progress') or quiz_preview_active %}
-        <!-- Active Student Quiz Form (Zero answer keys ever sent to client!) -->
-        <div class="lms-muted" style="margin-bottom:10px; display:flex; justify-content:space-between;">
-            <span>Tổng điểm đề: <strong>{{ client_snapshot.total_points }}</strong> · {% if preview_mode %}Chế độ xem thử giao diện học sinh (không lưu nháp/điểm).{% else %}Đáp án được tự động lưu nháp.{% endif %}</span>
-            <span id="quiz-autosave-status" class="lms-badge">{% if preview_mode %}Xem trước{% else %}Đã sẵn sàng{% endif %}</span>
-        </div>
-
-        <form id="lms-quiz-form"
-              action="{% if preview_mode %}#{% else %}{{ url('lms:quiz_submit', attempt.id) }}{% endif %}"
-              method="post" enctype="multipart/form-data"
-              {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');"{% endif %}>
-            {% csrf_token %}
-            {% for q in client_snapshot.questions %}
-                {% set qid = q.question_id|string %}
-                {% set saved = saved_answers.get(qid) %}
-                <div class="lms-card" style="background:var(--lms-surface);">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
-                        <strong>
-                            {% if q.question_type == 'reading_passage' %}
-                                <i class="fa fa-book" style="color:var(--lms-primary);"></i> Bài đọc hiểu · Câu {{ q.display_index }}
-                            {% elif q.question_type == 'cluster' %}
-                                <i class="fa fa-th-list" style="color:var(--lms-primary);"></i> Câu hỏi chùm · Câu {{ q.display_index }}
-                            {% else %}
-                                Câu {{ q.display_index }}
-                            {% endif %}
-                            <span class="lms-badge">{{ q.points }}đ</span>
-                        </strong>
-                        <span class="lms-muted">{{ q.cognitive_level }}{% if q.topic_name %} · {{ q.topic_name }}{% endif %}</span>
-                    </div>
-
-                    {% if q.question_type in ['reading_passage', 'cluster'] %}
-                        <div style="padding:12px 14px; margin-bottom:14px; border-left:4px solid var(--lms-primary); background:var(--lms-bg); border-radius:6px; border-top:1px solid var(--lms-border); border-right:1px solid var(--lms-border); border-bottom:1px solid var(--lms-border);">
-                            {% if q.passage_title %}
-                                <div style="font-weight:700; margin-bottom:6px; color:var(--lms-primary);">{{ q.passage_title }}</div>
-                            {% endif %}
-                            <div>{{ q.stem|lms_md }}</div>
-                        </div>
-
-                        {% for sq in q.sub_questions %}
-                            {% set sq_saved = saved.get(sq.id) if (saved is mapping) else none %}
-                            <div style="padding:10px 12px; margin-bottom:10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg);">
-                                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-                                    <strong>Câu {{ q.display_index }}.{{ sq.display_sub_index }} <span class="lms-badge">{{ sq.points }}đ</span></strong>
-                                </div>
-                                <div style="margin-bottom:8px;">{{ sq.stem|lms_md }}</div>
-
-                                {% if sq.question_type == 'mcq' %}
-                                    {% for ch in sq.choices %}
-                                        <label style="display:flex; align-items:flex-start; gap:8px; padding:6px 10px; margin-bottom:4px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); cursor:pointer;">
-                                            <input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ ch.key }}" {% if sq_saved == ch.key %}checked{% endif %} onchange="scheduleQuizAutosave()" style="margin-top:4px;">
-                                            <span><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }}</span>
-                                        </label>
-                                    {% endfor %}
-                                {% elif sq.question_type == 'true_false' %}
-                                    <table class="lms-table">
-                                        <thead><tr><th>Phát biểu</th><th style="width:80px;">Đúng</th><th style="width:80px;">Sai</th></tr></thead>
-                                        <tbody>
-                                            {% for st in sq.statements %}
-                                                {% set st_saved = sq_saved.get(st.key) if (sq_saved is mapping) else none %}
-                                                <tr>
-                                                    <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
-                                                    <td><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="scheduleQuizAutosave()"></td>
-                                                    <td><input type="radio" name="q_{{ qid }}_sub_{{ sq.id }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="scheduleQuizAutosave()"></td>
-                                                </tr>
-                                            {% endfor %}
-                                        </tbody>
-                                    </table>
-                                {% elif sq.question_type == 'short_answer' %}
-                                    <input type="text" name="q_{{ qid }}_sub_{{ sq.id }}" value="{{ sq_saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
-                                           style="width:100%; max-width:420px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px;"
-                                           oninput="scheduleQuizAutosave()">
-                                {% elif sq.question_type == 'essay' %}
-                                    <textarea name="q_{{ qid }}_sub_{{ sq.id }}" rows="4" data-lms-md="compact" placeholder="Nhập câu trả lời tự luận..."
-                                              oninput="scheduleQuizAutosave()">{{ sq_saved or '' }}</textarea>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                    {% else %}
-                    <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
-
-                    {% if q.question_type == 'mcq' %}
-                        {% for ch in q.choices %}
-                            <label style="display:flex; align-items:flex-start; gap:8px; padding:7px 10px; margin-bottom:5px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); cursor:pointer;">
-                                <input type="radio" name="q_{{ qid }}" value="{{ ch.key }}" {% if saved == ch.key %}checked{% endif %} onchange="scheduleQuizAutosave()" style="margin-top:4px;">
-                                <span><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }}</span>
-                            </label>
-                        {% endfor %}
-
-                    {% elif q.question_type == 'true_false' %}
-                        <table class="lms-table">
-                            <thead><tr><th>Phát biểu</th><th style="width:90px;">Đúng</th><th style="width:90px;">Sai</th></tr></thead>
-                            <tbody>
-                                {% for st in q.statements %}
-                                    {% set st_saved = saved.get(st.key) if (saved is mapping) else none %}
-                                    <tr>
-                                        <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
-                                        <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="true" {% if st_saved is sameas true %}checked{% endif %} onchange="scheduleQuizAutosave()"></td>
-                                        <td><input type="radio" name="q_{{ qid }}_{{ st.key }}" value="false" {% if st_saved is sameas false %}checked{% endif %} onchange="scheduleQuizAutosave()"></td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-
-                    {% elif q.question_type == 'short_answer' %}
-                        <input type="text" name="q_{{ qid }}" value="{{ saved or '' }}" placeholder="Nhập câu trả lời ngắn..."
-                               style="width:100%; max-width:420px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px;"
-                               oninput="scheduleQuizAutosave()">
-
-                    {% elif q.question_type == 'essay' %}
-                        <textarea name="q_{{ qid }}" rows="5" data-lms-md="compact" placeholder="Nhập bài làm tự luận / mã nguồn (hỗ trợ Markdown &amp; LaTeX)..."
-                                  oninput="scheduleQuizAutosave()">{{ saved or '' }}</textarea>
-                        {% if q.allow_attachment %}
-                            <div style="margin-top:8px;">
-                                <label class="lms-muted">Đính kèm ảnh chụp / tệp bài làm (tùy chọn):</label>
-                                <input type="file" name="essay_file_{{ qid }}">
-                            </div>
-                        {% endif %}
-                    {% endif %}
-                    {% endif %}
-                </div>
-            {% endfor %}
-
-            {% include "lms/partials/group_task_checkin_fields.html" %}
-            <button type="submit" class="lms-btn lms-btn-primary" {% if not preview_mode %}onclick="return confirm('Xác nhận nộp bài kiểm tra?');"{% endif %}>
-                <i class="fa fa-paper-plane"></i> {% if is_group_task and task_group %}Nộp bài đại diện cho {{ task_group.name }}{% else %}Nộp bài kiểm tra{% endif %}
-            </button>
-        </form>
+        <!-- Active Student Quiz Exam Room (2-Column Layout, Fixed A.B.C.D., Zero answer keys or metadata leaked!) -->
+        {% set qroom_action_url = '#' if preview_mode else url('lms:quiz_submit', attempt.id) %}
+        {% set qroom_multipart = true %}
+        {% set qroom_preview_mode = preview_mode %}
+        {% set qroom_autosave_cb = '' if preview_mode else 'scheduleQuizAutosave' %}
+        {% set qroom_student_name = request.user.get_full_name() or request.user.username %}
+        {% set qroom_student_sub = request.user.username %}
+        {% set qroom_class_label = classroom.name if classroom else '' %}
+        {% set qroom_group_label = task_group.name if (is_group_task and task_group) else '' %}
+        {% set qroom_attempt_num = attempt.attempt_number if attempt else 1 %}
+        {% set qroom_has_timer = true if (attempt and attempt.expires_at) else false %}
+        {% set qroom_submit_label = ('Nộp bài đại diện cho ' ~ task_group.name) if (is_group_task and task_group) else 'Nộp bài kiểm tra' %}
+        {% set qroom_show_group_checkin = true %}
+        {% set qroom_flag_storage_key = ('lms_qflags_att_' ~ attempt.id) if attempt else 'lms_qflags_preview' %}
+        {% include "lms/partials/quiz_exam_room.html" %}
 
     {% elif not is_staff_view %}
         <div style="text-align:center; padding:18px;">
@@ -215,58 +104,7 @@
 
     {% if review_attempt %}
         <hr>
-        <div class="lms-card" style="background:var(--lms-surface);">
-            <h4 style="margin-top:0;">Kết quả lần làm #{{ review_attempt.attempt_number }}</h4>
-            {% if not review_policy.show_score %}
-                <div class="alert alert-info">Bài làm đã được ghi nhận. Điểm và đáp án sẽ được giáo viên công bố sau.</div>
-            {% else %}
-                <p>
-                    Điểm đạt được: <strong>{{ review_attempt.score }} / {{ review_attempt.max_score }}</strong>
-                    {% if review_attempt.quiz_submission and review_attempt.quiz_submission.needs_manual_grading %}
-                        <span class="lms-badge lms-badge-warning">(Đang chờ giáo viên chấm câu tự luận)</span>
-                    {% endif %}
-                </p>
-                {% if review_policy.show_answers and review_attempt.attempt_snapshot %}
-                    {% set bd_all = review_attempt.quiz_submission.grading_breakdown if review_attempt.quiz_submission else {} %}
-                    {% for q in review_attempt.attempt_snapshot.questions %}
-                        {% set qid = q.question_id|string %}
-                        {% set bd = bd_all.get(qid, {}) %}
-                        <div style="padding:10px; background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:6px; margin-bottom:8px;">
-                            <div><strong>Câu {{ q.display_index }} ({{ bd.get('earned', '0') }}/{{ q.points }}đ):</strong> {{ q.stem|lms_md }}</div>
-                            {% if q.question_type == 'mcq' %}
-                                <div class="lms-muted">Bạn chọn: <strong>{{ bd.get('student_answer') or '(Bỏ trống)' }}</strong> · Đáp án đúng: <strong style="color:var(--lms-success);">{{ q.correct }}</strong></div>
-                            {% elif q.question_type == 'short_answer' %}
-                                <div class="lms-muted">Bạn trả lời: <code>{{ bd.get('student_answer') or '(Bỏ trống)' }}</code> · Đáp án đúng: <code>{{ q.accepted_answers|join(' | ') }}</code></div>
-                            {% elif q.question_type == 'true_false' %}
-                                <div class="lms-muted">Đúng {{ bd.get('correct_count', 0) }}/4 ý.</div>
-                            {% elif q.question_type in ['reading_passage', 'cluster'] %}
-                                {% set sub_bd_all = bd.get('sub_breakdown', {}) %}
-                                <div class="lms-muted" style="margin-bottom:6px;">
-                                    Đúng {{ bd.get('correct_count', 0) }}/{{ bd.get('total_sub_questions', 0) }} câu con.
-                                </div>
-                                {% for sq in q.sub_questions %}
-                                    {% set sbd = sub_bd_all.get(sq.id, {}) %}
-                                    <div style="padding:7px 10px; margin:4px 0 4px 12px; border-left:3px solid {{ '#16a34a' if sbd.get('is_correct') else '#cbd5e1' }}; background:var(--lms-surface); border-radius:4px;">
-                                        <div><strong>Câu {{ q.display_index }}.{{ sq.display_sub_index }} ({{ sbd.get('earned', '0') }}/{{ sq.points }}đ):</strong> {{ sq.stem|lms_md_inline }}</div>
-                                        {% if sq.question_type == 'mcq' %}
-                                            <div class="lms-muted">Bạn chọn: <strong>{{ sbd.get('student_answer') or '(Bỏ trống)' }}</strong> · Đáp án đúng: <strong style="color:var(--lms-success);">{{ sq.correct }}</strong></div>
-                                        {% elif sq.question_type == 'short_answer' %}
-                                            <div class="lms-muted">Bạn trả lời: <code>{{ sbd.get('student_answer') or '(Bỏ trống)' }}</code> · Đáp án đúng: <code>{{ sq.accepted_answers|join(' | ') }}</code></div>
-                                        {% elif sq.question_type == 'true_false' %}
-                                            <div class="lms-muted">Đúng {{ sbd.get('correct_count', 0) }}/4 ý.</div>
-                                        {% endif %}
-                                        {% if sq.explanation %}<div class="lms-muted" style="font-size:0.88em;"><em>Giải thích:</em> {{ sq.explanation|lms_md_inline }}</div>{% endif %}
-                                    </div>
-                                {% endfor %}
-                            {% endif %}
-                            {% if q.explanation %}<div class="lms-muted" style="margin-top:4px;"><em>Giải thích:</em> {{ q.explanation|lms_md }}</div>{% endif %}
-                        </div>
-                    {% endfor %}
-                {% else %}
-                    <div class="lms-muted">Chi tiết đáp án đang ẩn theo chính sách xem lại bài của đề thi.</div>
-                {% endif %}
-            {% endif %}
-        </div>
+        {% include "lms/partials/quiz_student_review.html" %}
     {% endif %}
 
     {% if past_attempts %}

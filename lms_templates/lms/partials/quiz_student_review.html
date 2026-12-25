@@ -1,0 +1,330 @@
+{# Shared Rich 2-Column Student Post-Submit Review for CT 2018 Quizzes #}
+{# Expects: review_attempt, review_policy #}
+<div class="lms-card" style="background:var(--lms-surface); padding:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <h4 style="margin:0;"><i class="fa fa-check-square-o" style="color:var(--lms-primary);"></i> Xem lại bài làm — Lần #{{ review_attempt.attempt_number }}</h4>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            {% if review_attempt.submitted_at %}
+                <span class="lms-badge"><i class="fa fa-calendar"></i> Nộp lúc {{ review_attempt.submitted_at.strftime('%d/%m/%Y %H:%M') }}</span>
+            {% endif %}
+            {% if review_attempt.elapsed_seconds %}
+                <span class="lms-badge"><i class="fa fa-clock-o"></i> {{ review_attempt.elapsed_seconds // 60 }}p {{ review_attempt.elapsed_seconds % 60 }}s</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not review_policy.show_score %}
+        <div class="alert alert-info" style="margin:0;">
+            <i class="fa fa-lock"></i> Bài làm đã được ghi nhận. Điểm và đáp án sẽ được giáo viên công bố sau.
+        </div>
+    {% else %}
+        {% if review_policy.show_answers and review_attempt.attempt_snapshot %}
+            {% set bd_all = review_attempt.quiz_submission.grading_breakdown if review_attempt.quiz_submission else {} %}
+            {% set raw_answers = review_attempt.answers or {} %}
+            {% set snap_qs = review_attempt.attempt_snapshot.questions or [] %}
+
+            {# Precompute quick stats #}
+            {% set ns = namespace(right=0, wrong=0, partial=0, blank=0) %}
+            {% for q in snap_qs %}
+                {% set qid = q.question_id|string %}
+                {% set bd = bd_all.get(qid, {}) %}
+                {% set earned_f = (bd.get('earned', 0)|float) %}
+                {% set max_f = (bd.get('max_points', q.points)|float) %}
+                {% set stu_raw = raw_answers.get(qid) %}
+                {% if max_f > 0 and earned_f >= max_f - 0.001 %}
+                    {% set ns.right = ns.right + 1 %}
+                {% elif earned_f > 0 %}
+                    {% set ns.partial = ns.partial + 1 %}
+                {% elif not stu_raw %}
+                    {% set ns.blank = ns.blank + 1 %}
+                {% else %}
+                    {% set ns.wrong = ns.wrong + 1 %}
+                {% endif %}
+            {% endfor %}
+
+            <div class="lms-quiz-layout" id="lms-quiz-review-room">
+                {# === LEFT COLUMN: Detailed Question Cards with ALL Options & Explanations === #}
+                <div class="lms-quiz-main">
+                    {% for q in snap_qs %}
+                        {% set qid = q.question_id|string %}
+                        {% set bd = bd_all.get(qid, {}) %}
+                        {% set earned_f = (bd.get('earned', 0)|float) %}
+                        {% set max_f = (bd.get('max_points', q.points)|float) %}
+                        {% set stu_raw = raw_answers.get(qid) %}
+                        {% if max_f > 0 and earned_f >= max_f - 0.001 %}
+                            {% set qstate = 'right' %}
+                        {% elif earned_f > 0 %}
+                            {% set qstate = 'partial' %}
+                        {% elif not stu_raw %}
+                            {% set qstate = 'blank' %}
+                        {% else %}
+                            {% set qstate = 'wrong' %}
+                        {% endif %}
+
+                        <div class="lms-quiz-qcard js-rev-qcard" id="rev-qcard-{{ q.display_index }}" data-rstate="{{ qstate }}">
+                            <div class="lms-quiz-qhead">
+                                <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                                    <strong>
+                                        {% if q.question_type == 'reading_passage' %}
+                                            <i class="fa fa-book" style="color:var(--lms-primary);"></i> Bài đọc hiểu · Câu {{ q.display_index }}
+                                        {% elif q.question_type == 'cluster' %}
+                                            <i class="fa fa-th-list" style="color:var(--lms-primary);"></i> Câu hỏi chùm · Câu {{ q.display_index }}
+                                        {% else %}
+                                            Câu {{ q.display_index }}
+                                        {% endif %}
+                                    </strong>
+                                    {% if qstate == 'right' %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đúng · {{ bd.get('earned', '0') }}/{{ q.points }}đ</span>
+                                    {% elif qstate == 'partial' %}
+                                        <span class="lms-badge lms-badge-warning"><i class="fa fa-adjust"></i> Một phần · {{ bd.get('earned', '0') }}/{{ q.points }}đ</span>
+                                    {% elif qstate == 'blank' %}
+                                        <span class="lms-badge"><i class="fa fa-minus-circle"></i> Bỏ trống · 0/{{ q.points }}đ</span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i> Sai · {{ bd.get('earned', '0') }}/{{ q.points }}đ</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {# --- Standalone MCQ --- #}
+                            {% if q.question_type == 'mcq' %}
+                                <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
+                                {% set chosen = (bd.get('student_answer') or stu_raw or '')|string|upper %}
+                                {% set corr = (q.correct or '')|string|upper %}
+                                {% for ch in q.choices %}
+                                    {% set ck = ch.key|string|upper %}
+                                    {% set is_cor = (ck == corr) %}
+                                    {% set is_ch = (ck == chosen) %}
+                                    <div class="lms-quiz-choice {% if is_cor %}is-rev-correct{% elif is_ch %}is-rev-wrong{% else %}is-rev-neutral{% endif %}">
+                                        <span class="lms-quiz-choice-key">{{ ch.key }}.</span>
+                                        <span class="lms-quiz-choice-text">
+                                            {{ ch.text|lms_md_inline }}
+                                            {% if is_cor and is_ch %}
+                                                <span class="lms-badge lms-badge-success" style="margin-left:6px; font-size:0.78em;"><i class="fa fa-check"></i> Bạn chọn · Đáp án đúng</span>
+                                            {% elif is_cor %}
+                                                <span class="lms-badge lms-badge-success" style="margin-left:6px; font-size:0.78em;"><i class="fa fa-check"></i> Đáp án đúng</span>
+                                            {% elif is_ch %}
+                                                <span class="lms-badge lms-badge-danger" style="margin-left:6px; font-size:0.78em;"><i class="fa fa-times"></i> Bạn đã chọn</span>
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                {% endfor %}
+                                {% if not chosen %}
+                                    <div class="lms-muted" style="font-size:0.86em; margin-top:4px;">Bạn đã bỏ trống câu này. Đáp án đúng: <strong style="color:#16a34a;">{{ corr }}</strong>.</div>
+                                {% endif %}
+
+                            {# --- Standalone True/False --- #}
+                            {% elif q.question_type == 'true_false' %}
+                                <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
+                                {% set tf_ans = stu_raw if (stu_raw is mapping) else {} %}
+                                <div class="lms-table-wrap">
+                                    <table class="lms-table" style="font-size:0.9em;">
+                                        <thead>
+                                            <tr>
+                                                <th>Phát biểu</th>
+                                                <th style="width:92px; text-align:center;">Bạn chọn</th>
+                                                <th style="width:92px; text-align:center;">Đáp án</th>
+                                                <th style="width:54px; text-align:center;">KQ</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for st in q.statements %}
+                                                {% set st_val = tf_ans.get(st.key) %}
+                                                {% set st_ok = (st_val is sameas st.is_true) %}
+                                                <tr>
+                                                    <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
+                                                    <td style="text-align:center;">
+                                                        {% if st_val is sameas true %}<strong>Đúng</strong>
+                                                        {% elif st_val is sameas false %}<strong>Sai</strong>
+                                                        {% else %}<span class="lms-muted">—</span>{% endif %}
+                                                    </td>
+                                                    <td style="text-align:center;"><strong style="color:#16a34a;">{{ 'Đúng' if st.is_true else 'Sai' }}</strong></td>
+                                                    <td style="text-align:center;">
+                                                        {% if st_ok %}<span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>
+                                                        {% else %}<span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>{% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="lms-muted" style="font-size:0.85em; margin-top:4px;">Đúng {{ bd.get('correct_count', 0) }}/{{ q.statements|length }} ý.</div>
+
+                            {# --- Short Answer --- #}
+                            {% elif q.question_type == 'short_answer' %}
+                                <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
+                                <div style="display:flex; gap:12px; flex-wrap:wrap; padding:8px 10px; border-radius:6px; background:var(--lms-bg); border:1px solid var(--lms-border);">
+                                    <div><span class="lms-muted">Bạn trả lời:</span> <code>{{ bd.get('student_answer') or '(Bỏ trống)' }}</code></div>
+                                    <div><span class="lms-muted">Đáp án đúng:</span> <code style="color:#16a34a; font-weight:700;">{{ q.accepted_answers|join(' | ') }}</code></div>
+                                </div>
+
+                            {# --- Essay --- #}
+                            {% elif q.question_type == 'essay' %}
+                                <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
+                                <div style="padding:9px 11px; border-radius:6px; background:var(--lms-bg); border:1px solid var(--lms-border); margin-bottom:6px;">
+                                    <div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;">Bài làm của bạn:</div>
+                                    <div>{{ (bd.get('student_answer') or stu_raw or '*(Bỏ trống)*')|lms_md }}</div>
+                                </div>
+                                {% if bd.get('teacher_comment') %}
+                                    <div class="alert alert-info" style="margin:6px 0; padding:8px 10px;">
+                                        <strong>Nhận xét của giáo viên:</strong> {{ bd.get('teacher_comment') }}
+                                    </div>
+                                {% endif %}
+                                {% if q.model_answer %}
+                                    <div style="padding:8px 10px; border-left:3px solid #16a34a; background:rgba(22,163,74,0.06); border-radius:5px;">
+                                        <div style="font-weight:700; font-size:0.84em; color:#15803d; margin-bottom:3px;">Gợi ý đáp án chuẩn:</div>
+                                        <div>{{ q.model_answer|lms_md }}</div>
+                                    </div>
+                                {% endif %}
+
+                            {# --- Composite Reading Passage / Cluster --- #}
+                            {% elif q.question_type in ['reading_passage', 'cluster'] %}
+                                <div style="padding:11px 13px; margin-bottom:12px; border-left:4px solid var(--lms-primary); background:var(--lms-bg); border-radius:6px; border:1px solid var(--lms-border); border-left-width:4px;">
+                                    {% if q.passage_title %}<div style="font-weight:700; margin-bottom:5px; color:var(--lms-primary);">{{ q.passage_title }}</div>{% endif %}
+                                    <div>{{ q.stem|lms_md }}</div>
+                                </div>
+                                {% set sub_bd_all = bd.get('sub_breakdown', {}) %}
+                                {% set sub_ans_map = stu_raw if (stu_raw is mapping) else {} %}
+                                <div class="lms-muted" style="font-size:0.86em; margin-bottom:8px;">
+                                    Đúng {{ bd.get('correct_count', 0) }}/{{ bd.get('total_sub_questions', 0) }} câu con.
+                                </div>
+                                {% for sq in q.sub_questions %}
+                                    {% set sbd = sub_bd_all.get(sq.id, {}) %}
+                                    {% set s_raw = sub_ans_map.get(sq.id) %}
+                                    <div style="padding:10px 12px; margin-bottom:9px; border:1px solid var(--lms-border); border-left:3px solid {{ '#16a34a' if sbd.get('is_correct') else '#dc2626' }}; border-radius:6px; background:var(--lms-bg);">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+                                            <strong>Câu {{ q.display_index }}.{{ sq.display_sub_index }}</strong>
+                                            <span class="lms-badge {{ 'lms-badge-success' if sbd.get('is_correct') else 'lms-badge-danger' }}">{{ sbd.get('earned', '0') }}/{{ sq.points }}đ</span>
+                                        </div>
+                                        <div style="margin-bottom:8px;">{{ sq.stem|lms_md }}</div>
+
+                                        {% if sq.question_type == 'mcq' %}
+                                            {% set sch = (sbd.get('student_answer') or s_raw or '')|string|upper %}
+                                            {% set scor = (sq.correct or '')|string|upper %}
+                                            {% for ch in sq.choices %}
+                                                {% set ck = ch.key|string|upper %}
+                                                <div class="lms-quiz-choice {% if ck == scor %}is-rev-correct{% elif ck == sch %}is-rev-wrong{% else %}is-rev-neutral{% endif %}" style="padding:7px 10px;">
+                                                    <span class="lms-quiz-choice-key">{{ ch.key }}.</span>
+                                                    <span class="lms-quiz-choice-text">
+                                                        {{ ch.text|lms_md_inline }}
+                                                        {% if ck == scor %}<span class="lms-badge lms-badge-success" style="margin-left:5px; font-size:0.76em;">Đúng</span>{% endif %}
+                                                        {% if ck == sch and ck != scor %}<span class="lms-badge lms-badge-danger" style="margin-left:5px; font-size:0.76em;">Bạn chọn</span>{% endif %}
+                                                    </span>
+                                                </div>
+                                            {% endfor %}
+                                        {% elif sq.question_type == 'true_false' %}
+                                            {% set stf = s_raw if (s_raw is mapping) else {} %}
+                                            <table class="lms-table" style="font-size:0.88em;">
+                                                <thead><tr><th>Phát biểu</th><th style="width:78px; text-align:center;">Bạn chọn</th><th style="width:78px; text-align:center;">Đáp án</th></tr></thead>
+                                                <tbody>
+                                                    {% for st in sq.statements %}
+                                                        {% set sv = stf.get(st.key) %}
+                                                        <tr>
+                                                            <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
+                                                            <td style="text-align:center;">{{ 'Đúng' if sv is sameas true else ('Sai' if sv is sameas false else '—') }}</td>
+                                                            <td style="text-align:center;"><strong style="color:#16a34a;">{{ 'Đúng' if st.is_true else 'Sai' }}</strong></td>
+                                                        </tr>
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        {% elif sq.question_type == 'short_answer' %}
+                                            <div class="lms-muted">Bạn trả lời: <code>{{ sbd.get('student_answer') or '(Bỏ trống)' }}</code> · Đáp án đúng: <code style="color:#16a34a;">{{ sq.accepted_answers|join(' | ') }}</code></div>
+                                        {% elif sq.question_type == 'essay' %}
+                                            <div>{{ (sbd.get('student_answer') or s_raw or '*(Bỏ trống)*')|lms_md }}</div>
+                                        {% endif %}
+                                        {% if sq.explanation %}
+                                            <div class="lms-muted" style="font-size:0.86em; margin-top:6px;"><em>Giải thích:</em> {{ sq.explanation|lms_md_inline }}</div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+
+                            {% if q.explanation %}
+                                <div style="margin-top:9px; padding:8px 11px; border-radius:6px; border-left:3px solid var(--lms-primary); background:rgba(37,99,235,0.06); font-size:0.9em;">
+                                    <strong><i class="fa fa-lightbulb-o"></i> Giải thích:</strong> {{ q.explanation|lms_md }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+
+                {# === RIGHT STICKY SUMMARY & QUESTION JUMP GRID === #}
+                <aside class="lms-quiz-sidebar" aria-label="Tóm tắt kết quả và chuyển câu xem lại">
+                    <div style="text-align:center; padding:12px 10px; border-radius:9px; background:rgba(22,163,74,0.10); border:1.5px solid rgba(22,163,74,0.35);">
+                        <div class="lms-muted" style="font-size:0.82em;">Điểm đạt được</div>
+                        <div style="font-size:1.75em; font-weight:800; color:#15803d; line-height:1.15;">
+                            {{ review_attempt.score }} / {{ review_attempt.max_score }}
+                        </div>
+                        {% if review_attempt.quiz_submission and review_attempt.quiz_submission.needs_manual_grading %}
+                            <span class="lms-badge lms-badge-warning" style="margin-top:5px;">Chờ GV chấm tự luận</span>
+                        {% endif %}
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px; font-size:0.84em;">
+                        <div style="padding:7px; border-radius:7px; background:var(--lms-bg); border:1px solid var(--lms-border); text-align:center;">
+                            <strong style="color:#16a34a; font-size:1.15em;">{{ ns.right }}</strong><div class="lms-muted">Đúng</div>
+                        </div>
+                        <div style="padding:7px; border-radius:7px; background:var(--lms-bg); border:1px solid var(--lms-border); text-align:center;">
+                            <strong style="color:#dc2626; font-size:1.15em;">{{ ns.wrong }}</strong><div class="lms-muted">Sai</div>
+                        </div>
+                        <div style="padding:7px; border-radius:7px; background:var(--lms-bg); border:1px solid var(--lms-border); text-align:center;">
+                            <strong style="color:#d97706; font-size:1.15em;">{{ ns.partial }}</strong><div class="lms-muted">Một phần</div>
+                        </div>
+                        <div style="padding:7px; border-radius:7px; background:var(--lms-bg); border:1px solid var(--lms-border); text-align:center;">
+                            <strong class="lms-muted" style="font-size:1.15em;">{{ ns.blank }}</strong><div class="lms-muted">Bỏ trống</div>
+                        </div>
+                    </div>
+
+                    <div class="lms-qnav-filters">
+                        <button type="button" class="lms-qnav-flt-btn is-active" onclick="lmsFilterRevCards('all', this)">Tất cả</button>
+                        <button type="button" class="lms-qnav-flt-btn" onclick="lmsFilterRevCards('wrong', this)">Câu sai/trống</button>
+                        <button type="button" class="lms-qnav-flt-btn" onclick="lmsFilterRevCards('right', this)">Câu đúng</button>
+                    </div>
+
+                    <div class="lms-qnav-grid">
+                        {% for q in snap_qs %}
+                            {% set qid = q.question_id|string %}
+                            {% set bd = bd_all.get(qid, {}) %}
+                            {% set earned_f = (bd.get('earned', 0)|float) %}
+                            {% set max_f = (bd.get('max_points', q.points)|float) %}
+                            {% set stu_raw = raw_answers.get(qid) %}
+                            {% if max_f > 0 and earned_f >= max_f - 0.001 %}
+                                {% set bcls = 'is-rev-right' %}
+                            {% elif earned_f > 0 %}
+                                {% set bcls = 'is-rev-partial' %}
+                            {% elif not stu_raw %}
+                                {% set bcls = 'is-rev-blank' %}
+                            {% else %}
+                                {% set bcls = 'is-rev-wrong' %}
+                            {% endif %}
+                            <button type="button" class="lms-qnav-btn {{ bcls }}"
+                                    onclick="var el=document.getElementById('rev-qcard-{{ q.display_index }}'); if(el){ el.style.display=''; el.scrollIntoView({behavior:'smooth', block:'start'}); }">
+                                {{ q.display_index }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                </aside>
+            </div>
+            <script>
+            function lmsFilterRevCards(mode, btn) {
+                var box = document.getElementById('lms-quiz-review-room');
+                if (!box) return;
+                box.querySelectorAll('.lms-qnav-flt-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+                box.querySelectorAll('.js-rev-qcard').forEach(function (c) {
+                    var st = c.getAttribute('data-rstate');
+                    if (mode === 'all') c.style.display = '';
+                    else if (mode === 'right') c.style.display = (st === 'right') ? '' : 'none';
+                    else c.style.display = (st !== 'right') ? '' : 'none';
+                });
+            }
+            </script>
+        {% else %}
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
+                <span style="font-size:1.15em;">Điểm đạt được: <strong style="color:#15803d;">{{ review_attempt.score }} / {{ review_attempt.max_score }}</strong></span>
+                {% if review_attempt.quiz_submission and review_attempt.quiz_submission.needs_manual_grading %}
+                    <span class="lms-badge lms-badge-warning">(Đang chờ giáo viên chấm câu tự luận)</span>
+                {% endif %}
+            </div>
+            <div class="lms-muted">Chi tiết câu hỏi &amp; đáp án đang ẩn theo chính sách xem lại bài của đề thi.</div>
+        {% endif %}
+    {% endif %}
+</div>

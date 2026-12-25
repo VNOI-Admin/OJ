@@ -478,6 +478,36 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                 for st in stmts
             ) or '—'
 
+        def _build_mcq_choices_preview(q_dict, chosen_key, correct_key):
+            ch_k = str(chosen_key or '').strip().upper()
+            co_k = str(correct_key or '').strip().upper()
+            out = []
+            for c in (q_dict.get('choices') or []):
+                k = str(c.get('key', '')).strip().upper()
+                out.append({
+                    'key': k,
+                    'text': str(c.get('text', '')),
+                    'is_correct': bool(co_k and k == co_k),
+                    'is_chosen': bool(ch_k and k == ch_k),
+                })
+            return out
+
+        def _build_tf_statements_preview(q_dict, ans_obj):
+            a_map = ans_obj if isinstance(ans_obj, dict) else {}
+            out = []
+            for st in (q_dict.get('statements') or []):
+                k = str(st.get('key', '')).lower()
+                exp = bool(st.get('is_true', False))
+                giv = a_map.get(k)
+                out.append({
+                    'key': k,
+                    'text': str(st.get('text', '')),
+                    'expected': exp,
+                    'given': giv if isinstance(giv, bool) else None,
+                    'is_correct': (isinstance(giv, bool) and giv is exp),
+                })
+            return out
+
         q_rows = []
         row_idx = 0
         for q in snap_questions:
@@ -497,12 +527,16 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                     sqt = sq.get('question_type', 'mcq')
                     sbd = sub_bd_all.get(sqid) or {}
                     s_ans = q_ans_map.get(sqid) if isinstance(q_ans_map, dict) else None
+                    ch_list = []
+                    st_list = []
                     if sqt == 'mcq':
                         stu_txt = str(sbd.get('student_answer') or s_ans or '')
                         cor_txt = str(sq.get('correct') or '')
+                        ch_list = _build_mcq_choices_preview(sq, stu_txt, cor_txt)
                     elif sqt == 'true_false':
                         stu_txt = _fmt_tf_answer(sq, s_ans)
                         cor_txt = _fmt_tf_correct(sq)
+                        st_list = _build_tf_statements_preview(sq, s_ans)
                     elif sqt == 'short_answer':
                         stu_txt = str(sbd.get('student_answer') or s_ans or '')
                         cor_txt = ' | '.join(str(x) for x in (sq.get('accepted_answers') or []))
@@ -519,6 +553,8 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                         'passage_title': passage_title if s_i == 0 else '',
                         'passage_stem': passage_stem if s_i == 0 else '',
                         'stem': sq.get('stem') or '',
+                        'choices': ch_list,
+                        'statements': st_list,
                         'student_answer': stu_txt,
                         'correct_answer': cor_txt,
                         'explanation': sq.get('explanation') or '',
@@ -531,12 +567,16 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                     row_idx += 1
             else:
                 raw_a = answers.get(qid) if isinstance(answers, dict) else None
+                ch_list = []
+                st_list = []
                 if qtype == 'mcq':
                     stu_txt = str(bd.get('student_answer') or raw_a or '')
                     cor_txt = str(q.get('correct') or '')
+                    ch_list = _build_mcq_choices_preview(q, stu_txt, cor_txt)
                 elif qtype == 'true_false':
                     stu_txt = _fmt_tf_answer(q, raw_a)
                     cor_txt = _fmt_tf_correct(q)
+                    st_list = _build_tf_statements_preview(q, raw_a)
                 elif qtype == 'short_answer':
                     stu_txt = str(bd.get('student_answer') or raw_a or '')
                     cor_txt = ' | '.join(str(x) for x in (q.get('accepted_answers') or []))
@@ -553,6 +593,8 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
                     'passage_title': '',
                     'passage_stem': '',
                     'stem': q.get('stem') or '',
+                    'choices': ch_list,
+                    'statements': st_list,
                     'student_answer': stu_txt,
                     'correct_answer': cor_txt,
                     'explanation': q.get('explanation') or '',
