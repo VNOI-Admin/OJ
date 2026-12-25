@@ -610,4 +610,51 @@ class QuizExamRoomAndShufflingTest(TestCase):
             {'a': ('0.10', 'NB'), 'b': ('0.20', 'TH'), 'c': ('0.30', 'VD'), 'd': ('0.40', 'VD')},
         )
 
+    def test_teacher_display_mode_config_mobile_drawer_and_composite_split(self):
+        """Teacher can configure all/single/group display mode & lock student switching;
+        student UI renders mobile compact strip/drawer and flexible Reading/Cluster split-pane."""
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        r_upd = c_gv.post(
+            reverse('lms:quiz_builder', args=[self.quiz.id]),
+            {
+                'action': 'update_settings',
+                'tf_scoring_mode': 'progressive',
+                'review_policy': 'after_submit',
+                'shuffle_questions': 'on',
+                'shuffle_choices': 'on',
+                'exam_code_mode': 'random',
+                'display_mode_preset': 'group_count',
+                'display_page_size': '2',
+                # Omit display_allow_switch -> locked to teacher's mode
+            },
+        )
+        self.assertEqual(r_upd.status_code, 302)
+        self.quiz.refresh_from_db()
+        snap = build_quiz_attempt_snapshot(self.quiz)
+        self.assertEqual(snap['display_config']['mode'], 'group')
+        self.assertEqual(snap['display_config']['group_by'], 'count')
+        self.assertEqual(snap['display_config']['page_size'], 2)
+        self.assertFalse(snap['display_config']['allow_student_switch'])
+
+        c_stu = Client()
+        c_stu.force_login(self.stu)
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[self.ci.id]) + '?start=1')
+        self.assertEqual(r_play.status_code, 200)
+        html = r_play.content.decode('utf-8')
+        # Teacher display mode attributes applied & student switcher hidden
+        self.assertIn('data-init-mode="group"', html)
+        self.assertIn('data-group-by="count"', html)
+        self.assertIn('data-page-size="2"', html)
+        self.assertIn('data-allow-switch="0"', html)
+        self.assertNotIn('id="qmode-single-btn"', html)
+        # Mobile compact strip + slide-up drawer backdrop
+        self.assertIn('id="lms-quiz-mob-strip"', html)
+        self.assertIn('id="lms-quiz-drawer-backdrop"', html)
+        # Flexible Reading Passage / Cluster split-pane + sub-question jump pills
+        self.assertIn('lms-composite-split', html)
+        self.assertIn('lms-composite-passage-box', html)
+        self.assertIn('lms-subjump-btn', html)
+
+
 

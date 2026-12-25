@@ -56,6 +56,7 @@ from lms.services.ai_question_import import (
 from lms.services.scoring import (
     extract_quiz_answers_from_post,
     generate_quiz_from_matrix,
+    get_quiz_display_config,
     get_quiz_exam_code_config,
     get_quiz_tf_scoring_config,
     grade_essay_in_submission,
@@ -632,6 +633,28 @@ def quiz_builder(request, quiz_id):
             if stmt_pts:
                 prev_tf_cfg['statement_points'] = stmt_pts
             mc['tf_scoring_config'] = prev_tf_cfg
+
+            # Persist student exam display mode (all / single / group by section or fixed N per page)
+            disp_preset = (request.POST.get('display_mode_preset') or 'all').strip()
+            if disp_preset == 'single':
+                d_mode, d_group_by = 'single', 'section'
+            elif disp_preset == 'group_section':
+                d_mode, d_group_by = 'group', 'section'
+            elif disp_preset == 'group_count':
+                d_mode, d_group_by = 'group', 'count'
+            else:
+                d_mode, d_group_by = 'all', 'section'
+            try:
+                d_page_size = max(1, min(30, int(request.POST.get('display_page_size') or 5)))
+            except ValueError:
+                d_page_size = 5
+            mc['display_config'] = {
+                'mode': d_mode,
+                'group_by': d_group_by,
+                'page_size': d_page_size,
+                'allow_student_switch': request.POST.get('display_allow_switch') == 'on',
+            }
+
             quiz.matrix_config = mc
             quiz.save()
             if ec_mode == 'fixed':
@@ -662,6 +685,7 @@ def quiz_builder(request, quiz_id):
         'review_choices': Quiz.REVIEW_POLICY_CHOICES,
         'exam_code_cfg': get_quiz_exam_code_config(quiz),
         'tf_scoring_cfg': get_quiz_tf_scoring_config(quiz),
+        'display_cfg': get_quiz_display_config(quiz),
     })
 
 

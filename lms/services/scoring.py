@@ -264,6 +264,31 @@ def get_quiz_tf_scoring_config(quiz):
     }
 
 
+def get_quiz_display_config(quiz):
+    """Read normalized student exam display configuration stored in `quiz.matrix_config['display_config']`.
+
+    Modes:
+      - 'all': show all questions in a vertical scroll (default)
+      - 'single': show 1 question at a time with Prev/Next navigation
+      - 'group': show questions grouped either by CT 2018 section (`group_by='section'`) or
+                 fixed N questions per page (`group_by='count'`, `page_size=5`)
+    """
+    raw = (getattr(quiz, 'matrix_config', None) or {}).get('display_config') or {}
+    mode = raw.get('mode') if raw.get('mode') in ('all', 'single', 'group') else 'all'
+    group_by = raw.get('group_by') if raw.get('group_by') in ('section', 'count') else 'section'
+    try:
+        page_size = max(1, min(30, int(raw.get('page_size') or 5)))
+    except (ValueError, TypeError):
+        page_size = 5
+    allow_switch = bool(raw.get('allow_student_switch', True))
+    return {
+        'mode': mode,
+        'group_by': group_by,
+        'page_size': page_size,
+        'allow_student_switch': allow_switch,
+    }
+
+
 def get_quiz_exam_code_config(quiz):
     """Read normalized fixed-exam-code settings stored in `quiz.matrix_config['exam_code_config']`."""
     raw = (getattr(quiz, 'matrix_config', None) or {}).get('exam_code_config') or {}
@@ -505,6 +530,7 @@ def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
         'exam_code': resolved_code,
         'tf_scoring_mode': quiz.tf_scoring_mode,
         'tf_scoring_config': tf_cfg,
+        'display_config': get_quiz_display_config(quiz),
         'review_policy': quiz.review_policy,
         'total_points': str(total_points),
         'sections': sections_meta,
@@ -561,6 +587,9 @@ def sanitize_snapshot_for_client(snapshot):
         'quiz_title': snapshot.get('quiz_title', ''),
         'exam_code': snapshot.get('exam_code', ''),
         'tf_scoring_mode': snapshot.get('tf_scoring_mode', 'progressive'),
+        'display_config': snapshot.get('display_config') or {
+            'mode': 'all', 'group_by': 'section', 'page_size': 5, 'allow_student_switch': True
+        },
         'total_points': snapshot.get('total_points', '0.00'),
         'sections': snapshot.get('sections') or [],
         'questions': safe_qs,

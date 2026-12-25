@@ -123,6 +123,32 @@
                 <p><label><input type="checkbox" name="shuffle_choices" {% if quiz.shuffle_choices %}checked{% endif %}> Trộn phương án A–D (cố định nhãn A. B. C. D.)</label></p>
 
                 <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+                    <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-columns"></i> Chế độ hiển thị câu hỏi khi học sinh làm bài</div>
+                    {% set _dpreset = 'single' if display_cfg.mode == 'single' else (('group_count' if display_cfg.group_by == 'count' else 'group_section') if display_cfg.mode == 'group' else 'all') %}
+                    <div style="display:grid; grid-template-columns:1.6fr 0.8fr; gap:8px; align-items:end;">
+                        <p style="margin:0;">
+                            <label style="font-size:0.84em;">Cách hiển thị mặc định:</label>
+                            <select name="display_mode_preset" id="qb-disp-preset" onchange="var ps=document.getElementById('qb-disp-ps-wrap'); if(ps) ps.style.display=(this.value==='group_count')?'block':'none';">
+                                <option value="all" {% if _dpreset == 'all' %}selected{% endif %}>Hiển thị tất cả câu hỏi (cuộn dọc)</option>
+                                <option value="group_section" {% if _dpreset == 'group_section' %}selected{% endif %}>Hiển thị theo từng Phần (PHẦN I, II, III, IV)</option>
+                                <option value="group_count" {% if _dpreset == 'group_count' %}selected{% endif %}>Hiển thị theo nhóm N câu / trang</option>
+                                <option value="single" {% if _dpreset == 'single' %}selected{% endif %}>Hiển thị từng câu hỏi một</option>
+                            </select>
+                        </p>
+                        <p id="qb-disp-ps-wrap" style="margin:0; display:{% if _dpreset == 'group_count' %}block{% else %}none{% endif %};">
+                            <label style="font-size:0.84em;">Số câu / nhóm:</label>
+                            <input type="number" name="display_page_size" min="1" max="30" value="{{ display_cfg.page_size }}">
+                        </p>
+                    </div>
+                    <p style="margin:7px 0 0 0;">
+                        <label style="font-size:0.86em;">
+                            <input type="checkbox" name="display_allow_switch" {% if display_cfg.allow_student_switch %}checked{% endif %}>
+                            Cho phép học sinh tự chuyển đổi (Tất cả / Theo nhóm / Từng câu) khi làm bài
+                        </label>
+                    </p>
+                </div>
+
+                <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
                     <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-barcode"></i> Chế độ Mã đề (Đồng bộ Online &amp; Word/PDF)</div>
                     <p style="margin-bottom:6px;">
                         <select name="exam_code_mode" id="qb-ec-mode" onchange="var b=document.getElementById('qb-ec-fields'); if(b) b.style.display=(this.value==='fixed')?'block':'none';">
