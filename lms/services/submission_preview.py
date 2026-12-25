@@ -71,6 +71,10 @@ def can_view_attempt_submission(user, attempt):
         return True, 'staff'
     if profile and attempt.profile_id == profile.id:
         return True, 'owner'
+    if profile and attempt.task_group_id:
+        from lms.models import CourseItemGroupMember
+        if CourseItemGroupMember.objects.filter(group_id=attempt.task_group_id, profile=profile).exists():
+            return True, 'teammate'
     if profile:
         from lms.models import ClassEnrollment, PeerReviewAssignment
         if PeerReviewAssignment.objects.filter(submission_attempt=attempt, reviewer=profile).exists():

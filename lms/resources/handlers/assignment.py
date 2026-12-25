@@ -86,6 +86,11 @@ class AssignmentHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
 
         profile = get_profile(request.user)
@@ -96,11 +101,26 @@ class AssignmentHandler(BaseResourceHandler):
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
 
-        prompt_body = (version.payload or {}).get('prompt_body', '') if version else ''
-        my_attempts = (
-            list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
-            if (profile and is_real_item and not preview_mode) else []
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
         )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
+
+        prompt_body = (version.payload or {}).get('prompt_body', '') if version else ''
+        if group_mode and task_grp and not preview_mode and not staff_view:
+            my_attempts = list(group_ctx.get('group_attempts') or [])
+        else:
+            my_attempts = (
+                list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
+                if (profile and is_real_item and not preview_mode) else []
+            )
         grade_entry = (
             GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
             if (profile and is_real_item and not preview_mode) else None
@@ -110,7 +130,7 @@ class AssignmentHandler(BaseResourceHandler):
         if staff_view and is_real_item:
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
-                .select_related('profile__user')
+                .select_related('profile__user', 'task_group')
                 .order_by('-submitted_at', '-id')
             )
 
@@ -141,7 +161,8 @@ class AssignmentHandler(BaseResourceHandler):
 
         max_attempts = int(cfg.get('max_attempts') or 0)
         attempts_used = len(my_attempts)
-        can_submit_new = bool(preview_mode or max_attempts == 0 or attempts_used < max_attempts)
+        group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not preview_mode and not staff_view) else True
+        can_submit_new = bool(preview_mode or (group_can_submit and (max_attempts == 0 or attempts_used < max_attempts)))
 
         ctx = {
             'title': course_item.display_title,
@@ -161,10 +182,12 @@ class AssignmentHandler(BaseResourceHandler):
             'rubric_matrix': rubric_matrix,
             'peer_feedbacks': peer_feedbacks,
             'my_peer_assignments': my_peer_assignments,
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

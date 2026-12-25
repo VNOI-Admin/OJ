@@ -1,0 +1,29 @@
+{# Optional Student Representative Member Participation Check-In (Reference Only for Teacher Post-Submission Audit) #}
+{% if is_group_task and task_group and group_members and not preview_mode %}
+<div style="margin:12px 0; padding:12px 14px; border:1px solid var(--lms-border); border-left:4px solid #0284c7; border-radius:8px; background:var(--lms-surface);">
+    <input type="hidden" name="grp_checkin_submitted" value="1">
+    <div style="font-weight:700; font-size:0.93em; margin-bottom:4px;">
+        <i class="fa fa-check-square-o" style="color:#0284c7;"></i>
+        Kê khai thành viên tham gia làm bài — {{ task_group.name }}
+    </div>
+    <div class="lms-muted" style="font-size:0.83em; margin-bottom:8px;">
+        Đánh dấu các bạn thực sự có tham gia và ghi ngắn phần việc đóng góp (nếu có). Thông tin này giúp giáo viên tham khảo khi <strong>hậu kiểm &amp; duyệt điểm nhóm</strong>.
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px;">
+        {% for m in group_members %}
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg);">
+                <label style="display:inline-flex; align-items:center; gap:6px; margin:0; min-width:210px; cursor:pointer; font-weight:600; font-size:0.88em;">
+                    <input type="checkbox" name="grp_checkin_present_{{ m.profile_id }}" value="1" checked>
+                    <span>
+                        {{ m.profile.user.get_full_name() or m.profile.user.username }}
+                        {% if m.role == 'leader' %}<span class="lms-badge lms-badge-primary" style="font-size:0.76em;">Trưởng nhóm</span>{% endif %}
+                    </span>
+                </label>
+                <input type="text" name="grp_checkin_note_{{ m.profile_id }}"
+                       placeholder="Phần việc đóng góp (VD: làm bố cục, viết code, thuyết trình)..."
+                       style="flex:1; min-width:200px; padding:4px 8px; border:1px solid var(--lms-border); border-radius:5px; font-size:0.86em; background:var(--lms-surface); color:var(--lms-text);">
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

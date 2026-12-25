@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, classroom_qr, course_builder, dashboard, data_exchange, english_skills, gradebook, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
+from lms.views import ai_prompts, alias, api, assessment_hub, classroom, classroom_qr, course_builder, dashboard, data_exchange, english_skills, gradebook, group_tasks, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
 
 app_name = 'lms'
 
@@ -93,6 +93,8 @@ urlpatterns = [
     path('api/attempt/<int:attempt_id>/progress/', api.api_attempt_progress, name='api_attempt_progress'),
     path('api/attempt/<int:attempt_id>/clock/', api.api_attempt_clock, name='api_attempt_clock'),
     path('items/<int:item_id>/extend-time/', api.course_item_extend_time_view, name='course_item_extend_time'),
+    path('items/<int:item_id>/groups/', group_tasks.item_group_setup, name='item_group_setup'),
+    path('attempts/<int:attempt_id>/approve-group-grades/', group_tasks.item_group_approve_grades, name='item_group_approve_grades'),
     path('attempts/<int:attempt_id>/extend-time/', api.attempt_extend_time_view, name='attempt_extend_time'),
     path('attempts/<int:attempt_id>/delete/', api.attempt_delete_view, name='attempt_delete'),
     path('attempts/<int:attempt_id>/clear-violations/', api.attempt_clear_violations_view, name='attempt_clear_violations'),

@@ -100,7 +100,16 @@ def _can_access_web_asset(user, asset):
         # 2. Teacher / TA of this Classroom
         if classroom and is_class_staff(user, classroom):
             return True
-        # 3. Assigned Peer Reviewer for a submitted attempt by asset.owner on this CourseItem
+        # 3. Teammate in the SAME CourseItemGroup for a Group Task
+        from lms.models import CourseItemGroupMember
+        owner_group_ids = list(
+            CourseItemGroupMember.objects.filter(course_item=ci, profile_id=asset.owner_id).values_list('group_id', flat=True)
+        )
+        if owner_group_ids and CourseItemGroupMember.objects.filter(
+            course_item=ci, group_id__in=owner_group_ids, profile=profile,
+        ).exists():
+            return True
+        # 4. Assigned Peer Reviewer for a submitted attempt by asset.owner on this CourseItem
         if PeerReviewAssignment.objects.filter(
             course_item=ci,
             reviewer=profile,
@@ -283,17 +292,27 @@ def api_web_project_delete_asset(request, asset_id):
 @require_POST
 def web_project_submit(request, item_id):
     """Submit a Web Project (HTML+CSS+JS + bundled teacher shared & student uploaded assets into an immutable .zip)."""
+    from lms.services.group_tasks import check_student_can_submit_group_task, parse_member_checkin_from_post
+
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
     allowed, reason, _staff = check_course_item_entry(request.user, course_item)
     if not allowed:
         raise PermissionDenied(reason)
 
     profile = get_profile(request.user)
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        messages.error(request, grp_block)
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
     cfg = effective_item_config(course_item)
     max_attempts = int(cfg.get('max_attempts') or 0)
-    used_count = Attempt.objects.filter(course_item=course_item, profile=profile).count()
+    if task_grp:
+        used_count = Attempt.objects.filter(course_item=course_item, task_group=task_grp).count()
+    else:
+        used_count = Attempt.objects.filter(course_item=course_item, profile=profile).count()
     if max_attempts > 0 and used_count >= max_attempts:
-        messages.error(request, f'Bạn đã hết số lần nộp bài cho phép ({max_attempts} lần).')
+        messages.error(request, f'Đã hết số lần nộp bài cho phép ({max_attempts} lần).')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     raw_json = (request.POST.get('web_project_json') or '').strip()
@@ -315,10 +334,16 @@ def web_project_submit(request, item_id):
         messages.error(request, 'Vui lòng viết mã HTML/CSS trước khi nộp dự án.')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
-    # Collect teacher shared assets + THIS student's uploaded assets for bundling into the immutable submission .zip
+    # Collect teacher shared assets + student/team uploaded assets for bundling into the immutable submission .zip
     extra_bins = {}
     shared_qs = WebProjectAsset.objects.filter(resource=course_item.resource, scope='teacher_shared')
-    student_qs = WebProjectAsset.objects.filter(course_item=course_item, owner=profile, scope='student_upload')
+    if task_grp:
+        team_pids = list(task_grp.memberships.values_list('profile_id', flat=True)) or [profile.id]
+        student_qs = WebProjectAsset.objects.filter(
+            course_item=course_item, owner_id__in=team_pids, scope='student_upload',
+        )
+    else:
+        student_qs = WebProjectAsset.objects.filter(course_item=course_item, owner=profile, scope='student_upload')
     for asset in list(shared_qs) + list(student_qs):
         try:
             abs_p = safe_resolve_private_path(asset.file_path)
@@ -339,9 +364,21 @@ def web_project_submit(request, item_id):
 
     now = timezone.now()
     next_num = used_count + 1
+    ans_payload = {
+        'text_answer': files_map.get('index.html', text_html),
+        'student_note': note,
+        'file_path': file_rel,
+        'original_filename': orig_name,
+        'web_project_files': bundled_names,
+        'asset_count': len(extra_bins),
+    }
+    if task_grp:
+        ans_payload['group_checkin'] = parse_member_checkin_from_post(request.POST, task_grp)
+
     Attempt.objects.create(
         course_item=course_item,
         profile=profile,
+        task_group=task_grp,
         resource_version=course_item.effective_version,
         attempt_number=next_num,
         status='submitted',
@@ -349,20 +386,20 @@ def web_project_submit(request, item_id):
         submitted_at=now,
         max_score=course_item.max_score,
         is_late=bool(course_item.due_at and now > course_item.due_at),
-        answers={
-            'text_answer': files_map.get('index.html', text_html),
-            'student_note': note,
-            'file_path': file_rel,
-            'original_filename': orig_name,
-            'web_project_files': bundled_names,
-            'asset_count': len(extra_bins),
-        },
+        answers=ans_payload,
     )
     sync_attempts_to_grade_entry(course_item, profile)
-    messages.success(
-        request,
-        f'Đã nộp dự án web thành công (lần #{next_num} · {len(bundled_names)} tệp gồm mã nguồn & {len(extra_bins)} tài nguyên ảnh/âm thanh).',
-    )
+    if task_grp:
+        messages.success(
+            request,
+            f'Đã nộp dự án web đại diện cho {task_grp.name} (lần #{next_num} · {len(bundled_names)} tệp). '
+            'Cả nhóm có thể xem bài nộp này; điểm sẽ được gán sau khi giáo viên hậu kiểm.',
+        )
+    else:
+        messages.success(
+            request,
+            f'Đã nộp dự án web thành công (lần #{next_num} · {len(bundled_names)} tệp gồm mã nguồn & {len(extra_bins)} tài nguyên ảnh/âm thanh).',
+        )
     return redirect('lms:course_item_play', item_id=course_item.id)
 
 

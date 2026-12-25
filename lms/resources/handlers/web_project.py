@@ -356,6 +356,11 @@ class WebProjectHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
 
         profile = get_profile(request.user)
@@ -366,6 +371,18 @@ class WebProjectHandler(BaseResourceHandler):
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
         payload = (version.payload or {}) if version else {}
+
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
 
         prompt_body = payload.get('prompt_body', '')
         starter_html = payload.get('starter_html') or ''
@@ -382,14 +399,22 @@ class WebProjectHandler(BaseResourceHandler):
             .order_by('logical_name', 'id')
         )
 
-        # Student's OWN isolated assets for this CourseItem only
+        # Student's isolated assets (shared with teammates in the same task_group when group mode is enabled)
         student_assets = []
         if profile and is_real_item and not preview_mode:
-            student_assets = list(
-                WebProjectAsset.objects.filter(
-                    course_item=course_item, owner=profile, scope='student_upload',
-                ).order_by('logical_name', 'id')
-            )
+            if group_mode and task_grp:
+                team_pids = [m.profile_id for m in (group_ctx.get('group_members') or [])] or [profile.id]
+                student_assets = list(
+                    WebProjectAsset.objects.filter(
+                        course_item=course_item, owner_id__in=team_pids, scope='student_upload',
+                    ).order_by('logical_name', 'id')
+                )
+            else:
+                student_assets = list(
+                    WebProjectAsset.objects.filter(
+                        course_item=course_item, owner=profile, scope='student_upload',
+                    ).order_by('logical_name', 'id')
+                )
 
         from lms.views.web_project import sign_web_asset_token
 
@@ -407,10 +432,13 @@ class WebProjectHandler(BaseResourceHandler):
                 'url': f'{base_url}?tok={tok}' if tok else base_url,
             }
 
-        my_attempts = (
-            list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
-            if (profile and is_real_item and not preview_mode) else []
-        )
+        if group_mode and task_grp and not preview_mode and not staff_view:
+            my_attempts = list(group_ctx.get('group_attempts') or [])
+        else:
+            my_attempts = (
+                list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
+                if (profile and is_real_item and not preview_mode) else []
+            )
         grade_entry = (
             GradeEntry.objects.filter(course_item=course_item, profile=profile).first()
             if (profile and is_real_item and not preview_mode) else None
@@ -420,7 +448,7 @@ class WebProjectHandler(BaseResourceHandler):
         if staff_view and is_real_item:
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
-                .select_related('profile__user')
+                .select_related('profile__user', 'task_group')
                 .order_by('-submitted_at', '-id')
             )
 
@@ -464,7 +492,8 @@ class WebProjectHandler(BaseResourceHandler):
 
         max_attempts = int(cfg.get('max_attempts') or 0)
         attempts_used = len(my_attempts)
-        can_submit_new = bool(preview_mode or max_attempts == 0 or attempts_used < max_attempts)
+        group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not preview_mode and not staff_view) else True
+        can_submit_new = bool(preview_mode or (group_can_submit and (max_attempts == 0 or attempts_used < max_attempts)))
         showcase_enabled = bool(cfg.get('enable_class_showcase', False))
         showcase_allow_code = bool(cfg.get('showcase_allow_code', False))
 
@@ -518,8 +547,10 @@ class WebProjectHandler(BaseResourceHandler):
             'my_peer_assignments': my_peer_assignments,
             'showcase_enabled': showcase_enabled,
             'showcase_allow_code': showcase_allow_code,
+            'group_audit_summary': group_audit_summary,
             'nav_tab': ['lms'],
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

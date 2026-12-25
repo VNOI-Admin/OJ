@@ -11,7 +11,12 @@
         <div class="lms-muted" style="font-size:0.86em;">
             Lớp: <strong>{{ classroom.name }}</strong>
             · Tiến độ chấm: <strong>{{ graded_count }} / {{ all_submissions|length }}</strong> bài
-            · Đang xem: <code>{{ attempt.profile.user.username }}</code> (Lần #{{ attempt.attempt_number }})
+            {% if task_group %}
+                · <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ task_group.name }}</span>
+                (Đại diện nộp: <code>{{ attempt.profile.user.username }}</code> · Lần #{{ attempt.attempt_number }})
+            {% else %}
+                · Đang xem: <code>{{ attempt.profile.user.username }}</code> (Lần #{{ attempt.attempt_number }})
+            {% endif %}
         </div>
     </div>
 
@@ -22,16 +27,27 @@
             </a>
         {% endif %}
         <select onchange="if(this.value) window.location.href=this.value;"
-                style="min-height:32px; padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.88em; max-width:240px;">
+                style="min-height:32px; padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.88em; max-width:260px;">
             {% for sub in all_submissions %}
+                {% set _sd = sub.result_detail or {} %}
                 <option value="{{ url('lms:assignment_grade_split', sub.id) }}" {% if sub.id == attempt.id %}selected{% endif %}>
-                    {{ sub.profile.user.username }} (#{{ sub.attempt_number }}) — {% if sub.score is not none %}{{ sub.score }}đ ✓{% else %}Chờ chấm{% endif %}
+                    {% if sub.task_group %}[{{ sub.task_group.name }}] {% endif %}{{ sub.profile.user.username }} (#{{ sub.attempt_number }}) —
+                    {% if sub.task_group %}
+                        {% if _sd.get('group_approved') %}{{ sub.score }}đ ✓{% else %}Chờ hậu kiểm{% endif %}
+                    {% else %}
+                        {% if sub.score is not none %}{{ sub.score }}đ ✓{% else %}Chờ chấm{% endif %}
+                    {% endif %}
                 </option>
             {% endfor %}
         </select>
         {% if next_attempt %}
             <a href="{{ url('lms:assignment_grade_split', next_attempt.id) }}" class="lms-btn lms-btn-sm" title="Chuyển sang học sinh kế tiếp">
                 Sau <i class="fa fa-chevron-right"></i>
+            </a>
+        {% endif %}
+        {% if task_group %}
+            <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-info" title="Quản lý chia nhóm & điểm danh vắng">
+                <i class="fa fa-users"></i> Chia nhóm
             </a>
         {% endif %}
         <div class="lms-btn-group lms-nav-desktop-only" title="Tỷ lệ chia đôi màn hình">
@@ -136,7 +152,238 @@
                 </div>
             {% endif %}
 
-            {# Score & Feedback Save Form #}
+            {# === GROUP POST-SUBMISSION AUDIT FORM OR INDIVIDUAL GRADE FORM === #}
+            {% if task_group %}
+                <div class="lms-alert {% if group_approved %}lms-alert-success{% else %}lms-alert-warning{% endif %}" style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <strong>
+                            <i class="fa fa-gavel"></i>
+                            Hậu kiểm bài tập Nhóm: {{ task_group.name }} ({{ group_audit_rows|length }} thành viên)
+                        </strong>
+                        {% if group_approved %}
+                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã duyệt &amp; gán điểm</span>
+                        {% else %}
+                            <span class="lms-badge lms-badge-warning"><i class="fa fa-hourglass-half"></i> Chờ hậu kiểm (chưa gán điểm vào Sổ điểm)</span>
+                        {% endif %}
+                    </div>
+                    <div style="font-size:0.85em; margin-top:4px;">
+                        Điểm sẽ chỉ được phân bổ vào Sổ điểm của từng thành viên sau khi giáo viên kiểm tra danh sách bên dưới và bấm <strong>Duyệt hậu kiểm &amp; Gán điểm</strong>.
+                    </div>
+                    {% if task_group.membership_changed_after_approval %}
+                        <div style="margin-top:6px; color:#b91c1c; font-weight:700; font-size:0.86em;">
+                            <i class="fa fa-exclamation-triangle"></i> Danh sách thành viên nhóm vừa thay đổi sau lần duyệt trước — vui lòng rà soát &amp; bấm Duyệt lại để đồng bộ Sổ điểm!
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% set _next_target = next_ungraded or next_attempt %}
+                <form action="{{ url('lms:item_group_approve_grades', attempt.id) }}" method="post" class="lms-form" id="lms-group-audit-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" id="lms-ga-next-url" value="{{ url('lms:assignment_grade_split', attempt.id) }}">
+                    <input type="hidden" name="quick_approve_all" id="lms-ga-quick-all" value="0">
+
+                    <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
+                        <p style="margin-bottom:8px;">
+                            <label><strong>Điểm chung nhóm (0 – {{ course_item.max_score }}):</strong></label>
+                            <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="group_score" id="lms-split-score-input"
+                                   value="{{ attempt.score if attempt.score is not none else '' }}" required
+                                   oninput="window.lmsRecalcGroupAudit && window.lmsRecalcGroupAudit()"
+                                   style="font-size:1.1em; font-weight:700;">
+                        </p>
+                        <p style="margin-bottom:8px;">
+                            <label>Chấm nhanh điểm nhóm:</label>
+                            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                {% for pct in [100, 90, 80, 70, 60, 50] %}
+                                    {% set qv = ((course_item.max_score * pct) / 100)|round(2) %}
+                                    <button type="button" class="lms-btn lms-btn-sm"
+                                            onclick="document.getElementById('lms-split-score-input').value='{{ qv }}'; window.lmsRecalcGroupAudit && window.lmsRecalcGroupAudit();">
+                                        {{ qv }}
+                                    </button>
+                                {% endfor %}
+                            </div>
+                        </p>
+                    </div>
+
+                    <p style="margin-bottom:10px;">
+                        <label><strong>Nhận xét chung cho {{ task_group.name }}:</strong></label>
+                        <textarea name="group_feedback" id="lms-split-fb-input" rows="3" placeholder="Nhập nhận xét cho bài làm của nhóm...">{{ attempt.result_detail.teacher_feedback if attempt.result_detail else '' }}</textarea>
+                    </p>
+
+                    {% if feedback_templates %}
+                        <details style="margin-bottom:12px;">
+                            <summary class="lms-muted" style="cursor:pointer; font-size:0.86em; font-weight:600;">
+                                <i class="fa fa-commenting-o"></i> Chèn nhanh mẫu nhận xét Thông tư 22 ({{ feedback_templates|length }} mẫu)
+                            </summary>
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                                {% for ft in feedback_templates %}
+                                    <button type="button" class="lms-tt22-chip" data-txt="{{ ft.text|e }}"
+                                            onclick="var fb=document.getElementById('lms-split-fb-input'); var t=this.getAttribute('data-txt'); fb.value=(fb.value.trim() ? (fb.value.trim() + ' ' + t) : t);">
+                                        + {{ ft.text[:75] }}{% if ft.text|length > 75 %}…{% endif %}
+                                    </button>
+                                {% endfor %}
+                            </div>
+                        </details>
+                    {% endif %}
+
+                    <h4 style="margin:10px 0 6px 0; font-size:0.95em;">
+                        <i class="fa fa-list-ol"></i> Bảng hậu kiểm từng thành viên {{ task_group.name }}
+                    </h4>
+                    <div class="lms-table-wrap" style="margin-bottom:12px;">
+                        <table class="lms-table" style="font-size:0.86em; margin-bottom:0;" id="lms-ga-members-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:36px; text-align:center;">STT</th>
+                                    <th>Thành viên &amp; Kê khai nhóm</th>
+                                    <th style="min-width:128px;">Tham gia</th>
+                                    <th style="width:74px;">% Đóng góp</th>
+                                    <th style="width:82px;">Điểm riêng</th>
+                                    <th style="width:78px;">Dự kiến</th>
+                                    <th>Ghi chú GV</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in group_audit_rows %}
+                                    {% set m = row.member %}
+                                    {% set ck = row.checkin %}
+                                    <tr class="lms-ga-row" data-pid="{{ m.profile_id }}">
+                                        <td style="text-align:center; font-weight:700; color:var(--lms-muted);">{{ loop.index }}</td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ m.profile.user.get_full_name() or m.profile.user.username }}</strong>
+                                                {% if m.role == 'leader' %}<span class="lms-badge lms-badge-primary" style="font-size:0.74em;">Trưởng nhóm</span>{% endif %}
+                                                {% if m.profile_id == attempt.profile_id %}<span class="lms-badge lms-badge-info" style="font-size:0.74em;">Người nộp</span>{% endif %}
+                                            </div>
+                                            <div class="lms-muted" style="font-size:0.82em;">{{ m.profile.user.username }}</div>
+                                            {% if ck %}
+                                                <div style="font-size:0.8em; margin-top:2px;">
+                                                    {% if ck.reported_present %}
+                                                        <span style="color:#059669;"><i class="fa fa-check"></i> Nhóm báo có tham gia</span>
+                                                    {% else %}
+                                                        <span style="color:#dc2626; font-weight:700;"><i class="fa fa-times"></i> Nhóm báo KHÔNG tham gia</span>
+                                                    {% endif %}
+                                                    {% if ck.role_note %}<span class="lms-muted"> — "{{ ck.role_note }}"</span>{% endif %}
+                                                </div>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <select name="mem_part_{{ m.profile_id }}" class="lms-ga-part"
+                                                    onchange="window.lmsOnPartChange(this)"
+                                                    style="width:100%; padding:4px 6px; font-size:0.92em;">
+                                                <option value="present" {% if m.participation_status == 'present' %}selected{% endif %}>Tham gia đầy đủ</option>
+                                                <option value="partial" {% if m.participation_status == 'partial' %}selected{% endif %}>Tham gia một phần</option>
+                                                <option value="absent" {% if m.participation_status == 'absent' %}selected{% endif %}>Vắng / Không làm</option>
+                                            </select>
+                                            <label class="lms-ga-excuse-wrap" style="display:{% if m.participation_status == 'absent' %}inline-flex{% else %}none{% endif %}; align-items:center; gap:4px; margin-top:4px; font-size:0.82em; cursor:pointer;">
+                                                <input type="checkbox" name="mem_excuse_{{ m.profile_id }}" value="1" class="lms-ga-excuse"
+                                                       {% if row.is_excused %}checked{% endif %}
+                                                       onchange="window.lmsRecalcGroupAudit()">
+                                                Miễn bài (không tính 0đ)
+                                            </label>
+                                        </td>
+                                        <td>
+                                            <input type="number" name="mem_pct_{{ m.profile_id }}" class="lms-ga-pct"
+                                                   min="0" max="100" step="5" value="{{ m.contribution_pct }}"
+                                                   oninput="window.lmsRecalcGroupAudit()"
+                                                   style="width:66px; padding:4px 6px;">
+                                        </td>
+                                        <td>
+                                            <input type="number" name="mem_indiv_{{ m.profile_id }}" class="lms-ga-indiv"
+                                                   min="0" max="{{ course_item.max_score }}" step="0.01"
+                                                   value="{{ m.individual_score if m.individual_score is not none else '' }}"
+                                                   placeholder="Tự tính"
+                                                   oninput="window.lmsRecalcGroupAudit()"
+                                                   style="width:74px; padding:4px 6px;">
+                                        </td>
+                                        <td>
+                                            <strong class="lms-ga-proj" style="font-size:0.96em;">
+                                                {% if m.approved_score is not none %}{{ m.approved_score }}đ{% else %}—{% endif %}
+                                            </strong>
+                                        </td>
+                                        <td>
+                                            <input type="text" name="mem_note_{{ m.profile_id }}" value="{{ m.member_note }}"
+                                                   placeholder="Ghi chú..." style="width:100%; min-width:95px; padding:4px 6px;">
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="submit" class="lms-btn lms-btn-success"
+                                onclick="document.getElementById('lms-ga-quick-all').value='0'; document.getElementById('lms-ga-next-url').value='{{ url('lms:assignment_grade_split', attempt.id) }}';">
+                            <i class="fa fa-check-circle"></i> Duyệt hậu kiểm &amp; Gán điểm cho nhóm
+                        </button>
+                        <button type="submit" class="lms-btn lms-btn-outline-primary"
+                                onclick="document.getElementById('lms-ga-quick-all').value='1'; document.getElementById('lms-ga-next-url').value='{{ url('lms:assignment_grade_split', attempt.id) }}';"
+                                title="Gán 100% điểm chung cho toàn bộ thành viên hiện tại trong nhóm">
+                            <i class="fa fa-bolt"></i> Duyệt nhanh 100% cả nhóm
+                        </button>
+                        {% if _next_target %}
+                            <button type="submit" class="lms-btn lms-btn-primary" style="flex:1;"
+                                    onclick="document.getElementById('lms-ga-quick-all').value='0'; document.getElementById('lms-ga-next-url').value='{{ url('lms:assignment_grade_split', _next_target.id) }}';">
+                                <i class="fa fa-step-forward"></i> Duyệt &amp; Chuyển bài kế tiếp
+                            </button>
+                        {% endif %}
+                    </div>
+                </form>
+
+                <script>
+                (function () {
+                    var maxSc = parseFloat('{{ course_item.max_score }}') || 10;
+                    window.lmsOnPartChange = function (sel) {
+                        var tr = sel.closest('tr.lms-ga-row');
+                        if (!tr) return;
+                        var pctInp = tr.querySelector('.lms-ga-pct');
+                        var excWrap = tr.querySelector('.lms-ga-excuse-wrap');
+                        if (sel.value === 'present') {
+                            if (pctInp) pctInp.value = 100;
+                            if (excWrap) excWrap.style.display = 'none';
+                        } else if (sel.value === 'partial') {
+                            if (pctInp && (parseInt(pctInp.value || '0', 10) === 0 || parseInt(pctInp.value || '0', 10) === 100)) pctInp.value = 50;
+                            if (excWrap) excWrap.style.display = 'none';
+                        } else if (sel.value === 'absent') {
+                            if (pctInp) pctInp.value = 0;
+                            if (excWrap) excWrap.style.display = 'inline-flex';
+                        }
+                        window.lmsRecalcGroupAudit();
+                    };
+                    window.lmsRecalcGroupAudit = function () {
+                        var gInp = document.getElementById('lms-split-score-input');
+                        var gScore = gInp && gInp.value !== '' ? parseFloat(gInp.value) : NaN;
+                        document.querySelectorAll('#lms-ga-members-table tr.lms-ga-row').forEach(function (tr) {
+                            var part = tr.querySelector('.lms-ga-part').value;
+                            var pct = Math.max(0, Math.min(100, parseFloat(tr.querySelector('.lms-ga-pct').value || '0') || 0));
+                            var indivRaw = (tr.querySelector('.lms-ga-indiv').value || '').trim();
+                            var exc = tr.querySelector('.lms-ga-excuse') && tr.querySelector('.lms-ga-excuse').checked;
+                            var projEl = tr.querySelector('.lms-ga-proj');
+                            if (!projEl) return;
+                            if (part === 'absent') {
+                                projEl.innerHTML = exc
+                                    ? '<span class="lms-badge lms-badge-warning">Miễn</span>'
+                                    : '<span style="color:#dc2626;">0.00đ</span>';
+                                return;
+                            }
+                            if (indivRaw !== '' && !isNaN(parseFloat(indivRaw))) {
+                                var iv = Math.max(0, Math.min(maxSc, parseFloat(indivRaw)));
+                                projEl.innerHTML = '<span style="color:#2563eb;">' + iv.toFixed(2) + 'đ</span>';
+                                return;
+                            }
+                            if (isNaN(gScore)) {
+                                projEl.textContent = '—';
+                                return;
+                            }
+                            var val = Math.max(0, Math.min(maxSc, gScore * pct / 100));
+                            projEl.innerHTML = '<span style="color:#059669;">' + val.toFixed(2) + 'đ</span>';
+                        });
+                    };
+                    document.addEventListener('DOMContentLoaded', function () {
+                        window.lmsRecalcGroupAudit();
+                    });
+                })();
+                </script>
+            {% else %}
+            {# Score & Feedback Save Form (Individual) #}
             <form method="post" class="lms-form" id="lms-split-grade-form">
                 {% csrf_token %}
                 <input type="hidden" name="save_and_next" id="lms-save-and-next-flag" value="0">
@@ -195,6 +442,7 @@
                     {% endif %}
                 </div>
             </form>
+            {% endif %}
 
             {# Peer Reviews summary for teacher reference #}
             {% if peer_reviews %}
@@ -269,6 +517,7 @@
         var fbInp = document.getElementById('lms-split-fb-input');
         if (scoreInp) scoreInp.value = finalVal.toFixed(2);
         if (fbInp && parts.length) fbInp.value = parts.join('; ');
+        if (window.lmsRecalcGroupAudit) window.lmsRecalcGroupAudit();
     };
 })();
 </script>

@@ -4,7 +4,7 @@ import secrets
 from django.db import models
 from django.utils import timezone
 
-from lms.models.course import Classroom, CourseItem
+from lms.models.course import Classroom, CourseItem, CourseItemGroup
 from lms.models.library import ResourceVersion
 from lms.models.organization import SHARE_SCOPE_CHOICES, Department, Subject
 
@@ -40,6 +40,14 @@ class Attempt(models.Model):
         null=True,
         blank=True,
         related_name='attempts',
+    )
+    task_group = models.ForeignKey(
+        CourseItemGroup,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='attempts',
+        verbose_name='Nhóm làm bài (nếu nộp theo nhóm)',
     )
     attempt_number = models.PositiveIntegerField(default=1)
     attempt_token = models.CharField(max_length=64, unique=True, default=generate_attempt_token)

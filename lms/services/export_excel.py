@@ -53,7 +53,8 @@ def build_gradebook_matrix(classroom, *, group_id=None, module_id=None, category
             if is_outlier:
                 outlier_count += 1
 
-            att_detail = (ge.detail or {}) if (ge and is_attendance_only) else {}
+            ge_detail = (ge.detail or {}) if ge else {}
+            att_detail = ge_detail if is_attendance_only else {}
             cells.append({
                 'item': item,
                 'entry': ge,
@@ -64,6 +65,9 @@ def build_gradebook_matrix(classroom, *, group_id=None, module_id=None, category
                 'is_attendance_only': is_attendance_only,
                 'attendance_completed': bool(att_detail.get('completed')),
                 'attendance_seconds': int(att_detail.get('active_seconds') or 0),
+                'group_name': ge_detail.get('group_name') or '',
+                'pending_group_audit': bool(ge_detail.get('pending_group_audit')),
+                'group_contribution_pct': ge_detail.get('contribution_pct'),
             })
 
             # Attendance-only, practice items and excused items are excluded from weighted final average

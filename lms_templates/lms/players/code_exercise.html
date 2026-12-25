@@ -95,6 +95,7 @@
 
     {# === 2. STUDENT CODING WORKSPACE === #}
     {% if not is_staff_view %}
+        {% include "lms/partials/group_task_student_banner.html" %}
         {% if my_peer_assignments %}
             <div class="lms-card" style="border-left:4px solid var(--lms-warning); background:var(--lms-surface);">
                 <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> Nhiệm vụ Chấm chéo của bạn cho bài lập trình này</h4>
@@ -129,9 +130,11 @@
             {% endif %}
 
             {% if not can_submit_new %}
-                <div class="lms-alert lms-alert-info">
-                    <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ số lần nộp bài cho phép (hoặc lượt làm đã bị khóa).
-                </div>
+                {% if not group_block_reason %}
+                    <div class="lms-alert lms-alert-info">
+                        <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ số lần nộp bài cho phép (hoặc lượt làm đã bị khóa).
+                    </div>
+                {% endif %}
             {% else %}
                 <form id="lms-code-ex-form"
                       action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:code_exercise_submit', course_item.id) }}{% endif %}"
@@ -176,11 +179,12 @@
                     {% set ide_show_runner_dock = allow_try_run %}
                     {% include "lms/partials/monaco_ide_runner.html" %}
 
+                    {% include "lms/partials/group_task_checkin_fields.html" %}
                     <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                         <input type="text" name="student_note" placeholder="Ghi chú ngắn cho giáo viên (tùy chọn)..."
                                style="flex:1; min-width:220px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text);">
                         <button type="submit" class="lms-btn lms-btn-primary" style="padding:8px 18px !important;">
-                            <i class="fa fa-paper-plane"></i> Nộp bài về LMS
+                            <i class="fa fa-paper-plane"></i> {% if is_group_task and task_group %}Nộp bài cho {{ task_group.name }}{% else %}Nộp bài về LMS{% endif %}
                         </button>
                     </div>
                 </form>
@@ -230,9 +234,19 @@
 
         <div class="lms-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                <h4 style="margin:0;"><i class="fa fa-list-alt"></i> Bài nộp lập trình của học sinh ({{ all_submissions|length }} lượt)</h4>
+                <h4 style="margin:0;">
+                    <i class="fa fa-list-alt"></i> Bài nộp lập trình của học sinh ({{ all_submissions|length }} lượt)
+                    {% if is_group_task and group_audit_summary %}
+                        <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
+                        {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
+                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                    {% endif %}
+                </h4>
                 {% if course_item.id %}
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
+                            <i class="fa fa-users"></i> {% if is_group_task %}Quản lý Nhóm &amp; Điểm danh vắng{% else %}Bật chế độ Bài tập Nhóm{% endif %}
+                        </a>
                         <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-sm">
                             <i class="fa fa-th"></i> Rubric &amp; Chấm chéo
                         </a>
@@ -268,6 +282,16 @@
                                 <tr>
                                     <td style="text-align:center; font-weight:700; color:var(--lms-muted);">{{ loop.index }}</td>
                                     <td>
+                                        {% if sub.task_group %}
+                                            <div style="margin-bottom:2px;">
+                                                <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ sub.task_group.name }}</span>
+                                                {% if det.get('group_approved') %}
+                                                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                                {% else %}
+                                                    <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
                                         <strong>{{ sub.profile.user.get_full_name() or sub.profile.user.username }}</strong>
                                         <div class="lms-muted">{{ sub.profile.user.username }}</div>
                                     </td>
@@ -284,7 +308,9 @@
                                     </td>
                                     <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}—{% endif %}</td>
                                     <td>
-                                        {% if sub.status in ('submitted', 'graded') %}
+                                        {% if sub.task_group %}
+                                            <span class="lms-muted" style="font-size:0.84em;">Chấm &amp; duyệt ở khung Hậu kiểm →</span>
+                                        {% elif sub.status in ('submitted', 'graded') %}
                                             <form action="{{ url('lms:assignment_grade', sub.id) }}" method="post" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
                                                 {% csrf_token %}
                                                 <input type="number" step="0.25" min="0" max="{{ course_item.max_score }}" name="score" value="{{ sub.score if sub.score is not none else '' }}" placeholder="Điểm" required style="width:68px; padding:4px 6px;">
@@ -298,8 +324,8 @@
                                     <td style="white-space:nowrap;">
                                         <div style="display:flex; gap:4px; flex-wrap:wrap;">
                                             {% if sub.status in ('submitted', 'graded') %}
-                                                <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Mở giao diện 2 khung xem code tô màu cú pháp & chấm Rubric">
-                                                    <i class="fa fa-columns"></i> Xem &amp; Chấm 2 khung
+                                                <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm {% if sub.task_group and not det.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}" title="Mở giao diện 2 khung xem code tô màu cú pháp & chấm Rubric">
+                                                    <i class="fa fa-columns"></i> {% if sub.task_group %}Xem &amp; Hậu kiểm nhóm{% else %}Xem &amp; Chấm 2 khung{% endif %}
                                                 </a>
                                             {% endif %}
                                             {% if sub.status in ('in_progress', 'expired') %}

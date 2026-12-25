@@ -308,6 +308,11 @@ class CodeExerciseHandler(BaseResourceHandler):
         )
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
         from lms.services.rubric_matrix import build_rubric_matrix
 
@@ -320,6 +325,18 @@ class CodeExerciseHandler(BaseResourceHandler):
         cfg = effective_item_config(course_item)
         payload = (version.payload or {}) if version else {}
 
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not staff_view)
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and staff_view and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
+
         lang_code = payload.get('programming_language') or cfg.get('programming_language') or 'python'
         lang_meta = get_code_lang_meta(lang_code)
         lock_language = bool(cfg.get('lock_language', True))
@@ -330,17 +347,21 @@ class CodeExerciseHandler(BaseResourceHandler):
         input_file = payload.get('input_file') or 'input.txt'
         output_file = payload.get('output_file') or 'output.txt'
 
-        my_attempts = (
-            list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
-            if (profile and is_real_item and not preview_mode) else []
-        )
+        if group_mode and task_grp and not preview_mode and not staff_view:
+            my_attempts = list(group_ctx.get('group_attempts') or [])
+        else:
+            my_attempts = (
+                list(Attempt.objects.filter(course_item=course_item, profile=profile).order_by('-attempt_number'))
+                if (profile and is_real_item and not preview_mode) else []
+            )
         submitted_attempts = [a for a in my_attempts if a.status != 'in_progress']
-        active_attempt = next((a for a in my_attempts if a.status == 'in_progress'), None)
+        active_attempt = next((a for a in my_attempts if a.status == 'in_progress' and (not group_mode or (profile and a.profile_id == profile.id))), None)
 
         max_attempts = int(cfg.get('max_attempts') or 0)
         attempts_used = len(submitted_attempts)
         has_locked = any(a.status == 'locked' for a in my_attempts)
-        can_submit_new = bool(preview_mode or ((not has_locked) and (max_attempts == 0 or attempts_used < max_attempts)))
+        group_can_submit = group_ctx.get('group_can_submit', True) if (group_mode and not preview_mode and not staff_view) else True
+        can_submit_new = bool(preview_mode or (group_can_submit and (not has_locked) and (max_attempts == 0 or attempts_used < max_attempts)))
 
         # Create/resume timed in_progress Attempt if time_limit_minutes > 0
         time_limit = int(cfg.get('time_limit_minutes') or 0)
@@ -355,7 +376,7 @@ class CodeExerciseHandler(BaseResourceHandler):
             if (profile and is_real_item and not preview_mode) else None
         )
 
-        # Pre-fill editor with student's latest submitted code (if retrying) or teacher's starter code (blank if none)
+        # Pre-fill editor with student's/group's latest submitted code (if retrying) or teacher's starter code (blank if none)
         latest_submitted = submitted_attempts[0] if submitted_attempts else None
         initial_code = ''
         if latest_submitted and isinstance(latest_submitted.answers, dict):
@@ -367,7 +388,7 @@ class CodeExerciseHandler(BaseResourceHandler):
         if staff_view and is_real_item:
             all_submissions = list(
                 Attempt.objects.filter(course_item=course_item)
-                .select_related('profile__user')
+                .select_related('profile__user', 'task_group')
                 .order_by('-submitted_at', '-started_at', '-id')
             )
 
@@ -420,10 +441,12 @@ class CodeExerciseHandler(BaseResourceHandler):
             'all_submissions': all_submissions,
             'rubric_matrix': rubric_matrix,
             'my_peer_assignments': my_peer_assignments,
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': False,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

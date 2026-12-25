@@ -1,0 +1,123 @@
+{# Reusable Student Group Assignment Banner — shows team roster, submit rights, and shared group submissions #}
+{% if is_group_task %}
+<div class="lms-card" style="border-left:4px solid #0284c7; background:var(--lms-surface); margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h4 style="margin:0 0 4px 0; font-size:1.02em;">
+                <i class="fa fa-users" style="color:#0284c7;"></i>
+                Bài tập thực hiện theo Nhóm
+                {% if task_group %}
+                    — <span class="lms-badge lms-badge-primary" style="font-size:0.92em;">{{ task_group.name }}</span>
+                {% endif %}
+            </h4>
+            <div class="lms-muted" style="font-size:0.86em;">
+                {% if submit_policy == 'leader_only' %}
+                    Quy định: <strong>Chỉ Nhóm trưởng đại diện nộp bài</strong>; cả nhóm xem chung bài nộp &amp; nhận điểm sau khi giáo viên hậu kiểm.
+                {% else %}
+                    Quy định: <strong>1 thành viên bất kỳ đại diện nộp bài</strong> cho cả nhóm; giáo viên hậu kiểm trước khi gán điểm cho các thành viên.
+                {% endif %}
+            </div>
+        </div>
+        {% if my_membership %}
+            <div>
+                {% if my_membership.approval_status == 'approved' %}
+                    <span class="lms-badge lms-badge-success">
+                        <i class="fa fa-check-circle"></i> Đã hậu kiểm
+                        {% if course_item.scores_published and my_membership.approved_score is not none %}
+                            ({{ my_membership.approved_score }}đ · {{ my_membership.contribution_pct }}%)
+                        {% endif %}
+                    </span>
+                {% elif my_membership.approval_status == 'excluded' %}
+                    <span class="lms-badge lms-badge-danger"><i class="fa fa-ban"></i> Không được tính điểm nhóm</span>
+                {% else %}
+                    <span class="lms-badge lms-badge-warning"><i class="fa fa-clock-o"></i> Chờ giáo viên hậu kiểm</span>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    {% if group_block_reason %}
+        <div class="lms-alert lms-alert-warning" style="margin-top:10px; margin-bottom:0;">
+            <i class="fa fa-exclamation-triangle"></i> {{ group_block_reason }}
+        </div>
+    {% endif %}
+
+    {% if task_group and group_members %}
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <span class="lms-muted" style="font-size:0.84em; font-weight:600;">Thành viên {{ task_group.name }} ({{ group_members|length }}):</span>
+            {% for m in group_members %}
+                <span class="lms-badge {% if m.role == 'leader' %}lms-badge-primary{% endif %}" style="font-size:0.84em;">
+                    {% if m.role == 'leader' %}<i class="fa fa-star"></i> {% endif %}
+                    {{ m.profile.user.get_full_name() or m.profile.user.username }}
+                    {% if m.role == 'leader' %}(Trưởng nhóm){% endif %}
+                </span>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if task_group and group_attempts %}
+        <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--lms-border);">
+            <div style="font-weight:700; font-size:0.9em; margin-bottom:6px;">
+                <i class="fa fa-folder-open-o"></i> Bài nộp của {{ task_group.name }} ({{ group_attempts|length }} lượt — cả nhóm cùng xem):
+            </div>
+            <div class="lms-table-wrap">
+                <table class="lms-table" style="margin-bottom:0; font-size:0.88em;">
+                    <thead>
+                        <tr>
+                            <th>Lần</th>
+                            <th>Người nộp đại diện</th>
+                            <th>Thời gian</th>
+                            <th>Trạng thái hậu kiểm</th>
+                            <th>Điểm nhóm</th>
+                            <th>Xem bài của nhóm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ga in group_attempts %}
+                            {% set gdet = ga.result_detail or {} %}
+                            <tr>
+                                <td>#{{ ga.attempt_number }}</td>
+                                <td><strong>{{ ga.profile.user.get_full_name() or ga.profile.user.username }}</strong></td>
+                                <td>{{ ga.submitted_at.strftime('%d/%m/%Y %H:%M') if ga.submitted_at else '-' }}</td>
+                                <td>
+                                    {% if gdet.get('group_approved') %}
+                                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> GV đã hậu kiểm &amp; duyệt</span>
+                                    {% elif ga.status == 'in_progress' %}
+                                        <span class="lms-badge lms-badge-info">Đang thực hiện</span>
+                                    {% else %}
+                                        <span class="lms-badge lms-badge-warning"><i class="fa fa-hourglass-half"></i> Chờ GV hậu kiểm</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if not course_item.scores_published %}
+                                        <span class="lms-muted"><i class="fa fa-lock"></i> Chờ công bố</span>
+                                    {% elif gdet.get('group_approved') and ga.score is not none %}
+                                        <strong>{{ ga.score }} / {{ ga.max_score }}</strong>
+                                    {% else %}
+                                        <span class="lms-muted">Chưa duyệt</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if course_item.resource.handler_code == 'html_ai' %}
+                                        {% if review_mode in ('show_summary', 'keep_html_review') and course_item.scores_published and ga.status != 'locked' %}
+                                            <a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ ga.id }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                                                <i class="fa fa-eye"></i> Xem kết quả nhóm
+                                            </a>
+                                        {% else %}
+                                            <span class="lms-muted">—</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <a href="{{ url('lms:attempt_review', ga.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                                            <i class="fa fa-eye"></i> Xem bài của nhóm
+                                        </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endif %}

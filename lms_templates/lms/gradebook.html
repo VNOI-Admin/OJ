@@ -113,10 +113,21 @@
                                 {% else %}
                                 {% if cell.is_excused %}
                                     <span class="lms-badge lms-badge-warning">Miễn</span>
+                                    {% if cell.group_name %}<span class="lms-badge lms-badge-info" style="font-size:0.74em;">{{ cell.group_name }}</span>{% endif %}
                                 {% elif cell.score is not none %}
                                     <strong>{{ cell.score }}</strong>
+                                    {% if cell.group_name %}
+                                        <span class="lms-badge lms-badge-info" style="font-size:0.74em;"
+                                              title="Điểm nhóm {{ cell.group_name }}{% if cell.group_contribution_pct is not none %} (đóng góp {{ cell.group_contribution_pct }}%){% endif %}">
+                                            {{ cell.group_name }}
+                                        </span>
+                                    {% endif %}
                                     {% if cell.is_override %}<span class="lms-badge lms-badge-primary" title="Đã ghi đè tay">Sửa</span>{% endif %}
                                     {% if cell.is_outlier %}<span class="lms-badge lms-badge-danger" title="Chấm chéo lệch lớn">Lệch!</span>{% endif %}
+                                {% elif cell.pending_group_audit %}
+                                    <span class="lms-badge lms-badge-warning" style="font-size:0.76em;" title="Nhóm đã nộp bài — đang chờ giáo viên hậu kiểm">
+                                        Chờ hậu kiểm{% if cell.group_name %} ({{ cell.group_name }}){% endif %}
+                                    </span>
                                 {% else %}
                                     <span class="lms-muted">-</span>
                                 {% endif %}

@@ -152,6 +152,17 @@ class CourseItemConfigForm(forms.ModelForm):
     )
     allow_virtual = forms.BooleanField(required=False, label='Chấp nhận thi ảo (Virtual Contest)')
     scores_published = forms.BooleanField(required=False, initial=True, label='Công bố điểm bài này cho học sinh trong lớp')
+    is_group_task = forms.BooleanField(required=False, initial=False, label='Làm bài theo nhóm (1 đại diện nộp — GV hậu kiểm mới gán điểm)')
+    group_submit_policy = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('any_member', 'Bất kỳ thành viên nào trong nhóm đều được nộp'),
+            ('leader_only', 'Chỉ Nhóm trưởng được đại diện nộp'),
+        ],
+        initial='any_member',
+        label='Quyền đại diện nộp bài của nhóm',
+    )
+    group_allow_solo_fallback = forms.BooleanField(required=False, initial=False, label='Cho phép HS chưa xếp nhóm làm cá nhân')
     review_after_submit = forms.ChoiceField(
         required=False,
         choices=[
@@ -212,6 +223,9 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
         self.fields['allow_virtual'].initial = cfg.get('allow_virtual', False)
         self.fields['scores_published'].initial = bool((self.instance.config or {}).get('scores_published', True)) if (self.instance and self.instance.pk) else True
+        self.fields['is_group_task'].initial = bool((self.instance.config or {}).get('is_group_task', False)) if (self.instance and self.instance.pk) else False
+        self.fields['group_submit_policy'].initial = (self.instance.config or {}).get('group_submit_policy', 'any_member') if (self.instance and self.instance.pk) else 'any_member'
+        self.fields['group_allow_solo_fallback'].initial = bool((self.instance.config or {}).get('group_allow_solo_fallback', False)) if (self.instance and self.instance.pk) else False
         self.fields['review_after_submit'].initial = cfg.get('review_after_submit', 'hide_strict')
 
     def save(self, commit=True):
@@ -243,6 +257,9 @@ class CourseItemConfigForm(forms.ModelForm):
         if obj.resource.handler_code == 'html_ai':
             cfg['review_after_submit'] = self.cleaned_data.get('review_after_submit') or 'hide_strict'
         cfg['scores_published'] = bool(self.cleaned_data.get('scores_published', True))
+        cfg['is_group_task'] = bool(self.cleaned_data.get('is_group_task', False))
+        cfg['group_submit_policy'] = self.cleaned_data.get('group_submit_policy') or 'any_member'
+        cfg['group_allow_solo_fallback'] = bool(self.cleaned_data.get('group_allow_solo_fallback', False))
         obj.config = cfg
         if commit:
             obj.save()

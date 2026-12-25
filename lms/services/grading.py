@@ -50,10 +50,14 @@ def get_or_create_attempt(course_item, profile, *, force_new=False):
     expires_at = (now + timezone.timedelta(minutes=time_limit_minutes)) if time_limit_minutes > 0 else None
     version = course_item.effective_version
 
+    from lms.services.group_tasks import get_student_task_group
+    task_group = get_student_task_group(course_item, profile)
+
     attempt = Attempt.objects.create(
         course_item=course_item,
         profile=profile,
         resource_version=version,
+        task_group=task_group,
         attempt_number=existing_count + 1,
         status='in_progress',
         started_at=now,
@@ -91,7 +95,36 @@ def sync_attempts_to_grade_entry(course_item, profile):
             existing_ge.delete()
         return None
 
-    scored = [a for a in attempts if a.score is not None]
+    # Mandatory post-submission teacher audit gate for Group Tasks:
+    # NEVER auto-publish scores to GradeEntry before teacher explicitly approves group audit!
+    group_pending = [
+        a for a in attempts
+        if a.task_group_id and not (a.result_detail or {}).get('group_approved')
+    ]
+    if group_pending and not any(a.task_group_id and (a.result_detail or {}).get('group_approved') for a in attempts):
+        latest = group_pending[-1]
+        entry, _ = GradeEntry.objects.update_or_create(
+            course_item=course_item,
+            profile=profile,
+            defaults={
+                'classroom': classroom,
+                'source_type': course_item.resource.handler_code,
+                'status': 'submitted',
+                'is_late': latest.is_late,
+                'completed_at': latest.submitted_at or timezone.now(),
+                'synced_at': timezone.now(),
+                'detail': {
+                    'attempt_id': latest.id,
+                    'group_id': latest.task_group_id,
+                    'group_name': latest.task_group.name if latest.task_group_id else '',
+                    'group_approved': False,
+                    'pending_group_audit': True,
+                },
+            },
+        )
+        return entry
+
+    scored = [a for a in attempts if a.score is not None and (not a.task_group_id or (a.result_detail or {}).get('group_approved'))]
     if not scored:
         latest = attempts[-1]
         entry, _ = GradeEntry.objects.update_or_create(

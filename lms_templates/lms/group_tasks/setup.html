@@ -1,0 +1,304 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header" style="margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;"><i class="fa fa-users" style="color:var(--lms-primary);"></i> Chia nhóm làm bài &amp; Điểm danh vắng: {{ course_item.display_title }}</h3>
+            <div class="lms-muted" style="margin-top:3px;">
+                Lớp: <strong>{{ classroom.name }}</strong> · Chế độ:
+                {% if group_settings.is_group_task %}
+                    <span class="lms-badge lms-badge-success">Đang bật Làm bài theo nhóm</span>
+                {% else %}
+                    <span class="lms-badge">Đang ở chế độ Cá nhân</span>
+                {% endif %}
+                · Số nhóm: <strong>{{ summary.group_count }}</strong>
+                · Vắng (không xếp nhóm): <span class="lms-badge lms-badge-warning">{{ summary.absent_count }} HS</span>
+                {% if summary.unassigned_count %}
+                    · Chưa có nhóm: <span class="lms-badge lms-badge-danger">{{ summary.unassigned_count }} HS</span>
+                {% endif %}
+                {% if summary.pending_audit_count %}
+                    · Chờ hậu kiểm điểm: <span class="lms-badge lms-badge-warning">{{ summary.pending_audit_count }} nhóm</span>
+                {% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-eye"></i> Mở bài tập &amp; Chấm nhóm
+            </a>
+            <a href="{{ url('lms:course_builder', course_item.module.course_id) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-arrow-left"></i> Soạn nội dung lớp
+            </a>
+        </div>
+    </div>
+
+    {# === 1. Group Task Mode & Submission Policy === #}
+    <form method="post" class="lms-form" style="padding:12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:14px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_settings">
+        <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:center;">
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                <input type="checkbox" name="is_group_task" value="1" {% if group_settings.is_group_task %}checked{% endif %}>
+                <strong>Bật chế độ Làm bài theo nhóm</strong> (1 đại diện nộp — mọi thành viên cùng nhóm xem được bài — GV hậu kiểm mới gán điểm)
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                Quyền nộp:
+                <select name="group_submit_policy" style="width:auto; min-width:210px;">
+                    <option value="any_member" {% if group_settings.submit_policy == 'any_member' %}selected{% endif %}>Bất kỳ thành viên nào trong nhóm</option>
+                    <option value="leader_only" {% if group_settings.submit_policy == 'leader_only' %}selected{% endif %}>Chỉ Nhóm trưởng được đại diện nộp</option>
+                </select>
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                <input type="checkbox" name="group_allow_solo_fallback" value="1" {% if group_settings.allow_solo_fallback %}checked{% endif %}>
+                Cho phép HS chưa có nhóm làm cá nhân
+            </label>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-save"></i> Lưu chế độ</button>
+        </div>
+    </form>
+
+    {# === 2. TWO-COLUMN: LEFT = Attendance (Exclude Absent) + Auto-Split / Import; RIGHT = Current Groups === #}
+    <div class="lms-grid-2" style="align-items:start;">
+        <div>
+            <div class="lms-card lms-card-subtle" style="margin-top:0;">
+                <h4 style="margin-top:0;"><i class="fa fa-user-times" style="color:var(--lms-warning);"></i> Bước 1: Đánh dấu Học sinh VẮNG (không xếp nhóm) &amp; Chia nhóm tự động</h4>
+                <div class="lms-muted" style="font-size:0.86em; margin-bottom:10px;">
+                    Tích vào những em <strong>vắng buổi này</strong>. Hệ thống sẽ <strong>loại trừ hoàn toàn</strong> các em vắng khỏi thuật toán chia nhóm để các nhóm luôn đủ người.
+                    {% if today_absent_ids %}
+                        <span class="lms-badge lms-badge-info">Đã gợi ý {{ today_absent_ids|length }} em vắng từ điểm danh hôm nay</span>
+                    {% endif %}
+                </div>
+
+                <form method="post" id="gt-auto-split-form" class="lms-form">
+                    {% csrf_token %}
+                    <div style="max-height:260px; overflow-y:auto; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); margin-bottom:10px;">
+                        <table class="lms-table" style="margin:0; font-size:0.88em;">
+                            <thead>
+                                <tr>
+                                    <th style="width:42px; text-align:center;">STT</th>
+                                    <th style="width:76px; text-align:center;">Vắng?</th>
+                                    <th>Học sinh</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for e in enrollments %}
+                                    {% set is_abs = (e.profile_id in absent_ids) %}
+                                    <tr style="{% if is_abs %}opacity:0.72;{% endif %}">
+                                        <td style="text-align:center; color:var(--lms-muted); font-weight:700;">{{ loop.index }}</td>
+                                        <td style="text-align:center;">
+                                            <input type="checkbox" name="absent_profile_ids" value="{{ e.profile_id }}" {% if is_abs %}checked{% endif %}
+                                                   title="Đánh dấu vắng — không xếp vào nhóm">
+                                        </td>
+                                        <td>
+                                            <strong>{{ e.profile.user.get_full_name() or e.profile.user.username }}</strong>
+                                            <span class="lms-muted">({{ e.profile.user.username }})</span>
+                                            {% if is_abs %}<span class="lms-badge lms-badge-warning">Vắng</span>{% endif %}
+                                        </td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="3" class="lms-muted">Lớp chưa có học sinh nào.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:1.2fr 0.8fr 1fr; gap:8px; margin-bottom:8px;">
+                        <div>
+                            <label>Cách chia:</label>
+                            <select name="split_mode">
+                                <option value="by_group_count">Theo số lượng nhóm</option>
+                                <option value="by_group_size">Theo số HS mỗi nhóm</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Số nhóm / Số HS:</label>
+                            <input type="number" name="split_value" min="1" max="40" value="4">
+                        </div>
+                        <div>
+                            <label>Tiền tố tên nhóm:</label>
+                            <input type="text" name="prefix" value="Nhóm">
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button type="submit" name="action" value="auto_split" class="lms-btn lms-btn-primary"
+                                onclick="return confirm('Chia ngẫu nhiên các học sinh CÓ MẶT thành nhóm mới cho bài tập này (loại bỏ các em đã tích Vắng)?');">
+                            <i class="fa fa-random"></i> Chia nhóm tự động (Bỏ HS vắng)
+                        </button>
+                        <button type="submit" name="action" value="save_absent" class="lms-btn lms-btn-warning">
+                            <i class="fa fa-check"></i> Chỉ lưu danh sách vắng
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            {# Quick Import from Saved GroupingSession or ClassGroup #}
+            <div class="lms-card lms-card-subtle">
+                <h4 style="margin-top:0;"><i class="fa fa-download" style="color:var(--lms-success);"></i> Hoặc nạp nhanh từ phiên Chia nhóm đã lưu / Nhóm lớp</h4>
+                {% if saved_sessions %}
+                    <form method="post" class="lms-form" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="import_session">
+                        <select name="session_id" style="flex:1; min-width:200px;" required>
+                            <option value="">-- Chọn phiên Chia nhóm đã chiếu trên lớp --</option>
+                            {% for s in saved_sessions %}
+                                <option value="{{ s.id }}">{{ s.title }} ({{ s.groups_data|length }} nhóm · {{ s.total_students }} HS · {{ s.created_at.strftime('%d/%m %H:%M') }})</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-copy"></i> Nạp phiên này</button>
+                    </form>
+                {% endif %}
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    {% if class_groups_count %}
+                        <form method="post" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="import_class_groups">
+                            <button type="submit" class="lms-btn lms-btn-sm"><i class="fa fa-sitemap"></i> Nạp từ {{ class_groups_count }} Nhóm cố định của lớp</button>
+                        </form>
+                    {% endif %}
+                    <form method="post" style="display:inline-flex; gap:6px; align-items:center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create_group">
+                        <input type="text" name="group_name" placeholder="Tên nhóm mới (VD: Nhóm bổ sung)..." style="width:200px; padding:5px 8px;">
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-outline-primary">+ Thêm nhóm tay</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        {# === RIGHT COLUMN: GROUPS, ABSENT & UNASSIGNED === #}
+        <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h4 style="margin:0;"><i class="fa fa-th-large" style="color:var(--lms-primary);"></i> Danh sách nhóm của bài tập ({{ groups|length }} nhóm)</h4>
+                {% if groups %}
+                    <form method="post" style="display:inline;" onsubmit="return confirm('Xóa toàn bộ phân nhóm của bài tập này?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="clear_all_groups">
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa hết nhóm</button>
+                    </form>
+                {% endif %}
+            </div>
+
+            {% if groups %}
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:12px; margin-bottom:14px;">
+                    {% for g in groups %}
+                        <div class="lms-card" style="margin:0; border-top:3px solid var(--lms-primary); padding:12px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                                <strong>{{ g.name }} <span class="lms-badge">{{ g.memberships.all()|length }} HS</span></strong>
+                                <div style="display:flex; gap:4px; align-items:center;">
+                                    {% if g.latest_attempt %}
+                                        {% set g_ok = (g.latest_attempt.result_detail or {}).get('group_approved') %}
+                                        <a href="{{ url('lms:assignment_grade_split', g.latest_attempt.id) }}"
+                                           class="lms-btn lms-btn-sm {% if g_ok %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
+                                            {% if g_ok %}<i class="fa fa-check"></i> Đã duyệt ({{ g.latest_attempt.score }}đ){% else %}<i class="fa fa-gavel"></i> Hậu kiểm{% endif %}
+                                        </a>
+                                    {% endif %}
+                                    <form method="post" style="display:inline;" onsubmit="return confirm('Xóa {{ g.name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_group">
+                                        <input type="hidden" name="group_id" value="{{ g.id }}">
+                                        <button type="submit" class="lms-btn lms-btn-sm" title="Xóa nhóm"><i class="fa fa-times"></i></button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            {% if g.membership_changed_after_approval %}
+                                <div class="lms-badge lms-badge-danger" style="margin-bottom:6px; display:block;">
+                                    <i class="fa fa-exclamation-triangle"></i> Nhân sự đổi sau khi duyệt điểm — cần hậu kiểm lại!
+                                </div>
+                            {% endif %}
+
+                            {% for m in g.memberships.all() %}
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 7px; margin-bottom:4px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; font-size:0.86em;">
+                                    <div>
+                                        {% if m.role == 'leader' %}<i class="fa fa-star" style="color:var(--lms-warning);" title="Nhóm trưởng"></i>{% endif %}
+                                        <strong>{{ m.profile.user.get_full_name() or m.profile.user.username }}</strong>
+                                        {% if m.approval_status == 'approved' and m.approved_score is not none %}
+                                            <span class="lms-badge lms-badge-success">{{ m.approved_score }}đ</span>
+                                        {% elif m.approval_status == 'excluded' %}
+                                            <span class="lms-badge lms-badge-danger">Loại/Miễn</span>
+                                        {% endif %}
+                                    </div>
+                                    <div style="display:flex; gap:3px;">
+                                        {% if m.role != 'leader' %}
+                                            <form method="post" style="display:inline;">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="set_leader">
+                                                <input type="hidden" name="group_id" value="{{ g.id }}">
+                                                <input type="hidden" name="profile_id" value="{{ m.profile_id }}">
+                                                <button type="submit" class="lms-btn lms-btn-sm" title="Đặt làm Nhóm trưởng"><i class="fa fa-star-o"></i></button>
+                                            </form>
+                                        {% endif %}
+                                        <form method="post" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="move_member">
+                                            <input type="hidden" name="profile_id" value="{{ m.profile_id }}">
+                                            <input type="hidden" name="target_group_id" value="">
+                                            <button type="submit" class="lms-btn lms-btn-sm" title="Gỡ khỏi nhóm"><i class="fa fa-unlink"></i></button>
+                                        </form>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="lms-muted" style="font-size:0.84em;">Chưa có thành viên.</div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="lms-card lms-card-subtle" style="text-align:center; padding:26px;">
+                    <i class="fa fa-users" style="font-size:2em; color:var(--lms-muted);"></i>
+                    <p class="lms-muted">Chưa chia nhóm cho bài tập này. Tích các em vắng bên trái rồi bấm <strong>Chia nhóm tự động</strong>!</p>
+                </div>
+            {% endif %}
+
+            {# Unassigned students (present but not in any group) #}
+            {% if summary.unassigned_students %}
+                <div class="lms-card" style="border-left:4px solid var(--lms-danger);">
+                    <h4 style="margin-top:0; color:var(--lms-danger);"><i class="fa fa-exclamation-circle"></i> Học sinh chưa được xếp nhóm ({{ summary.unassigned_count }})</h4>
+                    {% for prof in summary.unassigned_students %}
+                        <form method="post" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--lms-border);">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="move_member">
+                            <input type="hidden" name="profile_id" value="{{ prof.id }}">
+                            <span><strong>{{ prof.user.get_full_name() or prof.user.username }}</strong> <span class="lms-muted">({{ prof.user.username }})</span></span>
+                            {% if groups %}
+                                <div style="display:flex; gap:4px;">
+                                    <select name="target_group_id" style="width:auto; padding:4px 8px;" required>
+                                        {% for g in groups %}<option value="{{ g.id }}">{{ g.name }} ({{ g.memberships.all()|length }} HS)</option>{% endfor %}
+                                    </select>
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Xếp vào</button>
+                                </div>
+                            {% endif %}
+                        </form>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {# Absent students panel (strictly excluded from groups, with option to add if student arrives late) #}
+            {% if summary.absent_students %}
+                <div class="lms-card" style="border-left:4px solid var(--lms-warning);">
+                    <h4 style="margin-top:0;"><i class="fa fa-user-times" style="color:var(--lms-warning);"></i> Học sinh VẮNG buổi này — Không xếp nhóm ({{ summary.absent_count }})</h4>
+                    <div class="lms-muted" style="font-size:0.84em; margin-bottom:8px;">
+                        Nếu em nào đi học muộn hoặc nộp bổ sung sau, bạn có thể xếp bổ sung vào một nhóm bên dưới (hệ thống tự bỏ đánh dấu vắng).
+                    </div>
+                    {% for prof in summary.absent_students %}
+                        <form method="post" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--lms-border);">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="move_member">
+                            <input type="hidden" name="profile_id" value="{{ prof.id }}">
+                            <span><strong>{{ prof.user.get_full_name() or prof.user.username }}</strong> <span class="lms-muted">({{ prof.user.username }})</span></span>
+                            {% if groups %}
+                                <div style="display:flex; gap:4px;">
+                                    <select name="target_group_id" style="width:auto; padding:4px 8px;" required>
+                                        {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                                    </select>
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-outline-primary">Xếp bổ sung</button>
+                                </div>
+                            {% endif %}
+                        </form>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

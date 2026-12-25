@@ -472,12 +472,18 @@ def item_config_panel(request, item_id):
 
     alias = ensure_judge_alias(item) if item.resource.handler_code in ('vnoj_problem', 'vnoj_contest') else None
 
+    from lms.services.group_tasks import GROUP_TASK_SUPPORTED_HANDLERS, get_group_audit_summary
+    supports_group_task = item.resource.handler_code in GROUP_TASK_SUPPORTED_HANDLERS
+    group_summary = get_group_audit_summary(item) if (classroom and supports_group_task) else None
+
     return render(request, 'lms/partials/item_config_panel.html', {
         'item': item,
         'classroom': classroom,
         'handler': handler,
         'alias': alias,
         'form': form,
+        'supports_group_task': supports_group_task,
+        'group_summary': group_summary,
         'prereqs': item.prerequisites.select_related('required_item__resource'),
         'sibling_items': sibling_items,
     })

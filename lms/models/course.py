@@ -510,3 +510,115 @@ class ClassAnnouncement(models.Model):
 
     def __str__(self):
         return f'[{self.classroom.code}] {self.title}'
+
+
+class CourseItemGroup(models.Model):
+    """Per-assignment student work group snapshot (isolated per CourseItem so re-splitting later never breaks old grades)."""
+
+    course_item = models.ForeignKey(
+        CourseItem,
+        on_delete=models.CASCADE,
+        related_name='task_groups',
+    )
+    name = models.CharField(max_length=128, verbose_name='Tên nhóm')
+    leader = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lms_led_task_groups',
+        verbose_name='Nhóm trưởng',
+    )
+    source_session = models.ForeignKey(
+        'lms.GroupingSession',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='applied_item_groups',
+    )
+    order = models.PositiveIntegerField(default=0, db_index=True)
+    note = models.CharField(max_length=255, blank=True)
+    membership_changed_after_approval = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [('course_item', 'name')]
+        ordering = ['order', 'name', 'id']
+        verbose_name = 'Nhóm làm bài tập'
+        verbose_name_plural = 'Nhóm làm bài tập'
+
+    def __str__(self):
+        return f'{self.course_item.display_title} :: {self.name}'
+
+
+class CourseItemGroupMember(models.Model):
+    """Student membership & post-submission teacher audit record inside a CourseItemGroup."""
+
+    ROLE_CHOICES = [
+        ('leader', 'Nhóm trưởng'),
+        ('member', 'Thành viên'),
+    ]
+
+    PARTICIPATION_CHOICES = [
+        ('present', 'Tham gia đầy đủ'),
+        ('partial', 'Tham gia một phần'),
+        ('absent', 'Vắng / Không tham gia'),
+    ]
+
+    APPROVAL_CHOICES = [
+        ('pending', 'Chờ GV hậu kiểm'),
+        ('approved', 'Đã duyệt điểm'),
+        ('excluded', 'Không gán điểm / Miễn'),
+    ]
+
+    group = models.ForeignKey(
+        CourseItemGroup,
+        on_delete=models.CASCADE,
+        related_name='memberships',
+    )
+    course_item = models.ForeignKey(
+        CourseItem,
+        on_delete=models.CASCADE,
+        related_name='group_memberships',
+    )
+    profile = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.CASCADE,
+        related_name='lms_task_group_memberships',
+    )
+    role = models.CharField(max_length=16, choices=ROLE_CHOICES, default='member')
+    participation_status = models.CharField(max_length=16, choices=PARTICIPATION_CHOICES, default='present')
+    contribution_pct = models.PositiveSmallIntegerField(default=100, verbose_name='% đóng góp')
+    individual_score = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    approval_status = models.CharField(max_length=16, choices=APPROVAL_CHOICES, default='pending', db_index=True)
+    approved_score = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    approved_by = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    member_note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [('course_item', 'profile')]
+        ordering = ['role', 'profile__user__username']
+        indexes = [
+            models.Index(fields=['group', 'profile']),
+            models.Index(fields=['course_item', 'approval_status']),
+        ]
+        verbose_name = 'Thành viên nhóm làm bài'
+        verbose_name_plural = 'Thành viên nhóm làm bài'
+
+    def save(self, *args, **kwargs):
+        if self.group_id and not self.course_item_id:
+            self.course_item_id = self.group.course_item_id
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.group.name} :: {self.profile} ({self.get_role_display()})'

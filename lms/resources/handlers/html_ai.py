@@ -257,14 +257,32 @@ class HtmlAiHandler(BaseResourceHandler):
 
     def render_player(self, request, course_item, attempt=None, extra_context=None):
         from django.urls import reverse
+        from lms.services.group_tasks import (
+            get_group_audit_summary,
+            get_group_task_student_context,
+            is_group_task,
+        )
         from lms.services.preview import resolve_player_preview_state
 
         profile = get_profile(request.user)
         pstate = resolve_player_preview_state(request, course_item)
         preview_mode = pstate['preview_mode']
+        is_real_item = bool(getattr(course_item, 'pk', None))
         version = course_item.effective_version
         cfg = effective_item_config(course_item)
         entry_file = (version.payload or {}).get('entry_file', 'index.html') if version else 'index.html'
+
+        group_mode = bool(is_real_item and is_group_task(course_item))
+        group_ctx = (
+            get_group_task_student_context(course_item, profile)
+            if (group_mode and not preview_mode and not pstate['is_staff_view'])
+            else {'is_group_task': group_mode}
+        )
+        group_audit_summary = (
+            get_group_audit_summary(course_item)
+            if (group_mode and pstate['is_staff_view'] and is_real_item) else None
+        )
+        task_grp = group_ctx.get('task_group')
 
         attempt_error = None
         can_start_new = False
@@ -278,34 +296,51 @@ class HtmlAiHandler(BaseResourceHandler):
             past_attempts = []
             can_start_new = True
         else:
-            past_attempts = (
-                list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
-                if profile else []
-            )
+            if group_mode and task_grp:
+                past_attempts = [a for a in (group_ctx.get('group_attempts') or []) if a.status != 'in_progress'][:10]
+            else:
+                past_attempts = (
+                    list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
+                    if profile else []
+                )
             has_locked = any(a.status == 'locked' for a in past_attempts)
-            if not attempt and profile:
-                active = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
-                if active and active.is_expired_server_side(grace_seconds=5):
-                    active.status = 'expired'
-                    active.submitted_at = active.expires_at
-                    active.save(update_fields=['status', 'submitted_at', 'updated_at'])
-                    past_attempts = list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
-                    active = None
+            group_can_submit = group_ctx.get('group_can_submit', True) if group_mode else True
 
-                force_new = request.GET.get('new_attempt') == '1'
-                if active:
-                    attempt = active
-                elif has_locked:
-                    attempt = None
-                    attempt_error = 'Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
-                elif force_new or len(past_attempts) == 0:
-                    # Only auto-create on very first visit (0 past attempts) or explicit ?new_attempt=1!
-                    # Never resurrect the exam iframe after student already submitted & hits Back/Reload.
-                    attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
-                else:
-                    attempt = None
+            if group_mode and not group_can_submit:
+                attempt = None
+                attempt_error = group_ctx.get('group_block_reason') or 'Bạn không có quyền đại diện nộp bài cho nhóm.'
+                can_start_new = False
+            else:
+                if not attempt and profile:
+                    active = course_item.attempts.filter(profile=profile, status='in_progress').order_by('-started_at').first()
+                    if active and active.is_expired_server_side(grace_seconds=5):
+                        active.status = 'expired'
+                        active.submitted_at = active.expires_at
+                        active.save(update_fields=['status', 'submitted_at', 'updated_at'])
+                        if group_mode and task_grp:
+                            past_attempts = list(course_item.attempts.filter(task_group=task_grp).exclude(status='in_progress').order_by('-attempt_number')[:10])
+                        else:
+                            past_attempts = list(course_item.attempts.filter(profile=profile).exclude(status='in_progress').order_by('-attempt_number')[:10])
+                        active = None
 
-            can_start_new = (not has_locked) and (max_attempts == 0 or len(past_attempts) < max_attempts)
+                    force_new = request.GET.get('new_attempt') == '1'
+                    if active:
+                        attempt = active
+                    elif has_locked:
+                        attempt = None
+                        attempt_error = 'Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.'
+                    elif force_new or len(past_attempts) == 0:
+                        # Only auto-create on very first visit (0 past attempts) or explicit ?new_attempt=1!
+                        # Never resurrect the exam iframe after student already submitted & hits Back/Reload.
+                        if group_mode and max_attempts > 0 and len(past_attempts) >= max_attempts:
+                            attempt = None
+                            attempt_error = f'Nhóm đã hoàn thành đủ {max_attempts} lượt làm bài cho phép.'
+                        else:
+                            attempt, attempt_error = get_or_create_attempt(course_item, profile, force_new=force_new)
+                    else:
+                        attempt = None
+
+                can_start_new = group_can_submit and (not has_locked) and (max_attempts == 0 or len(past_attempts) < max_attempts)
 
         show_active_iframe = bool(
             version and (
@@ -328,7 +363,7 @@ class HtmlAiHandler(BaseResourceHandler):
         if pstate['is_staff_view'] and getattr(course_item, 'pk', None):
             from django.db.models import Count
             student_attempts = list(
-                course_item.attempts.select_related('profile__user')
+                course_item.attempts.select_related('profile__user', 'task_group')
                 .prefetch_related('anti_cheat_logs')
                 .annotate(violation_total=Count('anti_cheat_logs'))
                 .order_by('-submitted_at', '-started_at')[:100]
@@ -387,10 +422,12 @@ class HtmlAiHandler(BaseResourceHandler):
             'review_payload_json': review_payload_json,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),
+            'group_audit_summary': group_audit_summary,
             'handler': self,
             'enable_postmessage': show_active_iframe,
             'enable_reading_heartbeat': False,
         }
+        ctx.update(group_ctx)
         ctx.update(pstate)
         if extra_context:
             ctx.update(extra_context)

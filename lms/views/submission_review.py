@@ -73,7 +73,7 @@ def attempt_review_page(request, attempt_id):
         'classroom': classroom,
         'role': role,
         'is_staff': role == 'staff',
-        'show_author': role in ('staff', 'owner'),
+        'show_author': role in ('staff', 'owner', 'teammate'),
         'preview_data': preview_data,
         'peer_asg': peer_asg,
     })
@@ -184,9 +184,14 @@ def attempt_preview_zip_asset(request, attempt_id, token, asset_path):
 
 @login_required
 def assignment_grade_split(request, attempt_id):
-    """Split-screen Teacher Grading Workspace (Left: live submission review | Right: Rubric + Score + TT22 feedback)."""
+    """Split-screen Teacher Grading Workspace (Left: live submission review | Right: Rubric + Score + TT22 + Group Audit)."""
     attempt = get_object_or_404(
-        Attempt.objects.select_related('course_item__module__course__classroom', 'course_item__resource', 'profile__user'),
+        Attempt.objects.select_related(
+            'course_item__module__course__classroom',
+            'course_item__resource',
+            'profile__user',
+            'task_group',
+        ),
         pk=attempt_id,
     )
     course_item = attempt.course_item
@@ -196,18 +201,27 @@ def assignment_grade_split(request, attempt_id):
 
     all_subs = list(
         Attempt.objects.filter(course_item=course_item)
-        .select_related('profile__user')
+        .select_related('profile__user', 'task_group')
         .order_by('profile__user__username', '-attempt_number', '-id')
     )
     idx_cur = next((i for i, a in enumerate(all_subs) if a.id == attempt.id), -1)
     prev_attempt = all_subs[idx_cur - 1] if idx_cur > 0 else None
     next_attempt = all_subs[idx_cur + 1] if (0 <= idx_cur < len(all_subs) - 1) else None
     next_ungraded = next(
-        (a for a in all_subs[idx_cur + 1:] + all_subs[:max(idx_cur, 0)] if a.score is None and a.id != attempt.id),
+        (
+            a for a in all_subs[idx_cur + 1:] + all_subs[:max(idx_cur, 0)]
+            if a.id != attempt.id and (
+                (a.task_group_id and not (a.result_detail or {}).get('group_approved'))
+                or (not a.task_group_id and a.score is None)
+            )
+        ),
         None,
     )
 
     if request.method == 'POST':
+        if attempt.task_group_id:
+            messages.warning(request, 'Vui lòng dùng nút "Duyệt hậu kiểm & Gán điểm cho nhóm" để duyệt điểm thành viên.')
+            return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
         try:
             score = Decimal(str(request.POST.get('score', ''))).quantize(Decimal('0.01'))
         except Exception:
@@ -252,10 +266,38 @@ def assignment_grade_split(request, attempt_id):
         .order_by('category', '-is_official', 'id')[:16]
     )
     preview_data = inspect_attempt_preview(attempt, anonymous=False)
-    graded_count = sum(1 for a in all_subs if a.score is not None)
+    graded_count = sum(
+        1 for a in all_subs
+        if (a.task_group_id and (a.result_detail or {}).get('group_approved'))
+        or (not a.task_group_id and a.score is not None)
+    )
+
+    # Group Post-Submission Audit context (when this attempt belongs to a CourseItemGroup)
+    group_audit_rows = []
+    group_approved = bool((attempt.result_detail or {}).get('group_approved'))
+    if attempt.task_group_id:
+        checkin_list = (attempt.answers or {}).get('group_checkin') or []
+        checkin_by_pid = {
+            int(c['profile_id']): c
+            for c in checkin_list
+            if isinstance(c, dict) and str(c.get('profile_id', '')).isdigit()
+        }
+        from lms.models import GradeEntry
+        ge_map = {
+            ge.profile_id: ge
+            for ge in GradeEntry.objects.filter(course_item=course_item)
+        }
+        for mem in attempt.task_group.memberships.select_related('profile__user').order_by('role', 'profile__user__username'):
+            ck = checkin_by_pid.get(mem.profile_id)
+            ge = ge_map.get(mem.profile_id)
+            group_audit_rows.append({
+                'member': mem,
+                'checkin': ck,
+                'is_excused': bool(ge and ge.is_excused),
+            })
 
     return render(request, 'lms/players/assignment_grade_split.html', {
-        'title': f'Chấm bài: {attempt.profile.user.username} — {course_item.display_title}',
+        'title': f'Chấm bài: {attempt.task_group.name if attempt.task_group_id else attempt.profile.user.username} — {course_item.display_title}',
         'nav_tab': ['lms'],
         'attempt': attempt,
         'course_item': course_item,
@@ -269,4 +311,7 @@ def assignment_grade_split(request, attempt_id):
         'peer_reviews': peer_reviews,
         'feedback_templates': feedback_templates,
         'preview_data': preview_data,
+        'task_group': attempt.task_group,
+        'group_audit_rows': group_audit_rows,
+        'group_approved': group_approved,
     })

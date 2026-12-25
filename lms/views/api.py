@@ -102,15 +102,23 @@ def api_attempt_submit(request, attempt_id):
     review_url = ''
     if published and cfg.get('review_after_submit') in ('show_summary', 'keep_html_review'):
         review_url = f"{reverse('lms:course_item_play', args=[attempt.course_item_id])}?review={attempt.id}"
+    is_group_pending = bool(attempt.task_group_id and not (attempt.result_detail or {}).get('group_approved'))
+    if is_group_pending:
+        out_msg = f'Đã nộp bài đại diện cho {attempt.task_group.name}! Điểm đang chờ giáo viên hậu kiểm để gán cho các thành viên.'
+    elif published:
+        out_msg = msg
+    else:
+        out_msg = 'Đã nộp bài thành công! Điểm sẽ hiển thị khi giáo viên công bố.'
     return JsonResponse({
         'ok': True,
         'scores_published': published,
         'review_url': review_url,
-        'message': msg if published else 'Đã nộp bài thành công! Điểm sẽ hiển thị khi giáo viên công bố.',
-        'score': str(attempt.score) if published else None,
+        'message': out_msg,
+        'score': str(attempt.score) if (published and not is_group_pending) else None,
         'max_score': str(attempt.max_score),
         'status': attempt.status,
         'cheat_flag': attempt.cheat_flag,
+        'pending_group_audit': is_group_pending,
     })
 
 
@@ -366,17 +374,27 @@ def api_embed_self_complete(request, item_id):
 @require_POST
 def assignment_submit_view(request, item_id):
     """Student submission for free-form Assignment (text, link, and/or file attachment)."""
+    from lms.services.group_tasks import check_student_can_submit_group_task, parse_member_checkin_from_post
+
     course_item = get_object_or_404(CourseItem.objects.select_related('resource', 'module__course'), pk=item_id)
     allowed, reason, _staff = check_course_item_entry(request.user, course_item)
     if not allowed:
         raise PermissionDenied(reason)
 
     profile = get_profile(request.user)
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        messages.error(request, grp_block)
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
     cfg = effective_item_config(course_item)
     max_attempts = int(cfg.get('max_attempts') or 0)
-    used_count = Attempt.objects.filter(course_item=course_item, profile=profile).count()
+    if task_grp:
+        used_count = Attempt.objects.filter(course_item=course_item, task_group=task_grp).count()
+    else:
+        used_count = Attempt.objects.filter(course_item=course_item, profile=profile).count()
     if max_attempts > 0 and used_count >= max_attempts:
-        messages.error(request, f'Bạn đã hết số lần nộp bài cho phép ({max_attempts} lần).')
+        messages.error(request, f'Đã hết số lần nộp bài cho phép ({max_attempts} lần).')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     text_answer = (request.POST.get('text_answer') or '').strip() if cfg.get('allow_text_answer', True) else ''
@@ -435,10 +453,21 @@ def assignment_submit_view(request, item_id):
                 return redirect('lms:course_item_play', item_id=course_item.id)
 
     now = timezone.now()
-    next_num = Attempt.objects.filter(course_item=course_item, profile=profile).count() + 1
+    next_num = used_count + 1
+    ans_payload = {
+        'text_answer': text_answer,
+        'link_url': link_url,
+        'file_path': file_rel,
+        'original_filename': orig_name,
+        'web_project_files': saved_web_file_list,
+    }
+    if task_grp:
+        ans_payload['group_checkin'] = parse_member_checkin_from_post(request.POST, task_grp)
+
     Attempt.objects.create(
         course_item=course_item,
         profile=profile,
+        task_group=task_grp,
         resource_version=course_item.effective_version,
         attempt_number=next_num,
         status='submitted',
@@ -446,16 +475,17 @@ def assignment_submit_view(request, item_id):
         submitted_at=now,
         max_score=course_item.max_score,
         is_late=bool(course_item.due_at and now > course_item.due_at),
-        answers={
-            'text_answer': text_answer,
-            'link_url': link_url,
-            'file_path': file_rel,
-            'original_filename': orig_name,
-            'web_project_files': saved_web_file_list,
-        },
+        answers=ans_payload,
     )
     sync_attempts_to_grade_entry(course_item, profile)
-    messages.success(request, f'Đã nộp bài tập thành công (lần nộp #{next_num}).')
+    if task_grp:
+        messages.success(
+            request,
+            f'Đã nộp bài đại diện cho {task_grp.name} (lần nộp #{next_num}). '
+            'Cả nhóm có thể xem bài nộp này; điểm sẽ được gán cho từng thành viên sau khi giáo viên hậu kiểm.',
+        )
+    else:
+        messages.success(request, f'Đã nộp bài tập thành công (lần nộp #{next_num}).')
     return redirect('lms:course_item_play', item_id=course_item.id)
 
 
@@ -464,6 +494,7 @@ def assignment_submit_view(request, item_id):
 def code_exercise_submit_view(request, item_id):
     """Student submission endpoint for `code_exercise` (stores code directly in LMS Attempt; zero CSOJ judge calls)."""
     from lms.resources.handlers.code_exercise import VALID_CODE_LANGS, get_code_lang_meta
+    from lms.services.group_tasks import check_student_can_submit_group_task, parse_member_checkin_from_post
 
     course_item = get_object_or_404(
         CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
@@ -477,16 +508,26 @@ def code_exercise_submit_view(request, item_id):
     if not profile:
         raise PermissionDenied('Tài khoản chưa có hồ sơ.')
 
+    can_sub_grp, task_grp, grp_block = check_student_can_submit_group_task(course_item, profile)
+    if not can_sub_grp:
+        messages.error(request, grp_block)
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
     cfg = effective_item_config(course_item)
     version = course_item.effective_version
     payload = (version.payload or {}) if version else {}
 
     max_attempts = int(cfg.get('max_attempts') or 0)
-    submitted_count = Attempt.objects.filter(
-        course_item=course_item, profile=profile,
-    ).exclude(status='in_progress').count()
+    if task_grp:
+        submitted_count = Attempt.objects.filter(
+            course_item=course_item, task_group=task_grp,
+        ).exclude(status='in_progress').count()
+    else:
+        submitted_count = Attempt.objects.filter(
+            course_item=course_item, profile=profile,
+        ).exclude(status='in_progress').count()
     if max_attempts > 0 and submitted_count >= max_attempts:
-        messages.error(request, f'Bạn đã hết số lần nộp bài cho phép ({max_attempts} lần).')
+        messages.error(request, f'Đã hết số lần nộp bài cho phép ({max_attempts} lần).')
         return redirect('lms:course_item_play', item_id=course_item.id)
 
     source_code = (request.POST.get('source') or '').rstrip()
@@ -524,20 +565,28 @@ def code_exercise_submit_view(request, item_id):
         'line_count': len(source_code.splitlines()),
         'student_note': student_note,
     }
+    if task_grp:
+        ans_data['group_checkin'] = parse_member_checkin_from_post(request.POST, task_grp)
 
     if active:
+        active.task_group = task_grp
         active.status = 'submitted'
         active.submitted_at = now
         active.elapsed_seconds = max(0, int((now - active.started_at).total_seconds()))
         active.progress_pct = Decimal('100.00')
         active.answers = ans_data
-        active.save(update_fields=['status', 'submitted_at', 'elapsed_seconds', 'progress_pct', 'answers', 'updated_at'])
+        active.save(update_fields=['task_group', 'status', 'submitted_at', 'elapsed_seconds', 'progress_pct', 'answers', 'updated_at'])
         att_num = active.attempt_number
     else:
-        att_num = Attempt.objects.filter(course_item=course_item, profile=profile).count() + 1
+        att_num = (
+            Attempt.objects.filter(course_item=course_item, task_group=task_grp).count() + 1
+            if task_grp
+            else Attempt.objects.filter(course_item=course_item, profile=profile).count() + 1
+        )
         Attempt.objects.create(
             course_item=course_item,
             profile=profile,
+            task_group=task_grp,
             resource_version=version,
             attempt_number=att_num,
             status='submitted',
@@ -550,7 +599,14 @@ def code_exercise_submit_view(request, item_id):
         )
 
     sync_attempts_to_grade_entry(course_item, profile)
-    messages.success(request, f'Đã nộp bài lập trình ({lang_meta["label"]}) vào LMS thành công (lần nộp #{att_num}).')
+    if task_grp:
+        messages.success(
+            request,
+            f'Đã nộp bài lập trình ({lang_meta["label"]}) đại diện cho {task_grp.name} (lần #{att_num}). '
+            'Đang chờ giáo viên hậu kiểm để gán điểm cho từng thành viên.',
+        )
+    else:
+        messages.success(request, f'Đã nộp bài lập trình ({lang_meta["label"]}) vào LMS thành công (lần nộp #{att_num}).')
     return redirect('lms:course_item_play', item_id=course_item.id)
 
 
@@ -558,10 +614,18 @@ def code_exercise_submit_view(request, item_id):
 @require_POST
 def assignment_grade_view(request, attempt_id):
     """Teacher manual grading for an Assignment attempt."""
-    attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course', 'profile'), pk=attempt_id)
+    attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course', 'profile', 'task_group'), pk=attempt_id)
     classroom = attempt.course_item.classroom
     if not classroom or not is_class_staff(request.user, classroom):
         raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được chấm bài.')
+
+    if attempt.task_group_id:
+        messages.info(
+            request,
+            f'Bài nộp của {attempt.task_group.name} cần được hậu kiểm thành viên trước khi gán điểm. '
+            'Đã mở giao diện Chấm bài 2 khung & Hậu kiểm nhóm.',
+        )
+        return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
 
     try:
         score = Decimal(str(request.POST.get('score', ''))).quantize(Decimal('0.01'))
@@ -623,9 +687,13 @@ def secure_html_ai_asset(request, item_id, asset_path):
                 and cfg.get('review_after_submit') == 'keep_html_review'
                 and course_item.scores_published
             ):
+                from django.db.models import Q
+                from lms.services.group_tasks import get_student_task_group
+                my_grp = get_student_task_group(course_item, profile)
+                owner_q = Q(profile=profile) | (Q(task_group=my_grp) if my_grp else Q(pk__in=[]))
                 rev_qs = Attempt.objects.filter(
+                    owner_q,
                     course_item=course_item,
-                    profile=profile,
                     status__in=('submitted', 'graded', 'expired'),
                 )
                 if rev_id.isdigit():
@@ -769,11 +837,15 @@ def doc_retry_convert(request, item_id):
 @require_GET
 def secure_assignment_file(request, attempt_id):
     """Download student assignment attachment (owning student, classroom staff, or assigned peer reviewer)."""
-    from lms.models import PeerReviewAssignment
+    from lms.models import CourseItemGroupMember, PeerReviewAssignment
     attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course'), pk=attempt_id)
     profile = get_profile(request.user)
     classroom = attempt.course_item.classroom
     is_owner = bool(profile and attempt.profile_id == profile.id)
+    is_teammate = bool(
+        profile and attempt.task_group_id
+        and CourseItemGroupMember.objects.filter(group_id=attempt.task_group_id, profile=profile).exists()
+    )
     is_staff = bool(classroom and is_class_staff(request.user, classroom))
     is_peer_reviewer = bool(
         profile
@@ -781,12 +853,12 @@ def secure_assignment_file(request, attempt_id):
             submission_attempt=attempt, reviewer=profile,
         ).exists()
     )
-    if not (is_owner or is_staff or is_peer_reviewer):
+    if not (is_owner or is_teammate or is_staff or is_peer_reviewer):
         raise PermissionDenied('Không có quyền tải tệp nộp bài này.')
 
     rel_path = (attempt.answers or {}).get('file_path')
     orig_name = (attempt.answers or {}).get('original_filename') or 'submission'
-    if is_peer_reviewer and not (is_owner or is_staff):
+    if is_peer_reviewer and not (is_owner or is_teammate or is_staff):
         # Hide original student filename if anonymous peer review
         ext = os.path.splitext(orig_name)[1]
         orig_name = f'peer_submission_{attempt.id}{ext}'

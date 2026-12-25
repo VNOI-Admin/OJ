@@ -1,0 +1,534 @@
+"""Phase 18 Tests: Per-Assignment Group Tasks, Strict Absent Student Exclusion,
+Representative Submission, Team Read Access (Anti-IDOR), Peer-Review Team Guard,
+and Mandatory Teacher Post-Submission Audit -> Gradebook Sync.
+"""
+
+from decimal import Decimal
+import json
+
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from judge.models import Profile
+from lms.models import (
+    Attempt,
+    ClassEnrollment,
+    ClassGroup,
+    Classroom,
+    ClassroomParticipationLog,
+    Course,
+    CourseItem,
+    CourseItemGroup,
+    CourseItemGroupMember,
+    GradeEntry,
+    GroupingSession,
+    Module,
+    PeerReviewAssignment,
+    PeerReviewConfig,
+    Resource,
+    Rubric,
+    RubricCriterion,
+    Subject,
+    WebProjectAsset,
+)
+from lms.services.grading import get_or_create_attempt, submit_attempt_score
+from lms.services.group_tasks import (
+    approve_group_attempt_grades,
+    auto_split_item_groups,
+    get_effective_absent_ids,
+    import_groups_from_class_groups,
+    import_groups_from_session,
+    move_student_to_item_group,
+    save_item_absent_ids,
+)
+from lms.services.peer_review import assign_peer_reviews
+
+
+class LmsGroupTasksAndAuditTestCase(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user('gv_grp', 'gvgrp@csoj.test', 'pass1234', is_staff=True)
+        self.teacher_profile = Profile.objects.create(user=self.teacher)
+
+        self.students = []
+        for i in range(1, 7):
+            u = User.objects.create_user(
+                f'hs_grp{i}', f'hsgrp{i}@csoj.test', 'pass1234',
+                first_name=f'Em {i}', last_name='Nguyễn',
+            )
+            p = Profile.objects.create(user=u)
+            self.students.append((u, p))
+
+        self.outsider = User.objects.create_user('hs_grp_out', 'outgrp@csoj.test', 'pass1234')
+        self.outsider_profile = Profile.objects.create(user=self.outsider)
+
+        self.subject = Subject.objects.create(code='TIN18', name='Tin học 11')
+        self.course = Course.objects.create(title='Dự án Nhóm Tin 11', owner=self.teacher_profile, subject=self.subject)
+        self.classroom = Classroom.objects.create(
+            code='GRP11A',
+            name='Lớp 11A - Nhóm',
+            course=self.course,
+            created_by=self.teacher_profile,
+        )
+        ClassEnrollment.objects.create(classroom=self.classroom, profile=self.teacher_profile, role='teacher', status='active')
+        for _u, p in self.students:
+            ClassEnrollment.objects.create(classroom=self.classroom, profile=p, role='student', status='active')
+
+        self.module = Module.objects.create(course=self.course, title='Tuần 1: Làm việc nhóm', order=1)
+
+        # Assignment resource + item
+        self.res_asg = Resource.objects.create(
+            title='Báo cáo thực hành Nhóm',
+            owner=self.teacher_profile,
+            handler_code='assignment',
+            subject=self.subject,
+            config={'allow_text_answer': True, 'allow_file_upload': True, 'allow_link_url': True},
+        )
+        ver_asg = self.res_asg.create_new_version(payload={'prompt_body': 'Làm báo cáo nhóm.'}, created_by=self.teacher_profile)
+        self.item_asg = CourseItem.objects.create(
+            module=self.module,
+            resource=self.res_asg,
+            pinned_version=ver_asg,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+
+    def _make_two_groups_excluding_6(self):
+        """Place stu1,2,3 in Nhóm 1 (stu1 leader), stu4,5 in Nhóm 2 (stu4 leader), stu6 marked absent."""
+        save_item_absent_ids(self.item_asg, [self.students[5][1].id])
+        g1 = CourseItemGroup.objects.create(
+            course_item=self.item_asg, name='Nhóm 1', leader=self.students[0][1], order=1,
+        )
+        for idx, (_u, p) in enumerate(self.students[:3]):
+            CourseItemGroupMember.objects.create(
+                group=g1, course_item=self.item_asg, profile=p,
+                role='leader' if idx == 0 else 'member',
+            )
+        g2 = CourseItemGroup.objects.create(
+            course_item=self.item_asg, name='Nhóm 2', leader=self.students[3][1], order=2,
+        )
+        for idx, (_u, p) in enumerate(self.students[3:5]):
+            CourseItemGroupMember.objects.create(
+                group=g2, course_item=self.item_asg, profile=p,
+                role='leader' if idx == 0 else 'member',
+            )
+        return g1, g2
+
+    def test_absent_students_strictly_excluded_from_all_grouping_paths(self):
+        # 1. Mark stu6 absent on today's ClassroomParticipationLog (live teaching board)
+        stu6_p = self.students[5][1]
+        ClassroomParticipationLog.objects.create(
+            classroom=self.classroom,
+            profile=stu6_p,
+            session_date=timezone.localdate(),
+            record_type='absent',
+            recorded_by=self.teacher_profile,
+        )
+        self.assertEqual(get_effective_absent_ids(self.item_asg), [stu6_p.id])
+
+        # 2. Auto-split into 2 groups -> MUST exclude stu6 (only 5 present students grouped)
+        res = auto_split_item_groups(
+            self.item_asg,
+            mode='by_group_count',
+            value=2,
+            acting_user=self.teacher,
+            save_history=True,
+        )
+        self.assertTrue(res['ok'])
+        self.assertEqual(res['present_count'], 5)
+        self.assertEqual(res['absent_count'], 1)
+        self.assertFalse(
+            CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=stu6_p).exists(),
+            'Absent student MUST NOT be placed into any group!',
+        )
+        self.assertEqual(CourseItemGroupMember.objects.filter(course_item=self.item_asg).count(), 5)
+
+        # 3. Marking an already-grouped student (say leader of Nhóm 1) absent MUST remove them & promote new leader
+        g1 = self.item_asg.task_groups.order_by('order').first()
+        old_leader = g1.leader
+        save_item_absent_ids(self.item_asg, [stu6_p.id, old_leader.id])
+        self.assertFalse(CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=old_leader).exists())
+        g1.refresh_from_db()
+        self.assertNotEqual(g1.leader_id, old_leader.id)
+        self.assertIsNotNone(g1.leader_id)
+
+        # 4. Import from GroupingSession containing stu6 -> still skips absent students!
+        sess = GroupingSession.objects.create(
+            owner=self.teacher_profile,
+            classroom=self.classroom,
+            title='Lịch sử chia nhóm cũ',
+            total_students=6,
+            groups_data=[
+                {'name': 'Tổ A', 'members': [{'profile_id': self.students[0][1].id}, {'profile_id': stu6_p.id}]},
+                {'name': 'Tổ B', 'members': [{'profile_id': self.students[1][1].id}, {'profile_id': self.students[2][1].id}]},
+            ],
+        )
+        imp = import_groups_from_session(self.item_asg, sess, absent_profile_ids=[stu6_p.id])
+        self.assertTrue(imp['ok'])
+        self.assertEqual(imp['skipped_absent'], 1)
+        self.assertFalse(CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=stu6_p).exists())
+
+        # 5. Import from Classroom ClassGroup containing stu6 -> still skips absent!
+        cg = ClassGroup.objects.create(classroom=self.classroom, name='Tổ 1 Cố định')
+        cg.members.add(self.students[0][1], stu6_p)
+        imp_cg = import_groups_from_class_groups(self.item_asg, absent_profile_ids=[stu6_p.id])
+        self.assertTrue(imp_cg['ok'])
+        self.assertEqual(imp_cg['skipped_absent'], 1)
+        self.assertFalse(CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=stu6_p).exists())
+
+        # 6. Late arrival: teacher moves stu6 into group -> automatically clears absent flag
+        first_grp = self.item_asg.task_groups.first()
+        move_student_to_item_group(self.item_asg, stu6_p, first_grp)
+        self.assertTrue(CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=stu6_p, group=first_grp).exists())
+        self.item_asg.refresh_from_db()
+        self.assertNotIn(stu6_p.id, get_effective_absent_ids(self.item_asg))
+
+    def test_group_setup_ui_and_config_panel_rbac(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.students[0][0])
+
+        # Student forbidden from group setup
+        self.assertEqual(c_stu.get(reverse('lms:item_group_setup', args=[self.item_asg.id])).status_code, 403)
+
+        # Slide-over config panel includes group task controls & setup link
+        r_cfg = c_gv.get(reverse('lms:item_config_panel', args=[self.item_asg.id]))
+        self.assertEqual(r_cfg.status_code, 200)
+        cfg_html = r_cfg.content.decode('utf-8')
+        self.assertIn('Chế độ Làm bài theo nhóm', cfg_html)
+        self.assertIn(reverse('lms:item_group_setup', args=[self.item_asg.id]), cfg_html)
+
+        # Teacher runs auto-split via POST excluding stu6
+        r_post = c_gv.post(reverse('lms:item_group_setup', args=[self.item_asg.id]), {
+            'action': 'auto_split',
+            'split_mode': 'by_group_count',
+            'split_value': '2',
+            'group_prefix': 'Nhóm',
+            'absent_profile_ids': [str(self.students[5][1].id)],
+            'save_history': '1',
+        }, follow=True)
+        self.assertEqual(r_post.status_code, 200)
+        self.assertEqual(self.item_asg.task_groups.count(), 2)
+        self.assertFalse(
+            CourseItemGroupMember.objects.filter(course_item=self.item_asg, profile=self.students[5][1]).exists()
+        )
+
+    def test_representative_submit_leader_policy_audit_gate_and_team_anti_idor(self):
+        g1, g2 = self._make_two_groups_excluding_6()
+        # Switch to leader_only policy
+        self.item_asg.config['group_submit_policy'] = 'leader_only'
+        self.item_asg.save(update_fields=['config'])
+
+        u1, p1 = self.students[0]  # Nhóm 1 leader
+        u2, p2 = self.students[1]  # Nhóm 1 member
+        u3, p3 = self.students[2]  # Nhóm 1 member
+        u4, p4 = self.students[3]  # Nhóm 2 leader
+        u6, p6 = self.students[5]  # Absent student
+
+        c1 = Client()
+        c1.force_login(u1)
+        c2 = Client()
+        c2.force_login(u2)
+        c4 = Client()
+        c4.force_login(u4)
+        c6 = Client()
+        c6.force_login(u6)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+
+        # Non-leader (u2) blocked under leader_only
+        c2.post(reverse('lms:assignment_submit', args=[self.item_asg.id]), {'text_answer': 'Non-leader try'})
+        self.assertEqual(Attempt.objects.filter(course_item=self.item_asg).count(), 0)
+
+        # Absent student (u6) blocked
+        c6.post(reverse('lms:assignment_submit', args=[self.item_asg.id]), {'text_answer': 'Absent student try'})
+        self.assertEqual(Attempt.objects.filter(course_item=self.item_asg).count(), 0)
+
+        # Leader (u1) submits WITH attachment + member participation check-in
+        att_file = SimpleUploadedFile('baocao_nhom1.txt', b'Noi dung bao cao Nhom 1', content_type='text/plain')
+        r_sub = c1.post(reverse('lms:assignment_submit', args=[self.item_asg.id]), {
+            'text_answer': 'Báo cáo nhóm 1 hoàn chỉnh',
+            'attachment': att_file,
+            'grp_checkin_submitted': '1',
+            f'grp_checkin_present_{p1.id}': '1',
+            f'grp_checkin_note_{p1.id}': 'Viết báo cáo',
+            f'grp_checkin_present_{p2.id}': '1',
+            f'grp_checkin_note_{p2.id}': 'Làm slide',
+            # p3 intentionally unchecked to test check-in capture
+            f'grp_checkin_note_{p3.id}': 'Không liên lạc được',
+        }, follow=True)
+        self.assertEqual(r_sub.status_code, 200)
+
+        att = Attempt.objects.filter(course_item=self.item_asg, task_group=g1).first()
+        self.assertIsNotNone(att)
+        self.assertEqual(att.profile_id, p1.id)
+        checkin = att.answers.get('group_checkin') or []
+        self.assertEqual(len(checkin), 3)
+        ck_p3 = next(c for c in checkin if c['profile_id'] == p3.id)
+        self.assertFalse(ck_p3['reported_present'])
+
+        # MANDATORY AUDIT GATE: Before teacher approves, NO numeric GradeEntry is granted to any teammate!
+        for _u, prof in (self.students[0], self.students[1], self.students[2]):
+            ge = GradeEntry.objects.filter(course_item=self.item_asg, profile=prof).first()
+            if ge:
+                self.assertIsNone(ge.raw_score)
+                self.assertTrue((ge.detail or {}).get('pending_group_audit'))
+
+        # TEAM READ ACCESS + ANTI-IDOR:
+        # Teammate u2 CAN view Nhóm 1's submission & download attachment
+        self.assertEqual(c2.get(reverse('lms:attempt_review', args=[att.id])).status_code, 200)
+        self.assertEqual(c2.get(reverse('lms:secure_assignment_file', args=[att.id])).status_code, 200)
+        # Teammate u2 sees Nhóm 1 banner & submission link on player page
+        r_play_u2 = c2.get(reverse('lms:course_item_play', args=[self.item_asg.id]))
+        self.assertEqual(r_play_u2.status_code, 200)
+        self.assertIn('Nhóm 1', r_play_u2.content.decode('utf-8'))
+        self.assertIn(reverse('lms:attempt_review', args=[att.id]), r_play_u2.content.decode('utf-8'))
+
+        # Student from Nhóm 2 (u4) & outsider MUST get 403 Forbidden (Anti-IDOR)
+        self.assertEqual(c4.get(reverse('lms:attempt_review', args=[att.id])).status_code, 403)
+        self.assertEqual(c4.get(reverse('lms:secure_assignment_file', args=[att.id])).status_code, 403)
+        self.assertEqual(c_out.get(reverse('lms:attempt_review', args=[att.id])).status_code, 403)
+
+        # Direct assignment_grade MUST NOT bypass audit gate for group attempts
+        c_gv.post(reverse('lms:assignment_grade', args=[att.id]), {'score': '10', 'feedback': 'Bypass'})
+        att.refresh_from_db()
+        self.assertIsNone(att.score)
+        self.assertFalse((att.result_detail or {}).get('group_approved'))
+
+        # Teacher opens Split-Screen Grading -> sees Per-Member Audit Table & check-in warning for p3
+        r_split = c_gv.get(reverse('lms:assignment_grade_split', args=[att.id]))
+        self.assertEqual(r_split.status_code, 200)
+        split_html = r_split.content.decode('utf-8')
+        self.assertIn('Bảng hậu kiểm từng thành viên Nhóm 1', split_html)
+        self.assertIn('KHÔNG tham gia', split_html)
+
+        # Teacher performs Post-Submission Audit:
+        # Group score = 9.00; p1=present 100% (9.00), p2=partial 50% (4.50), p3=absent & excused (Miễn)
+        r_approve = c_gv.post(reverse('lms:item_group_approve_grades', args=[att.id]), {
+            'group_score': '9.00',
+            'group_feedback': 'Bài nhóm trình bày tốt!',
+            f'mem_part_{p1.id}': 'present',
+            f'mem_pct_{p1.id}': '100',
+            f'mem_note_{p1.id}': 'Trưởng nhóm xuất sắc',
+            f'mem_part_{p2.id}': 'partial',
+            f'mem_pct_{p2.id}': '50',
+            f'mem_note_{p2.id}': 'Làm một phần slide',
+            f'mem_part_{p3.id}': 'absent',
+            f'mem_pct_{p3.id}': '0',
+            f'mem_excuse_{p3.id}': '1',
+            f'mem_note_{p3.id}': 'Có phép nghỉ ốm',
+        }, follow=True)
+        self.assertEqual(r_approve.status_code, 200)
+
+        ge1 = GradeEntry.objects.get(course_item=self.item_asg, profile=p1)
+        ge2 = GradeEntry.objects.get(course_item=self.item_asg, profile=p2)
+        ge3 = GradeEntry.objects.get(course_item=self.item_asg, profile=p3)
+        self.assertEqual(ge1.final_score, Decimal('9.00'))
+        self.assertEqual(ge2.final_score, Decimal('4.50'))
+        self.assertTrue(ge3.is_excused)
+        self.assertIsNone(ge3.final_score)
+        self.assertEqual((ge1.detail or {}).get('group_name'), 'Nhóm 1')
+        self.assertEqual((ge2.detail or {}).get('contribution_pct'), 50)
+
+        # Gradebook shows [Nhóm 1] badge cleanly
+        r_gb = c_gv.get(reverse('lms:classroom_gradebook', args=[self.classroom.code]))
+        self.assertEqual(r_gb.status_code, 200)
+        gb_html = r_gb.content.decode('utf-8')
+        self.assertIn('Nhóm 1', gb_html)
+        self.assertIn('9.00', gb_html)
+        self.assertIn('4.50', gb_html)
+
+        # Re-approval with individual override is idempotent (no duplicate GradeEntry)
+        ok, _msg = approve_group_attempt_grades(
+            att,
+            group_score=Decimal('8.00'),
+            member_decisions={
+                p1.id: {'participation_status': 'present', 'contribution_pct': 100},
+                p2.id: {'participation_status': 'present', 'individual_score': Decimal('7.25')},
+                p3.id: {'participation_status': 'absent', 'excuse_if_absent': False},
+            },
+            acting_user=self.teacher,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(GradeEntry.objects.filter(course_item=self.item_asg, profile=p2).count(), 1)
+        self.assertEqual(GradeEntry.objects.get(course_item=self.item_asg, profile=p2).final_score, Decimal('7.25'))
+        self.assertEqual(GradeEntry.objects.get(course_item=self.item_asg, profile=p3).final_score, Decimal('0.00'))
+        self.assertFalse(GradeEntry.objects.get(course_item=self.item_asg, profile=p3).is_excused)
+
+        # Membership change after approval sets warning flag
+        move_student_to_item_group(self.item_asg, p3, g2)
+        g1.refresh_from_db()
+        self.assertTrue(g1.membership_changed_after_approval)
+
+    def test_peer_review_never_assigns_teammates_to_own_group_submission(self):
+        g1, g2 = self._make_two_groups_excluding_6()
+        now = timezone.now()
+        att1 = Attempt.objects.create(
+            course_item=self.item_asg, profile=self.students[0][1], task_group=g1,
+            attempt_number=1, status='submitted', started_at=now, submitted_at=now,
+            max_score=Decimal('10.00'), answers={'text_answer': 'Nhom 1 work'},
+        )
+        att2 = Attempt.objects.create(
+            course_item=self.item_asg, profile=self.students[3][1], task_group=g2,
+            attempt_number=1, status='submitted', started_at=now, submitted_at=now,
+            max_score=Decimal('10.00'), answers={'text_answer': 'Nhom 2 work'},
+        )
+        rub = Rubric.objects.create(title='Rubric Nhóm', owner=self.teacher_profile)
+        RubricCriterion.objects.create(rubric=rub, title='Nội dung', max_points=Decimal('10.00'), order=1)
+        PeerReviewConfig.objects.create(course_item=self.item_asg, rubric=rub, is_enabled=True, reviews_per_student=1)
+
+        assign_peer_reviews(self.item_asg)
+        g1_pids = {self.students[0][1].id, self.students[1][1].id, self.students[2][1].id}
+        g2_pids = {self.students[3][1].id, self.students[4][1].id}
+        for pa in PeerReviewAssignment.objects.filter(course_item=self.item_asg):
+            if pa.submission_attempt_id == att1.id:
+                self.assertNotIn(pa.reviewer_id, g1_pids, 'Teammate in Nhóm 1 MUST NEVER review Nhóm 1 submission!')
+            if pa.submission_attempt_id == att2.id:
+                self.assertNotIn(pa.reviewer_id, g2_pids, 'Teammate in Nhóm 2 MUST NEVER review Nhóm 2 submission!')
+
+    def test_code_exercise_and_html_ai_group_audit_gate_and_isolation(self):
+        # 1. Code Exercise group submission
+        res_ce = Resource.objects.create(
+            title='Lập trình Nhóm Python',
+            owner=self.teacher_profile,
+            handler_code='code_exercise',
+            subject=self.subject,
+            config={'programming_language': 'python', 'lock_language': True},
+        )
+        ver_ce = res_ce.create_new_version(
+            payload={'programming_language': 'python', 'prompt_body': 'Viết hàm tính tổng.', 'samples': []},
+            created_by=self.teacher_profile,
+        )
+        item_ce = CourseItem.objects.create(
+            module=self.module, resource=res_ce, pinned_version=ver_ce,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+        g_ce = CourseItemGroup.objects.create(course_item=item_ce, name='Nhóm Code A', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=g_ce, course_item=item_ce, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=g_ce, course_item=item_ce, profile=self.students[1][1], role='member')
+
+        c1 = Client()
+        c1.force_login(self.students[0][0])
+        c2 = Client()
+        c2.force_login(self.students[1][0])
+
+        c1.post(reverse('lms:code_exercise_submit', args=[item_ce.id]), {
+            'source': 'print(sum(map(int, input().split())))',
+            'code_language': 'python',
+            'grp_checkin_submitted': '1',
+            f'grp_checkin_present_{self.students[0][1].id}': '1',
+            f'grp_checkin_present_{self.students[1][1].id}': '1',
+        })
+        att_ce = Attempt.objects.filter(course_item=item_ce, task_group=g_ce).first()
+        self.assertIsNotNone(att_ce)
+        # Teammate u2 can review group's code
+        self.assertEqual(c2.get(reverse('lms:attempt_review', args=[att_ce.id])).status_code, 200)
+        # No numeric grade until teacher approves
+        ge_u2 = GradeEntry.objects.filter(course_item=item_ce, profile=self.students[1][1]).first()
+        self.assertIsNone(ge_u2)
+
+        # 2. HTML AI group attempt: even though auto-scored via postMessage, GradeEntry MUST wait for teacher audit!
+        res_html = Resource.objects.create(
+            title='Trò chơi tương tác Nhóm',
+            owner=self.teacher_profile,
+            handler_code='html_ai',
+            subject=self.subject,
+            config={'default_max_score': 10},
+        )
+        ver_html = res_html.create_new_version(payload={'entry_file': 'index.html'}, created_by=self.teacher_profile)
+        item_html = CourseItem.objects.create(
+            module=self.module, resource=res_html, pinned_version=ver_html,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+        g_html = CourseItemGroup.objects.create(course_item=item_html, name='Nhóm AI 1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=g_html, course_item=item_html, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=g_html, course_item=item_html, profile=self.students[1][1], role='member')
+
+        att_h, err = get_or_create_attempt(item_html, self.students[0][1])
+        self.assertIsNone(err)
+        self.assertEqual(att_h.task_group_id, g_html.id)
+
+        ok, _msg = submit_attempt_score(att_h, raw_score=9, raw_max_score=10, answers={'q1': 'A'})
+        self.assertTrue(ok)
+        # Submitter's GradeEntry MUST stay pending_group_audit (raw_score=None), and teammate has NO GradeEntry yet!
+        ge_h1 = GradeEntry.objects.get(course_item=item_html, profile=self.students[0][1])
+        self.assertIsNone(ge_h1.raw_score)
+        self.assertTrue((ge_h1.detail or {}).get('pending_group_audit'))
+        self.assertFalse(GradeEntry.objects.filter(course_item=item_html, profile=self.students[1][1]).exists())
+
+        # After teacher approves 100% -> BOTH teammates get 9.00!
+        ok_app, _ = approve_group_attempt_grades(att_h, group_score=Decimal('9.00'), acting_user=self.teacher)
+        self.assertTrue(ok_app)
+        self.assertEqual(GradeEntry.objects.get(course_item=item_html, profile=self.students[0][1]).final_score, Decimal('9.00'))
+        self.assertEqual(GradeEntry.objects.get(course_item=item_html, profile=self.students[1][1]).final_score, Decimal('9.00'))
+
+        # Per-item isolation check: re-splitting item_ce does NOT touch item_html's groups or grades!
+        auto_split_item_groups(item_ce, mode='by_group_count', value=3, acting_user=self.teacher, save_history=False)
+        self.assertEqual(item_html.task_groups.count(), 1)
+        self.assertEqual(GradeEntry.objects.get(course_item=item_html, profile=self.students[1][1]).final_score, Decimal('9.00'))
+
+    def test_web_project_teammate_shared_assets_and_anti_idor(self):
+        res_wp = Resource.objects.create(
+            title='Dự án Web Nhóm',
+            owner=self.teacher_profile,
+            handler_code='web_project',
+            subject=self.subject,
+            config={'allow_student_assets': True},
+        )
+        ver_wp = res_wp.create_new_version(payload={'prompt_body': 'Thiết kế web giới thiệu lớp'}, created_by=self.teacher_profile)
+        item_wp = CourseItem.objects.create(
+            module=self.module, resource=res_wp, pinned_version=ver_wp,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+        g1 = CourseItemGroup.objects.create(course_item=item_wp, name='Nhóm Web 1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_wp, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_wp, profile=self.students[1][1], role='member')
+
+        g2 = CourseItemGroup.objects.create(course_item=item_wp, name='Nhóm Web 2', leader=self.students[3][1], order=2)
+        CourseItemGroupMember.objects.create(group=g2, course_item=item_wp, profile=self.students[3][1], role='leader')
+
+        from lms.views.web_project import _can_access_web_asset
+        asset = WebProjectAsset.objects.create(
+            scope='student_upload',
+            asset_kind='image',
+            resource=res_wp,
+            course_item=item_wp,
+            owner=self.students[0][1],
+            logical_name='banner.png',
+            original_filename='banner.png',
+            file_path='web_projects/fake/banner.png',
+            mime_type='image/png',
+            size_bytes=128,
+        )
+        self.assertTrue(_can_access_web_asset(self.students[1][0], asset))   # Teammate in Nhóm Web 1 -> ALLOWED
+        self.assertFalse(_can_access_web_asset(self.students[3][0], asset))  # Student in Nhóm Web 2 -> BLOCKED
+        self.assertFalse(_can_access_web_asset(self.outsider, asset))        # Outsider -> BLOCKED
+
+        # Submit web project as teammate 2 (any_member)
+        c2 = Client()
+        c2.force_login(self.students[1][0])
+        r_wp = c2.post(reverse('lms:web_project_submit', args=[item_wp.id]), {
+            'web_project_json': json.dumps({'index.html': '<h1>Nhom Web 1</h1>', 'style.css': 'h1{color:blue;}'}),
+            'student_note': 'Sản phẩm nhóm Web 1',
+            'grp_checkin_submitted': '1',
+            f'grp_checkin_present_{self.students[0][1].id}': '1',
+            f'grp_checkin_present_{self.students[1][1].id}': '1',
+        }, follow=True)
+        self.assertEqual(r_wp.status_code, 200)
+        att_wp = Attempt.objects.filter(course_item=item_wp, task_group=g1).first()
+        self.assertIsNotNone(att_wp)
+        # Leader u1 can immediately view group web submission; u4 (Nhóm Web 2) gets 403
+        c1 = Client()
+        c1.force_login(self.students[0][0])
+        c4 = Client()
+        c4.force_login(self.students[3][0])
+        self.assertEqual(c1.get(reverse('lms:attempt_review', args=[att_wp.id])).status_code, 200)
+        self.assertEqual(c4.get(reverse('lms:attempt_review', args=[att_wp.id])).status_code, 403)

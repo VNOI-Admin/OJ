@@ -69,11 +69,21 @@ def assign_peer_reviews(course_item):
     if not rubric_max or rubric_max <= 0:
         rubric_max = course_item.max_score
 
+    # Build teammate lookup for Group Tasks so NO member is ever assigned to review their own group's submission
+    from lms.models import CourseItemGroupMember
+    group_member_map = {}
+    for gid, pid in CourseItemGroupMember.objects.filter(course_item=course_item).values_list('group_id', 'profile_id'):
+        group_member_map.setdefault(gid, set()).add(pid)
+
     for idx, sub_att in enumerate(submissions):
         label = f'Bài ẩn danh #{idx + 1:02d}'
-        for offset in range(1, k + 1):
+        own_team_pids = group_member_map.get(sub_att.task_group_id, set()) if sub_att.task_group_id else set()
+        assigned_for_this = 0
+        for offset in range(1, n):
+            if assigned_for_this >= k:
+                break
             reviewer_profile = submissions[(idx + offset) % n].profile
-            if reviewer_profile.id == sub_att.profile_id:
+            if reviewer_profile.id == sub_att.profile_id or reviewer_profile.id in own_team_pids:
                 continue
             obj, created = PeerReviewAssignment.objects.get_or_create(
                 submission_attempt=sub_att,
@@ -85,6 +95,7 @@ def assign_peer_reviews(course_item):
                     'max_score': _q2(rubric_max),
                 },
             )
+            assigned_for_this += 1
             if created:
                 created_count += 1
                 notified_profiles.append(reviewer_profile)

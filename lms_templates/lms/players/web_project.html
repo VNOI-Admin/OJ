@@ -95,6 +95,7 @@
     {% endif %}
 
     {% if not is_staff_view %}
+        {% include "lms/partials/group_task_student_banner.html" %}
         {# === Student Peer Review tasks for THIS project === #}
         {% if my_peer_assignments %}
             <div class="lms-card" style="border-left:4px solid var(--lms-warning); background:var(--lms-surface);">
@@ -143,9 +144,11 @@
             {% endif %}
 
             {% if not can_submit_new %}
-                <div class="lms-alert lms-alert-info">
-                    <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ <strong>{{ max_attempts }} / {{ max_attempts }}</strong> lượt nộp dự án cho phép.
-                </div>
+                {% if not group_block_reason %}
+                    <div class="lms-alert lms-alert-info">
+                        <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ <strong>{{ max_attempts }} / {{ max_attempts }}</strong> lượt nộp dự án cho phép.
+                    </div>
+                {% endif %}
             {% else %}
                 <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:web_project_submit', course_item.id) }}{% endif %}"
                       method="post" class="lms-form"
@@ -161,8 +164,10 @@
                         <input type="text" name="student_note" placeholder="Mô tả ngắn ý tưởng thiết kế hoặc điểm nổi bật trong trang web của bạn...">
                     </p>
 
+                    {% include "lms/partials/group_task_checkin_fields.html" %}
+
                     <button type="submit" class="lms-btn lms-btn-primary" style="padding:9px 18px !important;">
-                        <i class="fa fa-paper-plane"></i> Nộp dự án Web (đóng gói kèm ảnh/âm thanh)
+                        <i class="fa fa-paper-plane"></i> {% if is_group_task and task_group %}Nộp dự án Web đại diện cho {{ task_group.name }}{% else %}Nộp dự án Web (đóng gói kèm ảnh/âm thanh){% endif %}
                     </button>
                 </form>
 
@@ -230,9 +235,19 @@
         {# === 4. Teacher / Staff Control Panel: Showcase, Peer Review, Rubric & Split-Screen Grading === #}
         <div class="lms-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                <h4 style="margin:0;"><i class="fa fa-users"></i> Bài nộp dự án của học sinh ({{ all_submissions|length }})</h4>
+                <h4 style="margin:0;">
+                    <i class="fa fa-users"></i> Bài nộp dự án của học sinh ({{ all_submissions|length }})
+                    {% if is_group_task and group_audit_summary %}
+                        <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
+                        {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
+                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                    {% endif %}
+                </h4>
                 {% if course_item.id %}
                     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
+                            <i class="fa fa-users"></i> {% if is_group_task %}Quản lý Nhóm &amp; Điểm danh vắng{% else %}Bật Bài tập Nhóm{% endif %}
+                        </a>
                         <form action="{{ url('lms:web_project_toggle_showcase', course_item.id) }}" method="post" style="display:inline;">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="toggle_showcase">
@@ -266,8 +281,19 @@
                         <thead><tr><th>Học sinh</th><th>Lần</th><th>Nộp lúc</th><th>Gói dự án</th><th>Điểm</th><th>Chấm điểm (Split-screen)</th></tr></thead>
                         <tbody>
                             {% for att in all_submissions %}
+                                {% set adet = att.result_detail or {} %}
                                 <tr>
                                     <td>
+                                        {% if att.task_group %}
+                                            <div style="margin-bottom:2px;">
+                                                <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ att.task_group.name }}</span>
+                                                {% if adet.get('group_approved') %}
+                                                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                                {% else %}
+                                                    <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
                                         <strong>{{ att.profile.user.get_full_name() or att.profile.user.username }}</strong>
                                         <div class="lms-muted">{{ att.profile.user.username }}</div>
                                     </td>
@@ -281,8 +307,8 @@
                                         {% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}
                                     </td>
                                     <td>
-                                        <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                                            <i class="fa fa-columns"></i> Xem Web + Chấm Rubric
+                                        <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-sm {% if att.task_group and not adet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}">
+                                            <i class="fa fa-columns"></i> {% if att.task_group %}Xem Web &amp; Hậu kiểm nhóm{% else %}Xem Web + Chấm Rubric{% endif %}
                                         </a>
                                     </td>
                                 </tr>

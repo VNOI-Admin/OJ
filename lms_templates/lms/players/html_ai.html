@@ -1,7 +1,10 @@
 {% extends "lms/players/base_shell.html" %}
 
 {% block shell_content %}
-    {% if attempt_error %}
+    {% if not is_staff_view %}
+        {% include "lms/partials/group_task_student_banner.html" %}
+    {% endif %}
+    {% if attempt_error and not (is_group_task and group_block_reason) %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
     {% elif show_active_iframe %}
         <div class="lms-muted lms-hide-in-fs" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -154,6 +157,20 @@
 
     {% if is_staff_view %}
         {% include "lms/partials/live_time_control_bar.html" %}
+        {% if course_item.id %}
+            <div class="lms-hide-in-fs" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    {% if is_group_task and group_audit_summary %}
+                        <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> Chế độ Nhóm: {{ group_audit_summary.group_count }} nhóm</span>
+                        {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
+                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} bài chờ hậu kiểm</span>{% endif %}
+                    {% endif %}
+                </div>
+                <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
+                    <i class="fa fa-users"></i> {% if is_group_task %}Quản lý Nhóm &amp; Điểm danh vắng{% else %}Bật chế độ Bài tập Nhóm{% endif %}
+                </a>
+            </div>
+        {% endif %}
     {% endif %}
 
     {% if is_staff_view and student_attempts %}
@@ -178,6 +195,16 @@
                         {% set det = sa.result_detail or {} %}
                         <tr>
                             <td>
+                                {% if sa.task_group %}
+                                    <div style="margin-bottom:2px;">
+                                        <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ sa.task_group.name }}</span>
+                                        {% if det.get('group_approved') %}
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                        {% else %}
+                                            <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
                                 <strong>{{ sa.profile.user.get_full_name() or sa.profile.user.username }}</strong>
                                 <div class="lms-muted">{{ sa.profile.user.username }}</div>
                             </td>
@@ -240,6 +267,12 @@
                             </td>
                             <td style="white-space:nowrap;">
                                 <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                                    {% if sa.task_group and sa.status in ('submitted', 'graded', 'expired') %}
+                                        <a href="{{ url('lms:assignment_grade_split', sa.id) }}" class="lms-btn lms-btn-sm {% if det.get('group_approved') %}lms-btn-primary{% else %}lms-btn-warning{% endif %}"
+                                           title="Hậu kiểm & duyệt gán điểm cho từng thành viên trong {{ sa.task_group.name }}">
+                                            <i class="fa fa-gavel"></i> {% if det.get('group_approved') %}Sửa hậu kiểm{% else %}Hậu kiểm nhóm{% endif %}
+                                        </a>
+                                    {% endif %}
                                     {% if sa.status in ('in_progress', 'expired') %}
                                         {% for add_m in (5, 10) %}
                                             <form action="{{ url('lms:attempt_extend_time', sa.id) }}" method="post" style="display:inline;">
