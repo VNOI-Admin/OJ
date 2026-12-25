@@ -385,6 +385,7 @@ class LmsTimePriorityAndLiveSyncTestCase(TestCase):
 
         ensure_default_ai_prompts(sync_unmodified=True)
         body = get_prompt_template_body('html_ai_resource')
+        self.assertIn('TUYỆT ĐỐI KHÔNG TẠO ĐỒNG HỒ ĐẾM NGƯỢC TRONG HTML', body)
         self.assertIn('CSOJ_LMS_TIME_UPDATE', body)
         self.assertIn('serverControlledTimer', body)
         self.assertIn('CSOJ_LMS_FORCE_SUBMIT', body)

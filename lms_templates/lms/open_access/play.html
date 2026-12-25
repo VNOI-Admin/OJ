@@ -8,18 +8,20 @@
 
 {% block lms_body %}
 <div id="lms-shell-root" class="lms-card" style="padding:12px;">
-    <div class="lms-card-header" style="flex-wrap:wrap; gap:8px;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <div class="lms-card-header lms-shell-sticky-bar">
+        <div class="lms-shell-bar-left">
             <span class="lms-badge lms-badge-primary"><i class="fa fa-qrcode"></i> {{ share.access_code }}</span>
-            <h3 style="margin:0;">{{ share.display_title }}</h3>
-            <span class="lms-muted" style="font-size:0.88em;">
+            <h3 class="lms-shell-title" title="{{ share.display_title }}">{{ share.display_title }}</h3>
+            <span class="lms-muted" style="font-size:0.88em; white-space:nowrap;">
                 <strong>{{ sub.full_name }}</strong>{% if sub.class_name %} · {{ sub.class_name }}{% endif %}
             </span>
         </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div class="lms-shell-bar-right">
             {% if sub.status == 'in_progress' %}
-                <span class="lms-badge lms-badge-warning" style="font-size:0.95em;{% if not sub.expires_at %} display:none;{% endif %}">
-                    <i class="fa fa-clock-o"></i> <span id="lms-timer-display">{% if sub.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
+                <span id="lms-timer-pill" class="lms-timer-pill" style="{% if not sub.expires_at %}display:none;{% endif %}"
+                      title="Đồng hồ chuẩn giờ máy chủ CSOJ LMS — hết giờ hệ thống tự động thu bài">
+                    <i class="fa fa-clock-o"></i>
+                    <span id="lms-timer-display">{% if sub.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
                 </span>
             {% endif %}
             <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:{% if sub.violation_count %}inline-flex{% else %}none{% endif %};">
@@ -447,7 +449,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";

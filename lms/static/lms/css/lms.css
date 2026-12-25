@@ -976,11 +976,131 @@ body[data-theme="dark"] .lms-select-option.selected {
     overflow: hidden !important;
 }
 
+#lms-shell-root:fullscreen #lms-exam-content,
+#lms-shell-root:-webkit-full-screen #lms-exam-content,
 #lms-shell-root.lms-is-fullscreen #lms-exam-content {
     flex: 1 1 auto !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
     padding: 10px;
+}
+
+/* === Sticky LMS Player Header & Prominent Authoritative Countdown Clock === */
+.lms-shell-sticky-bar {
+    position: sticky;
+    top: var(--lms-sticky-top, 0px);
+    z-index: 450;
+    margin: -14px -14px 12px -14px !important;
+    padding: 10px 14px !important;
+    background: var(--lms-bg);
+    border-bottom: 1px solid var(--lms-border) !important;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    transition: box-shadow 0.2s ease;
+}
+body[data-theme="dark"] .lms-shell-sticky-bar {
+    background: #1e293b;
+    border-bottom-color: #334155 !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.lms-shell-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 260px;
+}
+.lms-shell-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+.lms-shell-title {
+    margin: 0 !important;
+    font-size: 1.08em;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lms-timer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.06em;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    line-height: 1.15;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1.5px solid #93c5fd;
+    box-shadow: 0 1px 4px rgba(37, 99, 235, 0.14);
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
+    white-space: nowrap;
+}
+body[data-theme="dark"] .lms-timer-pill,
+#lms-shell-root:fullscreen .lms-timer-pill,
+#lms-shell-root:-webkit-full-screen .lms-timer-pill,
+#lms-shell-root.lms-is-fullscreen .lms-timer-pill {
+    background: #1e3a8a;
+    color: #eff6ff;
+    border-color: #60a5fa;
+}
+.lms-timer-pill.is-warning,
+#lms-shell-root:fullscreen .lms-timer-pill.is-warning,
+#lms-shell-root.lms-is-fullscreen .lms-timer-pill.is-warning {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+    border-color: #f59e0b !important;
+}
+.lms-timer-pill.is-critical,
+#lms-shell-root:fullscreen .lms-timer-pill.is-critical,
+#lms-shell-root.lms-is-fullscreen .lms-timer-pill.is-critical {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    border-color: #fca5a5 !important;
+    animation: lmsTimerPulse 1s ease-in-out infinite;
+}
+.lms-timer-pill.is-extended,
+#lms-shell-root:fullscreen .lms-timer-pill.is-extended,
+#lms-shell-root.lms-is-fullscreen .lms-timer-pill.is-extended {
+    background: #059669 !important;
+    color: #ffffff !important;
+    border-color: #6ee7b7 !important;
+    transform: scale(1.06);
+}
+@keyframes lmsTimerPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+    50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0); }
+}
+
+@media (max-width: 768px) {
+    .lms-shell-sticky-bar {
+        padding: 8px 10px !important;
+    }
+    .lms-shell-handler-badge {
+        display: none !important;
+    }
+    .lms-shell-title {
+        font-size: 0.96em;
+    }
+    .lms-timer-pill {
+        font-size: 0.98em;
+        padding: 4px 10px;
+    }
 }
 
 .lms-exam-masked {
@@ -1017,9 +1137,12 @@ body.lms-lockdown-scroll {
 #lms-shell-root:fullscreen > .lms-card-header,
 #lms-shell-root:-webkit-full-screen > .lms-card-header,
 #lms-shell-root.lms-is-fullscreen > .lms-card-header {
+    position: sticky !important;
+    top: 0 !important;
     padding: 8px 14px !important;
     margin: 0 !important;
-    min-height: 48px;
+    border-radius: 0 !important;
+    min-height: 50px;
     background: #0f172a !important;
     color: #f8fafc !important;
     border-bottom: 1px solid #334155 !important;

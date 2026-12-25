@@ -38,25 +38,27 @@ DEFAULT_HTML_AI_TEMPLATE = """Hãy tạo cho tôi một bài tập / mô phỏng
   `if (window.MathJax && window.MathJax.typesetPromise) { window.MathJax.typesetPromise([containerEl]).catch(function () {}); }`
 - KHÔNG dùng các macro LaTeX bị chặn bảo mật (`\\def`, `\\newcommand`, `\\href{javascript:...}`, `\\style`, `\\cssId`, `\\input`, `\\write18`, `\\require`).
 
-=== 4. SANDBOX, ĐỒNG HỒ SERVER & BẢO MẬT ĐÁP ÁN ===
+=== 4. SANDBOX, ĐỒNG HỒ LMS DUY NHẤT & BẢO MẬT ĐÁP ÁN ===
 - KHÔNG dùng `localStorage`, `sessionStorage`, `window.alert()`, `window.confirm()`, `window.prompt()` (vì chạy trong iframe sandbox cô lập). Hiển thị mọi thông báo trực tiếp trên giao diện.
-- **QUY TẮC ĐỒNG HỒ (BẮT BUỘC)**: Thời gian làm bài do **máy chủ CSOJ LMS kiểm soát tuyệt đối** (để giáo viên có thể đổi giờ theo từng lớp/QR hoặc bấm gia hạn `+5/+10 phút` trực tiếp giữa giờ). **TUYỆT ĐỐI KHÔNG** tự viết bộ đếm ngược cứng bên trong HTML để tự khóa hoặc tự nộp bài trước lệnh `CSOJ_LMS_FORCE_SUBMIT`! Nếu muốn hiện đồng hồ bên trong HTML, chỉ hiển thị theo `d.remainingSeconds` / `d.isUnlimited` nhận từ `CSOJ_LMS_INIT` và cập nhật ngay khi nhận `CSOJ_LMS_TIME_UPDATE`.
+- **TUYỆT ĐỐI KHÔNG TẠO ĐỒNG HỒ ĐẾM NGƯỢC TRONG HTML (BẮT BUỘC)**:
+  + **KHÔNG** vẽ, **KHÔNG** hiển thị bất kỳ đồng hồ đếm ngược, thanh thời gian, hay nhãn kiểu `00:00 / 45:00` nào bên trong giao diện HTML/CSS/JS.
+  + **KHÔNG** dùng `setInterval` / `setTimeout` để đếm ngược thời gian làm bài hoặc tự khóa/tự nộp bài theo đồng hồ nội bộ (vì sẽ bị lệch khi giáo viên đổi giờ theo lớp/QR hoặc bấm cộng thêm `+5/+10 phút` trực tiếp giữa giờ).
+  + Hệ thống CSOJ LMS đã hiển thị **DUY NHẤT 1 đồng hồ đếm ngược chuẩn giờ máy chủ** cố định ở thanh tiêu đề phía trên (`serverControlledTimer = true`). Khi đồng hồ LMS về `00:00`, hệ thống sẽ tự gửi lệnh `CSOJ_LMS_FORCE_SUBMIT` xuống iframe để thu bài.
 - Dùng `attemptToken` nhận được từ `CSOJ_LMS_INIT` làm seed sinh số ngẫu nhiên / xáo trộn thứ tự câu hỏi để mỗi học sinh có bộ dữ liệu riêng.
 {{security_rule}}
 
-=== 5. GIAO THỨC LẤY ĐIỂM, ĐỒNG BỘ THỜI GIAN & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
-Lắng nghe 5 sự kiện từ LMS Shell:
+=== 5. GIAO THỨC LẤY ĐIỂM, TỰ NỘP KHI HẾT GIỜ & XEM LẠI ĐÁP ÁN VỀ CSOJ LMS (BẮT BUỘC) ===
+Lắng nghe các sự kiện từ LMS Shell (KHÔNG tự vẽ đồng hồ riêng; chỉ lắng nghe lệnh thu bài khi hết giờ):
 window.addEventListener("message", function (e) {
   var d = e.data || {};
   if (d.type === "CSOJ_LMS_INIT") {
-    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có;
-    // Đồng bộ hiển thị thời gian (nếu cần) từ d.remainingSeconds / d.isUnlimited (serverControlledTimer = true)
+    // Lưu d.attemptToken làm seed, khôi phục d.savedState nếu có (serverControlledTimer = true; KHÔNG tạo đồng hồ đếm ngược riêng trong HTML)
   }
   if (d.type === "CSOJ_LMS_TIME_UPDATE") {
-    // Giáo viên vừa gia hạn hoặc điều chỉnh thời gian trực tiếp -> cập nhật lại đồng hồ hiển thị theo d.remainingSeconds / d.isUnlimited (không reset bài làm!)
+    // Tùy chọn: ghi nhận sự kiện khi giáo viên gia hạn thời gian (KHÔNG reset bài làm, KHÔNG tự tạo đồng hồ riêng vì thanh tiêu đề LMS đã hiển thị)
   }
   if (d.type === "CSOJ_LMS_FORCE_SUBMIT") {
-    // Hết giờ máy chủ -> tự động tính điểm phần đã làm và gửi CSOJ_LMS_SUBMIT (auto_submitted: true)
+    // Hết giờ theo đồng hồ máy chủ LMS -> lập tức chấm điểm toàn bộ câu học sinh đã làm và gửi CSOJ_LMS_SUBMIT với auto_submitted: true (không hỏi xác nhận)
   }
   if (d.type === "CSOJ_LMS_SUBMIT_ACK" && d.ok) {
     // Khóa nút nộp bài và hiển thị "Đã lưu điểm thành công vào Sổ điểm LMS"

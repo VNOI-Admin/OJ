@@ -59,7 +59,34 @@
         var rootEl = document.getElementById('lms-shell-root');
         var examContentEl = document.getElementById('lms-exam-content');
         var timerEl = document.getElementById('lms-timer-display');
+        var timerPillEl = document.getElementById('lms-timer-pill');
         var alertBanner = document.getElementById('lms-anticheat-banner');
+
+        // Keep sticky header bar positioned cleanly right below CSOJ's fixed top navbar (0px in fullscreen / minimal mode)
+        function updateStickyTopOffset() {
+            if (!rootEl) return;
+            var inFs = !!(document.fullscreenElement === rootEl || document.webkitFullscreenElement === rootEl || rootEl.classList.contains('lms-is-fullscreen'));
+            if (inFs) {
+                rootEl.style.setProperty('--lms-sticky-top', '0px');
+                return;
+            }
+            var topOffset = 0;
+            var navEl = document.querySelector('body > nav, nav#navigation, header > nav');
+            if (navEl) {
+                var st = window.getComputedStyle(navEl);
+                if (st && st.position === 'fixed' && st.display !== 'none' && st.visibility !== 'hidden') {
+                    var rect = navEl.getBoundingClientRect();
+                    if (rect.height > 0 && rect.top <= 4) {
+                        topOffset = Math.ceil(rect.bottom);
+                    }
+                }
+            }
+            rootEl.style.setProperty('--lms-sticky-top', topOffset + 'px');
+        }
+        updateStickyTopOffset();
+        window.addEventListener('resize', updateStickyTopOffset, { passive: true });
+        document.addEventListener('fullscreenchange', updateStickyTopOffset);
+        document.addEventListener('webkitfullscreenchange', updateStickyTopOffset);
         var statusEl = document.getElementById('lms-shell-status');
         var violBadge = document.getElementById('lms-violation-badge');
         var iframe = document.getElementById('lms-sandbox-iframe');
@@ -288,11 +315,34 @@
             }
         }
 
+        function updateTimerPillVisual(remSecs, isUnlim) {
+            var wrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
+            if (!wrap) return;
+            wrap.classList.remove('is-warning', 'is-critical', 'lms-badge-danger');
+            if (timerEl) timerEl.classList.remove('lms-badge-danger');
+            if (isUnlim || remSecs === null) return;
+            if (remSecs <= 60) {
+                wrap.classList.add('is-critical');
+            } else if (remSecs <= 300) {
+                wrap.classList.add('is-warning');
+            }
+        }
+
+        function flashTimerExtended() {
+            var wrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
+            if (!wrap) return;
+            wrap.classList.add('is-extended');
+            clearTimeout(wrap._extFlashTimer);
+            wrap._extFlashTimer = setTimeout(function () {
+                wrap.classList.remove('is-extended');
+            }, 3200);
+        }
+
         function executeTimeoutSubmission() {
             if (isLocked) return;
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
             if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
-            setStatus('Hết giờ làm bài!', 'danger');
+            setStatus('Hết giờ — đang thu bài...', 'danger');
             if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && iframe && iframe.contentWindow) {
                 try {
                     iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_FORCE_SUBMIT', reason: 'timeout' }, '*');
@@ -305,29 +355,48 @@
                 if (qForm) {
                     if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(shellLockKey);
                     qForm.submit();
+                    return;
                 }
             }
-            // Guaranteed server-side expire fallback if HTML iframe didn't respond to FORCE_SUBMIT
-            if (cfg.forceExpireUrl) {
-                setTimeout(function () {
-                    if (isLocked || isSubmitting) return;
+            // Guaranteed server-side auto-submit / expire fallback if HTML iframe didn't respond to FORCE_SUBMIT within 2.5s
+            setTimeout(function () {
+                if (isLocked || isSubmitting) return;
+                if (cfg.forceExpireUrl) {
                     postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
                         isLocked = true;
-                        if (res && res.receipt_url) {
-                            window.lmsMarkExamSubmitted(shellLockKey);
-                            window.location.replace(res.receipt_url);
-                        } else if (cfg.receiptUrl) {
-                            window.lmsMarkExamSubmitted(shellLockKey);
-                            window.location.replace(cfg.receiptUrl);
-                        }
+                        window.lmsMarkExamSubmitted(shellLockKey);
+                        var dest = (res && res.receipt_url) || cfg.receiptUrl || cfg.postSubmitUrl;
+                        if (dest) window.location.replace(dest);
                     }).catch(function () {
-                        if (cfg.receiptUrl) {
-                            window.lmsMarkExamSubmitted(shellLockKey);
-                            window.location.replace(cfg.receiptUrl);
-                        }
+                        var dest = cfg.receiptUrl || cfg.postSubmitUrl;
+                        if (dest) window.location.replace(dest);
                     });
-                }, 2500);
-            }
+                } else if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && cfg.submitUrl && cfg.attemptToken) {
+                    isSubmitting = true;
+                    postJson(cfg.submitUrl, {
+                        attemptToken: cfg.attemptToken,
+                        score: 0,
+                        maxScore: cfg.maxScore || 10,
+                        answers: {},
+                        auto_submitted: true,
+                        detail: { summary: 'Hết giờ làm bài — hệ thống tự động thu bài', auto_submitted: true }
+                    }).then(function (res) {
+                        isSubmitting = false;
+                        isLocked = true;
+                        window.lmsMarkExamSubmitted(shellLockKey);
+                        wipeExamDomImmediately();
+                        var dest = (res && (res.review_url || res.receipt_url)) || cfg.postSubmitUrl;
+                        if (dest) window.location.replace(dest);
+                    }).catch(function () {
+                        isSubmitting = false;
+                        isLocked = true;
+                        if (cfg.postSubmitUrl) window.location.replace(cfg.postSubmitUrl);
+                    });
+                } else if (cfg.postSubmitUrl) {
+                    isLocked = true;
+                    window.location.replace(cfg.postSubmitUrl);
+                }
+            }, 2500);
         }
 
         function applyServerClock(data) {
@@ -354,22 +423,16 @@
             currentRemaining = srvRem;
             localAnchorMs = Date.now();
 
-            var timerBadgeWrap = timerEl ? timerEl.closest('.lms-badge') : null;
+            var timerBadgeWrap = timerPillEl || (timerEl ? timerEl.closest('.lms-timer-pill, .lms-badge') : null);
             if (timerEl) {
                 if (srvUnlim) {
                     timerEl.textContent = 'Không giới hạn';
-                    if (timerBadgeWrap) {
-                        timerBadgeWrap.style.display = 'inline-flex';
-                        timerBadgeWrap.classList.remove('lms-badge-danger');
-                    }
-                    timerEl.classList.remove('lms-badge-danger');
+                    if (timerBadgeWrap) timerBadgeWrap.style.display = 'inline-flex';
+                    updateTimerPillVisual(null, true);
                 } else {
                     timerEl.textContent = formatSecs(srvRem);
                     if (timerBadgeWrap) timerBadgeWrap.style.display = 'inline-flex';
-                    if (srvRem > 60) {
-                        timerEl.classList.remove('lms-badge-danger');
-                        if (timerBadgeWrap) timerBadgeWrap.classList.remove('lms-badge-danger');
-                    }
+                    updateTimerPillVisual(srvRem, false);
                 }
             }
 
@@ -392,6 +455,7 @@
                 } else {
                     toastText = 'Giáo viên vừa cập nhật thời gian làm bài. Còn lại: ' + formatSecs(srvRem);
                 }
+                if (srvUnlim || deltaMins > 0) flashTimerExtended();
                 showTimeSyncToast(toastText, srvUnlim || deltaMins >= 0);
                 notifyIframeTimeUpdate(
                     srvRem,
@@ -430,11 +494,7 @@
             var left = getLocalRemainingSeconds();
             if (timerEl) {
                 timerEl.textContent = formatSecs(left);
-                if (left <= 60) {
-                    timerEl.classList.add('lms-badge-danger');
-                } else {
-                    timerEl.classList.remove('lms-badge-danger');
-                }
+                updateTimerPillVisual(left, false);
             }
             if (left <= 0 && !timeoutFinalizing) {
                 timeoutFinalizing = true;

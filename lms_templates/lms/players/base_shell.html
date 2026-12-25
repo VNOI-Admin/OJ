@@ -2,20 +2,20 @@
 
 {% block lms_body %}
 <div id="lms-shell-root" class="lms-card" style="padding:14px;">
-    <div class="lms-card-header" style="flex-wrap:wrap;">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div class="lms-card-header lms-shell-sticky-bar">
+        <div class="lms-shell-bar-left">
             {% if classroom %}
-                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-arrow-left"></i> {{ classroom.name }}
+                <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm" title="Quay lại lớp {{ classroom.name }}">
+                    <i class="fa fa-arrow-left"></i> <span class="lms-shell-back-lbl">{{ classroom.name }}</span>
                 </a>
             {% endif %}
-            <span class="lms-badge" style="color:{{ handler.color }}; border-color:{{ handler.color }};">
+            <span class="lms-badge lms-shell-handler-badge" style="color:{{ handler.color }}; border-color:{{ handler.color }};">
                 <i class="fa {{ handler.icon }}"></i> {{ handler.label }}
             </span>
-            <h3 style="margin:0;">{{ course_item.display_title }}</h3>
+            <h3 class="lms-shell-title" title="{{ course_item.display_title }}">{{ course_item.display_title }}</h3>
         </div>
 
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <div class="lms-shell-bar-right">
             {% if is_staff_view and course_item and course_item.id %}
                 <a href="{{ url('lms:course_item_qr_projector', course_item.id) }}" target="_blank"
                    class="lms-btn lms-btn-sm lms-btn-outline-primary"
@@ -31,8 +31,10 @@
             {% if attempt %}
                 <span class="lms-badge">Lần #{{ attempt.attempt_number }}</span>
                 {% if attempt.status == 'in_progress' %}
-                    <span class="lms-badge lms-badge-warning" style="font-size:0.92em;{% if not attempt.expires_at %} display:none;{% endif %}">
-                        <i class="fa fa-clock-o"></i> <span id="lms-timer-display">{% if attempt.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
+                    <span id="lms-timer-pill" class="lms-timer-pill" style="{% if not attempt.expires_at %}display:none;{% endif %}"
+                          title="Đồng hồ chuẩn giờ máy chủ CSOJ LMS — hết giờ hệ thống tự động thu bài">
+                        <i class="fa fa-clock-o"></i>
+                        <span id="lms-timer-display">{% if attempt.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
                     </span>
                 {% endif %}
             {% endif %}
@@ -102,7 +104,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225b"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
