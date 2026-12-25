@@ -277,7 +277,7 @@ def get_quiz_display_config(quiz):
     mode = raw.get('mode') if raw.get('mode') in ('all', 'single', 'group') else 'all'
     group_by = raw.get('group_by') if raw.get('group_by') in ('section', 'count') else 'section'
     try:
-        page_size = max(1, min(30, int(raw.get('page_size') or 5)))
+        page_size = max(1, min(100, int(raw.get('page_size') or 5)))
     except (ValueError, TypeError):
         page_size = 5
     allow_switch = bool(raw.get('allow_student_switch', True))

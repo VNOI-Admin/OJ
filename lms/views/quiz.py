@@ -524,20 +524,31 @@ def _apply_quiz_settings_post(quiz, request):
         prev_tf_cfg['statement_points'] = stmt_pts
     mc['tf_scoring_config'] = prev_tf_cfg
 
-    # Persist student exam display mode (all / single / group by section or fixed N per page)
+    # Persist student exam pagination / display mode (all / single / group by section or N questions per page)
     disp_preset = (request.POST.get('display_mode_preset') or 'all').strip()
+    raw_ps = (request.POST.get('display_page_size') or '').strip()
+    try:
+        parsed_ps = int(raw_ps) if raw_ps != '' else None
+    except ValueError:
+        parsed_ps = None
+
     if disp_preset == 'single':
-        d_mode, d_group_by = 'single', 'section'
+        d_mode, d_group_by, d_page_size = 'single', 'count', 1
     elif disp_preset == 'group_section':
         d_mode, d_group_by = 'group', 'section'
+        d_page_size = max(1, min(100, parsed_ps if (parsed_ps and parsed_ps > 0) else 5))
     elif disp_preset == 'group_count':
-        d_mode, d_group_by = 'group', 'count'
+        if parsed_ps == 0:
+            d_mode, d_group_by, d_page_size = 'all', 'count', 5
+        elif parsed_ps == 1:
+            d_mode, d_group_by, d_page_size = 'single', 'count', 1
+        else:
+            d_mode, d_group_by = 'group', 'count'
+            d_page_size = max(2, min(100, parsed_ps or 5))
     else:
-        d_mode, d_group_by = 'all', 'section'
-    try:
-        d_page_size = max(1, min(30, int(request.POST.get('display_page_size') or 5)))
-    except ValueError:
-        d_page_size = 5
+        d_mode, d_group_by = 'all', 'count'
+        d_page_size = max(1, min(100, parsed_ps if (parsed_ps and parsed_ps > 0) else 5))
+
     mc['display_config'] = {
         'mode': d_mode,
         'group_by': d_group_by,
@@ -622,6 +633,14 @@ def quiz_create(request):
         return redirect('lms:quiz_list')
 
     subj_id = request.POST.get('subject')
+    raw_qpp = (request.POST.get('questions_per_page') or '').strip()
+    init_mc = {}
+    if raw_qpp.isdigit():
+        qpp_val = int(raw_qpp)
+        if qpp_val == 1:
+            init_mc['display_config'] = {'mode': 'single', 'group_by': 'count', 'page_size': 1, 'allow_student_switch': True}
+        elif qpp_val > 1:
+            init_mc['display_config'] = {'mode': 'group', 'group_by': 'count', 'page_size': min(100, qpp_val), 'allow_student_switch': True}
     quiz = Quiz.objects.create(
         title=title,
         description=(request.POST.get('description') or '').strip(),
@@ -632,6 +651,7 @@ def quiz_create(request):
         shuffle_questions=request.POST.get('shuffle_questions') == 'on',
         shuffle_choices=request.POST.get('shuffle_choices') == 'on',
         review_policy=request.POST.get('review_policy', 'after_submit'),
+        matrix_config=init_mc,
     )
     messages.success(request, f'Đã tạo đề "{quiz.title}".')
     return redirect('lms:quiz_builder', quiz_id=quiz.id)

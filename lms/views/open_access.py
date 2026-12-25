@@ -366,7 +366,12 @@ def open_share_play(request, code):
         entry_file = (ver.payload or {}).get('entry_file', 'index.html') if ver else 'index.html'
         ctx['html_entry_url'] = reverse('lms:open_html_ai_asset', args=[share.access_code, entry_file])
     elif handler_code == 'quiz':
-        ctx['client_snapshot'] = sanitize_snapshot_for_client(sub.attempt_snapshot)
+        csnap = sanitize_snapshot_for_client(sub.attempt_snapshot)
+        eq = share.effective_quiz
+        if eq:
+            from lms.services.scoring import get_quiz_display_config
+            csnap['display_config'] = get_quiz_display_config(eq)
+        ctx['client_snapshot'] = csnap
         ctx['saved_answers'] = sub.answers or {}
     elif handler_code == 'doc_pdf':
         ctx['pdf_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'pdf'])

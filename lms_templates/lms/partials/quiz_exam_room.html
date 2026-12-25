@@ -67,7 +67,7 @@
                             <i class="fa fa-list"></i> Tất cả
                         </button>
                         <button type="button" class="lms-btn lms-btn-compact" id="qmode-group-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('group')">
-                            <i class="fa fa-th-large"></i> Theo nhóm
+                            <i class="fa fa-th-large"></i> {% if _dcfg.group_by == 'count' %}Phân trang ({{ _dcfg.page_size }} câu){% else %}Theo phần{% endif %}
                         </button>
                         <button type="button" class="lms-btn lms-btn-compact" id="qmode-single-btn" onclick="window.lmsQuizRoom && window.lmsQuizRoom.setViewMode('single')">
                             <i class="fa fa-file-text-o"></i> Từng câu
@@ -513,16 +513,24 @@
             });
             order.forEach(function (sc) { questionGroups.push(bySec[sc]); });
         }
-        // If groupBy === 'count' OR there is only 1 section, chunk cleanly by pageSize
+        // If groupBy === 'count' OR there is only 1 section, chunk cleanly into numbered Pages of pageSize
         if (groupBy === 'count' || questionGroups.length <= 1) {
             questionGroups = [];
             for (var start = 0; start < cards.length; start += pageSize) {
                 var slice = cards.slice(start, start + pageSize);
                 var qIdxs = slice.map(function (c) { return parseInt(c.getAttribute('data-qidx'), 10); });
-                var lbl = qIdxs.length === 1
+                var rangeLbl = qIdxs.length === 1
                     ? ('Câu ' + qIdxs[0])
                     : ('Câu ' + qIdxs[0] + '–' + qIdxs[qIdxs.length - 1]);
-                questionGroups.push({ code: 'p' + (questionGroups.length + 1), label: lbl, qIdxs: qIdxs });
+                var pgNum = questionGroups.length + 1;
+                questionGroups.push({
+                    code: 'p' + pgNum,
+                    label: 'Trang ' + pgNum + ' (' + rangeLbl + ')',
+                    shortLabel: 'Trang ' + pgNum,
+                    rangeLabel: rangeLbl,
+                    isPage: true,
+                    qIdxs: qIdxs
+                });
             }
         }
     }
@@ -565,7 +573,7 @@
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'lms-qgroup-tab' + (gIdx === currentGroupIdx ? ' is-active' : '');
-            btn.textContent = g.label + ' (' + g.qIdxs.length + ')';
+            btn.textContent = g.isPage ? g.label : (g.label + ' (' + g.qIdxs.length + ')');
             btn.onclick = function () {
                 currentGroupIdx = gIdx;
                 if (g.qIdxs.length) currentIdx = g.qIdxs[0];
@@ -825,15 +833,20 @@
         if (botNav) botNav.classList.toggle('is-active', showPager);
 
         var isGrp = (viewMode === 'group');
-        room.querySelectorAll('.js-step-prev-lbl').forEach(function (el) { el.textContent = isGrp ? 'Nhóm trước' : 'Câu trước'; });
-        room.querySelectorAll('.js-step-next-lbl').forEach(function (el) { el.textContent = isGrp ? 'Nhóm sau' : 'Câu sau'; });
+        var isPaged = !!(isGrp && activeGroup && activeGroup.isPage);
+        room.querySelectorAll('.js-step-prev-lbl').forEach(function (el) { el.textContent = isPaged ? 'Trang trước' : (isGrp ? 'Phần trước' : 'Câu trước'); });
+        room.querySelectorAll('.js-step-next-lbl').forEach(function (el) { el.textContent = isPaged ? 'Trang sau' : (isGrp ? 'Phần sau' : 'Câu sau'); });
 
         ['top', 'bot'].forEach(function (pos) {
             var ind = document.getElementById('qsingle-indicator-' + pos);
             var pb = document.getElementById('qsingle-prev-' + pos);
             var nb = document.getElementById('qsingle-next-' + pos);
             if (isGrp && activeGroup) {
-                if (ind) ind.textContent = activeGroup.label + ' (' + (currentGroupIdx + 1) + '/' + questionGroups.length + ')';
+                if (ind) {
+                    ind.textContent = isPaged
+                        ? ('Trang ' + (currentGroupIdx + 1) + ' / ' + questionGroups.length + ' · ' + activeGroup.rangeLabel)
+                        : (activeGroup.label + ' (' + (currentGroupIdx + 1) + '/' + questionGroups.length + ')');
+                }
                 if (pb) pb.disabled = (currentGroupIdx <= 0);
                 if (nb) nb.disabled = (currentGroupIdx >= questionGroups.length - 1);
             } else {

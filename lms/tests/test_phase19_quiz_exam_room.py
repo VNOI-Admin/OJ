@@ -800,6 +800,78 @@ class QuizExamRoomAndShufflingTest(TestCase):
             self.assertNotIn('(1.00đ)', pdf_txt)
             self.assertIn('Câu 1 (2đ):', pdf_txt)
 
+    def test_quiz_online_pagination_config_create_update_and_live_render(self):
+        """Teacher can configure questions-per-page pagination on Quiz create & settings (0=all, 1=single, N=N/page),
+        and it immediately reflects in student Exam Room & Preview."""
+        from lms.services.scoring import get_quiz_display_config
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+
+        # 1. Create Quiz with 10 questions/page directly
+        r_cr = c_gv.post(reverse('lms:quiz_create'), {
+            'title': 'Đề phân trang 10 câu',
+            'subject': str(self.subj.id),
+            'grade_level': '11',
+            'tf_scoring_mode': 'progressive',
+            'review_policy': 'after_submit',
+            'questions_per_page': '10',
+            'shuffle_questions': 'on',
+            'shuffle_choices': 'on',
+        })
+        self.assertEqual(r_cr.status_code, 302)
+        new_qz = Quiz.objects.get(title='Đề phân trang 10 câu')
+        dcfg = get_quiz_display_config(new_qz)
+        self.assertEqual(dcfg['mode'], 'group')
+        self.assertEqual(dcfg['group_by'], 'count')
+        self.assertEqual(dcfg['page_size'], 10)
+
+        # 2. Update existing quiz to 5 questions/page via Quiz List inline settings
+        r_upd = c_gv.post(reverse('lms:quiz_list'), {
+            'action': 'update_settings',
+            'quiz_id': str(self.quiz.id),
+            'title': self.quiz.title,
+            'display_mode_preset': 'group_count',
+            'display_page_size': '5',
+            'display_allow_switch': 'on',
+        })
+        self.assertEqual(r_upd.status_code, 302)
+        self.quiz.refresh_from_db()
+        dcfg2 = get_quiz_display_config(self.quiz)
+        self.assertEqual(dcfg2['mode'], 'group')
+        self.assertEqual(dcfg2['group_by'], 'count')
+        self.assertEqual(dcfg2['page_size'], 5)
+
+        # Preview immediately renders pagination attributes & button
+        r_prev = c_gv.get(reverse('lms:preview_quiz', args=[self.quiz.id]))
+        self.assertEqual(r_prev.status_code, 200)
+        self.assertContains(r_prev, 'data-init-mode="group"')
+        self.assertContains(r_prev, 'data-group-by="count"')
+        self.assertContains(r_prev, 'data-page-size="5"')
+        self.assertContains(r_prev, 'Phân trang (5 câu)')
+
+        # 3. Setting 0 questions/page switches cleanly back to 'all'; setting 1 switches to 'single'
+        c_gv.post(reverse('lms:quiz_list'), {
+            'action': 'update_settings',
+            'quiz_id': str(self.quiz.id),
+            'title': self.quiz.title,
+            'display_mode_preset': 'group_count',
+            'display_page_size': '1',
+        })
+        self.quiz.refresh_from_db()
+        self.assertEqual(get_quiz_display_config(self.quiz)['mode'], 'single')
+
+        c_gv.post(reverse('lms:quiz_list'), {
+            'action': 'update_settings',
+            'quiz_id': str(self.quiz.id),
+            'title': self.quiz.title,
+            'display_mode_preset': 'group_count',
+            'display_page_size': '0',
+        })
+        self.quiz.refresh_from_db()
+        self.assertEqual(get_quiz_display_config(self.quiz)['mode'], 'all')
+
+
 
 
 

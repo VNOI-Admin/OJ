@@ -213,6 +213,9 @@ class QuizHandler(BaseResourceHandler):
                         attempt.attempt_snapshot = snap
                         attempt.save(update_fields=['attempt_snapshot', 'updated_at'])
                     client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
+                    if quiz:
+                        from lms.services.scoring import get_quiz_display_config
+                        client_snapshot['display_config'] = get_quiz_display_config(quiz)
 
             review_attempt = None
             review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view) if is_real_item else {'show_score': False, 'show_answers': False}

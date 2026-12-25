@@ -85,29 +85,68 @@
     <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" {% if qsf_quiz.shuffle_choices %}checked{% endif %}> Trộn phương án A–D (cố định nhãn A. B. C. D.)</label></p>
 
     <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
-        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-columns"></i> Chế độ hiển thị câu hỏi khi học sinh làm bài</div>
+        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-columns"></i> Phân trang &amp; Chế độ hiển thị câu hỏi (Đề thi Online)</div>
         {% set _dpreset = 'single' if qsf_display_cfg.mode == 'single' else (('group_count' if qsf_display_cfg.group_by == 'count' else 'group_section') if qsf_display_cfg.mode == 'group' else 'all') %}
-        <div style="display:grid; grid-template-columns:1.6fr 0.8fr; gap:8px; align-items:end;">
+        {% set _cur_qpp = 0 if _dpreset == 'all' else (1 if _dpreset == 'single' else qsf_display_cfg.page_size) %}
+        <div style="display:grid; grid-template-columns:1.45fr 0.95fr; gap:8px; align-items:end;">
             <p style="margin:0;">
-                <label style="font-size:0.84em;">Cách hiển thị mặc định:</label>
-                <select name="display_mode_preset" id="qb-disp-preset" onchange="var ps=document.getElementById('qb-disp-ps-wrap'); if(ps) ps.style.display=(this.value==='group_count')?'block':'none';">
-                    <option value="all" {% if _dpreset == 'all' %}selected{% endif %}>Hiển thị tất cả câu hỏi (cuộn dọc)</option>
-                    <option value="group_section" {% if _dpreset == 'group_section' %}selected{% endif %}>Hiển thị theo từng Phần (PHẦN I, II, III, IV)</option>
-                    <option value="group_count" {% if _dpreset == 'group_count' %}selected{% endif %}>Hiển thị theo nhóm N câu / trang</option>
-                    <option value="single" {% if _dpreset == 'single' %}selected{% endif %}>Hiển thị từng câu hỏi một</option>
+                <label style="font-size:0.84em;">Kiểu phân trang mặc định:</label>
+                <select name="display_mode_preset" id="qb-disp-preset" onchange="qbSyncDispPreset(this.value)">
+                    <option value="all" {% if _dpreset == 'all' %}selected{% endif %}>Hiển thị tất cả trên 1 trang</option>
+                    <option value="group_count" {% if _dpreset == 'group_count' %}selected{% endif %}>Phân trang theo số câu / trang</option>
+                    <option value="group_section" {% if _dpreset == 'group_section' %}selected{% endif %}>Phân trang theo từng Phần (PHẦN I, II, III, IV)</option>
+                    <option value="single" {% if _dpreset == 'single' %}selected{% endif %}>Hiển thị từng câu hỏi một (1 câu / trang)</option>
                 </select>
             </p>
-            <p id="qb-disp-ps-wrap" style="margin:0; display:{% if _dpreset == 'group_count' %}block{% else %}none{% endif %};">
-                <label style="font-size:0.84em;">Số câu / nhóm:</label>
-                <input type="number" name="display_page_size" min="1" max="30" value="{{ qsf_display_cfg.page_size }}">
+            <p style="margin:0;">
+                <label style="font-size:0.84em;">Số câu hỏi / trang (0 = tất cả):</label>
+                <input type="number" name="display_page_size" id="qb-disp-page-size" min="0" max="100" value="{{ _cur_qpp }}"
+                       oninput="qbSyncDispPageSize(this.value)">
             </p>
+        </div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:7px;">
+            <span class="lms-muted" style="font-size:0.8em;">Chọn nhanh:</span>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(0)">Tất cả</button>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(1)">1 câu/trang</button>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(5)">5 câu/trang</button>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(10)">10 câu/trang</button>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(15)">15 câu/trang</button>
+            <button type="button" class="lms-btn lms-btn-compact" onclick="qbPickPageSize(20)">20 câu/trang</button>
         </div>
         <p style="margin:7px 0 0 0;">
             <label style="font-size:0.86em; display:inline-flex; align-items:center; gap:6px;">
                 <input type="checkbox" name="display_allow_switch" {% if qsf_display_cfg.allow_student_switch %}checked{% endif %}>
-                Cho phép học sinh tự chuyển đổi (Tất cả / Theo nhóm / Từng câu) khi làm bài
+                Cho phép học sinh tự chuyển đổi (Tất cả / Phân trang / Từng câu) khi làm bài
             </label>
         </p>
+        <script>
+        function qbPickPageSize(n) {
+            var sel = document.getElementById('qb-disp-preset');
+            var inp = document.getElementById('qb-disp-page-size');
+            if (inp) inp.value = String(n);
+            if (sel) {
+                if (n === 0) sel.value = 'all';
+                else if (n === 1) sel.value = 'single';
+                else sel.value = 'group_count';
+            }
+        }
+        function qbSyncDispPreset(val) {
+            var inp = document.getElementById('qb-disp-page-size');
+            if (!inp) return;
+            if (val === 'all') inp.value = '0';
+            else if (val === 'single') inp.value = '1';
+            else if (val === 'group_count' && (!inp.value || parseInt(inp.value, 10) <= 1)) inp.value = '5';
+        }
+        function qbSyncDispPageSize(raw) {
+            var sel = document.getElementById('qb-disp-preset');
+            if (!sel || raw === '') return;
+            var n = parseInt(raw, 10);
+            if (isNaN(n)) return;
+            if (n <= 0) sel.value = 'all';
+            else if (n === 1) sel.value = 'single';
+            else if (sel.value !== 'group_section') sel.value = 'group_count';
+        }
+        </script>
     </div>
 
     <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">

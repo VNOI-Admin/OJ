@@ -120,6 +120,10 @@
                         {% for val, label in review_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
                     </select>
                 </p>
+                <p>
+                    <label>Số câu hỏi hiển thị trên 1 trang (Phân trang online — 0 = tất cả, 1 = từng câu, 5/10 = N câu/trang):</label>
+                    <input type="number" name="questions_per_page" min="0" max="100" value="0" placeholder="0 = tất cả trên 1 trang">
+                </p>
                 <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label></p>
                 <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label></p>
                 <button type="submit" class="lms-btn lms-btn-primary">Tạo đề &amp; Chọn câu hỏi</button>
