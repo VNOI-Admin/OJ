@@ -3262,7 +3262,8 @@ body[data-theme="dark"] .lms-md-textarea:focus {
     font-weight: 700;
 }
 .lms-md-body img,
-.lms-md-inline img {
+.lms-md-inline img,
+.lms-md-preview img {
     max-width: 100%;
     height: auto;
     border-radius: 6px;

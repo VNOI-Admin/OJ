@@ -86,6 +86,10 @@ _TEX_URL_RE = re.compile(r'\\url\s*\{([^{}]*)\}', re.IGNORECASE)
 
 _BEGIN_ENV_PREFIX_RE = re.compile(r'\\begin\{([A-Za-z]+\*?)\}')
 _SINGLE_P_RE = re.compile(r'^\s*<p>([\s\S]*?)</p>\s*$', re.IGNORECASE)
+_LEGACY_MD_UPLOAD_URL_RE = re.compile(
+    r'/(?:media/)?lms_md_uploads/(20\d{2})/(\d{1,2})/([a-f0-9]{16}\.(?:png|jpg|jpeg|gif|webp))',
+    re.IGNORECASE,
+)
 
 
 def sanitize_latex_expr(expr):
@@ -459,6 +463,11 @@ def render_lms_markdown(raw_text, *, inline=False):
             assembled.append(key)
 
     protected = ''.join(assembled)
+    # Rewrite legacy `/lms_md_uploads/YYYY/MM/<hex>.ext` URLs to the built-in Django serving route
+    protected = _LEGACY_MD_UPLOAD_URL_RE.sub(
+        lambda m: f'/lms/media/md/{int(m.group(1))}/{int(m.group(2))}/{m.group(3).lower()}',
+        protected,
+    )
     html = markdown2.markdown(protected, extras=MARKDOWN_EXTRAS)
     cleaned = bleach.clean(
         html,

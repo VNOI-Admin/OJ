@@ -7,7 +7,7 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
@@ -288,7 +288,7 @@ def api_markdown_upload_image(request):
         return JsonResponse({'ok': False, 'error': 'Nội dung tệp không phải hình ảnh hợp lệ.'}, status=400)
 
     now = timezone.now()
-    rel_dir = os.path.join('lms_md_uploads', now.strftime('%Y'), now.strftime('%m'))
+    rel_dir = os.path.join('lms_md_uploads', f'{now.year:04d}', f'{now.month:02d}')
     abs_dir = os.path.join(dj_settings.MEDIA_ROOT, rel_dir)
     os.makedirs(abs_dir, exist_ok=True)
     fname = f'{uuid.uuid4().hex[:16]}{ext}'
@@ -297,6 +297,30 @@ def api_markdown_upload_image(request):
         for chunk in uploaded.chunks():
             dst.write(chunk)
 
-    media_url = (getattr(dj_settings, 'MEDIA_URL', '/media/') or '/media/').rstrip('/')
-    rel_url = f"{media_url}/{rel_dir.replace(os.sep, '/')}/{fname}"
+    rel_url = reverse('lms:serve_markdown_upload_image', args=[now.year, now.month, fname])
     return JsonResponse({'ok': True, 'url': rel_url, 'filename': orig_name})
+
+
+@require_GET
+def serve_markdown_upload_image(request, year, month, filename):
+    """Serve verified images uploaded via the LMS Markdown Editor directly through Django (no Nginx /media/ config required)."""
+    import mimetypes
+    import os
+    import re
+    from django.conf import settings as dj_settings
+
+    if not (2000 <= int(year) <= 2100 and 1 <= int(month) <= 12):
+        raise Http404('Đường dẫn ảnh không hợp lệ.')
+    if not re.fullmatch(r'[a-f0-9]{16}\.(?:png|jpg|jpeg|gif|webp)', filename or ''):
+        raise Http404('Tên tệp ảnh không hợp lệ.')
+
+    base_root = os.path.realpath(os.path.join(dj_settings.MEDIA_ROOT, 'lms_md_uploads'))
+    target = os.path.realpath(os.path.join(base_root, f'{int(year):04d}', f'{int(month):02d}', filename))
+    if not target.startswith(base_root + os.sep) or not os.path.isfile(target):
+        raise Http404('Không tìm thấy tệp ảnh.')
+
+    content_type, _ = mimetypes.guess_type(target)
+    resp = FileResponse(open(target, 'rb'), content_type=content_type or 'image/png')
+    resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return resp

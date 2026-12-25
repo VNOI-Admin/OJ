@@ -1582,7 +1582,22 @@ class LmsEnglishSkillsTestCase(TestCase):
         )
         self.assertEqual(r_ok_img.status_code, 200)
         self.assertTrue(r_ok_img.json()['ok'])
-        self.assertIn('lms_md_uploads/', r_ok_img.json()['url'])
+        img_url = r_ok_img.json()['url']
+        self.assertTrue(img_url.startswith('/lms/media/md/'), f'Unexpected image URL: {img_url}')
+
+        # Uploaded image is immediately served with HTTP 200 + nosniff (even to guests on Open QR!)
+        r_get_img = Client().get(img_url)
+        self.assertEqual(r_get_img.status_code, 200)
+        self.assertEqual(r_get_img['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(b''.join(r_get_img.streaming_content), tiny_png)
+
+        # Invalid/traversal filename is rejected with 404
+        self.assertEqual(Client().get('/lms/media/md/2026/12/not_hex.png').status_code, 404)
+
+        # Legacy `/lms_md_uploads/YYYY/MM/<hex>.jpg` URLs auto-rewrite cleanly in Markdown preview
+        from lms.services.markdown_render import render_lms_markdown
+        rewritten_html = str(render_lms_markdown('![NTMK](/lms_md_uploads/2026/12/9689b4f00c2e45c5.jpg)'))
+        self.assertIn('src="/lms/media/md/2026/12/9689b4f00c2e45c5.jpg"', rewritten_html)
 
         # 3. Question Form exposes CSOJ Markdown Editor on stem + compact Markdown on MCQ choices & T/F statements
         r_qf = c_gv.get(reverse('lms:question_create'))
