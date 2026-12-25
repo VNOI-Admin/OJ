@@ -404,17 +404,16 @@ def _list_zip_preview_files(dest_dir):
 
 
 def _build_embed_url(link_url):
-    """Best-effort convert common share links (YouTube, Google Docs/Slides, Canva) into embeddable URL."""
+    """Best-effort convert common share links (YouTube, Google Docs/Slides/Drive, Vimeo, Canva) into embeddable URL."""
     url = (link_url or '').strip()
     if not url:
         return ''
-    m_yt = re.search(r'(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})', url)
-    if m_yt:
-        return f'https://www.youtube.com/embed/{m_yt.group(1)}'
-    if 'docs.google.com/' in url:
-        return re.sub(r'/(edit|view)(\?.*)?$', '/preview', url)
-    if 'drive.google.com/file/d/' in url:
-        return re.sub(r'/(view|edit)(\?.*)?$', '/preview', url)
+    from lms.resources.handlers.embed_url import normalize_embed_url
+    normalized = normalize_embed_url(url)
+    if normalized != url:
+        return normalized
+    if any(k in url for k in ('youtube.com/embed/', 'player.vimeo.com/', 'drive.google.com/file/d/', 'docs.google.com/')):
+        return url
     return ''
 
 

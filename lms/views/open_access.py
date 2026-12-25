@@ -377,7 +377,10 @@ def open_share_play(request, code):
         ctx['pdf_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'pdf'])
         ctx['original_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'original'])
     elif handler_code == 'embed_url':
-        ctx['embed_url'] = (ver.payload or {}).get('embed_url') if ver else cfg.get('embed_url', '')
+        from lms.resources.handlers.embed_url import normalize_embed_url
+        raw_embed_url = (ver.payload or {}).get('embed_url') if ver else cfg.get('embed_url', '')
+        ctx['original_embed_url'] = raw_embed_url
+        ctx['embed_url'] = normalize_embed_url(raw_embed_url)
         ctx['iframe_height'] = cfg.get('iframe_height', 620)
         ctx['allow_self_complete'] = cfg.get('allow_self_complete', True)
     elif handler_code == 'assignment':

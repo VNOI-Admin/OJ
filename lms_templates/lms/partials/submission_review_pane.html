@@ -851,7 +851,10 @@
             </div>
             {% if pv['link_embed_url'] %}
                 <div id="rv-link-embed-{{ pv['attempt_id'] }}" style="display:{% if pv['mode'] == 'link' %}block{% else %}none{% endif %}; margin-top:8px;">
-                    <iframe src="{{ pv['link_embed_url'] }}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    <iframe src="{{ pv['link_embed_url'] }}"
+                            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen
                             class="lms-review-iframe" title="Xem nhanh liên kết"></iframe>
                 </div>
             {% endif %}

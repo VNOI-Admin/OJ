@@ -291,7 +291,10 @@ class InteractiveLessonHandler(BaseResourceHandler):
                 if linked_res.handler_code == 'interactive_lesson' and lp.get('markdown_body'):
                     linked_markdown_html = render_lms_shortcodes(lp.get('markdown_body'), request.user, course_item.classroom)
                 elif linked_res.handler_code == 'embed_url':
-                    linked_embed_url = lp.get('embed_url') or (linked_res.config or {}).get('embed_url', '')
+                    from lms.resources.handlers.embed_url import normalize_embed_url
+                    linked_embed_url = normalize_embed_url(
+                        lp.get('embed_url') or (linked_res.config or {}).get('embed_url', '')
+                    )
 
         reading_log = (
             ReadingLog.objects.filter(course_item=course_item, profile=profile).first()

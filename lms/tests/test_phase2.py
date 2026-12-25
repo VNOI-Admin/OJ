@@ -388,6 +388,91 @@ class LmsPhase2TestCase(TestCase):
         self.assertContains(r_play, 'lms-pptx-slide-card')
         self.assertContains(r_play, 'enableReadingHeartbeat: true')
 
+    def test_embed_url_normalization_and_youtube_iframe_attributes(self):
+        """Share URLs (YouTube youtu.be/watch/shorts/live/playlist, Google Drive/Slides/Docs,
+        Vimeo, Canva) auto-normalize to embed URLs and render with YouTube-compatible referrerpolicy."""
+        from lms.resources.handlers.embed_url import normalize_embed_url
+
+        # 1. Exact YouTube share link with playlist (Resource #17 regression)
+        self.assertEqual(
+            normalize_embed_url('https://youtu.be/tQPBNt5zdeg?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM'),
+            'https://www.youtube.com/embed/tQPBNt5zdeg?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM&rel=0',
+        )
+        # 2. YouTube watch?v= with timestamp t=1m30s
+        self.assertEqual(
+            normalize_embed_url('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s'),
+            'https://www.youtube.com/embed/dQw4w9WgXcQ?start=90&rel=0',
+        )
+        # 3. YouTube shorts, live, playlist, and already-embedded URL
+        self.assertEqual(
+            normalize_embed_url('https://www.youtube.com/shorts/tQPBNt5zdeg'),
+            'https://www.youtube.com/embed/tQPBNt5zdeg?rel=0',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://youtube.com/live/tQPBNt5zdeg'),
+            'https://www.youtube.com/embed/tQPBNt5zdeg?rel=0',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://www.youtube.com/playlist?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM'),
+            'https://www.youtube.com/embed/videoseries?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM&rel=0',
+        )
+        # 4. Google Drive, Slides, Docs, Vimeo, Canva, GeoGebra passthrough
+        self.assertEqual(
+            normalize_embed_url('https://drive.google.com/file/d/1AbCdEfGhIjK/view?usp=sharing'),
+            'https://drive.google.com/file/d/1AbCdEfGhIjK/preview',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://docs.google.com/presentation/d/1XyZ123/edit#slide=id.p'),
+            'https://docs.google.com/presentation/d/1XyZ123/embed',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://docs.google.com/document/d/1DocAbc/edit'),
+            'https://docs.google.com/document/d/1DocAbc/preview',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://vimeo.com/123456789'),
+            'https://player.vimeo.com/video/123456789',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://www.canva.com/design/DAF12345/abcd/edit'),
+            'https://www.canva.com/design/DAF12345/abcd/view?embed',
+        )
+        self.assertEqual(
+            normalize_embed_url('https://www.geogebra.org/classic'),
+            'https://www.geogebra.org/classic',
+        )
+
+        # 5. Integration: already-saved youtu.be Resource renders normalized embed src + strict-origin-when-cross-origin
+        raw_yt = 'https://youtu.be/tQPBNt5zdeg?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM'
+        res_yt = Resource.objects.create(title='Video cấu trúc điều khiển', owner=self.teacher_profile, handler_code='embed_url')
+        get_handler('embed_url').on_save(
+            res_yt, {'embed_url': raw_yt, 'allow_self_complete': True}, user=self.teacher_user,
+        )
+        item_yt = CourseItem.objects.create(module=self.module, resource=res_yt, max_score=Decimal('10.00'))
+
+        # Student Classroom Player
+        s_client = Client()
+        s_client.force_login(self.student_user)
+        resp_play = s_client.get(reverse('lms:course_item_play', args=[item_yt.id]))
+        self.assertEqual(resp_play.status_code, 200)
+        self.assertContains(
+            resp_play,
+            'src="https://www.youtube.com/embed/tQPBNt5zdeg?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM&amp;rel=0"',
+        )
+        self.assertContains(resp_play, 'referrerpolicy="strict-origin-when-cross-origin"')
+        self.assertContains(resp_play, 'allow-presentation')
+        self.assertContains(resp_play, f'href="{raw_yt}"')
+
+        # Teacher Student Preview
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        resp_prev = t_client.get(reverse('lms:preview_resource', args=[res_yt.id]))
+        self.assertEqual(resp_prev.status_code, 200)
+        self.assertContains(
+            resp_prev,
+            'https://www.youtube.com/embed/tQPBNt5zdeg?list=PLCc5QEnKOqRgthSlB0mAOvb9ylHnL4IXM&amp;rel=0',
+        )
+
     def test_embed_url_security_and_assignment_workflow(self):
         # Embed URL rejects javascript: scheme
         embed_form_cls = get_handler('embed_url').get_form_class()

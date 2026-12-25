@@ -3,7 +3,7 @@
 {% block shell_content %}
     {% if embed_url %}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <a href="{{ embed_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm">
+            <a href="{{ original_embed_url or embed_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm">
                 <i class="fa fa-external-link"></i> Mở liên kết trong tab mới
             </a>
             {% if allow_self_complete and not is_staff_view %}
@@ -28,9 +28,10 @@
 
         <iframe
             src="{{ embed_url }}"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             style="width:100%; height:{{ iframe_height }}px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
-            referrerpolicy="no-referrer"
+            referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen
         ></iframe>
     {% else %}
