@@ -15,7 +15,7 @@
             <h3 style="margin:0;">{{ course_item.display_title }}</h3>
         </div>
 
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             {% if is_staff_view and course_item and course_item.id %}
                 <a href="{{ url('lms:course_item_qr_projector', course_item.id) }}" target="_blank"
                    class="lms-btn lms-btn-sm lms-btn-outline-primary"
@@ -37,13 +37,17 @@
                 {% endif %}
             {% endif %}
             <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:none;">Vi phạm: 0</span>
-            <span id="lms-shell-status" class="lms-badge">
-                {% if attempt %}{{ attempt.get_status_display() }}{% else %}Sẵn sàng{% endif %}
-            </span>
-            {% if (handler.supports_anti_cheat or item_config.require_fullscreen) and handler.code != 'english_speaking' %}
-                <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-arrows-alt"></i> Toàn màn hình
-                </button>
+            {% if not is_staff_view or preview_mode %}
+                <span id="lms-shell-status" class="lms-badge">
+                    {% if attempt %}{{ attempt.get_status_display() }}{% else %}Sẵn sàng{% endif %}
+                </span>
+                {% if (handler.supports_anti_cheat or item_config.require_fullscreen) and handler.code != 'english_speaking' %}
+                    <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
+                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                    </button>
+                {% endif %}
+            {% else %}
+                <span id="lms-shell-status" style="display:none;"></span>
             {% endif %}
         </div>
     </div>

@@ -1,7 +1,43 @@
 {% extends "lms/players/base_shell.html" %}
 
 {% block shell_content %}
-    {# === 1. Teacher Requirements + Reference Mockup Images === #}
+    {# === 1. Teacher Requirements + Reference Mockup Images (collapsed by default in Teacher view) === #}
+    {% if is_staff_view and not preview_mode %}
+        <details class="lms-staff-preview-fold">
+            <summary>
+                <span>
+                    <i class="fa fa-chevron-right lms-fold-chevron"></i>
+                    <i class="fa fa-html5" style="color:#ea580c;"></i>
+                    Xem lại yêu cầu bài tập Thiết kế Web{% if ref_assets %} &amp; {{ ref_assets|length }} hình mẫu{% endif %}
+                </span>
+                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+            </summary>
+            <div class="lms-staff-preview-body">
+                {% if course_item.resource_id %}
+                    <div style="margin-bottom:8px;">
+                        <a href="{{ url('lms:web_project_manage_assets', course_item.resource_id) }}" class="lms-btn lms-btn-sm">
+                            <i class="fa fa-picture-o"></i> Quản lý Hình mẫu &amp; Tài nguyên
+                        </a>
+                    </div>
+                {% endif %}
+                {% if prompt_html %}<div style="margin-bottom:10px;">{{ prompt_html }}</div>{% endif %}
+                {% if ref_assets %}
+                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px;">
+                        {% for ra in ref_assets %}
+                            <div style="border:1px solid var(--lms-border); border-radius:8px; padding:6px; background:var(--lms-bg); text-align:center;">
+                                <a href="{{ url('lms:web_project_asset', ra.id) }}" target="_blank" rel="noopener"
+                                   onclick="lmsOpenRefLightbox('{{ url('lms:web_project_asset', ra.id) }}', '{{ (ra.caption or ra.logical_name)|escapejs }}'); return false;">
+                                    <img src="{{ url('lms:web_project_asset', ra.id) }}" alt="{{ ra.caption or ra.logical_name }}"
+                                         style="width:100%; max-height:180px; object-fit:contain; border-radius:4px; cursor:zoom-in; background:#f8fafc;">
+                                </a>
+                                <div class="lms-muted" style="font-size:0.8em; margin-top:4px;">{{ ra.caption or ra.logical_name }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </details>
+    {% else %}
     <div class="lms-card lms-card-subtle">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
             <h4 style="margin:0;"><i class="fa fa-html5" style="color:#ea580c;"></i> Yêu cầu bài tập Thiết kế Web</h4>
@@ -9,11 +45,6 @@
                 {% if showcase_enabled and course_item.id %}
                     <a href="{{ url('lms:web_project_showcase', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
                         <i class="fa fa-th-large"></i> Phòng trưng bày lớp
-                    </a>
-                {% endif %}
-                {% if is_staff_view and course_item.resource_id %}
-                    <a href="{{ url('lms:web_project_manage_assets', course_item.resource_id) }}" class="lms-btn lms-btn-sm">
-                        <i class="fa fa-picture-o"></i> Quản lý Hình mẫu &amp; Tài nguyên
                     </a>
                 {% endif %}
             </div>
@@ -43,6 +74,7 @@
             </div>
         {% endif %}
     </div>
+    {% endif %}
 
     {# === 2. 2D Rubric Matrix (visible to students before submitting & teachers as reference) === #}
     {% if rubric_matrix and rubric_matrix['rows'] %}
@@ -306,10 +338,21 @@
                                     <td>
                                         {% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}
                                     </td>
-                                    <td>
-                                        <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-sm {% if att.task_group and not adet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}">
-                                            <i class="fa fa-columns"></i> {% if att.task_group %}Xem Web &amp; Hậu kiểm nhóm{% else %}Xem Web + Chấm Rubric{% endif %}
-                                        </a>
+                                    <td style="text-align:center; white-space:nowrap;">
+                                        <div class="lms-action-row">
+                                            <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-icon {% if att.task_group and not adet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
+                                               title="{% if att.task_group %}Xem Web &amp; Hậu kiểm nhóm {{ att.task_group.name }}{% else %}Xem Web + Chấm Rubric 2 khung{% endif %}"
+                                               aria-label="Xem Web và chấm điểm">
+                                                <i class="fa {% if att.task_group %}fa-gavel{% else %}fa-columns{% endif %}"></i>
+                                            </a>
+                                            <form action="{{ url('lms:attempt_delete', att.id) }}" method="post" style="display:inline;"
+                                                  onsubmit="return confirm('Xóa lượt nộp #{{ att.attempt_number }} của {{ att.profile.user.username|escapejs }} để học sinh nộp lại?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài nộp để học sinh làm lại" aria-label="Xóa bài nộp">
+                                                    <i class="fa fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             {% endfor %}

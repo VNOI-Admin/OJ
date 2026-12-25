@@ -5,6 +5,79 @@
 {% endblock %}
 
 {% block shell_content %}
+    {% if is_staff_view and not preview_mode %}
+        {# === TEACHER VIEW: Collapsible Lesson Content Preview (lazy-loaded) + Attendance Immediately Visible === #}
+        <details class="lms-staff-preview-fold" id="lms-staff-lesson-preview">
+            <summary>
+                <span>
+                    <i class="fa fa-chevron-right lms-fold-chevron"></i>
+                    <i class="fa fa-television" style="color:#0891b2;"></i>
+                    Xem trước nội dung bài giảng / Mô phỏng tương tác
+                </span>
+                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+            </summary>
+            <div class="lms-staff-preview-body">
+                {% if has_html_demo %}
+                    <div id="lms-lesson-demo-stage" class="lms-card" style="padding:0; overflow:hidden; margin-bottom:14px; background:#0f172a;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#1e293b; color:#f8fafc;">
+                            <span style="font-size:0.9em; font-weight:600;">
+                                <i class="fa fa-play-circle" style="color:#38bdf8;"></i> Slide bài giảng / Mô phỏng tương tác
+                            </span>
+                            <div class="lms-action-row">
+                                <button type="button" class="lms-btn lms-btn-icon" onclick="var i=document.getElementById('lms-lesson-iframe'); if(i && i.contentWindow) i.contentWindow.location.reload();" style="background:#334155 !important; color:#fff !important; border-color:#475569 !important;" title="Tải lại">
+                                    <i class="fa fa-refresh"></i>
+                                </button>
+                                <button type="button" class="lms-btn lms-btn-icon lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')" title="Trình chiếu toàn màn hình">
+                                    <i class="fa fa-arrows-alt"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <iframe id="lms-lesson-iframe"
+                                data-lazy-src="{{ demo_url }}"
+                                src="about:blank"
+                                sandbox="allow-scripts allow-forms"
+                                referrerpolicy="no-referrer"
+                                style="width:100%; height:{{ iframe_height }}px; border:0; display:block; background:#fff;"></iframe>
+                    </div>
+                {% endif %}
+                {% if markdown_html %}
+                    <div class="lms-card" style="padding:18px 22px; line-height:1.7;">{{ markdown_html }}</div>
+                {% endif %}
+                {% if linked_res %}
+                    <div class="lms-card" style="border-left:4px solid #0891b2; background:var(--lms-surface); margin-bottom:0;">
+                        <strong><i class="fa fa-link" style="color:#0891b2;"></i> Học liệu tích hợp: {{ linked_res.title }}</strong>
+                        {% if linked_demo_url %}
+                            <div id="lms-linked-demo-stage" style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff; margin-top:8px;">
+                                <iframe data-lazy-src="{{ linked_demo_url }}" src="about:blank" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"
+                                        style="width:100%; height:520px; border:0; display:block;"></iframe>
+                            </div>
+                        {% endif %}
+                        {% if linked_embed_url %}
+                            <div style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff; margin-top:8px;">
+                                <iframe data-lazy-src="{{ linked_embed_url }}" src="about:blank" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"
+                                        style="width:100%; height:500px; border:0; display:block;"></iframe>
+                            </div>
+                        {% endif %}
+                        {% if linked_markdown_html %}<div style="margin-top:10px;">{{ linked_markdown_html }}</div>{% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </details>
+        <script>
+        (function () {
+            var fold = document.getElementById('lms-staff-lesson-preview');
+            if (!fold) return;
+            fold.addEventListener('toggle', function () {
+                if (!fold.open) return;
+                fold.querySelectorAll('iframe[data-lazy-src]').forEach(function (ifr) {
+                    if (!ifr.getAttribute('src') || ifr.getAttribute('src') === 'about:blank') {
+                        ifr.setAttribute('src', ifr.getAttribute('data-lazy-src'));
+                    }
+                });
+            });
+        })();
+        </script>
+    {% else %}
     {# === Top Study Attendance Status Bar (Non-Graded!) === #}
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; margin-bottom:12px; border:1px solid #a5f3fc; border-radius:8px; background:#ecfeff;">
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -96,6 +169,7 @@
                 <div style="margin-top:10px;">{{ linked_markdown_html }}</div>
             {% endif %}
         </div>
+    {% endif %}
     {% endif %}
 
     {# === 4. Teacher Attendance Dashboard (Chuyên cần lớp học — Không chấm điểm) === #}

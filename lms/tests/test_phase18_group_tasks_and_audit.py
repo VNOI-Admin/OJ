@@ -532,3 +532,31 @@ class LmsGroupTasksAndAuditTestCase(TestCase):
         c4.force_login(self.students[3][0])
         self.assertEqual(c1.get(reverse('lms:attempt_review', args=[att_wp.id])).status_code, 200)
         self.assertEqual(c4.get(reverse('lms:attempt_review', args=[att_wp.id])).status_code, 403)
+
+    def test_teacher_management_view_collapses_preview_and_uses_compact_icon_buttons(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+
+        # HTML AI teacher view: preview iframe is collapsed & lazy-loaded inside details.lms-staff-preview-fold
+        res_html = Resource.objects.create(
+            title='SQL Interactive', owner=self.teacher_profile, handler_code='html_ai', subject=self.subject,
+        )
+        ver_html = res_html.create_new_version(payload={'entry_file': 'index.html'}, created_by=self.teacher_profile)
+        item_html = CourseItem.objects.create(module=self.module, resource=res_html, pinned_version=ver_html)
+        Attempt.objects.create(
+            course_item=item_html, profile=self.students[0][1], attempt_number=1,
+            status='locked', cheat_flag=True, max_score=Decimal('10.00'),
+        )
+        r_html = c_gv.get(reverse('lms:course_item_play', args=[item_html.id]))
+        self.assertEqual(r_html.status_code, 200)
+        body = r_html.content.decode('utf-8')
+        self.assertIn('<details class="lms-staff-preview-fold lms-hide-in-fs" id="lms-staff-html-preview">', body)
+        self.assertIn('data-lazy-src="', body)
+        self.assertIn('lms-btn-icon', body)
+        self.assertIn('lms-action-row', body)
+
+        # Assignment teacher view: prompt is collapsed inside details.lms-staff-preview-fold
+        r_asg = c_gv.get(reverse('lms:course_item_play', args=[self.item_asg.id]))
+        self.assertEqual(r_asg.status_code, 200)
+        self.assertIn('<details class="lms-staff-preview-fold">', r_asg.content.decode('utf-8'))
+

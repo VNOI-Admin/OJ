@@ -1070,10 +1070,20 @@
                                 {% if (sub.answers or {}).get('outline_text') %} <span class="lms-badge lms-badge-info">Có Outline</span>{% endif %}
                             </td>
                             <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}</td>
-                            <td>
-                                <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                                    <i class="fa fa-columns"></i> Nghe &amp; Chấm Rubric 2 khung
-                                </a>
+                            <td style="text-align:center; white-space:nowrap;">
+                                <div class="lms-action-row">
+                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-icon lms-btn-primary"
+                                       title="Nghe bài nói &amp; Chấm Rubric 2 khung" aria-label="Nghe và chấm điểm">
+                                        <i class="fa fa-headphones"></i>
+                                    </a>
+                                    <form action="{{ url('lms:attempt_delete', sub.id) }}" method="post" style="display:inline;"
+                                          onsubmit="return confirm('Xóa lượt nộp Nói #{{ sub.attempt_number }} của {{ sub.profile.user.username|escapejs }} để học sinh thi lại?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài nộp để học sinh làm lại" aria-label="Xóa bài nộp">
+                                            <i class="fa fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}

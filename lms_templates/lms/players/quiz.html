@@ -287,15 +287,15 @@
                                 </td>
                                 <td>{{ sa.expires_at.strftime('%H:%M:%S %d/%m') if sa.expires_at else 'Không giới hạn' }}</td>
                                 <td>{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
-                                <td style="white-space:nowrap;">
-                                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                <td style="white-space:nowrap; text-align:center;">
+                                    <div class="lms-action-row">
                                         {% if sa.status in ('in_progress', 'expired') %}
                                             {% for add_m in (5, 10) %}
                                                 <form action="{{ url('lms:attempt_extend_time', sa.id) }}" method="post" style="display:inline;">
                                                     {% csrf_token %}
                                                     <input type="hidden" name="add_minutes" value="{{ add_m }}">
                                                     <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này">
+                                                    <button type="submit" class="lms-btn lms-btn-compact lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này">
                                                         +{{ add_m }}p
                                                     </button>
                                                 </form>
@@ -304,11 +304,18 @@
                                         {% if sa.status == 'locked' or sa.cheat_flag %}
                                             <form action="{{ url('lms:attempt_clear_violations', sa.id) }}" method="post" style="display:inline;">
                                                 {% csrf_token %}
-                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Xóa vi phạm & mở khóa">
-                                                    <i class="fa fa-unlock-alt"></i> Mở khóa
+                                                <button type="submit" class="lms-btn lms-btn-icon lms-btn-warning" title="Xóa vi phạm &amp; Mở khóa cho phép làm lại" aria-label="Mở khóa">
+                                                    <i class="fa fa-unlock-alt"></i>
                                                 </button>
                                             </form>
                                         {% endif %}
+                                        <form action="{{ url('lms:attempt_delete', sa.id) }}" method="post" style="display:inline;"
+                                              onsubmit="return confirm('Xóa lượt làm #{{ sa.attempt_number }} của {{ sa.profile.user.username|escapejs }} để học sinh làm lại?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài làm để học sinh làm lại" aria-label="Xóa bài làm">
+                                                <i class="fa fa-trash"></i>
+                                            </button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>

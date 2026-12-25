@@ -2,10 +2,24 @@
 
 {% block shell_content %}
     {% if prompt_html %}
-        <div class="lms-card lms-card-subtle">
-            <h4 style="margin-top:0;"><i class="fa fa-file-text-o"></i> Đề bài / Yêu cầu</h4>
-            <div>{{ prompt_html }}</div>
-        </div>
+        {% if is_staff_view and not preview_mode %}
+            <details class="lms-staff-preview-fold">
+                <summary>
+                    <span>
+                        <i class="fa fa-chevron-right lms-fold-chevron"></i>
+                        <i class="fa fa-file-text-o" style="color:var(--lms-primary);"></i>
+                        Xem lại đề bài / Yêu cầu bài tập
+                    </span>
+                    <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+                </summary>
+                <div class="lms-staff-preview-body">{{ prompt_html }}</div>
+            </details>
+        {% else %}
+            <div class="lms-card lms-card-subtle">
+                <h4 style="margin-top:0;"><i class="fa fa-file-text-o"></i> Đề bài / Yêu cầu</h4>
+                <div>{{ prompt_html }}</div>
+            </div>
+        {% endif %}
     {% endif %}
 
     {# === 2D Rubric Matrix Preview (visible to students before submitting & teachers as reference) === #}
@@ -375,38 +389,49 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
-                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-sm {% if sub.task_group and not sdet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
-                                       title="Mở giao diện chia đôi màn hình: Bên trái xem bài nộp, bên phải chấm điểm{% if sub.task_group %} & hậu kiểm thành viên nhóm{% endif %}">
-                                        <i class="fa fa-columns"></i> {% if sub.task_group %}Review &amp; Hậu kiểm nhóm{% else %}Review &amp; Chấm 2 khung{% endif %}
+                                <div class="lms-action-row" style="margin-bottom:6px;">
+                                    <a href="{{ url('lms:assignment_grade_split', sub.id) }}" class="lms-btn lms-btn-icon {% if sub.task_group and not sdet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
+                                       title="{% if sub.task_group %}Review &amp; Hậu kiểm thành viên {{ sub.task_group.name }}{% else %}Mở Review &amp; Chấm điểm 2 khung{% endif %}"
+                                       aria-label="Review và chấm điểm">
+                                        <i class="fa {% if sub.task_group %}fa-gavel{% else %}fa-columns{% endif %}"></i>
                                     </a>
                                     {% if not sub.task_group and rubric_matrix and rubric_matrix['rows'] %}
-                                        <button type="button" class="lms-btn lms-btn-sm"
+                                        <button type="button" class="lms-btn lms-btn-icon"
                                                 onclick="lmsOpenRubricGrader({{ sub.id }}, '{{ sub.profile.user.username|e }}')"
-                                                title="Chấm nhanh theo Ma trận Rubric tại chỗ">
-                                            <i class="fa fa-th"></i> Chấm Rubric
+                                                title="Chấm nhanh theo Ma trận Rubric tại chỗ"
+                                                aria-label="Chấm Rubric">
+                                            <i class="fa fa-th"></i>
                                         </button>
+                                    {% endif %}
+                                    {% if sub.answers.file_path %}
+                                        <a href="{{ url('lms:secure_assignment_file', sub.id) }}" class="lms-btn lms-btn-icon"
+                                           title="Tải tệp bài nộp gốc ({{ sub.answers.original_filename }})"
+                                           aria-label="Tải tệp">
+                                            <i class="fa fa-download"></i>
+                                        </a>
                                     {% endif %}
                                 </div>
                                 {% if sub.task_group %}
                                     <div class="lms-muted" style="font-size:0.84em;">
                                         {% if sdet.get('group_approved') %}
-                                            Điểm nhóm: <strong>{{ sub.score }} / {{ sub.max_score }}</strong> (đã phân bổ cho thành viên)
+                                            Điểm nhóm: <strong>{{ sub.score }} / {{ sub.max_score }}</strong>
                                         {% else %}
-                                            Bấm <strong>Review &amp; Hậu kiểm nhóm</strong> để chấm &amp; duyệt điểm thành viên.
+                                            Chờ hậu kiểm
                                         {% endif %}
                                     </div>
                                 {% else %}
-                                <form action="{{ url('lms:assignment_grade', sub.id) }}" method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <form action="{{ url('lms:assignment_grade', sub.id) }}" method="post" style="display:flex; gap:5px; flex-wrap:nowrap; align-items:center;">
                                     {% csrf_token %}
                                     <input type="number" step="0.01" min="0" max="{{ course_item.max_score }}" name="score" id="lms-sub-score-{{ sub.id }}"
                                            value="{{ sub.score if sub.score is not none else '' }}" placeholder="Điểm" required
-                                           style="width:76px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                           style="width:70px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
                                     <input type="text" name="feedback" id="lms-sub-fb-{{ sub.id }}"
                                            value="{{ sub.result_detail.teacher_feedback if sub.result_detail else '' }}"
                                            placeholder="Nhận xét..."
-                                           style="width:170px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
-                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">Lưu</button>
+                                           style="width:150px; padding:4px 6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                    <button type="submit" class="lms-btn lms-btn-icon lms-btn-success" title="Lưu điểm &amp; nhận xét" aria-label="Lưu điểm">
+                                        <i class="fa fa-save"></i>
+                                    </button>
                                 </form>
                                 {% endif %}
                             </td>

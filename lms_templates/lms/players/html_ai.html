@@ -4,7 +4,50 @@
     {% if not is_staff_view %}
         {% include "lms/partials/group_task_student_banner.html" %}
     {% endif %}
-    {% if attempt_error and not (is_group_task and group_block_reason) %}
+    {% if is_staff_view and not preview_mode %}
+        {# === TEACHER MANAGEMENT VIEW: Collapsible Content Preview (hidden by default) + Submissions Immediately Visible === #}
+        {% if show_active_iframe %}
+            <details class="lms-staff-preview-fold lms-hide-in-fs" id="lms-staff-html-preview">
+                <summary>
+                    <span>
+                        <i class="fa fa-chevron-right lms-fold-chevron"></i>
+                        <i class="fa fa-eye" style="color:var(--lms-primary);"></i>
+                        Xem trước nội dung bài học HTML+JS (v{{ version.version_number }})
+                    </span>
+                    <span style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                        {% if item_config.require_fullscreen %}<span class="lms-badge lms-badge-warning">Toàn màn hình bắt buộc</span>{% endif %}
+                        {% if item_config.get('lockdown_anti_inspect', True) %}<span class="lms-badge lms-badge-primary">Chống xem mã nguồn</span>{% endif %}
+                        <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+                    </span>
+                </summary>
+                <div class="lms-staff-preview-body">
+                    <iframe
+                        id="lms-sandbox-iframe"
+                        data-lazy-src="{{ html_entry_url }}"
+                        src="about:blank"
+                        sandbox="allow-scripts allow-forms"
+                        style="width:100%; height:640px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;"
+                        referrerpolicy="no-referrer"
+                    ></iframe>
+                </div>
+            </details>
+            <script>
+            (function () {
+                var fold = document.getElementById('lms-staff-html-preview');
+                if (!fold) return;
+                fold.addEventListener('toggle', function () {
+                    if (!fold.open) return;
+                    var ifr = fold.querySelector('iframe[data-lazy-src]');
+                    if (ifr && (!ifr.getAttribute('src') || ifr.getAttribute('src') === 'about:blank')) {
+                        ifr.setAttribute('src', ifr.getAttribute('data-lazy-src'));
+                    }
+                });
+            })();
+            </script>
+        {% else %}
+            <div class="alert alert-warning">Học liệu chưa có tệp HTML+JS.</div>
+        {% endif %}
+    {% elif attempt_error and not (is_group_task and group_block_reason) %}
         <div class="alert alert-warning">{{ attempt_error }}</div>
     {% elif show_active_iframe %}
         <div class="lms-muted lms-hide-in-fs" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -157,25 +200,35 @@
 
     {% if is_staff_view %}
         {% include "lms/partials/live_time_control_bar.html" %}
-        {% if course_item.id %}
-            <div class="lms-hide-in-fs" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <div>
+        <div class="lms-hide-in-fs" style="margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h4 style="margin:0;">
+                    <i class="fa fa-bar-chart"></i> Kết quả chi tiết &amp; Nhật ký giám sát học sinh ({{ student_attempts|length }} lượt)
                     {% if is_group_task and group_audit_summary %}
-                        <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> Chế độ Nhóm: {{ group_audit_summary.group_count }} nhóm</span>
+                        <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
                         {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
-                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} bài chờ hậu kiểm</span>{% endif %}
+                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
                     {% endif %}
-                </div>
-                <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
-                    <i class="fa fa-users"></i> {% if is_group_task %}Quản lý Nhóm &amp; Điểm danh vắng{% else %}Bật chế độ Bài tập Nhóm{% endif %}
-                </a>
+                </h4>
+                {% if course_item.id %}
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}"
+                           title="Cấu hình bài tập nhóm & điểm danh học sinh vắng">
+                            <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
+                        </a>
+                        <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                            <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                                    title="Bấm để {{ 'khóa' if course_item.scores_published else 'công bố' }} điểm bài này cho học sinh">
+                                {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm{% else %}<i class="fa fa-lock"></i> Đang khóa điểm{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
             </div>
-        {% endif %}
-    {% endif %}
-
-    {% if is_staff_view and student_attempts %}
-        <div class="lms-hide-in-fs" style="margin-top:20px;">
-            <h4><i class="fa fa-bar-chart"></i> Kết quả chi tiết &amp; Nhật ký giám sát học sinh ({{ student_attempts|length }} lượt)</h4>
+            {% if student_attempts %}
+            <div class="lms-table-wrap">
             <table class="lms-table">
                 <thead>
                     <tr>
@@ -185,9 +238,9 @@
                         <th>Điểm</th>
                         <th>Độ chính xác / Tóm tắt</th>
                         <th>Thời gian</th>
-                        <th>Vi phạm giám sát</th>
-                        <th>Chi tiết</th>
-                        <th>Thao tác</th>
+                        <th>Vi phạm</th>
+                        <th style="text-align:center; width:52px;">Chi tiết</th>
+                        <th style="text-align:center; width:1%;">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -214,7 +267,7 @@
                                     {{ sa.get_status_display() }}
                                 </span>
                             </td>
-                            <td>{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
+                            <td style="white-space:nowrap;">{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
                             <td>
                                 {% if det.get('summary') %}<div>{{ det.get('summary') }}</div>{% endif %}
                                 {% if det.get('accuracy_pct') is not none %}
@@ -226,15 +279,17 @@
                             <td>{{ sa.elapsed_seconds }}s</td>
                             <td>
                                 {% if sa.violation_total > 0 %}
-                                    <span class="lms-badge lms-badge-danger">{{ sa.violation_total }} vi phạm</span>
+                                    <span class="lms-badge lms-badge-danger">{{ sa.violation_total }}</span>
                                 {% else %}
                                     <span class="lms-badge lms-badge-success">0</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <details>
-                                    <summary class="lms-btn lms-btn-sm">Xem chi tiết</summary>
-                                    <div style="margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; min-width:260px;">
+                            <td style="text-align:center;">
+                                <details class="lms-icon-detail">
+                                    <summary class="lms-btn lms-btn-icon" title="Xem chi tiết câu trả lời &amp; nhật ký giám sát" aria-label="Xem chi tiết">
+                                        <i class="fa fa-eye"></i>
+                                    </summary>
+                                    <div style="margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; min-width:260px; text-align:left;">
                                         {% if det.get('items') %}
                                             <strong>Chi tiết từng câu/bước:</strong>
                                             <ul style="margin:4px 0 8px 16px; padding:0; font-size:0.88em;">
@@ -265,12 +320,13 @@
                                     </div>
                                 </details>
                             </td>
-                            <td style="white-space:nowrap;">
-                                <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                            <td style="white-space:nowrap; text-align:center;">
+                                <div class="lms-action-row">
                                     {% if sa.task_group and sa.status in ('submitted', 'graded', 'expired') %}
-                                        <a href="{{ url('lms:assignment_grade_split', sa.id) }}" class="lms-btn lms-btn-sm {% if det.get('group_approved') %}lms-btn-primary{% else %}lms-btn-warning{% endif %}"
-                                           title="Hậu kiểm & duyệt gán điểm cho từng thành viên trong {{ sa.task_group.name }}">
-                                            <i class="fa fa-gavel"></i> {% if det.get('group_approved') %}Sửa hậu kiểm{% else %}Hậu kiểm nhóm{% endif %}
+                                        <a href="{{ url('lms:assignment_grade_split', sa.id) }}" class="lms-btn lms-btn-icon {% if det.get('group_approved') %}lms-btn-primary{% else %}lms-btn-warning{% endif %}"
+                                           title="{% if det.get('group_approved') %}Sửa hậu kiểm{% else %}Hậu kiểm &amp; duyệt điểm{% endif %} cho {{ sa.task_group.name }}"
+                                           aria-label="Hậu kiểm nhóm">
+                                            <i class="fa fa-gavel"></i>
                                         </a>
                                     {% endif %}
                                     {% if sa.status in ('in_progress', 'expired') %}
@@ -279,7 +335,7 @@
                                                 {% csrf_token %}
                                                 <input type="hidden" name="add_minutes" value="{{ add_m }}">
                                                 <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này (tự đồng bộ không cần F5)">
+                                                <button type="submit" class="lms-btn lms-btn-compact lms-btn-success" title="Cộng riêng +{{ add_m }} phút cho học sinh này (tự đồng bộ không cần F5)">
                                                     +{{ add_m }}p
                                                 </button>
                                             </form>
@@ -289,18 +345,20 @@
                                         <form action="{{ url('lms:attempt_clear_violations', sa.id) }}" method="post" style="display:inline;"
                                               onsubmit="return confirm('Xác nhận lỗi kỹ thuật: xóa toàn bộ cảnh báo vi phạm{% if sa.status == 'locked' %} và MỞ KHÓA cho học sinh làm lại{% endif %}?');">
                                             {% csrf_token %}
-                                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"
-                                                    title="Xóa cảnh báo vi phạm do lỗi kỹ thuật{% if sa.status == 'locked' %} và mở khóa cho phép làm lại{% endif %}">
-                                                <i class="fa fa-unlock-alt"></i> {% if sa.status == 'locked' %}Xóa vi phạm &amp; Mở khóa{% else %}Xóa vi phạm{% endif %}
+                                            <button type="submit" class="lms-btn lms-btn-icon lms-btn-warning"
+                                                    title="{% if sa.status == 'locked' %}Xóa vi phạm &amp; Mở khóa (cho phép học sinh làm lại){% else %}Xóa cảnh báo vi phạm do lỗi kỹ thuật{% endif %}"
+                                                    aria-label="Xóa vi phạm">
+                                                <i class="fa fa-unlock-alt"></i>
                                             </button>
                                         </form>
                                     {% endif %}
                                     <form action="{{ url('lms:attempt_delete', sa.id) }}" method="post" style="display:inline;"
                                           onsubmit="return confirm('Xóa lượt làm #{{ sa.attempt_number }} của {{ sa.profile.user.username|escapejs }} để học sinh được phép làm lại từ đầu?');">
                                         {% csrf_token %}
-                                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"
-                                                title="Xóa bài làm này và đồng bộ lại Sổ điểm để học sinh làm lại">
-                                            <i class="fa fa-trash"></i> Xóa bài
+                                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger"
+                                                title="Xóa bài làm này và đồng bộ lại Sổ điểm để học sinh làm lại"
+                                                aria-label="Xóa bài làm">
+                                            <i class="fa fa-trash"></i>
                                         </button>
                                     </form>
                                 </div>
@@ -309,6 +367,10 @@
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
+            {% else %}
+                <p class="lms-muted" style="margin:8px 0;">Chưa có học sinh nào bắt đầu hoặc nộp bài học liệu này.</p>
+            {% endif %}
         </div>
     {% endif %}
 {% endblock %}

@@ -3199,3 +3199,95 @@ body[data-theme="dark"] .lms-md-textarea:focus {
 .lms-md-body .lms-math-display mjx-container {
     margin: 0.35em 0 !important;
 }
+
+/* === Compact Icon-Only Action Buttons & Collapsible Teacher Content Preview === */
+.lms-btn.lms-btn-icon,
+button.lms-btn.lms-btn-icon,
+a.lms-btn.lms-btn-icon,
+summary.lms-btn.lms-btn-icon {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    font-size: 0.92em !important;
+    border-radius: 6px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0;
+    line-height: 1 !important;
+}
+
+.lms-btn.lms-btn-compact,
+button.lms-btn.lms-btn-compact,
+a.lms-btn.lms-btn-compact {
+    height: 30px !important;
+    padding: 0 7px !important;
+    font-size: 0.8em !important;
+    gap: 4px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0;
+}
+
+.lms-action-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+}
+
+details.lms-icon-detail {
+    display: inline-block;
+    position: relative;
+}
+details.lms-icon-detail > summary {
+    list-style: none;
+}
+details.lms-icon-detail > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.lms-staff-preview-fold {
+    border: 1px dashed var(--lms-border);
+    border-radius: 8px;
+    background: var(--lms-surface);
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+details.lms-staff-preview-fold > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 0.92em;
+    color: var(--lms-text);
+    user-select: none;
+    transition: background-color 0.15s ease;
+}
+details.lms-staff-preview-fold > summary::-webkit-details-marker {
+    display: none;
+}
+details.lms-staff-preview-fold > summary:hover {
+    background: rgba(37, 99, 235, 0.06);
+}
+details.lms-staff-preview-fold > summary .lms-fold-chevron {
+    display: inline-block;
+    transition: transform 0.18s ease;
+    color: var(--lms-muted);
+    margin-right: 4px;
+}
+details.lms-staff-preview-fold[open] > summary .lms-fold-chevron {
+    transform: rotate(90deg);
+    color: var(--lms-primary);
+}
+details.lms-staff-preview-fold > .lms-staff-preview-body {
+    padding: 12px;
+    border-top: 1px solid var(--lms-border);
+    background: var(--lms-bg);
+}
