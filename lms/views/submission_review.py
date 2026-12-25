@@ -219,6 +219,25 @@ def assignment_grade_split(request, attempt_id):
     )
 
     if request.method == 'POST':
+        post_action = (request.POST.get('action') or '').strip()
+
+        # Optional 1-click helper: attach an unlinked historical submission to the submitter's CourseItemGroup
+        if post_action == 'attach_to_group':
+            from lms.models import CourseItemGroup
+            grp_id = request.POST.get('task_group_id')
+            grp = CourseItemGroup.objects.filter(pk=grp_id, course_item=course_item).first() if str(grp_id or '').isdigit() else None
+            if grp:
+                attempt.task_group = grp
+                attempt.save(update_fields=['task_group', 'updated_at'])
+                messages.success(
+                    request,
+                    f'Đã gắn bài nộp của {attempt.profile.user.username} vào {grp.name}. '
+                    'Bạn có thể hậu kiểm & phân bổ điểm cho cả nhóm ngay bên dưới.',
+                )
+            else:
+                messages.error(request, 'Không tìm thấy nhóm hợp lệ để gắn bài nộp.')
+            return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
+
         if attempt.task_group_id:
             messages.warning(request, 'Vui lòng dùng nút "Duyệt hậu kiểm & Gán điểm cho nhóm" để duyệt điểm thành viên.')
             return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
@@ -232,11 +251,69 @@ def assignment_grade_split(request, attempt_id):
             messages.error(request, f'Điểm phải nằm trong [0, {course_item.max_score}].')
             return redirect('lms:assignment_grade_split', attempt_id=attempt.id)
 
+        import json as _json
+        from django.utils import timezone as _tz
+
         feedback = (request.POST.get('feedback') or '').strip()
+        old_score = attempt.score
+        detail = dict(attempt.result_detail or {})
+
+        # Preserve initial auto-graded score on first teacher regrade
+        if old_score is not None and detail.get('original_auto_score') is None and not detail.get('regrade_history'):
+            detail['original_auto_score'] = str(old_score)
+
+        # Apply optional per-item score edits (for HTML+JS AI attempts)
+        raw_items_json = (request.POST.get('items_scores_json') or '').strip()
+        if raw_items_json and isinstance(detail.get('items'), list):
+            try:
+                overrides = _json.loads(raw_items_json)
+            except ValueError:
+                overrides = None
+            if isinstance(overrides, dict):
+                updated_items = []
+                new_correct = 0
+                for idx, it in enumerate(detail['items']):
+                    item_copy = dict(it) if isinstance(it, dict) else {'label': f'Câu {idx + 1}'}
+                    k = str(idx)
+                    if k in overrides:
+                        try:
+                            mx = float(item_copy.get('max_score', 1) or 0)
+                            nv = float(overrides[k])
+                            nv = max(0.0, min(mx if mx > 0 else 999.0, nv))
+                            old_v = float(item_copy.get('score', 0) or 0)
+                            if abs(nv - old_v) > 1e-6:
+                                item_copy['teacher_adjusted'] = True
+                            item_copy['score'] = round(nv, 2)
+                            item_copy['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
+                        except (TypeError, ValueError):
+                            pass
+                    if item_copy.get('is_correct'):
+                        new_correct += 1
+                    updated_items.append(item_copy)
+                detail['items'] = updated_items
+                total_q = len(updated_items)
+                if total_q > 0:
+                    detail['correct_count'] = new_correct
+                    detail['wrong_count'] = max(0, total_q - new_correct)
+                    detail['total_questions'] = total_q
+                    detail['accuracy_pct'] = round((new_correct / total_q) * 100)
+                    detail['summary'] = f'Đúng {new_correct}/{total_q} mục (GV đã rà soát)'
+
+        # Record regrade history audit trail when modifying an already-scored attempt
+        if old_score is not None and (old_score != score or raw_items_json):
+            hist = list(detail.get('regrade_history') or [])
+            hist.append({
+                'at': _tz.now().isoformat(),
+                'by': request.user.username,
+                'old_score': str(old_score),
+                'new_score': str(score),
+                'reason': feedback[:200],
+            })
+            detail['regrade_history'] = hist[-20:]
+
         attempt.score = score
         attempt.max_score = course_item.max_score
         attempt.status = 'graded'
-        detail = dict(attempt.result_detail or {})
         detail['teacher_feedback'] = feedback
         detail['graded_by'] = request.user.username
         attempt.result_detail = detail
@@ -244,7 +321,7 @@ def assignment_grade_split(request, attempt_id):
 
         if not recompute_peer_grade(attempt):
             sync_attempts_to_grade_entry(course_item, attempt.profile)
-        messages.success(request, f'Đã lưu {score}/{attempt.max_score} cho {attempt.profile.user.username}.')
+        messages.success(request, f'Đã lưu {score}/{attempt.max_score} cho {attempt.profile.user.username} và đồng bộ Sổ điểm.')
 
         if request.POST.get('save_and_next') == '1':
             target_next = next_ungraded or next_attempt
@@ -272,9 +349,12 @@ def assignment_grade_split(request, attempt_id):
         or (not a.task_group_id and a.score is not None)
     )
 
-    # Group Post-Submission Audit context (when this attempt belongs to a CourseItemGroup)
+    # Group Post-Submission Audit context (when this attempt belongs to a CourseItemGroup, OR can be attached to one!)
+    from lms.services.group_tasks import get_student_task_group, is_group_task
     group_audit_rows = []
     group_approved = bool((attempt.result_detail or {}).get('group_approved'))
+    candidate_task_group = None
+    all_item_groups = []
     if attempt.task_group_id:
         checkin_list = (attempt.answers or {}).get('group_checkin') or []
         checkin_by_pid = {
@@ -295,6 +375,9 @@ def assignment_grade_split(request, attempt_id):
                 'checkin': ck,
                 'is_excused': bool(ge and ge.is_excused),
             })
+    elif is_group_task(course_item):
+        candidate_task_group = get_student_task_group(course_item, attempt.profile)
+        all_item_groups = list(course_item.task_groups.order_by('order', 'id'))
 
     return render(request, 'lms/players/assignment_grade_split.html', {
         'title': f'Chấm bài: {attempt.task_group.name if attempt.task_group_id else attempt.profile.user.username} — {course_item.display_title}',
@@ -314,4 +397,7 @@ def assignment_grade_split(request, attempt_id):
         'task_group': attempt.task_group,
         'group_audit_rows': group_audit_rows,
         'group_approved': group_approved,
+        'candidate_task_group': candidate_task_group,
+        'all_item_groups': all_item_groups,
+        'enable_item_regrade': True,
     })

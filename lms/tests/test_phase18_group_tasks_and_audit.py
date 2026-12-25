@@ -560,3 +560,84 @@ class LmsGroupTasksAndAuditTestCase(TestCase):
         self.assertEqual(r_asg.status_code, 200)
         self.assertIn('<details class="lms-staff-preview-fold">', r_asg.content.decode('utf-8'))
 
+    def test_html_ai_teacher_split_review_per_item_regrade_and_group_attach(self):
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.students[0][0])
+
+        res_html = Resource.objects.create(
+            title='SQL Thực hành', owner=self.teacher_profile, handler_code='html_ai', subject=self.subject,
+        )
+        ver_html = res_html.create_new_version(payload={'entry_file': 'index.html'}, created_by=self.teacher_profile)
+        item_html = CourseItem.objects.create(
+            module=self.module, resource=res_html, pinned_version=ver_html,
+            max_score=Decimal('10.00'),
+            config={'is_group_task': True, 'group_submit_policy': 'any_member'},
+        )
+        g1 = CourseItemGroup.objects.create(course_item=item_html, name='Nhóm SQL 1', leader=self.students[0][1], order=1)
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_html, profile=self.students[0][1], role='leader')
+        CourseItemGroupMember.objects.create(group=g1, course_item=item_html, profile=self.students[1][1], role='member')
+
+        # Historical unlinked attempt with per-item breakdown (auto-scored 5.00 / 10.00)
+        att = Attempt.objects.create(
+            course_item=item_html,
+            profile=self.students[0][1],
+            attempt_number=1,
+            status='graded',
+            score=Decimal('5.00'),
+            max_score=Decimal('10.00'),
+            answers={'q1': 'A', 'q2': 'SELECT * FROM hocsinh'},
+            result_detail={
+                'summary': 'Đúng 1/2 mục',
+                'correct_count': 1,
+                'wrong_count': 1,
+                'total_questions': 2,
+                'accuracy_pct': 50,
+                'items': [
+                    {'id': 'q1', 'label': 'Câu 1', 'student_answer': 'A', 'correct_answer': 'A', 'is_correct': True, 'score': 5, 'max_score': 5},
+                    {'id': 'q2', 'label': 'Câu 2 (SQL)', 'student_answer': 'SELECT * FROM hocsinh', 'correct_answer': 'SELECT * FROM HOCSINH;', 'is_correct': False, 'score': 0, 'max_score': 5},
+                ],
+            },
+        )
+
+        # Student forbidden from split regrade screen
+        split_url = reverse('lms:assignment_grade_split', args=[att.id])
+        self.assertEqual(c_stu.get(split_url).status_code, 403)
+
+        # Teacher view of html_ai has direct link to split regrade screen
+        r_play = c_gv.get(reverse('lms:course_item_play', args=[item_html.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertIn(split_url, r_play.content.decode('utf-8'))
+
+        # Teacher opens split regrade -> sees per-item SQL answers, filter buttons, and 1-click attach-to-group
+        r_split = c_gv.get(split_url)
+        self.assertEqual(r_split.status_code, 200)
+        s_html = r_split.content.decode('utf-8')
+        self.assertIn('Câu 2 (SQL)', s_html)
+        self.assertIn('SELECT * FROM hocsinh', s_html)
+        self.assertIn('Nhóm SQL 1', s_html)
+
+        # Teacher regrades Question 2 (0 -> 4.0) -> total becomes 9.00, preserves original_auto_score=5.00 & syncs GradeEntry!
+        r_regrade = c_gv.post(split_url, {
+            'score': '9.00',
+            'feedback': 'Câu 2 SQL thiếu dấu chấm phẩy nhưng logic đúng, cộng 4đ.',
+            'items_scores_json': json.dumps({'0': 5, '1': 4}),
+        }, follow=True)
+        self.assertEqual(r_regrade.status_code, 200)
+        att.refresh_from_db()
+        self.assertEqual(att.score, Decimal('9.00'))
+        self.assertEqual(att.result_detail.get('original_auto_score'), '5.00')
+        self.assertTrue(att.result_detail['items'][1]['teacher_adjusted'])
+        self.assertEqual(att.result_detail['items'][1]['score'], 4.0)
+        self.assertEqual(len(att.result_detail.get('regrade_history') or []), 1)
+        self.assertEqual(GradeEntry.objects.get(course_item=item_html, profile=self.students[0][1]).final_score, Decimal('9.00'))
+
+        # 1-click attach historical submission to Nhóm SQL 1 -> unlocks Post-Submission Audit for teammates!
+        r_attach = c_gv.post(split_url, {'action': 'attach_to_group', 'task_group_id': str(g1.id)}, follow=True)
+        self.assertEqual(r_attach.status_code, 200)
+        att.refresh_from_db()
+        self.assertEqual(att.task_group_id, g1.id)
+        self.assertIn('Bảng hậu kiểm từng thành viên Nhóm SQL 1', r_attach.content.decode('utf-8'))
+
+

@@ -330,7 +330,69 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
         'speaking_prompt': None,
         'speaking_outline': '',
         'speaking_duration_sec': 0,
+        'html_ai': None,
     }
+
+    # Special case: HTML+JS AI interactive attempt (per-question breakdown + live HTML review + anti-cheat + regrade history)
+    if attempt.course_item and attempt.course_item.resource and attempt.course_item.resource.handler_code == 'html_ai':
+        import json as _json
+        det = attempt.result_detail or {}
+        raw_items = det.get('items') if isinstance(det.get('items'), list) else []
+        norm_items = []
+        for idx, it in enumerate(raw_items):
+            if not isinstance(it, dict):
+                continue
+            sc_val = it.get('score', 0)
+            mx_val = it.get('max_score', 1)
+            norm_items.append({
+                'idx': idx,
+                'id': str(it.get('id') or f'q{idx + 1}'),
+                'label': str(it.get('label') or it.get('id') or f'Câu {idx + 1}'),
+                'student_answer': '' if it.get('student_answer') is None else str(it.get('student_answer')),
+                'correct_answer': None if it.get('correct_answer') is None else str(it.get('correct_answer')),
+                'is_correct': bool(it.get('is_correct')),
+                'score': sc_val,
+                'max_score': mx_val,
+                'time_sec': it.get('time_sec'),
+                'teacher_adjusted': bool(it.get('teacher_adjusted')),
+            })
+        version = attempt.resource_version or attempt.course_item.effective_version
+        entry_file = (version.payload or {}).get('entry_file', 'index.html') if version else ''
+        review_html_url = (
+            f"{reverse('lms:secure_html_ai_asset', args=[attempt.course_item_id, entry_file])}?review={attempt.id}"
+            if (version and entry_file) else ''
+        )
+        review_payload_json = _json.dumps({
+            'type': 'CSOJ_LMS_REVIEW',
+            'readOnly': True,
+            'score': float(attempt.score) if attempt.score is not None else 0,
+            'maxScore': float(attempt.max_score or attempt.course_item.max_score or 10),
+            'answers': answers,
+            'detail': det,
+            'showCorrectAnswers': True,
+        }, ensure_ascii=False).replace('<', '\\u003c')
+        logs = list(attempt.anti_cheat_logs.order_by('created_at'))
+        info['mode'] = 'html_ai_attempt'
+        info['display_filename'] = f'Bài tương tác HTML+JS (Lần #{attempt.attempt_number})'
+        info['html_ai'] = {
+            'summary': det.get('summary') or '',
+            'correct_count': det.get('correct_count'),
+            'wrong_count': det.get('wrong_count'),
+            'total_questions': det.get('total_questions') or len(norm_items),
+            'accuracy_pct': det.get('accuracy_pct'),
+            'hints_used': det.get('hints_used') or 0,
+            'auto_submitted': bool(det.get('auto_submitted')),
+            'elapsed_seconds': attempt.elapsed_seconds,
+            'original_auto_score': det.get('original_auto_score'),
+            'regrade_history': det.get('regrade_history') or [],
+            'items': norm_items,
+            'raw_answers': answers,
+            'raw_answers_pretty': _json.dumps(answers, ensure_ascii=False, indent=2) if answers else '',
+            'review_html_url': review_html_url,
+            'review_payload_json': review_payload_json,
+            'anti_cheat_logs': logs,
+        }
+        return info
 
     # Special case: English Speaking audio recording submission
     audio_rel = (answers.get('audio_path') or '').strip()

@@ -181,6 +181,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="next" id="lms-ga-next-url" value="{{ url('lms:assignment_grade_split', attempt.id) }}">
                     <input type="hidden" name="quick_approve_all" id="lms-ga-quick-all" value="0">
+                    <input type="hidden" name="items_scores_json" id="lms-split-items-scores-json" value="">
 
                     <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
                         <p style="margin-bottom:8px;">
@@ -383,10 +384,36 @@
                 })();
                 </script>
             {% else %}
-            {# Score & Feedback Save Form (Individual) #}
+            {% if candidate_task_group or all_item_groups %}
+                <div class="lms-alert lms-alert-info" style="margin-bottom:12px;">
+                    <div style="font-weight:700; margin-bottom:6px;">
+                        <i class="fa fa-users"></i> Bài tập đang bật chế độ Nhóm — bài nộp này chưa gắn vào nhóm
+                    </div>
+                    <form method="post" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="attach_to_group">
+                        <select name="task_group_id" style="min-height:30px; padding:3px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); font-size:0.88em;">
+                            {% if candidate_task_group %}
+                                <option value="{{ candidate_task_group.id }}" selected>{{ candidate_task_group.name }} (nhóm của {{ attempt.profile.user.username }})</option>
+                            {% endif %}
+                            {% for g in all_item_groups %}
+                                {% if not candidate_task_group or g.id != candidate_task_group.id %}
+                                    <option value="{{ g.id }}">{{ g.name }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">
+                            <i class="fa fa-link"></i> Gắn vào nhóm để hậu kiểm &amp; phân bổ điểm
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+
+            {# Score & Feedback Save / Regrade Form (Individual) #}
             <form method="post" class="lms-form" id="lms-split-grade-form">
                 {% csrf_token %}
                 <input type="hidden" name="save_and_next" id="lms-save-and-next-flag" value="0">
+                <input type="hidden" name="items_scores_json" id="lms-split-items-scores-json" value="">
 
                 <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
                     <p style="margin-bottom:8px;">
@@ -432,7 +459,7 @@
 
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <button type="submit" class="lms-btn lms-btn-success" onclick="document.getElementById('lms-save-and-next-flag').value='0';">
-                        <i class="fa fa-save"></i> Lưu điểm
+                        <i class="fa fa-save"></i> {% if attempt.score is not none %}Lưu chấm lại{% else %}Lưu điểm{% endif %}
                     </button>
                     {% if next_ungraded or next_attempt %}
                         <button type="submit" class="lms-btn lms-btn-primary" style="flex:1;"

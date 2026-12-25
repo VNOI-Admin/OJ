@@ -249,6 +249,46 @@ def item_group_approve_grades(request, attempt_id):
     group_feedback = (request.POST.get('group_feedback') or '').strip()
     quick_all = request.POST.get('quick_approve_all') in ('1', 'on', 'true')
 
+    # Apply optional per-item score edits for HTML+JS AI group attempts before approving
+    raw_items_json = (request.POST.get('items_scores_json') or '').strip()
+    if raw_items_json and isinstance((attempt.result_detail or {}).get('items'), list):
+        import json as _json
+        try:
+            overrides = _json.loads(raw_items_json)
+        except ValueError:
+            overrides = None
+        if isinstance(overrides, dict):
+            det = dict(attempt.result_detail or {})
+            if attempt.score is not None and det.get('original_auto_score') is None:
+                det['original_auto_score'] = str(attempt.score)
+            updated_items = []
+            new_correct = 0
+            for idx, it in enumerate(det['items']):
+                item_copy = dict(it) if isinstance(it, dict) else {'label': f'Câu {idx + 1}'}
+                k = str(idx)
+                if k in overrides:
+                    try:
+                        mx = float(item_copy.get('max_score', 1) or 0)
+                        nv = max(0.0, min(mx if mx > 0 else 999.0, float(overrides[k])))
+                        if abs(nv - float(item_copy.get('score', 0) or 0)) > 1e-6:
+                            item_copy['teacher_adjusted'] = True
+                        item_copy['score'] = round(nv, 2)
+                        item_copy['is_correct'] = (nv >= mx * 0.999) if mx > 0 else (nv > 0)
+                    except (TypeError, ValueError):
+                        pass
+                if item_copy.get('is_correct'):
+                    new_correct += 1
+                updated_items.append(item_copy)
+            det['items'] = updated_items
+            total_q = len(updated_items)
+            if total_q > 0:
+                det['correct_count'] = new_correct
+                det['wrong_count'] = max(0, total_q - new_correct)
+                det['total_questions'] = total_q
+                det['accuracy_pct'] = round((new_correct / total_q) * 100)
+            attempt.result_detail = det
+            attempt.save(update_fields=['result_detail', 'updated_at'])
+
     member_decisions = None
     if not quick_all:
         member_decisions = {}

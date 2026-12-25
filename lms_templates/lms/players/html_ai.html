@@ -212,6 +212,12 @@
                 </h4>
                 {% if course_item.id %}
                     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        {% if student_attempts %}
+                            <a href="{{ url('lms:assignment_grade_split', student_attempts[0].id) }}" class="lms-btn lms-btn-sm lms-btn-primary"
+                               title="Mở giao diện 2 khung rà soát từng câu & chấm điểm lại cho cả lớp">
+                                <i class="fa fa-pencil-square-o"></i> Rà soát &amp; Chấm lại
+                            </a>
+                        {% endif %}
                         <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}"
                            title="Cấu hình bài tập nhóm & điểm danh học sinh vắng">
                             <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
@@ -267,7 +273,17 @@
                                     {{ sa.get_status_display() }}
                                 </span>
                             </td>
-                            <td style="white-space:nowrap;">{% if sa.score is not none %}<strong>{{ sa.score }} / {{ sa.max_score }}</strong>{% else %}—{% endif %}</td>
+                            <td style="white-space:nowrap;">
+                                {% if sa.score is not none %}
+                                    <strong>{{ sa.score }} / {{ sa.max_score }}</strong>
+                                    {% if det.get('regrade_history') %}
+                                        <span class="lms-badge lms-badge-info" style="font-size:0.74em;"
+                                              title="Điểm gốc máy chấm: {{ det.get('original_auto_score', '—') }}đ · Giáo viên đã chấm lại">
+                                            Đã sửa
+                                        </span>
+                                    {% endif %}
+                                {% else %}—{% endif %}
+                            </td>
                             <td>
                                 {% if det.get('summary') %}<div>{{ det.get('summary') }}</div>{% endif %}
                                 {% if det.get('accuracy_pct') is not none %}
@@ -322,11 +338,12 @@
                             </td>
                             <td style="white-space:nowrap; text-align:center;">
                                 <div class="lms-action-row">
-                                    {% if sa.task_group and sa.status in ('submitted', 'graded', 'expired') %}
-                                        <a href="{{ url('lms:assignment_grade_split', sa.id) }}" class="lms-btn lms-btn-icon {% if det.get('group_approved') %}lms-btn-primary{% else %}lms-btn-warning{% endif %}"
-                                           title="{% if det.get('group_approved') %}Sửa hậu kiểm{% else %}Hậu kiểm &amp; duyệt điểm{% endif %} cho {{ sa.task_group.name }}"
-                                           aria-label="Hậu kiểm nhóm">
-                                            <i class="fa fa-gavel"></i>
+                                    {% if sa.status in ('submitted', 'graded', 'expired') %}
+                                        <a href="{{ url('lms:assignment_grade_split', sa.id) }}"
+                                           class="lms-btn lms-btn-icon {% if sa.task_group and not det.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
+                                           title="{% if sa.task_group %}{% if det.get('group_approved') %}Rà soát &amp; Sửa hậu kiểm{% else %}Rà soát &amp; Hậu kiểm điểm{% endif %} cho {{ sa.task_group.name }}{% else %}Rà soát chi tiết bài làm &amp; Chấm điểm lại (2 khung){% endif %}"
+                                           aria-label="Rà soát và chấm lại">
+                                            <i class="fa {% if sa.task_group %}fa-gavel{% else %}fa-pencil-square-o{% endif %}"></i>
                                         </a>
                                     {% endif %}
                                     {% if sa.status in ('in_progress', 'expired') %}
