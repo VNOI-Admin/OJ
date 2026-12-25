@@ -282,6 +282,7 @@ class EnglishListeningHandler(BaseResourceHandler):
             'item_config': cfg,
             'parts': parts if staff_view else safe_parts,
             'safe_parts': safe_parts,
+            'attempt': active_attempt,
             'active_attempt': active_attempt,
             'past_attempts': past_attempts,
             'latest_graded': past_attempts[0] if past_attempts else None,

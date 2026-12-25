@@ -15,6 +15,11 @@
                     </li>
                 {% endfor %}
             </ul>
+            {% if item_config.require_fullscreen and can_start_new %}
+                <div class="alert alert-info" style="margin:0 0 12px 0; font-size:0.9em;">
+                    <i class="fa fa-shield"></i> Bài thi bật <strong>Toàn màn hình bắt buộc</strong> — chế độ sẽ kích hoạt ngay khi bạn bấm Bắt đầu và tự thoát khi nộp bài.
+                </div>
+            {% endif %}
             {% if can_start_new %}
                 <button type="button" id="lst-btn-start" class="lms-btn lms-btn-primary" style="padding:10px 22px !important;">
                     <i class="fa fa-play"></i> {% if is_group_task and task_group %}Bắt đầu làm bài Nghe ({{ task_group.name }}){% else %}Bắt đầu làm bài Nghe{% endif %}
@@ -258,11 +263,20 @@
             if (startBtn) {
                 startBtn.addEventListener('click', function () {
                     startBtn.disabled = true;
+                    // Enter fullscreen immediately inside the user click gesture (1-click on PC & Mobile!)
+                    if (window.lmsShell && window.lmsShell.armFullscreenSession) {
+                        window.lmsShell.armFullscreenSession();
+                    }
                     fetch('/lms/api/listening/' + cfg.item_id + '/start/', {
                         method: 'POST',
                         headers: { 'X-CSRFToken': csrf }
                     }).then(function (r) { return r.json(); }).then(function (data) {
-                        if (!data.ok) { alert(data.error || 'Không thể bắt đầu bài nghe.'); startBtn.disabled = false; return; }
+                        if (!data.ok) {
+                            if (window.lmsShell && window.lmsShell.exitFullscreen) window.lmsShell.exitFullscreen();
+                            alert(data.error || 'Không thể bắt đầu bài nghe.');
+                            startBtn.disabled = false;
+                            return;
+                        }
                         attemptId = data.attempt_id;
                         parts = data.parts || parts;
                         playCounts = data.play_counts || {};
@@ -272,26 +286,59 @@
                         renderTabs();
                         renderActivePart();
                         updateAnsweredCounter();
+                    }).catch(function () {
+                        if (window.lmsShell && window.lmsShell.exitFullscreen) window.lmsShell.exitFullscreen();
+                        startBtn.disabled = false;
                     });
                 });
             }
 
-            document.getElementById('lst-btn-submit').addEventListener('click', function () {
+            var lstConfirmArmTimer = null;
+            var lstSubmitBtn = document.getElementById('lst-btn-submit');
+            if (lstSubmitBtn) lstSubmitBtn.addEventListener('click', function () {
                 if (cfg.preview_mode || !attemptId) {
                     alert('Chế độ xem thử của giáo viên: Nút nộp bài đã bị khóa để không ghi điểm vào DB.');
                     return;
                 }
-                if (!confirm('Xác nhận nộp bài Nghe và chấm điểm ngay?')) return;
-                Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
                 var btn = this;
+                // 2-step inline confirmation avoids native window.confirm() kicking out of fullscreen or firing blur
+                if (btn.getAttribute('data-confirm-armed') !== '1') {
+                    btn.setAttribute('data-confirm-armed', '1');
+                    btn.classList.remove('lms-btn-success');
+                    btn.classList.add('lms-btn-warning');
+                    btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> Bấm lần nữa để xác nhận nộp bài';
+                    clearTimeout(lstConfirmArmTimer);
+                    lstConfirmArmTimer = setTimeout(function () {
+                        btn.removeAttribute('data-confirm-armed');
+                        btn.classList.remove('lms-btn-warning');
+                        btn.classList.add('lms-btn-success');
+                        btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                    }, 5000);
+                    return;
+                }
+                clearTimeout(lstConfirmArmTimer);
+                btn.removeAttribute('data-confirm-armed');
+                Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
                 btn.disabled = true;
+                btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang chấm bài...';
                 fetch('/lms/api/listening/attempt/' + attemptId + '/submit/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
                     body: JSON.stringify({ responses: responses })
                 }).then(function (r) { return r.json(); }).then(function (data) {
-                    if (!data.ok) { alert(data.error || 'Lỗi nộp bài.'); btn.disabled = false; return; }
-                    if (window.lmsMarkExamSubmitted && attemptId) window.lmsMarkExamSubmitted('attempt_' + attemptId);
+                    if (!data.ok) {
+                        alert(data.error || 'Lỗi nộp bài.');
+                        btn.disabled = false;
+                        btn.classList.remove('lms-btn-warning');
+                        btn.classList.add('lms-btn-success');
+                        btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                        return;
+                    }
+                    if (window.lmsShell && window.lmsShell.finishExamSession) {
+                        window.lmsShell.finishExamSession('attempt_' + attemptId);
+                    } else if (window.lmsMarkExamSubmitted && attemptId) {
+                        window.lmsMarkExamSubmitted('attempt_' + attemptId);
+                    }
                     Object.keys(audioEls).forEach(function (k) {
                         if (audioEls[k]) { audioEls[k].pause(); audioEls[k].removeAttribute('src'); }
                     });

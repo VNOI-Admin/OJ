@@ -1,4 +1,8 @@
 {% extends "lms/base_lms.html" %}
+{% set _is_attempt_gated = handler.code in ('quiz', 'html_ai', 'english_listening', 'vnoj_contest', 'english_speaking') %}
+{% set _exam_session_active = false if (is_staff_view or preview_mode) else ((true if (attempt and attempt.status == 'in_progress') else false) if _is_attempt_gated else (false if (grade_entry and grade_entry.status == 'graded') else true)) %}
+{% set _shell_require_fs = true if (_exam_session_active and item_config.require_fullscreen and handler.code != 'english_speaking') else false %}
+{% set _shell_anti_cheat = true if (_exam_session_active and (handler.supports_anti_cheat or item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0)) else false %}
 
 {% block lms_body %}
 <div id="lms-shell-root" class="lms-card" style="padding:14px;">
@@ -43,9 +47,9 @@
                 <span id="lms-shell-status" class="lms-badge">
                     {% if attempt %}{{ attempt.get_status_display() }}{% else %}Sẵn sàng{% endif %}
                 </span>
-                {% if (handler.supports_anti_cheat or item_config.require_fullscreen) and handler.code != 'english_speaking' %}
+                {% if (_exam_session_active or preview_mode) and (handler.supports_anti_cheat or item_config.require_fullscreen) and handler.code != 'english_speaking' %}
                     <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
-                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                        <i class="fa fa-expand"></i> Toàn màn hình
                     </button>
                 {% endif %}
             {% else %}
@@ -62,7 +66,7 @@
         </div>
     {% endif %}
 
-    <div id="lms-exam-content">
+    <div id="lms-exam-content" {% if _shell_require_fs %}class="lms-exam-masked"{% endif %}>
         {% block shell_content %}{% endblock %}
     </div>
 
@@ -104,7 +108,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225d"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225e"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     {% set rem_secs = none %}
@@ -120,18 +124,20 @@ document.addEventListener('DOMContentLoaded', function () {
         attemptToken: "{{ attempt.attempt_token if attempt else '' }}",
         maxScore: {{ course_item.max_score }},
         savedState: {{ (attempt.answers.get('saved_state')|tojson) if (attempt and attempt.answers) else 'null' }},
-        isLocked: {{ 'true' if (attempt and attempt.status in ('locked', 'expired', 'graded')) else 'false' }},
+        examSessionActive: {{ 'true' if _exam_session_active else 'false' }},
+        configRequireFullscreen: {{ 'true' if (item_config.require_fullscreen and handler.code != 'english_speaking') else 'false' }},
+        isLocked: {{ 'true' if (attempt and attempt.status in ('locked', 'expired', 'graded', 'submitted')) else 'false' }},
         isStaffView: {{ 'true' if is_staff_view else 'false' }},
         previewMode: {{ 'true' if preview_mode else 'false' }},
         initialViolationCount: {{ attempt.anti_cheat_logs.filter(event_type__in=('tab_switch','window_blur','exit_fullscreen')).count() if (attempt and attempt.pk) else 0 }},
         maxTabSwitches: {{ item_config.max_tab_switches or 0 }},
         remainingSeconds: {% if attempt and attempt.expires_at and attempt.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ attempt.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
         initialExtensionCount: {{ ((attempt.result_detail or {}).get('time_extensions') or [])|length if attempt else 0 }},
-        clockUrl: "{% if attempt and attempt.id %}{{ url('lms:api_attempt_clock', attempt.id) }}{% endif %}",
-        antiCheatEnabled: {{ 'true' if (handler.supports_anti_cheat or item_config.require_fullscreen or (item_config.max_tab_switches or 0) > 0) else 'false' }},
-        requireFullscreen: {{ 'true' if (item_config.require_fullscreen and handler.code != 'english_speaking') else 'false' }},
-        lockdownAntiInspect: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
-        blockCopyPaste: {{ 'true' if (handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
+        clockUrl: "{% if attempt and attempt.id and attempt.status == 'in_progress' %}{{ url('lms:api_attempt_clock', attempt.id) }}{% endif %}",
+        antiCheatEnabled: {{ 'true' if _shell_anti_cheat else 'false' }},
+        requireFullscreen: {{ 'true' if _shell_require_fs else 'false' }},
+        lockdownAntiInspect: {{ 'true' if (_exam_session_active and handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
+        blockCopyPaste: {{ 'true' if (_exam_session_active and handler.supports_anti_cheat and item_config.get('lockdown_anti_inspect', True)) else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if item_config.get('auto_submit_on_timeout', True) else 'false' }},
         reviewAfterSubmit: "{{ item_config.get('review_after_submit', 'hide_strict') }}",
         watermarkText: "{{ (request.user.username ~ ' · ' ~ (request.user.get_full_name() or '') ~ ' · ' ~ (classroom.name if classroom else 'CSOJ'))|escapejs }}",

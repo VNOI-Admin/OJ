@@ -871,6 +871,80 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.quiz.refresh_from_db()
         self.assertEqual(get_quiz_display_config(self.quiz)['mode'], 'all')
 
+    def test_exam_fullscreen_lifecycle_classroom_and_open_qr(self):
+        """Fullscreen lockdown must ONLY trigger during an active in_progress attempt — NEVER on pre-start
+        or post-submit/review screens — and must cleanly exit on submit in both Classroom and Open QR."""
+        # Enable require_fullscreen on the Classroom Quiz CourseItem
+        cfg = dict(self.ci.config or {})
+        cfg['require_fullscreen'] = True
+        cfg['max_tab_switches'] = 3
+        self.ci.config = cfg
+        self.ci.save(update_fields=['config'])
+
+        c_hs = Client()
+        c_hs.force_login(self.stu)
+
+        # 1. Pre-Start screen (no active attempt yet): NO fullscreen gate, NO mask, NO fullscreen toggle!
+        r_pre = c_hs.get(reverse('lms:course_item_play', args=[self.ci.id]))
+        self.assertEqual(r_pre.status_code, 200)
+        self.assertContains(r_pre, 'examSessionActive: false')
+        self.assertContains(r_pre, 'requireFullscreen: false')
+        self.assertContains(r_pre, 'antiCheatEnabled: false')
+        self.assertNotContains(r_pre, 'id="lms-exam-content" class="lms-exam-masked"')
+        self.assertNotContains(r_pre, 'id="lms-fullscreen-btn"')
+        self.assertContains(r_pre, 'Chế độ Toàn màn hình bắt buộc')
+
+        # 2. Active exam screen (?start=1 creates in_progress attempt): Fullscreen gate ARMED & masked!
+        r_act = c_hs.get(reverse('lms:course_item_play', args=[self.ci.id]) + '?start=1')
+        self.assertEqual(r_act.status_code, 200)
+        self.assertContains(r_act, 'examSessionActive: true')
+        self.assertContains(r_act, 'requireFullscreen: true')
+        self.assertContains(r_act, 'antiCheatEnabled: true')
+        self.assertContains(r_act, 'id="lms-exam-content" class="lms-exam-masked"')
+        self.assertContains(r_act, 'id="lms-fullscreen-btn"')
+
+        # 3. Submit the exam -> redirects back to course_item_play (post-submit / review)
+        att = Attempt.objects.get(course_item=self.ci, profile=self.prof_stu, status='in_progress')
+        r_sub = c_hs.post(reverse('lms:quiz_submit', args=[att.id]), {})
+        self.assertEqual(r_sub.status_code, 302)
+
+        # 4. Post-submit / Review screen: Fullscreen MUST be disarmed (examSessionActive: false)
+        r_post = c_hs.get(reverse('lms:course_item_play', args=[self.ci.id]))
+        self.assertEqual(r_post.status_code, 200)
+        self.assertContains(r_post, 'examSessionActive: false')
+        self.assertContains(r_post, 'requireFullscreen: false')
+        self.assertNotContains(r_post, 'id="lms-exam-content" class="lms-exam-masked"')
+
+        # 5. Open Access QR Quiz with require_fullscreen=True: Check-in -> Play (masked) -> Receipt (exits fullscreen)
+        share = OpenAccessShare.objects.create(
+            title='QR Fullscreen Test',
+            owner=self.prof_gv,
+            quiz=self.quiz,
+            require_fullscreen=True,
+            max_tab_switches=3,
+            is_active=True,
+        )
+        c_anon = Client()
+        r_in = c_anon.post(
+            reverse('lms:open_share_checkin', args=[share.access_code]),
+            {'full_name': 'HS QR FS', 'class_name': '11A1'},
+        )
+        self.assertEqual(r_in.status_code, 302)
+        r_qplay = c_anon.get(r_in['Location'])
+        self.assertEqual(r_qplay.status_code, 200)
+        self.assertContains(r_qplay, 'var openActive = true;')
+        self.assertContains(r_qplay, 'requireFullscreen: true')
+        self.assertContains(r_qplay, 'id="lms-exam-content" class="lms-exam-masked"')
+
+        # Submit Open QR Quiz -> Receipt page exits fullscreen cleanly
+        r_qsub = c_anon.post(reverse('lms:open_api_submit', args=[share.access_code]), {})
+        self.assertEqual(r_qsub.status_code, 302)
+        r_rec = c_anon.get(r_qsub['Location'])
+        self.assertEqual(r_rec.status_code, 200)
+        self.assertContains(r_rec, 'document.exitFullscreen')
+        self.assertContains(r_rec, 'lms-lockdown-scroll')
+
+
 
 
 

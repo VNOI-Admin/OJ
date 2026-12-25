@@ -167,7 +167,42 @@
             useCssFullscreenMode = true;
             if (rootEl) rootEl.classList.add('lms-is-fullscreen');
             document.body.classList.add('lms-lockdown-scroll');
+            updateStickyTopOffset();
+            syncFullscreenBtn();
             return Promise.resolve(true);
+        }
+
+        function isInShellFullscreen() {
+            return !!(
+                document.fullscreenElement
+                || document.webkitFullscreenElement
+                || document.mozFullScreenElement
+                || document.msFullscreenElement
+                || (rootEl && rootEl.classList.contains('lms-is-fullscreen'))
+            );
+        }
+
+        function exitShellFullscreen(keepMask) {
+            if (rootEl) rootEl.classList.remove('lms-is-fullscreen');
+            document.body.classList.remove('lms-lockdown-scroll');
+            var gOv = document.getElementById('lms-fs-gate-overlay');
+            var wOv = document.getElementById('lms-fs-warning-overlay');
+            if (gOv) gOv.style.display = 'none';
+            if (wOv && !keepMask) wOv.style.display = 'none';
+            if (!keepMask) maskExamContent(false);
+            try {
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    document.exitFullscreen().catch(function () {});
+                } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                } else if (document.mozFullScreenElement && document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                } else if (document.msFullscreenElement && document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                }
+            } catch (e) {}
+            updateStickyTopOffset();
+            syncFullscreenBtn();
         }
 
         function requestShellFullscreen() {
@@ -177,13 +212,19 @@
             }
             var target = rootEl || document.documentElement;
             if (target.requestFullscreen) {
-                return target.requestFullscreen().then(function () { return true; }).catch(function () {
+                return target.requestFullscreen().then(function () {
+                    updateStickyTopOffset();
+                    syncFullscreenBtn();
+                    return true;
+                }).catch(function () {
                     // Graceful fallback to CSS Full-Viewport Lockdown instead of blocking or counting violation
                     return enterCssFullscreen();
                 });
             } else if (target.webkitRequestFullscreen) {
                 try {
                     target.webkitRequestFullscreen();
+                    updateStickyTopOffset();
+                    syncFullscreenBtn();
                     return Promise.resolve(true);
                 } catch (e) {
                     return enterCssFullscreen();
@@ -296,7 +337,8 @@
                 toastEl = document.createElement('div');
                 toastEl.id = 'lms-time-sync-toast';
                 toastEl.style.cssText = 'position:fixed; bottom:18px; right:18px; z-index:99999; max-width:360px; padding:11px 15px; border-radius:9px; font-weight:700; font-size:0.92em; box-shadow:0 8px 24px rgba(15,23,42,0.28); transition:opacity 0.25s ease;';
-                document.body.appendChild(toastEl);
+                // Append inside rootEl so notifications remain visible in native #lms-shell-root:fullscreen!
+                (rootEl || document.body).appendChild(toastEl);
             }
             toastEl.style.background = isPositive ? '#059669' : '#d97706';
             toastEl.style.color = '#ffffff';
@@ -400,6 +442,8 @@
 
         function executeTimeoutSubmission() {
             if (isLocked) return;
+            isSubmitting = true;
+            strictFs = false;
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
             if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
             setStatus('Hết giờ — đang thu bài...', 'danger');
@@ -409,18 +453,21 @@
                 } catch (e) {}
             }
             if (typeof cfg.onTimeUp === 'function') {
+                exitShellFullscreen(false);
                 cfg.onTimeUp();
             } else if (cfg.autoSubmitOnTimeout) {
                 var qForm = document.getElementById('lms-quiz-form');
                 if (qForm) {
                     if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(shellLockKey);
+                    exitShellFullscreen(false);
                     qForm.submit();
                     return;
                 }
             }
             // Guaranteed server-side auto-submit / expire fallback if HTML iframe didn't respond to FORCE_SUBMIT within 2.5s
             setTimeout(function () {
-                if (isLocked || isSubmitting) return;
+                if (isLocked) return;
+                exitShellFullscreen(false);
                 if (cfg.forceExpireUrl) {
                     postJson(cfg.forceExpireUrl, { attemptToken: cfg.attemptToken }).then(function (res) {
                         isLocked = true;
@@ -432,7 +479,6 @@
                         if (dest) window.location.replace(dest);
                     });
                 } else if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && cfg.submitUrl && cfg.attemptToken) {
-                    isSubmitting = true;
                     postJson(cfg.submitUrl, {
                         attemptToken: cfg.attemptToken,
                         score: 0,
@@ -588,13 +634,32 @@
             }
         }
 
-        // 2. Fullscreen Lockdown Gate (masks ALL exam types: HTML+JS, Quiz, Assignment, Embed until fullscreen active)
+        // 2. Fullscreen Lockdown Gate (only active during a live exam session; auto-exits when finished!)
         var fsBtn = document.getElementById('lms-fullscreen-btn');
         var gateOverlay = document.getElementById('lms-fs-gate-overlay');
         var warnOverlay = document.getElementById('lms-fs-warning-overlay');
         var enterBtn = document.getElementById('lms-fs-enter-btn');
         var resumeBtn = document.getElementById('lms-fs-resume-btn');
-        var strictFs = !!(cfg.requireFullscreen && !cfg.isStaffView && !cfg.previewMode && !isLocked);
+        var examSessionActive = (cfg.examSessionActive === undefined) ? (!cfg.isStaffView && !cfg.previewMode && !isLocked) : !!cfg.examSessionActive;
+        var strictFs = !!(cfg.requireFullscreen && examSessionActive && !cfg.isStaffView && !cfg.previewMode && !isLocked);
+
+        function syncFullscreenBtn() {
+            if (!fsBtn) return;
+            var inFs = isInShellFullscreen();
+            if (strictFs && inFs) {
+                // Hide toggle in mandatory fullscreen so students don't accidentally click exit & trigger a strike
+                fsBtn.style.display = 'none';
+                return;
+            }
+            fsBtn.style.display = 'inline-flex';
+            if (inFs) {
+                fsBtn.innerHTML = '<i class="fa fa-compress"></i> Thoát toàn màn hình';
+                fsBtn.title = 'Thoát chế độ toàn màn hình';
+            } else {
+                fsBtn.innerHTML = '<i class="fa fa-expand"></i> ' + (strictFs ? 'Vào toàn màn hình' : 'Toàn màn hình');
+                fsBtn.title = 'Chuyển sang chế độ toàn màn hình';
+            }
+        }
 
         function activateFullscreenSession() {
             if (isLocked) return;
@@ -605,20 +670,56 @@
                 if (warnOverlay) warnOverlay.style.display = 'none';
                 maskExamContent(false);
                 loadDeferredIframe();
+                syncFullscreenBtn();
             });
         }
 
+        function prepareSubmit(customLockKey) {
+            isSubmitting = true;
+            strictFs = false;
+            if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
+            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
+            exitShellFullscreen(false);
+        }
+
+        function finishExamSession(customLockKey) {
+            isSubmitting = false;
+            isLocked = true;
+            strictFs = false;
+            examSessionActive = false;
+            if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
+            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
+            exitShellFullscreen(false);
+            if (fsBtn) fsBtn.style.display = 'none';
+        }
+
+        function armFullscreenSession() {
+            if (cfg.isStaffView || cfg.previewMode || isLocked) return;
+            examSessionActive = true;
+            if (cfg.configRequireFullscreen) {
+                strictFs = true;
+                activateFullscreenSession();
+            }
+        }
+
+        window.lmsShell = {
+            prepareSubmit: prepareSubmit,
+            finishExamSession: finishExamSession,
+            armFullscreenSession: armFullscreenSession,
+            exitFullscreen: function () { exitShellFullscreen(false); }
+        };
+
         if (fsBtn) {
             fsBtn.addEventListener('click', function () {
-                if (document.fullscreenElement) {
-                    document.exitFullscreen && document.exitFullscreen();
-                } else if (useCssFullscreenMode && rootEl && rootEl.classList.contains('lms-is-fullscreen') && !strictFs) {
-                    rootEl.classList.remove('lms-is-fullscreen');
-                    document.body.classList.remove('lms-lockdown-scroll');
+                if (isInShellFullscreen()) {
+                    if (!strictFs) exitShellFullscreen(false);
                 } else {
                     activateFullscreenSession();
                 }
             });
+            syncFullscreenBtn();
         }
         if (enterBtn) {
             enterBtn.addEventListener('click', activateFullscreenSession);
@@ -627,18 +728,39 @@
             resumeBtn.addEventListener('click', activateFullscreenSession);
         }
 
-        if (strictFs && gateOverlay) {
-            maskExamContent(true);
-            gateOverlay.style.display = 'flex';
+        if (!examSessionActive && !cfg.previewMode) {
+            // Pre-start, post-submit, review, or completed page -> guarantee normal non-fullscreen mode!
+            exitShellFullscreen(false);
+            loadDeferredIframe();
+        } else if (strictFs) {
+            if (useCssFullscreenMode) {
+                // On Mobile (iOS/Android/WebView), CSS Full-Viewport needs no extra browser gesture -> seamless 1-tap entry!
+                activateFullscreenSession();
+                showTimeSyncToast('Đang ở chế độ làm bài toàn màn hình.', true);
+            } else if (gateOverlay) {
+                maskExamContent(true);
+                gateOverlay.style.display = 'flex';
+            } else {
+                activateFullscreenSession();
+            }
         } else {
             maskExamContent(false);
             loadDeferredIframe();
         }
 
+        // Automatically disarm anti-cheat & exit fullscreen on any native student form submit inside #lms-exam-content
+        if (examSessionActive && !cfg.isStaffView && !cfg.previewMode && examContentEl) {
+            examContentEl.querySelectorAll('form').forEach(function (f) {
+                f.addEventListener('submit', function () {
+                    prepareSubmit();
+                });
+            });
+        }
+
         // 3. Anti-Cheat, Anti-Inspect & Anti-Copy Telemetry
         var lastEventMs = 0;
         function reportCheat(eventType, detail, forceImmediate) {
-            if (isLocked || cfg.isStaffView || cfg.previewMode || !cfg.antiCheatUrl) return;
+            if (isLocked || isSubmitting || cfg.isStaffView || cfg.previewMode || !cfg.antiCheatUrl) return;
             var now = Date.now();
             if (!forceImmediate && (now - lastEventMs < 1500)) return;
             lastEventMs = now;
@@ -669,10 +791,12 @@
             }).catch(function () {});
         }
 
-        document.addEventListener('fullscreenchange', function () {
-            var isFs = !!document.fullscreenElement;
+        function onNativeFullscreenChange() {
+            var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
             if (rootEl && !useCssFullscreenMode) rootEl.classList.toggle('lms-is-fullscreen', isFs);
-            if (strictFs && hasEnteredFullscreen && !isFs && !isLocked && !useCssFullscreenMode) {
+            updateStickyTopOffset();
+            syncFullscreenBtn();
+            if (strictFs && hasEnteredFullscreen && !isFs && !isLocked && !isSubmitting && !useCssFullscreenMode) {
                 // If browser aborted native fullscreen immediately during startup animation (grace period),
                 // gracefully switch to CSS Full-Viewport Lockdown instead of charging a false strike!
                 if (Date.now() < fsGraceUntilMs) {
@@ -686,7 +810,9 @@
                 warnOverlay.style.display = 'none';
                 maskExamContent(false);
             }
-        });
+        }
+        document.addEventListener('fullscreenchange', onNativeFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', onNativeFullscreenChange);
 
         if (cfg.antiCheatEnabled && cfg.antiCheatUrl && !cfg.isStaffView && !cfg.previewMode && !isLocked) {
             document.addEventListener('visibilitychange', function () {
@@ -843,14 +969,8 @@
                     postJson(cfg.submitUrl, submitPayload).then(function (res) {
                         isSubmitting = false;
                         if (res && res.ok) {
-                            isLocked = true;
-                            window.lmsMarkExamSubmitted(shellLockKey);
+                            finishExamSession();
                             setStatus('Đã nộp: ' + res.score + '/' + res.max_score, 'success');
-                            if (document.fullscreenElement && document.exitFullscreen) {
-                                document.exitFullscreen().catch(function () {});
-                            }
-                            if (rootEl) rootEl.classList.remove('lms-is-fullscreen');
-                            document.body.classList.remove('lms-lockdown-scroll');
                             try {
                                 iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_SUBMIT_ACK', ok: true, result: res }, '*');
                                 if (cfg.reviewAfterSubmit === 'keep_html_review' && res.scores_published !== false) {

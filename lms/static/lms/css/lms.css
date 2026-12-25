@@ -967,7 +967,7 @@ body[data-theme="dark"] .lms-select-option.selected {
     height: 100dvh !important;
     max-width: none !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0 !important;
     border: none !important;
     border-radius: 0 !important;
     background: var(--lms-bg) !important;
@@ -1223,8 +1223,17 @@ body.lms-lockdown-scroll {
     flex: 1 1 auto !important;
     width: 100% !important;
     height: calc(100vh - 52px) !important;
+    height: calc(100dvh - 52px) !important;
     border: none !important;
     border-radius: 0 !important;
+}
+
+@media (max-width: 768px) {
+    #lms-shell-root:fullscreen #lms-sandbox-iframe,
+    #lms-shell-root:-webkit-full-screen #lms-sandbox-iframe,
+    #lms-shell-root.lms-is-fullscreen #lms-sandbox-iframe {
+        height: calc(100dvh - 46px) !important;
+    }
 }
 
 .lms-fs-overlay {
@@ -1236,16 +1245,18 @@ body.lms-lockdown-scroll {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: 16px;
 }
 
 .lms-fs-overlay-card {
     max-width: 520px;
     width: 100%;
+    max-height: 90dvh;
+    overflow-y: auto;
     background: #ffffff;
     color: #0f172a;
     border-radius: 12px;
-    padding: 24px;
+    padding: 22px;
     text-align: center;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }

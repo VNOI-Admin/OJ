@@ -122,6 +122,15 @@
 (function () {
     // Lock submitted session in sessionStorage so pressing Back onto /play/ immediately bounces back here
     try { sessionStorage.setItem('lms_exam_done_open_{{ sub.id }}', '1'); } catch (e) {}
+    // Ensure fullscreen is cleanly exited on receipt screen (PC, macOS Safari, Mobile)
+    try {
+        document.body.classList.remove('lms-lockdown-scroll');
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+        }
+    } catch (e) {}
 })();
 </script>
 {% endblock %}

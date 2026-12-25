@@ -957,6 +957,9 @@
             return;
         }
         try { sessionStorage.removeItem(flagKey); localStorage.removeItem(draftKey); } catch (e) {}
+        if (window.lmsShell && window.lmsShell.prepareSubmit) {
+            window.lmsShell.prepareSubmit();
+        }
         if (form.requestSubmit) form.requestSubmit();
         else form.submit();
     }

@@ -28,9 +28,9 @@
                 Vi phạm: {{ sub.violation_count }}{% if policy.max_tab_switches %}/{{ policy.max_tab_switches }}{% endif %}
             </span>
             <span id="lms-shell-status" class="lms-badge">{{ sub.get_status_display() }}</span>
-            {% if handler_code in ('html_ai', 'quiz', 'embed_url', 'assignment') or policy.require_fullscreen %}
+            {% if sub.status == 'in_progress' and handler_code != 'english_speaking' and (handler_code in ('html_ai', 'quiz', 'embed_url', 'assignment', 'english_listening') or policy.require_fullscreen) %}
                 <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                    <i class="fa fa-expand"></i> Toàn màn hình
                 </button>
             {% endif %}
         </div>
@@ -47,7 +47,7 @@
 
     <div id="lms-anticheat-banner" class="alert alert-danger lms-hide-in-fs" style="display:none; margin-bottom:10px;"></div>
 
-    <div id="lms-exam-content" {% if policy.require_fullscreen and handler_code != 'english_speaking' %}class="lms-exam-masked"{% endif %}>
+    <div id="lms-exam-content" {% if sub.status == 'in_progress' and policy.require_fullscreen and handler_code != 'english_speaking' %}class="lms-exam-masked"{% endif %}>
     {# === 1. HTML+JS (AI) === #}
     {% if handler_code == 'html_ai' %}
         {% set defer_fs = policy.require_fullscreen %}
@@ -357,10 +357,11 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225d"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225e"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
+    var openActive = {{ 'true' if sub.status == 'in_progress' else 'false' }};
     window.initLmsShell({
         csrfToken: document.getElementById('lms-shell-csrf').value,
         courseItemId: 0,
@@ -369,6 +370,8 @@ document.addEventListener('DOMContentLoaded', function () {
         attemptToken: "{{ sub.session_token }}",
         maxScore: {{ share.max_score }},
         savedState: {{ (sub.answers.get('saved_state')|tojson) if (sub.answers) else 'null' }},
+        examSessionActive: openActive,
+        configRequireFullscreen: {{ 'true' if (policy.require_fullscreen and handler_code != 'english_speaking') else 'false' }},
         isLocked: {{ 'true' if sub.status in ('locked', 'expired', 'graded', 'submitted') else 'false' }},
         isStaffView: false,
         previewMode: false,
@@ -377,10 +380,10 @@ document.addEventListener('DOMContentLoaded', function () {
         remainingSeconds: {% if sub.expires_at and sub.status == 'in_progress' %}Math.max(0, Math.floor((new Date("{{ sub.expires_at.isoformat() }}").getTime() - Date.now()) / 1000)){% else %}null{% endif %},
         initialExtensionCount: {{ ((sub.result_detail or {}).get('time_extensions') or [])|length }},
         clockUrl: "{{ clock_url }}",
-        antiCheatEnabled: {{ 'true' if policy.monitor_tab_switches else 'false' }},
-        requireFullscreen: {{ 'true' if (policy.require_fullscreen and handler_code != 'english_speaking') else 'false' }},
-        lockdownAntiInspect: {{ 'true' if policy.lockdown_anti_inspect else 'false' }},
-        blockCopyPaste: {{ 'true' if policy.block_copy_paste else 'false' }},
+        antiCheatEnabled: {{ 'true' if (sub.status == 'in_progress' and policy.monitor_tab_switches) else 'false' }},
+        requireFullscreen: {{ 'true' if (sub.status == 'in_progress' and policy.require_fullscreen and handler_code != 'english_speaking') else 'false' }},
+        lockdownAntiInspect: {{ 'true' if (sub.status == 'in_progress' and policy.lockdown_anti_inspect) else 'false' }},
+        blockCopyPaste: {{ 'true' if (sub.status == 'in_progress' and policy.block_copy_paste) else 'false' }},
         autoSubmitOnTimeout: {{ 'true' if policy.auto_submit_on_timeout else 'false' }},
         reviewAfterSubmit: "{{ (share.resource.config.get('review_after_submit', 'hide_strict') if (share.resource_id and share.resource.config) else 'hide_strict') }}",
         watermarkText: "{{ (sub.full_name ~ ' · ' ~ (sub.class_name or '') ~ ' · ' ~ sub.receipt_code)|escapejs }}",
@@ -394,16 +397,18 @@ document.addEventListener('DOMContentLoaded', function () {
         readingPingUrl: "{{ reading_ping_url }}",
         initialTotalPages: {{ version.page_count if (version and version.page_count) else 1 }},
         onTimeUp: function () {
-            if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
+            if (window.lmsShell && window.lmsShell.prepareSubmit) window.lmsShell.prepareSubmit();
+            else if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
             var qForm = document.getElementById('lms-quiz-form');
             if (qForm) qForm.submit();
         }
     });
 
-    // Mark session submitted on any native POST form submit (Quiz, Assignment, Embed, External Speaking)
+    // Mark session submitted & cleanly exit fullscreen on any native POST form submit
     document.querySelectorAll('#lms-exam-content form').forEach(function (f) {
         f.addEventListener('submit', function () {
-            if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
+            if (window.lmsShell && window.lmsShell.prepareSubmit) window.lmsShell.prepareSubmit();
+            else if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted(openLockKey);
         });
     });
 });
@@ -596,6 +601,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (stage.requestFullscreen) stage.requestFullscreen().catch(function () {});
         else if (stage.webkitRequestFullscreen) { try { stage.webkitRequestFullscreen(); } catch (e) {} }
         stage.classList.add('is-fs');
+        document.body.classList.add('lms-lockdown-scroll');
     }
 
     document.getElementById('spk-btn-start-exam').addEventListener('click', function () {
@@ -699,7 +705,10 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('spk-btn-retry-upload').addEventListener('click', function () { if (lastBlob) doUpload(lastBlob, lastDur); });
     document.getElementById('spk-btn-submit-final').addEventListener('click', function () {
         this.disabled = true; engine.destroy(); stage.classList.remove('is-fs');
+        document.body.classList.remove('lms-lockdown-scroll');
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) { try { document.webkitExitFullscreen(); } catch (e) {} }
+        if (window.lmsShell && window.lmsShell.prepareSubmit) window.lmsShell.prepareSubmit();
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ outline_text: outlineInp ? outlineInp.value : '' }) })
             .then(function (r) { return r.json(); }).then(function (d) {
                 if (d.ok) {
@@ -781,14 +790,39 @@ document.addEventListener('DOMContentLoaded', function () {
             };
         }
     }
+    var openLstArmTimer = null;
     document.getElementById('open-lst-submit').addEventListener('click', function () {
-        if (!confirm('Xác nhận nộp bài Nghe?')) return;
-        this.disabled = true;
+        var btn = this;
+        if (btn.getAttribute('data-confirm-armed') !== '1') {
+            btn.setAttribute('data-confirm-armed', '1');
+            btn.classList.remove('lms-btn-success');
+            btn.classList.add('lms-btn-warning');
+            btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> Bấm lần nữa để xác nhận nộp bài';
+            clearTimeout(openLstArmTimer);
+            openLstArmTimer = setTimeout(function () {
+                btn.removeAttribute('data-confirm-armed');
+                btn.classList.remove('lms-btn-warning');
+                btn.classList.add('lms-btn-success');
+                btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+            }, 5000);
+            return;
+        }
+        clearTimeout(openLstArmTimer);
+        btn.removeAttribute('data-confirm-armed');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang nộp bài...';
+        Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ responses: responses }) })
             .then(function (r) { return r.json(); }).then(function (d) {
                 if (d.ok) {
-                    if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted('open_{{ sub.id }}');
+                    if (window.lmsShell && window.lmsShell.finishExamSession) window.lmsShell.finishExamSession('open_{{ sub.id }}');
+                    else if (window.lmsMarkExamSubmitted) window.lmsMarkExamSubmitted('open_{{ sub.id }}');
                     window.location.replace(d.receipt_url || cfg.receipt_url);
+                } else {
+                    btn.disabled = false;
+                    btn.classList.remove('lms-btn-warning');
+                    btn.classList.add('lms-btn-success');
+                    btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
                 }
             });
     });

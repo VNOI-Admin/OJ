@@ -83,6 +83,15 @@
                     Thời gian: {{ item_config.time_limit_minutes or 'Không giới hạn' }} phút ·
                     Thang điểm: {{ course_item.max_score }}đ
                 </p>
+                {% if item_config.require_fullscreen and can_start_new %}
+                    <div class="alert alert-info" style="max-width:560px; margin:10px auto 14px auto; text-align:left; font-size:0.92em;">
+                        <i class="fa fa-shield"></i>
+                        <strong>Chế độ Toàn màn hình bắt buộc:</strong> Sau khi bấm <em>Bắt đầu làm bài</em>, phòng thi sẽ kích hoạt chế độ toàn màn hình và tự động thoát khi bạn nộp bài.
+                        {% if item_config.max_tab_switches %}
+                            (Tự động khóa sau <strong>{{ item_config.max_tab_switches }}</strong> lần vi phạm.)
+                        {% endif %}
+                    </div>
+                {% endif %}
                 {% if has_locked_attempt %}
                     <div class="alert alert-danger" style="max-width:540px; margin:10px auto;">
                         <i class="fa fa-lock"></i> Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa.
