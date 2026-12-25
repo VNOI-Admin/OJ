@@ -547,6 +547,19 @@ def quiz_builder(request, quiz_id):
             qq_id = request.POST.get('qq_id')
             QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).delete()
             messages.info(request, 'Đã gỡ câu hỏi khỏi đề.')
+        elif action == 'update_question_points':
+            qq_id = request.POST.get('qq_id')
+            qq_obj = QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).first()
+            if qq_obj:
+                try:
+                    new_pts = Decimal(str(request.POST.get('points') or '').replace(',', '.')).quantize(Decimal('0.01'))
+                    if new_pts < Decimal('0'):
+                        raise ValueError('negative')
+                    qq_obj.points = new_pts
+                    qq_obj.save(update_fields=['points'])
+                    messages.success(request, f'Đã cập nhật điểm câu #{qq_obj.question_id} thành {new_pts}đ.')
+                except Exception:
+                    messages.error(request, 'Điểm câu hỏi không hợp lệ.')
         elif action == 'generate_matrix':
             qtype_m = request.POST.get('question_type') or ''
             row_stmt_pts = {}
@@ -591,6 +604,19 @@ def quiz_builder(request, quiz_id):
             messages.success(request, f'Đã {"đưa đề vào" if created else "cập nhật phiên bản mới trong"} Kho học liệu!')
             return redirect('lms:library_detail', resource_id=resource.id)
         elif action == 'update_settings':
+            new_title = (request.POST.get('title') or '').strip()
+            if new_title:
+                quiz.title = new_title[:255]
+            if 'description' in request.POST:
+                quiz.description = (request.POST.get('description') or '').strip()
+            if 'subject' in request.POST:
+                subj_raw = (request.POST.get('subject') or '').strip()
+                quiz.subject_id = int(subj_raw) if subj_raw.isdigit() else None
+            if 'grade_level' in request.POST:
+                try:
+                    quiz.grade_level = int(request.POST.get('grade_level') or 0)
+                except ValueError:
+                    pass
             tf_mode = request.POST.get('tf_scoring_mode', quiz.tf_scoring_mode)
             if tf_mode in ('progressive', 'equal', 'custom_count', 'per_statement'):
                 quiz.tf_scoring_mode = tf_mode
@@ -679,6 +705,8 @@ def quiz_builder(request, quiz_id):
         'total_points': quiz.total_points(),
         'available_questions': available_questions,
         'topics': topics,
+        'subjects': Subject.objects.filter(is_active=True),
+        'grade_choices': GRADE_LEVEL_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
         'type_choices': QUESTION_TYPE_CHOICES,
         'tf_choices': Quiz.TF_SCORING_CHOICES,

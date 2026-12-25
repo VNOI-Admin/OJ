@@ -20,25 +20,51 @@
         </form>
 
         {% for fb in templates_list %}
-            <div class="lms-item-row">
-                <div style="flex:1;">
-                    <span class="lms-badge {% if fb.is_official %}lms-badge-primary{% endif %}">{{ fb.get_category_display() }}</span>
-                    {% if fb.is_official %}<span class="lms-badge">Chuẩn TT 22</span>{% endif %}
-                    <div style="margin-top:4px;">{{ fb.text }}</div>
+            <div style="border-bottom:1px solid var(--lms-border); padding:8px 0;">
+                <div class="lms-item-row" style="border-bottom:none; padding:0;">
+                    <div style="flex:1;">
+                        <span class="lms-badge {% if fb.is_official %}lms-badge-primary{% endif %}">{{ fb.get_category_display() }}</span>
+                        {% if fb.is_official %}<span class="lms-badge">Chuẩn TT 22</span>{% endif %}
+                        <div style="margin-top:4px;">{{ fb.text }}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-txt')); this.textContent='Đã chép!';"
+                                data-txt="{{ fb.text }}">Sao chép</button>
+                        {% if not fb.is_official or is_admin %}
+                            <button type="button" class="lms-btn lms-btn-sm" title="Sửa nhận xét mẫu này"
+                                    onclick="var f=document.getElementById('fb-edit-{{ fb.id }}'); if(f) f.style.display=(f.style.display==='none'?'block':'none');">
+                                <i class="fa fa-pencil"></i> Sửa
+                            </button>
+                            <form method="post" style="display:inline;" onsubmit="return confirm('Xóa nhận xét mẫu này?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="template_id" value="{{ fb.id }}">
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa">✕</button>
+                            </form>
+                        {% endif %}
+                    </div>
                 </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
-                            onclick="navigator.clipboard && navigator.clipboard.writeText(this.getAttribute('data-txt')); this.textContent='Đã chép!';"
-                            data-txt="{{ fb.text }}">Sao chép</button>
-                    {% if not fb.is_official or is_admin %}
-                        <form method="post" style="display:inline;" onsubmit="return confirm('Xóa nhận xét mẫu này?');">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="delete">
-                            <input type="hidden" name="template_id" value="{{ fb.id }}">
-                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">✕</button>
-                        </form>
-                    {% endif %}
-                </div>
+                {% if not fb.is_official or is_admin %}
+                    <form id="fb-edit-{{ fb.id }}" method="post" class="lms-form" style="display:none; margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="edit">
+                        <input type="hidden" name="template_id" value="{{ fb.id }}">
+                        <p>
+                            <label>Nhóm đánh giá:</label>
+                            <select name="category">
+                                {% for val, lbl in category_choices %}
+                                    <option value="{{ val }}" {% if fb.category == val %}selected{% endif %}>{{ lbl }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                        <p><label>Nội dung câu nhận xét:</label><textarea name="text" rows="2" required>{{ fb.text }}</textarea></p>
+                        {% if is_admin %}
+                            <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="is_official" value="1" {% if fb.is_official %}checked{% endif %}> Mẫu chuẩn toàn trường</label></p>
+                        {% endif %}
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thay đổi</button>
+                    </form>
+                {% endif %}
             </div>
         {% else %}
             <p class="lms-muted">Chưa có nhận xét mẫu nào.</p>

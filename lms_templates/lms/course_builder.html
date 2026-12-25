@@ -328,6 +328,18 @@
         var url = createFormTpl.replace('__CODE__', encodeURIComponent(code)) + '?module_id=' + encodeURIComponent(modId);
         htmx.ajax('GET', url, '#picker-create-form-container');
     };
+
+    // Auto-open item config slide-over when arriving via ?edit_item=<id>
+    document.addEventListener('DOMContentLoaded', function () {
+        var editItemId = new URLSearchParams(window.location.search).get('edit_item');
+        if (editItemId && /^\d+$/.test(editItemId)) {
+            var btn = document.querySelector('li[data-item-id="' + editItemId + '"] button[hx-get]');
+            if (btn) {
+                btn.click();
+                btn.scrollIntoView({behavior: 'smooth', block: 'center'});
+            }
+        }
+    });
 })();
 </script>
 {% endblock %}

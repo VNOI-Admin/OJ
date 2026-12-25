@@ -450,3 +450,152 @@ class LmsAssessmentAndLiveTeachingTestCase(TestCase):
         r_teach_play = c_gv.get(reverse('lms:course_item_play', args=[self.ci_assign.id]))
         self.assertEqual(r_teach_play.status_code, 200)
         self.assertContains(r_teach_play, 'Chấm Rubric')
+
+    def test_full_site_edit_flows_and_rbac(self):
+        """Verify complete edit flows & RBAC for Quiz metadata/points, ExamMatrix meta/rows,
+        TT22 Feedback templates, ClassAnnouncements, ClassGroups, and list-page quick edit buttons."""
+        from lms.models import ClassAnnouncement, QuizQuestion
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+
+        # 1. Quiz list shows "Sửa cấu hình", and Quiz Builder updates title/description/grade/points
+        r_ql = c_gv.get(reverse('lms:quiz_list'))
+        self.assertEqual(r_ql.status_code, 200)
+        self.assertContains(r_ql, 'Sửa cấu hình')
+
+        r_qs = c_gv.post(reverse('lms:quiz_builder', args=[self.quiz.id]), {
+            'action': 'update_settings',
+            'title': 'Đề CT 2018 Đã Đổi Tên',
+            'description': 'Hướng dẫn mới sau chỉnh sửa',
+            'subject': str(self.subj.id),
+            'grade_level': '12',
+            'tf_scoring_mode': 'equal',
+            'review_policy': 'after_due',
+            'shuffle_questions': 'on',
+            'shuffle_choices': 'on',
+        })
+        self.assertEqual(r_qs.status_code, 302)
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.title, 'Đề CT 2018 Đã Đổi Tên')
+        self.assertEqual(self.quiz.description, 'Hướng dẫn mới sau chỉnh sửa')
+        self.assertEqual(self.quiz.grade_level, 12)
+        self.assertEqual(self.quiz.tf_scoring_mode, 'equal')
+
+        qq_first = QuizQuestion.objects.filter(quiz=self.quiz).first()
+        r_qpts = c_gv.post(reverse('lms:quiz_builder', args=[self.quiz.id]), {
+            'action': 'update_question_points',
+            'qq_id': str(qq_first.id),
+            'points': '0.50',
+        })
+        self.assertEqual(r_qpts.status_code, 302)
+        qq_first.refresh_from_db()
+        self.assertEqual(qq_first.points, Decimal('0.50'))
+
+        # 2. ExamMatrixTemplate: edit_meta + edit_row
+        mat = ExamMatrixTemplate.objects.create(
+            title='Ma trận ban đầu',
+            owner=self.prof_gv,
+            subject=self.subj,
+            grade_level=10,
+            duration_minutes=45,
+            rows=[{'topic_id': None, 'topic_label': 'Tất cả chủ đề', 'question_type': 'mcq', 'cognitive_level': 'NB', 'count': 4, 'points': '0.25'}],
+        )
+        r_mm = c_gv.post(reverse('lms:matrix_detail', args=[mat.id]), {
+            'action': 'edit_meta',
+            'title': 'Ma trận HK2 (đã sửa)',
+            'description': 'Mô tả mới',
+            'subject': str(self.subj.id),
+            'grade_level': '11',
+            'duration_minutes': '60',
+            'share_scope': 'public_teachers',
+        })
+        self.assertEqual(r_mm.status_code, 302)
+        mat.refresh_from_db()
+        self.assertEqual(mat.title, 'Ma trận HK2 (đã sửa)')
+        self.assertEqual(mat.grade_level, 11)
+        self.assertEqual(mat.duration_minutes, 60)
+
+        r_mr = c_gv.post(reverse('lms:matrix_detail', args=[mat.id]), {
+            'action': 'edit_row',
+            'row_idx': '0',
+            'topic_id': '',
+            'question_type': 'mcq',
+            'cognitive_level': 'TH',
+            'count': '12',
+            'points': '0.50',
+        })
+        self.assertEqual(r_mr.status_code, 302)
+        mat.refresh_from_db()
+        self.assertEqual(mat.rows[0]['count'], 12)
+        self.assertEqual(mat.rows[0]['points'], '0.50')
+        self.assertEqual(mat.rows[0]['cognitive_level'], 'TH')
+
+        # 3. TT 22 Feedback Comment Template: edit own OK, edit official blocked for non-admin
+        fb_own = FeedbackCommentTemplate.objects.create(owner=self.prof_gv, category='good', text='Nhận xét cũ', is_official=False)
+        fb_off = FeedbackCommentTemplate.objects.create(owner=None, category='good', text='Nhận xét chuẩn', is_official=True)
+        r_fbe = c_gv.post(reverse('lms:feedback_bank'), {
+            'action': 'edit',
+            'template_id': str(fb_own.id),
+            'category': 'excellent',
+            'text': 'Nhận xét đã cập nhật!',
+        })
+        self.assertEqual(r_fbe.status_code, 302)
+        fb_own.refresh_from_db()
+        self.assertEqual(fb_own.text, 'Nhận xét đã cập nhật!')
+        self.assertEqual(fb_own.category, 'excellent')
+        r_fbo = c_gv.post(reverse('lms:feedback_bank'), {
+            'action': 'edit',
+            'template_id': str(fb_off.id),
+            'category': 'weak',
+            'text': 'Hacked official',
+        })
+        self.assertEqual(r_fbo.status_code, 403)
+
+        # 4. ClassAnnouncement: edit & delete + student blocked (403)
+        ann = ClassAnnouncement.objects.create(classroom=self.classroom, author=self.prof_gv, title='TB cũ', content='Nội dung cũ')
+        self.assertEqual(
+            c_stu.post(reverse('lms:announcement_edit', args=[self.classroom.code, ann.id]), {'title': 'X', 'content': 'Y'}).status_code,
+            403,
+        )
+        r_ae = c_gv.post(reverse('lms:announcement_edit', args=[self.classroom.code, ann.id]), {
+            'title': 'TB mới',
+            'content': 'Nội dung đã cập nhật',
+            'is_pinned': '1',
+        })
+        self.assertEqual(r_ae.status_code, 302)
+        ann.refresh_from_db()
+        self.assertEqual(ann.title, 'TB mới')
+        self.assertTrue(ann.is_pinned)
+        r_ad = c_gv.post(reverse('lms:announcement_delete', args=[self.classroom.code, ann.id]))
+        self.assertEqual(r_ad.status_code, 302)
+        self.assertFalse(ClassAnnouncement.objects.filter(pk=ann.id).exists())
+
+        # 5. ClassGroup: edit_group & delete_group
+        grp = ClassGroup.objects.create(classroom=self.classroom, name='Nhóm Cũ')
+        grp.members.set([self.prof_s1])
+        r_ge = c_gv.post(reverse('lms:classroom_roster', args=[self.classroom.code]), {
+            'action': 'edit_group',
+            'group_id': str(grp.id),
+            'group_name': 'Nhóm Mới',
+            'member_ids': [str(self.prof_s1.id), str(self.prof_s2.id)],
+        })
+        self.assertEqual(r_ge.status_code, 302)
+        grp.refresh_from_db()
+        self.assertEqual(grp.name, 'Nhóm Mới')
+        self.assertEqual(grp.members.count(), 2)
+        r_gd = c_gv.post(reverse('lms:classroom_roster', args=[self.classroom.code]), {
+            'action': 'delete_group',
+            'group_id': str(grp.id),
+        })
+        self.assertEqual(r_gd.status_code, 302)
+        self.assertFalse(ClassGroup.objects.filter(pk=grp.id).exists())
+
+        # 6. Quick edit buttons present on Library, Classrooms, Classroom Detail, Matrices
+        self.assertContains(c_gv.get(reverse('lms:library_list')), '/edit/')
+        self.assertContains(c_gv.get(reverse('lms:classroom_list')), 'Sửa lớp')
+        self.assertContains(c_gv.get(reverse('lms:classroom_detail', args=[self.classroom.code])), '?edit_item=')
+        self.assertContains(c_gv.get(reverse('lms:matrix_list_create')), '#matrix-edit-meta')
+

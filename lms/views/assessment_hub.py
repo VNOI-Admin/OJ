@@ -611,7 +611,67 @@ def matrix_detail(request, matrix_id):
             raise PermissionDenied('Bạn chỉ được chỉnh sửa mẫu Ma trận do chính mình tạo.')
         action = request.POST.get('action')
         rows = list(matrix.rows or [])
-        if action == 'add_row':
+        if action == 'edit_meta':
+            new_title = (request.POST.get('title') or '').strip()
+            if not new_title:
+                messages.error(request, 'Tên mẫu Ma trận đề không được để trống.')
+            else:
+                subj_id = (request.POST.get('subject') or '').strip()
+                matrix.title = new_title[:255]
+                matrix.description = (request.POST.get('description') or '').strip()
+                matrix.subject_id = int(subj_id) if subj_id.isdigit() else None
+                try:
+                    matrix.grade_level = int(request.POST.get('grade_level') or 0)
+                except ValueError:
+                    pass
+                try:
+                    matrix.duration_minutes = max(5, int(request.POST.get('duration_minutes') or matrix.duration_minutes or 45))
+                except ValueError:
+                    pass
+                sh_scope = request.POST.get('share_scope', matrix.share_scope)
+                if sh_scope in ('private', 'department', 'public_teachers'):
+                    matrix.share_scope = sh_scope
+                matrix.save(update_fields=['title', 'description', 'subject', 'grade_level', 'duration_minutes', 'share_scope', 'updated_at'])
+                messages.success(request, f'Đã cập nhật thông tin Ma trận "{matrix.title}".')
+        elif action == 'edit_row':
+            idx_raw = (request.POST.get('row_idx') or '').strip()
+            if idx_raw.isdigit() and 0 <= int(idx_raw) < len(rows):
+                r_idx = int(idx_raw)
+                topic_id = (request.POST.get('topic_id') or '').strip()
+                topic_label = 'Tất cả chủ đề'
+                if topic_id.isdigit():
+                    tp = Topic.objects.filter(pk=int(topic_id)).first()
+                    if tp:
+                        topic_label = str(tp)
+                qtype = request.POST.get('question_type', rows[r_idx].get('question_type', 'mcq'))
+                try:
+                    row_pts = Decimal(str(request.POST.get('points') or rows[r_idx].get('points') or '0.25').replace(',', '.')).quantize(Decimal('0.01'))
+                except Exception:
+                    row_pts = Decimal('0.25')
+                stmt_pts = {}
+                if qtype == 'true_false':
+                    stmt_pts = parse_statement_points_map({
+                        k: request.POST.get(f'tf_pts_{k}') for k in ('a', 'b', 'c', 'd')
+                    })
+                    if stmt_pts:
+                        sum_st = sum((Decimal(v) for v in stmt_pts.values()), Decimal('0.00'))
+                        if sum_st > Decimal('0.00'):
+                            row_pts = sum_st.quantize(Decimal('0.01'))
+                updated_row = {
+                    'topic_id': int(topic_id) if topic_id.isdigit() else None,
+                    'topic_label': topic_label,
+                    'question_type': qtype,
+                    'cognitive_level': request.POST.get('cognitive_level', ''),
+                    'count': max(1, int(request.POST.get('count') or 1)),
+                    'points': str(row_pts),
+                }
+                if stmt_pts:
+                    updated_row['statement_points'] = stmt_pts
+                rows[r_idx] = updated_row
+                matrix.rows = rows
+                matrix.save(update_fields=['rows', 'updated_at'])
+                messages.success(request, f'Đã cập nhật dòng đặc tả #{r_idx + 1}.')
+        elif action == 'add_row':
             topic_id = (request.POST.get('topic_id') or '').strip()
             topic_label = 'Tất cả chủ đề'
             if topic_id.isdigit():
@@ -662,6 +722,8 @@ def matrix_detail(request, matrix_id):
         'nav_tab': ['lms'],
         'matrix': matrix,
         'can_edit': can_edit,
+        'subjects': Subject.objects.filter(is_active=True),
+        'grade_choices': GRADE_LEVEL_CHOICES,
         'topics': topics,
         'type_choices': QUESTION_TYPE_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
@@ -787,6 +849,28 @@ def feedback_bank_view(request):
                     is_official=is_off,
                 )
                 messages.success(request, 'Đã thêm câu nhận xét mẫu TT 22.')
+        elif action == 'edit':
+            tid = request.POST.get('template_id')
+            tpl = get_object_or_404(FeedbackCommentTemplate, pk=tid)
+            if tpl.is_official and not is_lms_admin(request.user):
+                raise PermissionDenied('Chỉ quản trị LMS mới được sửa mẫu nhận xét chuẩn.')
+            if not tpl.is_official and tpl.owner_id != profile.id and not request.user.is_superuser:
+                raise PermissionDenied('Bạn không có quyền sửa mẫu của giáo viên khác.')
+            new_txt = (request.POST.get('text') or '').strip()
+            new_cat = request.POST.get('category', tpl.category)
+            valid_cats = {c[0] for c in FeedbackCommentTemplate.CATEGORY_CHOICES}
+            if not new_txt:
+                messages.error(request, 'Nội dung câu nhận xét không được để trống.')
+            else:
+                tpl.text = new_txt[:400]
+                if new_cat in valid_cats:
+                    tpl.category = new_cat
+                if is_lms_admin(request.user):
+                    tpl.is_official = (request.POST.get('is_official') == '1')
+                    if tpl.is_official:
+                        tpl.owner = None
+                tpl.save()
+                messages.success(request, 'Đã cập nhật câu nhận xét mẫu TT 22.')
         elif action == 'delete':
             tid = request.POST.get('template_id')
             tpl = get_object_or_404(FeedbackCommentTemplate, pk=tid)

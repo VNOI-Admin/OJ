@@ -26,6 +26,7 @@
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <a href="{{ url('lms:matrix_detail', m.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở ma trận</a>
+                    <a href="{{ url('lms:matrix_detail', m.id) }}#matrix-edit-meta" class="lms-btn lms-btn-sm" title="Sửa thông tin & dòng ma trận"><i class="fa fa-pencil"></i> Sửa</a>
                     <a href="{{ url('lms:matrix_export', m.id, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Xuất Excel"><i class="fa fa-file-excel-o"></i></a>
                     <a href="{{ url('lms:matrix_export', m.id, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger" title="Xuất PDF"><i class="fa fa-file-pdf-o"></i></a>
                 </div>

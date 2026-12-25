@@ -291,6 +291,38 @@ def announcement_create(request, code):
 
 @login_required
 @require_POST
+def announcement_edit(request, code, ann_id):
+    classroom = get_object_or_404(Classroom, code=code)
+    if not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng mới được sửa thông báo lớp.')
+    ann = get_object_or_404(ClassAnnouncement, pk=ann_id, classroom=classroom)
+    new_title = (request.POST.get('title') or '').strip()
+    new_content = (request.POST.get('content') or '').strip()
+    if not new_title or not new_content:
+        messages.error(request, 'Tiêu đề và nội dung thông báo không được để trống.')
+    else:
+        ann.title = new_title[:255]
+        ann.content = new_content
+        ann.is_pinned = request.POST.get('is_pinned') in ('1', 'on', 'true')
+        ann.save(update_fields=['title', 'content', 'is_pinned'])
+        messages.success(request, f'Đã cập nhật thông báo "{ann.title}".')
+    return redirect('lms:classroom_detail', code=classroom.code)
+
+
+@login_required
+@require_POST
+def announcement_delete(request, code, ann_id):
+    classroom = get_object_or_404(Classroom, code=code)
+    if not is_class_staff(request.user, classroom):
+        raise PermissionDenied('Chỉ giáo viên/trợ giảng mới được xóa thông báo lớp.')
+    ann = get_object_or_404(ClassAnnouncement, pk=ann_id, classroom=classroom)
+    ann.delete()
+    messages.info(request, 'Đã xóa thông báo lớp học.')
+    return redirect('lms:classroom_detail', code=classroom.code)
+
+
+@login_required
+@require_POST
 def apply_blueprint_view(request, code):
     classroom = get_object_or_404(Classroom, code=code)
     if not is_class_teacher(request.user, classroom):
@@ -367,6 +399,29 @@ def classroom_roster(request, code):
                 )
                 grp.members.set(valid_ids)
                 messages.success(request, f'Đã {"tạo" if created else "cập nhật"} nhóm "{gname}".')
+        elif action == 'edit_group':
+            grp = get_object_or_404(ClassGroup, pk=request.POST.get('group_id'), classroom=classroom)
+            new_name = (request.POST.get('group_name') or '').strip()
+            if not new_name:
+                messages.error(request, 'Tên nhóm không được để trống.')
+            elif ClassGroup.objects.filter(classroom=classroom, name=new_name).exclude(pk=grp.pk).exists():
+                messages.error(request, f'Đã có nhóm tên "{new_name}" trong lớp này.')
+            else:
+                grp.name = new_name[:120]
+                grp.save(update_fields=['name'])
+                raw_ids = [int(i) for i in request.POST.getlist('member_ids') if str(i).isdigit()]
+                valid_ids = list(
+                    classroom.enrollments.filter(
+                        profile_id__in=raw_ids, role='student', status='active',
+                    ).values_list('profile_id', flat=True)
+                )
+                grp.members.set(valid_ids)
+                messages.success(request, f'Đã cập nhật nhóm "{grp.name}" ({len(valid_ids)} học sinh).')
+        elif action == 'delete_group':
+            grp = get_object_or_404(ClassGroup, pk=request.POST.get('group_id'), classroom=classroom)
+            g_label = grp.name
+            grp.delete()
+            messages.info(request, f'Đã xóa nhóm "{g_label}".')
         return redirect('lms:classroom_roster', code=classroom.code)
 
     enrollments = classroom.enrollments.exclude(status='removed').select_related('profile', 'profile__user')

@@ -85,6 +85,11 @@
                                 <a href="{{ url('lms:preview_resource', row.resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem như học sinh">
                                     <i class="fa fa-eye"></i> Xem như HS
                                 </a>
+                                {% if row.can_edit %}
+                                    <a href="{{ url('lms:library_edit', row.resource.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Chỉnh sửa nội dung & thuộc tính học liệu">
+                                        <i class="fa fa-pencil"></i> Sửa
+                                    </a>
+                                {% endif %}
                                 <a href="{{ url('lms:library_detail', row.resource.id) }}" class="lms-btn lms-btn-sm">Chi tiết</a>
                             </td>
                         </tr>

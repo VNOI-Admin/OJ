@@ -38,6 +38,9 @@
                         <a href="{{ url('lms:preview_quiz', qz.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem trước đề như học sinh">
                             <i class="fa fa-eye"></i> Xem như HS
                         </a>
+                        <a href="{{ url('lms:quiz_builder', qz.id) }}#quiz-settings-card" class="lms-btn lms-btn-sm" title="Chỉnh sửa tên, môn, khối, cách chấm & cấu hình đề">
+                            <i class="fa fa-sliders"></i> Sửa cấu hình
+                        </a>
                         <a href="{{ url('lms:quiz_builder', qz.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Soạn đề</a>
                         <form action="{{ url('lms:quiz_delete', qz.id) }}" method="post" style="display:inline;"
                               onsubmit="return confirm('Xóa đề kiểm tra này?');">

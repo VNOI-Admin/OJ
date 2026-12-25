@@ -12,16 +12,58 @@
             </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% if can_edit %}
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                        onclick="var d=document.getElementById('matrix-edit-meta'); if(d){ d.open=!d.open; if(d.open) d.scrollIntoView({behavior:'smooth', block:'nearest'}); }">
+                    <i class="fa fa-pencil"></i> Sửa thông tin ma trận
+                </button>
+            {% endif %}
             <a href="{{ url('lms:matrix_export', matrix.id, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Xuất Excel</a>
             <a href="{{ url('lms:matrix_export', matrix.id, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> Xuất PDF</a>
             <a href="{{ url('lms:matrix_list_create') }}" class="lms-btn lms-btn-sm">Danh sách Ma trận</a>
         </div>
     </div>
 
+    {% if can_edit %}
+    <details id="matrix-edit-meta" class="lms-card lms-card-subtle" style="margin-bottom:14px;">
+        <summary style="cursor:pointer; font-weight:700;"><i class="fa fa-sliders"></i> Chỉnh sửa thông tin chung mẫu Ma trận đề</summary>
+        <form method="post" class="lms-form" style="margin-top:10px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit_meta">
+            <p><label>Tên mẫu Ma trận đề:</label><input type="text" name="title" value="{{ matrix.title }}" required></p>
+            <p><label>Mô tả / Ghi chú:</label><textarea name="description" rows="2">{{ matrix.description }}</textarea></p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+                <p>
+                    <label>Môn học:</label>
+                    <select name="subject">
+                        <option value="">-- Chung --</option>
+                        {% for s in subjects %}<option value="{{ s.id }}" {% if matrix.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                    </select>
+                </p>
+                <p>
+                    <label>Khối lớp:</label>
+                    <select name="grade_level">
+                        {% for gval, glabel in grade_choices %}<option value="{{ gval }}" {% if matrix.grade_level == gval %}selected{% endif %}>{{ glabel }}</option>{% endfor %}
+                    </select>
+                </p>
+                <p><label>Thời lượng (phút):</label><input type="number" name="duration_minutes" value="{{ matrix.duration_minutes }}" min="5"></p>
+                <p>
+                    <label>Phạm vi chia sẻ:</label>
+                    <select name="share_scope">
+                        <option value="private" {% if matrix.share_scope == 'private' %}selected{% endif %}>Cá nhân</option>
+                        <option value="public_teachers" {% if matrix.share_scope == 'public_teachers' %}selected{% endif %}>Cộng đồng GV CSOJ</option>
+                    </select>
+                </p>
+            </div>
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-save"></i> Lưu thông tin ma trận</button>
+        </form>
+    </details>
+    {% endif %}
+
     <div class="lms-table-wrap" style="margin-bottom:14px;">
         <table class="lms-table">
             <thead>
-                <tr><th>#</th><th>Chủ đề / Nội dung</th><th>Dạng câu hỏi</th><th>Mức độ</th><th>Số câu</th><th>Điểm / câu (và từng ý a–d)</th>{% if can_edit %}<th>Xóa</th>{% endif %}</tr>
+                <tr><th>#</th><th>Chủ đề / Nội dung</th><th>Dạng câu hỏi</th><th>Mức độ</th><th>Số câu</th><th>Điểm / câu (và từng ý a–d)</th>{% if can_edit %}<th>Thao tác</th>{% endif %}</tr>
             </thead>
             <tbody>
                 {% for r in matrix.rows %}
@@ -43,16 +85,74 @@
                             {% endif %}
                         </td>
                         {% if can_edit %}
-                            <td>
+                            <td style="white-space:nowrap;">
+                                <button type="button" class="lms-btn lms-btn-sm" title="Sửa dòng đặc tả này"
+                                        onclick="var el=document.getElementById('mat-edit-row-{{ loop.index0 }}'); if(el) el.style.display=(el.style.display==='none'?'table-row':'none');">
+                                    <i class="fa fa-pencil"></i>
+                                </button>
                                 <form method="post" style="display:inline;">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_row">
                                     <input type="hidden" name="row_idx" value="{{ loop.index0 }}">
-                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">✕</button>
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa dòng">✕</button>
                                 </form>
                             </td>
                         {% endif %}
                     </tr>
+                    {% if can_edit %}
+                    <tr id="mat-edit-row-{{ loop.index0 }}" style="display:none; background:var(--lms-surface);">
+                        <td colspan="7">
+                            <form method="post" class="lms-form" style="margin:4px 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="edit_row">
+                                <input type="hidden" name="row_idx" value="{{ loop.index0 }}">
+                                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; align-items:end;">
+                                    <div>
+                                        <label style="font-size:0.82em;">Chủ đề:</label>
+                                        <select name="topic_id">
+                                            <option value="">Tất cả chủ đề</option>
+                                            {% for tp in topics %}
+                                                <option value="{{ tp.id }}" {% if r.get('topic_id') == tp.id %}selected{% endif %}>{{ tp }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="font-size:0.82em;">Dạng câu hỏi:</label>
+                                        <select name="question_type">
+                                            {% for val, lbl in type_choices %}
+                                                <option value="{{ val }}" {% if r.get('question_type') == val %}selected{% endif %}>{{ lbl }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="font-size:0.82em;">Mức độ:</label>
+                                        <select name="cognitive_level">
+                                            <option value="">Hỗn hợp</option>
+                                            {% for val, lbl in level_choices %}
+                                                <option value="{{ val }}" {% if r.get('cognitive_level') == val %}selected{% endif %}>{{ lbl }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div><label style="font-size:0.82em;">Số câu:</label><input type="number" name="count" value="{{ r.get('count', 1) }}" min="1" max="50"></div>
+                                    <div><label style="font-size:0.82em;">Điểm/câu:</label><input type="number" step="0.05" min="0.05" name="points" value="{{ r.get('points', '0.25') }}"></div>
+                                </div>
+                                {% if r.get('question_type') == 'true_false' %}
+                                    <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:6px;">
+                                        {% for k in ['a','b','c','d'] %}
+                                            <div>
+                                                <label style="font-size:0.8em;">Ý {{ k }}):</label>
+                                                <input type="number" step="0.05" min="0" name="tf_pts_{{ k }}" value="{{ sp.get(k, '') if sp else '' }}" placeholder="0.25">
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                                <div style="margin-top:8px;">
+                                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu dòng #{{ loop.index }}</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endif %}
                 {% else %}
                     <tr><td colspan="7" class="lms-muted">Chưa có dòng đặc tả nào. Hãy thêm bên dưới.</td></tr>
                 {% endfor %}

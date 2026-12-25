@@ -53,23 +53,60 @@
                         {% endif %}
                         <div style="margin-top:4px;">{{ qq.question.stem|lms_md_excerpt(160) }}</div>
                     </div>
-                    <form method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="remove_question">
-                        <input type="hidden" name="qq_id" value="{{ qq.id }}">
-                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger">Gỡ</button>
-                    </form>
+                    <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; flex-shrink:0;">
+                        <form method="post" style="display:inline-flex; gap:4px; align-items:center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_question_points">
+                            <input type="hidden" name="qq_id" value="{{ qq.id }}">
+                            <input type="number" step="0.05" min="0" name="points" value="{{ qq.points }}" style="width:66px; padding:3px 6px; border:1px solid var(--lms-border); border-radius:6px;" title="Sửa điểm câu này">
+                            <button type="submit" class="lms-btn lms-btn-sm" title="Lưu điểm câu này"><i class="fa fa-check"></i></button>
+                        </form>
+                        <a href="{{ url('lms:question_edit', qq.question_id) }}" class="lms-btn lms-btn-sm" title="Sửa nội dung câu hỏi gốc" target="_blank"><i class="fa fa-pencil"></i></a>
+                        <form method="post" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="remove_question">
+                            <input type="hidden" name="qq_id" value="{{ qq.id }}">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Gỡ câu khỏi đề">Gỡ</button>
+                        </form>
+                    </div>
                 </div>
             {% else %}
                 <p class="lms-muted">Đề chưa có câu hỏi nào. Bốc ngẫu nhiên theo ma trận hoặc chọn thủ công bên phải.</p>
             {% endfor %}
         </div>
 
-        <div class="lms-card">
-            <h4 style="margin-top:0;">Thiết lập đề thi</h4>
+        <div class="lms-card" id="quiz-settings-card">
+            <h4 style="margin-top:0;"><i class="fa fa-sliders"></i> Chỉnh sửa thông tin &amp; Thiết lập đề thi</h4>
             <form method="post" class="lms-form">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="update_settings">
+                <p>
+                    <label>Tên đề kiểm tra:</label>
+                    <input type="text" name="title" value="{{ quiz.title }}" required>
+                </p>
+                <p>
+                    <label>Mô tả / Hướng dẫn đề thi:</label>
+                    <textarea name="description" rows="2" data-lms-md="compact">{{ quiz.description }}</textarea>
+                </p>
+                <div class="lms-form-grid-2">
+                    <p>
+                        <label>Môn học:</label>
+                        <select name="subject" data-lms-select="1" data-placeholder="-- Chung --">
+                            <option value="">-- Chung --</option>
+                            {% for s in subjects %}
+                                <option value="{{ s.id }}" {% if quiz.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label>Khối lớp:</label>
+                        <select name="grade_level">
+                            {% for gval, glabel in grade_choices %}
+                                <option value="{{ gval }}" {% if quiz.grade_level == gval %}selected{% endif %}>{{ glabel }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                </div>
                 <p>
                     <label>Thang điểm Dạng 2 (Đúng/Sai 4 ý):</label>
                     <select name="tf_scoring_mode" id="qb-tf-mode" onchange="qbToggleTfConfig()">

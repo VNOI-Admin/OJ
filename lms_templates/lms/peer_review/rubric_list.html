@@ -29,7 +29,7 @@
                     <a href="{{ url('lms:rubric_detail', rb.id) }}"><strong>{{ rb.title }}</strong></a>
                     <div class="lms-muted">{{ rb.criteria_count }} tiêu chí · {{ rb.subject.name if rb.subject else 'Chung' }}</div>
                 </div>
-                <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">Quản lý tiêu chí</a>
+                <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-pencil"></i> Sửa &amp; Tiêu chí</a>
             </div>
         {% else %}
             <p class="lms-muted">Chưa có Rubric nào khớp bộ lọc.</p>

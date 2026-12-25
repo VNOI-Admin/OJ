@@ -53,6 +53,9 @@
                         <a href="{{ url('lms:classroom_detail', cls.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở lớp</a>
                         {% if cls.can_manage %}
                             <a href="{{ url('lms:course_builder', cls.course_id) }}" class="lms-btn lms-btn-sm">Soạn nội dung</a>
+                            <a href="{{ url('lms:classroom_edit', cls.code) }}" class="lms-btn lms-btn-sm" title="Sửa tên, môn, khối, năm học & mô tả lớp">
+                                <i class="fa fa-pencil"></i> Sửa lớp
+                            </a>
                             <a href="{{ url('lms:classroom_gradebook', cls.code) }}" class="lms-btn lms-btn-sm">Sổ điểm</a>
                         {% endif %}
                     </div>

@@ -128,14 +128,44 @@
             <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">Lưu nhóm</button>
         </form>
         {% for grp in groups %}
-            <div class="lms-item-row">
-                <div>
-                    <strong>{{ grp.name }}</strong>
-                    <div class="lms-muted">
-                        {% for m in grp.members.all() %}{{ m.user.username }}{% if not loop.last %}, {% endif %}{% else %}Chưa có thành viên{% endfor %}
+            {% set grp_member_ids = grp.members.all()|map(attribute='id')|list %}
+            <div style="border-bottom:1px solid var(--lms-border); padding:8px 0;">
+                <div class="lms-item-row" style="border-bottom:none; padding:0;">
+                    <div>
+                        <strong>{{ grp.name }}</strong>
+                        <div class="lms-muted">
+                            {% for m in grp.members.all() %}{{ m.user.username }}{% if not loop.last %}, {% endif %}{% else %}Chưa có thành viên{% endfor %}
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span class="lms-badge">{{ grp.members.count() }} HS</span>
+                        <button type="button" class="lms-btn lms-btn-sm" title="Sửa tên & thành viên nhóm"
+                                onclick="var el=document.getElementById('grp-edit-{{ grp.id }}'); if(el) el.style.display=(el.style.display==='none'?'block':'none');">
+                            <i class="fa fa-pencil"></i> Sửa
+                        </button>
+                        <form method="post" style="display:inline;" onsubmit="return confirm('Xóa nhóm phân hóa này?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_group">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa nhóm"><i class="fa fa-trash"></i></button>
+                        </form>
                     </div>
                 </div>
-                <span class="lms-badge">{{ grp.members.count() }} HS</span>
+                <form id="grp-edit-{{ grp.id }}" method="post" class="lms-form" style="display:none; margin-top:8px; padding:10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="edit_group">
+                    <input type="hidden" name="group_id" value="{{ grp.id }}">
+                    <p><label>Tên nhóm:</label><input type="text" name="group_name" value="{{ grp.name }}" required></p>
+                    <p>
+                        <label>Thành viên nhóm (giữ Ctrl/Cmd hoặc chọn nhiều):</label>
+                        <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="Chọn thành viên trong nhóm...">
+                            {% for st in students_active %}
+                                <option value="{{ st.profile_id }}" {% if st.profile_id in grp_member_ids %}selected{% endif %}>{{ st.profile.user.username }} - {{ st.profile.user.get_full_name() }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thay đổi nhóm</button>
+                </form>
             </div>
         {% else %}
             <p class="lms-muted">Chưa tạo nhóm phân hóa nào.</p>
