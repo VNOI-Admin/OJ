@@ -5,8 +5,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from judge.models import Organization
 from lms.forms import AnnouncementForm, ClassroomCreateForm, ClassroomEditForm, CourseBlueprintForm
@@ -135,7 +136,7 @@ def classroom_create(request):
                     f'Đã tạo lớp "{classroom.name}" và áp dụng {cloned} mục từ khóa mẫu "{cd["blueprint"].title}".',
                 )
             else:
-                messages.success(request, f'Đã tạo lớp học "{classroom.name}" (Mã tham gia: {classroom.join_code}).')
+                messages.success(request, f'Đã tạo lớp học "{classroom.name}". Bấm biểu tượng con mắt khi cần xem mã tham gia lớp.')
             return redirect('lms:classroom_detail', code=classroom.code)
     else:
         form = ClassroomCreateForm(blueprints_qs=blueprints_qs)
@@ -334,8 +335,8 @@ def classroom_roster(request, code):
         elif action == 'regenerate_code':
             if not teacher_view:
                 raise PermissionDenied('Chỉ giáo viên chính mới được đổi mã tham gia lớp.')
-            new_code = classroom.regenerate_join_code()
-            messages.success(request, f'Đã đổi mã tham gia lớp thành: {new_code}')
+            classroom.regenerate_join_code()
+            messages.success(request, 'Đã tạo mã tham gia lớp mới thành công. Bấm biểu tượng con mắt để hiển thị mã mới.')
         elif action == 'toggle_join_code':
             if not teacher_view:
                 raise PermissionDenied('Chỉ giáo viên chính mới được bật/tắt mã tham gia lớp.')
@@ -496,6 +497,22 @@ def blueprint_edit(request, course_id):
         'form': form,
         'is_edit': True,
     })
+
+
+@login_required
+@require_GET
+def classroom_reveal_join_code(request, code):
+    """Staff-only on-demand endpoint to reveal a classroom's sensitive join_code (prevents projector/DOM leaks)."""
+    classroom = get_object_or_404(Classroom, code=code)
+    if not is_class_staff(request.user, classroom):
+        return JsonResponse({'ok': False, 'error': 'Chỉ giáo viên/trợ giảng lớp mới được xem mã tham gia lớp.'}, status=403)
+    resp = JsonResponse({
+        'ok': True,
+        'join_code': classroom.join_code,
+        'enabled': classroom.join_code_enabled,
+    })
+    resp['Cache-Control'] = 'no-store, private'
+    return resp
 
 
 @login_required

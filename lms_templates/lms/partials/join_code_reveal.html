@@ -1,0 +1,75 @@
+{# Reusable Staff-Only Masked Classroom Join Code Reveal Widget (never emits plaintext code in initial HTML!) #}
+<span class="lms-jc-wrap" data-reveal-url="{{ url('lms:classroom_reveal_join_code', jc_cls.code) }}"
+      style="display:inline-flex; align-items:center; gap:5px; vertical-align:middle;">
+    <span>Mã lớp:</span>
+    <code class="lms-jc-val" style="letter-spacing:1.2px; font-weight:700; padding:1px 6px;">••••••••</code>
+    <button type="button" class="lms-btn lms-btn-icon lms-jc-toggle"
+            onclick="window.lmsToggleJoinCode(this)"
+            title="Hiện mã tham gia lớp (chỉ hiển thị cho giáo viên)"
+            aria-label="Hiện mã tham gia lớp"
+            style="width:24px !important; min-width:24px !important; height:24px !important; font-size:0.82em !important;">
+        <i class="fa fa-eye"></i>
+    </button>
+    <button type="button" class="lms-btn lms-btn-icon lms-jc-copy"
+            onclick="window.lmsCopyJoinCode(this)"
+            title="Sao chép mã lớp"
+            aria-label="Sao chép mã lớp"
+            style="display:none !important; width:24px !important; min-width:24px !important; height:24px !important; font-size:0.82em !important;">
+        <i class="fa fa-copy"></i>
+    </button>
+</span>
+<script>
+if (!window.lmsToggleJoinCode) {
+    window.lmsToggleJoinCode = function (btn) {
+        var wrap = btn.closest('.lms-jc-wrap');
+        if (!wrap) return;
+        var valEl = wrap.querySelector('.lms-jc-val');
+        var copyBtn = wrap.querySelector('.lms-jc-copy');
+        var isShown = wrap.getAttribute('data-shown') === '1';
+        if (isShown) {
+            valEl.textContent = '••••••••';
+            wrap.setAttribute('data-shown', '0');
+            wrap.removeAttribute('data-code');
+            btn.innerHTML = '<i class="fa fa-eye"></i>';
+            btn.title = 'Hiện mã tham gia lớp (chỉ hiển thị cho giáo viên)';
+            if (copyBtn) copyBtn.style.setProperty('display', 'none', 'important');
+            return;
+        }
+        var url = wrap.getAttribute('data-reveal-url');
+        if (!url) return;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+            .then(function (res) {
+                btn.disabled = false;
+                if (res.status !== 200 || !res.data || !res.data.ok) {
+                    btn.innerHTML = '<i class="fa fa-eye"></i>';
+                    alert((res.data && res.data.error) || 'Không có quyền xem mã lớp này.');
+                    return;
+                }
+                valEl.textContent = res.data.join_code || '—';
+                wrap.setAttribute('data-shown', '1');
+                wrap.setAttribute('data-code', res.data.join_code || '');
+                btn.innerHTML = '<i class="fa fa-eye-slash"></i>';
+                btn.title = 'Ẩn mã tham gia lớp';
+                if (copyBtn) copyBtn.style.setProperty('display', 'inline-flex', 'important');
+            })
+            .catch(function () {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa fa-eye"></i>';
+            });
+    };
+    window.lmsCopyJoinCode = function (btn) {
+        var wrap = btn.closest('.lms-jc-wrap');
+        var code = wrap ? (wrap.getAttribute('data-code') || '') : '';
+        if (!code) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () {
+                btn.innerHTML = '<i class="fa fa-check" style="color:#059669;"></i>';
+                setTimeout(function () { btn.innerHTML = '<i class="fa fa-copy"></i>'; }, 1500);
+            });
+        }
+    };
+}
+</script>

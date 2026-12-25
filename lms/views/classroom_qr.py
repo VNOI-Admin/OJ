@@ -216,7 +216,7 @@ def classroom_qr_projector(request, code):
         'mode': 'classroom_join',
         'title': f'Chiếu QR vào lớp: {classroom.name}',
         'heading': f'Tham gia lớp: {classroom.name}',
-        'subtitle': f'Mã lớp: {classroom.join_code}' + (f' · Môn {classroom.course.subject.name}' if classroom.course.subject else ''),
+        'subtitle': (f'Môn {classroom.course.subject.name}' if classroom.course.subject else f'Lớp {classroom.name}'),
         'badge_label': 'Quét để vào lớp học',
         'badge_color': '#059669',
         'short_url': join_url,

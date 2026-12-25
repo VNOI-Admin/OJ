@@ -180,7 +180,12 @@
                 <div class="qr-box">{{ qr_svg|safe }}</div>
                 <div style="margin-top:12px; color:#0f172a; font-weight:800; font-size:16px; text-align:center;">
                     {% if mode == 'classroom_join' %}
-                        MÃ LỚP: <span style="color:#1d4ed8; letter-spacing:1.5px;">{{ classroom.join_code }}</span>
+                        <span id="proj-jc-mask" data-url="{{ url('lms:classroom_reveal_join_code', classroom.code) }}" style="display:inline-flex; align-items:center; gap:8px;">
+                            <span>MÃ LỚP: <span id="proj-jc-val" style="color:#1d4ed8; letter-spacing:1.5px;">••••••••</span></span>
+                            <button type="button" onclick="toggleProjJoinCode(this)" style="border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:13px;" title="Hiện/Ẩn mã lớp">
+                                <i class="fa fa-eye"></i>
+                            </button>
+                        </span>
                     {% else %}
                         QUÉT ĐỂ VÀO BÀI NGAY
                     {% endif %}
@@ -215,7 +220,7 @@
                         {% if mode == 'classroom_join' %}
                             <span>Tự động tham gia lớp <strong>{{ classroom.name }}</strong> ngay lập tức!</span>
                         {% else %}
-                            <span>Vào làm bài ngay! (Nếu chưa vào lớp, dùng mã lớp <strong>{{ classroom.join_code }}</strong>).</span>
+                            <span>Vào làm bài ngay! (Nếu chưa có trong lớp, báo giáo viên cấp quyền tham gia).</span>
                         {% endif %}
                     </div>
                 </div>
@@ -244,6 +249,30 @@
     </div>
 
     <script>
+    function toggleProjJoinCode(btn) {
+        var wrap = document.getElementById('proj-jc-mask');
+        var valEl = document.getElementById('proj-jc-val');
+        if (!wrap || !valEl) return;
+        if (wrap.getAttribute('data-shown') === '1') {
+            valEl.textContent = '••••••••';
+            wrap.setAttribute('data-shown', '0');
+            btn.innerHTML = '<i class="fa fa-eye"></i>';
+            return;
+        }
+        var url = wrap.getAttribute('data-url');
+        btn.disabled = true;
+        fetch(url, { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                btn.disabled = false;
+                if (d && d.ok) {
+                    valEl.textContent = d.join_code || '—';
+                    wrap.setAttribute('data-shown', '1');
+                    btn.innerHTML = '<i class="fa fa-eye-slash"></i>';
+                }
+            })
+            .catch(function () { btn.disabled = false; });
+    }
     function copyProjUrl(btn) {
         var txt = document.getElementById('proj-url-text').textContent.trim();
         if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});

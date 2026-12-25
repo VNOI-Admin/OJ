@@ -333,9 +333,30 @@ class LmsSecurityAuditTestCase(TestCase):
         c_ta.force_login(self.teacher_a)
         r_ta = c_ta.get(reverse('lms:classroom_detail', args=[cls_a.code]))
         self.assertEqual(r_ta.status_code, 200)
-        self.assertContains(r_ta, cls_a.join_code)
+        # Join code is masked by default in initial HTML (anti-projector leak); revealed only via staff-only API!
+        self.assertNotContains(r_ta, cls_a.join_code)
+        reveal_url = reverse('lms:classroom_reveal_join_code', args=[cls_a.code])
+        self.assertContains(r_ta, reveal_url)
         self.assertContains(r_ta, 'Kho học liệu')
         self.assertContains(r_ta, 'Danh mục LMS')
+
+        # Dashboard & Roster ALSO mask join_code by default
+        r_dash = c_ta.get(reverse('lms:dashboard'))
+        self.assertEqual(r_dash.status_code, 200)
+        self.assertNotContains(r_dash, cls_a.join_code)
+        self.assertContains(r_dash, reveal_url)
+
+        r_roster = c_ta.get(reverse('lms:classroom_roster', args=[cls_a.code]))
+        self.assertEqual(r_roster.status_code, 200)
+        self.assertNotContains(r_roster, cls_a.join_code)
+        self.assertContains(r_roster, reveal_url)
+
+        # Reveal endpoint RBAC: teacher of cls_a gets 200 + join_code; student & teacher of other class get 403!
+        r_rev_ok = c_ta.get(reveal_url)
+        self.assertEqual(r_rev_ok.status_code, 200)
+        self.assertEqual(r_rev_ok.json().get('join_code'), cls_a.join_code)
+        self.assertEqual(c_stu.get(reveal_url).status_code, 403)
+        self.assertEqual(c_ta.get(reverse('lms:classroom_reveal_join_code', args=[cls_b.code])).status_code, 403)
 
         # In classroom_list, Teacher A sees Builder/Gradebook for cls_a, NOT for cls_b where Teacher A is a student
         r_list = c_ta.get(reverse('lms:classroom_list'))

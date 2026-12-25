@@ -42,9 +42,10 @@
                         <h4 style="margin:0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
                         {% if cls.academic_year %}<span class="lms-badge">{{ cls.academic_year }}</span>{% endif %}
                     </div>
-                    <div class="lms-muted" style="margin:6px 0;">
-                        {% if cls.course.subject %}{{ cls.course.subject.name }} · {% endif %}
-                        {{ cls.student_count }} học sinh · Mã lớp: <code>{{ cls.join_code }}</code>
+                    <div class="lms-muted" style="margin:6px 0; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <span>{% if cls.course.subject %}{{ cls.course.subject.name }} · {% endif %}{{ cls.student_count }} học sinh</span>
+                        <span>·</span>
+                        {% set jc_cls = cls %}{% include "lms/partials/join_code_reveal.html" %}
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
                         <a href="{{ url('lms:classroom_detail', cls.code) }}" class="lms-btn lms-btn-sm">Vào lớp</a>

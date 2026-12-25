@@ -15,6 +15,7 @@ urlpatterns = [
     path('classes/<slug:code>/edit/', classroom.classroom_edit, name='classroom_edit'),
     path('classes/<slug:code>/archive/', classroom.classroom_archive_toggle, name='classroom_archive'),
     path('classes/<slug:code>/roster/', classroom.classroom_roster, name='classroom_roster'),
+    path('classes/<slug:code>/join-code/', classroom.classroom_reveal_join_code, name='classroom_reveal_join_code'),
     path('classes/<slug:code>/announcements/create/', classroom.announcement_create, name='announcement_create'),
     path('classes/<slug:code>/apply-blueprint/', classroom.apply_blueprint_view, name='apply_blueprint'),
     path('classes/<slug:code>/qr/projector/', classroom_qr.classroom_qr_projector, name='classroom_qr_projector'),

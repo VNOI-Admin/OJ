@@ -9,7 +9,7 @@
                 {% if classroom.course.subject %}<strong>{{ classroom.course.subject.name }}</strong> · {% endif %}
                 {% if classroom.academic_year %}Năm học {{ classroom.academic_year }} · {% endif %}
                 {% if classroom.department %}Tổ: {{ classroom.department.name }}{% endif %}
-                {% if staff_view %} · Mã tham gia: <code>{{ classroom.join_code }}</code>{% endif %}
+                {% if staff_view %} · {% set jc_cls = classroom %}{% include "lms/partials/join_code_reveal.html" %}{% endif %}
             </div>
         </div>
         {% if staff_view %}

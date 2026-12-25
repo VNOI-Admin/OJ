@@ -5,9 +5,11 @@
     <div class="lms-card-header">
         <div>
             <h3>Quản lý thành viên &amp; Nhóm: {{ classroom.name }}</h3>
-            <div class="lms-muted">
-                Mã tham gia lớp: <strong style="font-size:1.1em;"><code>{{ classroom.join_code }}</code></strong>
-                ({% if classroom.join_code_enabled %}Đang bật{% else %}Đang tắt{% endif %})
+            <div class="lms-muted" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                {% set jc_cls = classroom %}{% include "lms/partials/join_code_reveal.html" %}
+                <span class="lms-badge {% if classroom.join_code_enabled %}lms-badge-success{% else %}lms-badge-warning{% endif %}">
+                    {% if classroom.join_code_enabled %}Đang bật{% else %}Đang tắt{% endif %}
+                </span>
             </div>
         </div>
         <div style="display:flex; gap:8px;">
