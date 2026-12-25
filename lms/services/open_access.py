@@ -224,6 +224,7 @@ def grade_open_quiz_submission(sub, answers_dict, *, is_auto_expire=False):
     snapshot = sub.attempt_snapshot or {}
     questions = snapshot.get('questions') or []
     tf_mode = snapshot.get('tf_scoring_mode', 'progressive')
+    tf_cfg = snapshot.get('tf_scoring_config') or {}
 
     auto_score = Decimal('0.00')
     max_total = Decimal('0.00')
@@ -253,7 +254,7 @@ def grade_open_quiz_submission(sub, answers_dict, *, is_auto_expire=False):
                 'max_score': str(pts),
             })
         elif qtype == 'true_false':
-            det = grade_true_false_question(q, ans, tf_scoring_mode=tf_mode)
+            det = grade_true_false_question(q, ans, tf_scoring_mode=tf_mode, tf_scoring_config=tf_cfg)
             earned = Decimal(str(det.get('earned', '0.00')))
             auto_score += earned
             breakdown[qid] = det
@@ -297,7 +298,7 @@ def grade_open_quiz_submission(sub, answers_dict, *, is_auto_expire=False):
                 'max_score': str(pts),
             })
         elif qtype in COMPOSITE_QUESTION_TYPES:
-            det = grade_composite_question(q, ans, tf_scoring_mode=tf_mode)
+            det = grade_composite_question(q, ans, tf_scoring_mode=tf_mode, tf_scoring_config=tf_cfg)
             earned = Decimal(str(det.get('earned', '0.00')))
             auto_score += earned
             if det.get('needs_manual'):

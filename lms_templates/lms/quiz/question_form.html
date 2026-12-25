@@ -116,26 +116,57 @@
 
         <!-- Dạng 2: True/False -->
         <div id="panel-true_false" class="lms-card" style="background:var(--lms-surface); display:none;">
-            <h4 style="margin-top:0;">Dạng 2: Đúng/Sai 4 ý (a, b, c, d)</h4>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                <h4 style="margin:0;">Dạng 2: Đúng/Sai 4 ý (a, b, c, d)</h4>
+                <span class="lms-muted" style="font-size:0.84em;">Có thể nhập <strong>Điểm riêng từng ý</strong> (tùy chọn, dùng khi đề chọn chấm riêng từng ý) · Tổng 4 ý: <strong id="qf-tf-pts-sum">—</strong></span>
+            </div>
             {% set tf_map = {} %}
             {% if question and question.payload and question.payload.statements %}
                 {% for st in question.payload.statements %}{% set _ = tf_map.update({st.key: st}) %}{% endfor %}
             {% endif %}
             {% for key in ['a', 'b', 'c', 'd'] %}
                 {% set st = tf_map.get(key) %}
-                <div style="display:grid; grid-template-columns:1fr 120px; gap:8px; margin-bottom:10px; align-items:start;">
+                <div style="display:grid; grid-template-columns:1fr 105px 95px 95px; gap:8px; margin-bottom:10px; align-items:start;">
                     <div>
                         <label style="font-size:0.86em; margin-bottom:3px;">Phát biểu ý {{ key }}):</label>
                         <textarea name="tf_text_{{ key }}" rows="2" data-lms-md="compact" placeholder="Nội dung ý {{ key }} (hỗ trợ Markdown &amp; LaTeX)...">{{ st.text if st else '' }}</textarea>
                     </div>
-                    <div style="padding-top:24px;">
+                    <div>
+                        <label style="font-size:0.84em; margin-bottom:3px;">Đáp án:</label>
                         <select name="tf_ans_{{ key }}">
                             <option value="true" {% if st and st.is_true %}selected{% endif %}>Đúng</option>
                             <option value="false" {% if not st or not st.is_true %}selected{% endif %}>Sai</option>
                         </select>
                     </div>
+                    <div>
+                        <label style="font-size:0.84em; margin-bottom:3px;">Điểm ý {{ key }}:</label>
+                        <input type="number" step="0.05" min="0" name="tf_pts_{{ key }}" class="js-qf-tf-pts"
+                               value="{{ st.points if (st and st.points is defined and st.points is not none) else '' }}"
+                               placeholder="VD: 0.25" oninput="qfUpdateTfPtsSum()">
+                    </div>
+                    <div>
+                        <label style="font-size:0.84em; margin-bottom:3px;">Mức độ:</label>
+                        <select name="tf_lvl_{{ key }}">
+                            <option value="">—</option>
+                            {% for lv_val, lv_lbl in level_choices %}
+                                <option value="{{ lv_val }}" {% if st and st.level is defined and st.level == lv_val %}selected{% endif %}>{{ lv_val }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </div>
             {% endfor %}
+            <script>
+            function qfUpdateTfPtsSum() {
+                var sum = 0, any = false;
+                document.querySelectorAll('.js-qf-tf-pts').forEach(function (el) {
+                    var v = parseFloat(el.value);
+                    if (!isNaN(v) && v >= 0) { sum += v; any = true; }
+                });
+                var out = document.getElementById('qf-tf-pts-sum');
+                if (out) out.textContent = any ? (sum.toFixed(2) + 'đ') : 'Mặc định theo đề';
+            }
+            document.addEventListener('DOMContentLoaded', qfUpdateTfPtsSum);
+            </script>
         </div>
 
         <!-- Dạng 3: Short Answer -->

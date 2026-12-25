@@ -47,7 +47,11 @@ from lms.services.paper_exam import (
     export_paper_exam_pdf,
     generate_shuffled_exam_variants,
 )
-from lms.services.scoring import generate_quiz_from_matrix, get_quiz_exam_code_config
+from lms.services.scoring import (
+    generate_quiz_from_matrix,
+    get_quiz_exam_code_config,
+    parse_statement_points_map,
+)
 
 
 def _require_teacher(user):
@@ -398,14 +402,28 @@ def matrix_detail(request, matrix_id):
                 tp = Topic.objects.filter(pk=int(topic_id)).first()
                 if tp:
                     topic_label = str(tp)
-            rows.append({
+            qtype = request.POST.get('question_type', 'mcq')
+            row_pts = Decimal(str(request.POST.get('points') or '0.25').replace(',', '.')).quantize(Decimal('0.01'))
+            stmt_pts = {}
+            if qtype == 'true_false':
+                stmt_pts = parse_statement_points_map({
+                    k: request.POST.get(f'tf_pts_{k}') for k in ('a', 'b', 'c', 'd')
+                })
+                if stmt_pts:
+                    sum_st = sum((Decimal(v) for v in stmt_pts.values()), Decimal('0.00'))
+                    if sum_st > Decimal('0.00'):
+                        row_pts = sum_st.quantize(Decimal('0.01'))
+            new_row = {
                 'topic_id': int(topic_id) if topic_id.isdigit() else None,
                 'topic_label': topic_label,
-                'question_type': request.POST.get('question_type', 'mcq'),
+                'question_type': qtype,
                 'cognitive_level': request.POST.get('cognitive_level', ''),
                 'count': max(1, int(request.POST.get('count') or 1)),
-                'points': str(Decimal(str(request.POST.get('points') or '0.25')).quantize(Decimal('0.01'))),
-            })
+                'points': str(row_pts),
+            }
+            if stmt_pts:
+                new_row['statement_points'] = stmt_pts
+            rows.append(new_row)
             matrix.rows = rows
             matrix.save(update_fields=['rows', 'updated_at'])
             messages.success(request, 'Đã thêm dòng đặc tả vào Ma trận đề.')
@@ -419,6 +437,10 @@ def matrix_detail(request, matrix_id):
         return redirect('lms:matrix_detail', matrix_id=matrix.id)
 
     topics = visible_topics_queryset(request.user, subject=matrix.subject if matrix.subject_id else None)
+    has_tf_per_stmt_rows = any(
+        isinstance(r, dict) and r.get('question_type') == 'true_false' and r.get('statement_points')
+        for r in (matrix.rows or [])
+    )
     return render(request, 'lms/assessment/matrix_detail.html', {
         'title': f'Ma trận đề: {matrix.title}',
         'nav_tab': ['lms'],
@@ -427,6 +449,8 @@ def matrix_detail(request, matrix_id):
         'topics': topics,
         'type_choices': QUESTION_TYPE_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
+        'tf_choices': Quiz.TF_SCORING_CHOICES,
+        'has_tf_per_stmt_rows': has_tf_per_stmt_rows,
     })
 
 
@@ -442,20 +466,50 @@ def matrix_generate_quiz(request, matrix_id):
 
     profile = get_profile(request.user)
     quiz_title = (request.POST.get('quiz_title') or f'{matrix.title} (Sinh từ ma trận)').strip()[:255]
+    tf_mode = request.POST.get('tf_scoring_mode') or ''
+    if tf_mode not in ('progressive', 'equal', 'custom_count', 'per_statement'):
+        has_stmt = any(
+            isinstance(r, dict) and r.get('question_type') == 'true_false' and r.get('statement_points')
+            for r in (matrix.rows or [])
+        )
+        tf_mode = 'per_statement' if has_stmt else 'progressive'
+
+    tf_cfg = {}
+    if tf_mode == 'custom_count':
+        count_pcts = {}
+        for k, def_v in (('1', '10'), ('2', '25'), ('3', '50'), ('4', '100')):
+            raw_p = (request.POST.get(f'tf_pct_{k}') or '').strip().replace(',', '.')
+            try:
+                dv = max(Decimal('0'), min(Decimal('100'), Decimal(raw_p))) if raw_p else Decimal(def_v)
+                count_pcts[k] = str(dv.normalize()) if dv == dv.to_integral() else str(dv.quantize(Decimal('0.01')))
+            except Exception:
+                count_pcts[k] = def_v
+        tf_cfg['count_pcts'] = count_pcts
+    elif tf_mode == 'per_statement':
+        def_stmt_pts = parse_statement_points_map({
+            k: request.POST.get(f'tf_stmt_pts_{k}') for k in ('a', 'b', 'c', 'd')
+        })
+        if def_stmt_pts:
+            tf_cfg['statement_points'] = def_stmt_pts
+
     quiz = Quiz.objects.create(
         title=quiz_title,
         description=matrix.description,
         owner=profile,
         subject=matrix.subject,
         grade_level=matrix.grade_level,
-        tf_scoring_mode='progressive',
+        tf_scoring_mode=tf_mode,
         shuffle_questions=True,
         shuffle_choices=True,
     )
     bank_qs = visible_questions_queryset(request.user).filter(is_archived=False)
     if matrix.subject_id:
         bank_qs = bank_qs.filter(Q(subject=matrix.subject) | Q(subject__isnull=True))
-    res = generate_quiz_from_matrix(quiz, matrix.rows, bank_qs)
+    res = generate_quiz_from_matrix(
+        quiz, matrix.rows, bank_qs,
+        tf_scoring_mode=tf_mode,
+        tf_scoring_config=tf_cfg or None,
+    )
     msg = f'Đã tạo đề "{quiz.title}" với {res["added"]} câu hỏi từ Ma trận!'
     if res['shortfalls']:
         msg += ' Thiếu câu hỏi ở ngân hàng: ' + ' '.join(res['shortfalls'])

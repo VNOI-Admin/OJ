@@ -57,9 +57,11 @@ from lms.services.scoring import (
     extract_quiz_answers_from_post,
     generate_quiz_from_matrix,
     get_quiz_exam_code_config,
+    get_quiz_tf_scoring_config,
     grade_essay_in_submission,
     grade_quiz_attempt,
     normalize_composite_payload,
+    parse_statement_points_map,
     regrade_course_item_quiz,
     resolve_exam_codes,
 )
@@ -147,14 +149,25 @@ def question_create_or_edit(request, question_id=None):
                 ]
                 payload = {'choices': choices, 'correct': (request.POST.get('mcq_correct') or 'A').strip().upper()}
             elif qtype == 'true_false':
-                stmts = [
-                    {
+                stmts = []
+                for k in ('a', 'b', 'c', 'd'):
+                    st_obj = {
                         'key': k,
                         'text': (request.POST.get(f'tf_text_{k}') or '').strip(),
                         'is_true': request.POST.get(f'tf_ans_{k}') == 'true',
                     }
-                    for k in ('a', 'b', 'c', 'd')
-                ]
+                    raw_pt = (request.POST.get(f'tf_pts_{k}') or '').strip().replace(',', '.')
+                    if raw_pt:
+                        try:
+                            d_pt = Decimal(raw_pt)
+                            if d_pt >= Decimal('0'):
+                                st_obj['points'] = str(d_pt.quantize(Decimal('0.01')))
+                        except Exception:
+                            pass
+                    st_lvl = (request.POST.get(f'tf_lvl_{k}') or '').strip()
+                    if st_lvl in ('NB', 'TH', 'VD'):
+                        st_obj['level'] = st_lvl
+                    stmts.append(st_obj)
                 payload = {'statements': stmts}
             elif qtype == 'short_answer':
                 raw_acc = request.POST.get('accepted_answers', '')
@@ -534,13 +547,21 @@ def quiz_builder(request, quiz_id):
             QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).delete()
             messages.info(request, 'Đã gỡ câu hỏi khỏi đề.')
         elif action == 'generate_matrix':
+            qtype_m = request.POST.get('question_type') or ''
+            row_stmt_pts = {}
+            if qtype_m == 'true_false':
+                row_stmt_pts = parse_statement_points_map({
+                    k: request.POST.get(f'tf_row_pts_{k}') for k in ('a', 'b', 'c', 'd')
+                })
             row = {
                 'topic_id': request.POST.get('topic_id') or None,
                 'cognitive_level': request.POST.get('cognitive_level') or '',
-                'question_type': request.POST.get('question_type') or '',
+                'question_type': qtype_m,
                 'count': int(request.POST.get('count') or 0),
                 'points': request.POST.get('points') or '1.00',
             }
+            if row_stmt_pts:
+                row['statement_points'] = row_stmt_pts
             res = generate_quiz_from_matrix(quiz, [row], bank_qs)
             msg = f'Đã bốc ngẫu nhiên {res["added"]} câu hỏi theo ma trận.'
             if res['shortfalls']:
@@ -569,7 +590,9 @@ def quiz_builder(request, quiz_id):
             messages.success(request, f'Đã {"đưa đề vào" if created else "cập nhật phiên bản mới trong"} Kho học liệu!')
             return redirect('lms:library_detail', resource_id=resource.id)
         elif action == 'update_settings':
-            quiz.tf_scoring_mode = request.POST.get('tf_scoring_mode', quiz.tf_scoring_mode)
+            tf_mode = request.POST.get('tf_scoring_mode', quiz.tf_scoring_mode)
+            if tf_mode in ('progressive', 'equal', 'custom_count', 'per_statement'):
+                quiz.tf_scoring_mode = tf_mode
             quiz.review_policy = request.POST.get('review_policy', quiz.review_policy)
             quiz.shuffle_questions = request.POST.get('shuffle_questions') == 'on'
             quiz.shuffle_choices = request.POST.get('shuffle_choices') == 'on'
@@ -592,6 +615,23 @@ def quiz_builder(request, quiz_id):
                 'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
                 'custom_codes': ec_custom,
             }
+            # Persist custom Part II (True/False) scoring thresholds / default per-statement weights
+            prev_tf_cfg = dict(mc.get('tf_scoring_config') or {})
+            count_pcts = {}
+            for k, def_v in (('1', '10'), ('2', '25'), ('3', '50'), ('4', '100')):
+                raw_p = (request.POST.get(f'tf_pct_{k}') or '').strip().replace(',', '.')
+                try:
+                    dv = max(Decimal('0'), min(Decimal('100'), Decimal(raw_p))) if raw_p else Decimal(def_v)
+                    count_pcts[k] = str(dv.normalize()) if dv == dv.to_integral() else str(dv.quantize(Decimal('0.01')))
+                except Exception:
+                    count_pcts[k] = def_v
+            stmt_pts = parse_statement_points_map({
+                k: request.POST.get(f'tf_stmt_pts_{k}') for k in ('a', 'b', 'c', 'd')
+            })
+            prev_tf_cfg['count_pcts'] = count_pcts
+            if stmt_pts:
+                prev_tf_cfg['statement_points'] = stmt_pts
+            mc['tf_scoring_config'] = prev_tf_cfg
             quiz.matrix_config = mc
             quiz.save()
             if ec_mode == 'fixed':
@@ -621,6 +661,7 @@ def quiz_builder(request, quiz_id):
         'tf_choices': Quiz.TF_SCORING_CHOICES,
         'review_choices': Quiz.REVIEW_POLICY_CHOICES,
         'exam_code_cfg': get_quiz_exam_code_config(quiz),
+        'tf_scoring_cfg': get_quiz_tf_scoring_config(quiz),
     })
 
 

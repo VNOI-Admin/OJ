@@ -473,13 +473,19 @@ def export_matrix_document(matrix, fmt='xlsx'):
     for idx, r in enumerate(matrix.rows or [], start=1):
         cnt = int(r.get('count') or 0)
         pts = Decimal(str(r.get('points') or '0'))
+        pts_cell = str(pts)
+        sp = r.get('statement_points')
+        if isinstance(sp, dict) and sp:
+            sp_str = ', '.join(f'{k}:{sp[k]}' for k in ('a', 'b', 'c', 'd') if k in sp)
+            if sp_str:
+                pts_cell = f'{pts} ({sp_str})'
         rows_out.append([
             idx,
             r.get('topic_label') or 'Tất cả chủ đề',
             type_labels.get(r.get('question_type', ''), r.get('question_type', '')),
             r.get('cognitive_level') or 'Hỗn hợp',
             cnt,
-            str(pts),
+            pts_cell,
             str((cnt * pts).quantize(Decimal('0.01'))),
         ])
     rows_out.append(['', 'TỔNG CỘNG', '', '', matrix.total_questions, '', str(matrix.total_points)])

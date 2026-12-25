@@ -21,17 +21,27 @@
     <div class="lms-table-wrap" style="margin-bottom:14px;">
         <table class="lms-table">
             <thead>
-                <tr><th>#</th><th>Chủ đề / Nội dung</th><th>Dạng câu hỏi</th><th>Mức độ</th><th>Số câu</th><th>Điểm / câu</th>{% if can_edit %}<th>Xóa</th>{% endif %}</tr>
+                <tr><th>#</th><th>Chủ đề / Nội dung</th><th>Dạng câu hỏi</th><th>Mức độ</th><th>Số câu</th><th>Điểm / câu (và từng ý a–d)</th>{% if can_edit %}<th>Xóa</th>{% endif %}</tr>
             </thead>
             <tbody>
                 {% for r in matrix.rows %}
+                    {% set sp = r.get('statement_points') %}
                     <tr>
                         <td>{{ loop.index }}</td>
                         <td><strong>{{ r.get('topic_label') or 'Tất cả chủ đề' }}</strong></td>
                         <td><span class="lms-badge lms-badge-primary">{{ r.get('question_type') }}</span></td>
                         <td><span class="lms-badge">{{ r.get('cognitive_level') or 'Hỗn hợp' }}</span></td>
                         <td><strong>{{ r.get('count') }}</strong></td>
-                        <td>{{ r.get('points') }}</td>
+                        <td>
+                            <strong>{{ r.get('points') }}đ</strong>
+                            {% if sp %}
+                                <div style="margin-top:3px;">
+                                    <span class="lms-badge lms-badge-info" style="font-size:0.78em;">
+                                        {% for k in ['a','b','c','d'] %}{% if sp.get(k) %}{{ k }}: {{ sp.get(k) }}đ{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </td>
                         {% if can_edit %}
                             <td>
                                 <form method="post" style="display:inline;">
@@ -66,7 +76,7 @@
                 </div>
                 <div>
                     <label>Dạng câu hỏi:</label>
-                    <select name="question_type">
+                    <select name="question_type" id="mat-add-qtype" onchange="matToggleRowTf()">
                         {% for val, lbl in type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
                     </select>
                 </div>
@@ -78,8 +88,27 @@
                     </select>
                 </div>
                 <div><label>Số câu:</label><input type="number" name="count" value="4" min="1" max="50"></div>
-                <div><label>Điểm / câu:</label><input type="number" step="0.05" name="points" value="0.25" min="0.05"></div>
+                <div><label>Điểm / câu:</label><input type="number" step="0.05" name="points" id="mat-add-points" value="0.25" min="0.05"></div>
             </div>
+
+            <div id="mat-add-tf-box" style="display:none; margin-top:10px; padding:10px 12px; border:1px dashed var(--lms-primary); border-radius:8px; background:var(--lms-bg);">
+                <div style="font-weight:700; font-size:0.88em; color:var(--lms-primary); margin-bottom:6px;">
+                    <i class="fa fa-list-ol"></i> Cấu hình điểm riêng cho từng ý (a, b, c, d) của câu Đúng/Sai (tùy chọn)
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+                    {% for k in ['a', 'b', 'c', 'd'] %}
+                        <div>
+                            <label style="font-size:0.84em;">Điểm ý {{ k }}):</label>
+                            <input type="number" step="0.05" min="0" name="tf_pts_{{ k }}" class="js-mat-tf-pt"
+                                   placeholder="VD: 0.25" oninput="matSumRowTf()">
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="lms-muted" style="font-size:0.82em; margin-top:5px;">
+                    Nhập điểm riêng từng ý (VD: a=0.15, b=0.20, c=0.30, d=0.35) sẽ tự cộng vào ô <strong>Điểm / câu</strong> và tự lưu khi sinh đề thi! Bỏ trống nếu dùng thang lũy tiến/đều.
+                </div>
+            </div>
+
             <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary" style="margin-top:10px;">+ Thêm vào ma trận</button>
         </form>
     </div>
@@ -88,12 +117,75 @@
     {% if matrix.rows %}
     <div class="lms-card" style="border-color:var(--lms-success); margin-bottom:0;">
         <h4 style="margin-top:0; color:var(--lms-success);"><i class="fa fa-magic"></i> Sinh ngay Đề kiểm tra từ Ma trận này</h4>
-        <form action="{{ url('lms:matrix_generate_quiz', matrix.id) }}" method="post" class="lms-filter-bar" style="margin-bottom:0;">
+        <form action="{{ url('lms:matrix_generate_quiz', matrix.id) }}" method="post" class="lms-form" style="margin-bottom:0;">
             {% csrf_token %}
-            <input type="text" name="quiz_title" value="{{ matrix.title }} — Đề mới" class="lms-filter-grow" required>
+            <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:10px; margin-bottom:8px;">
+                <div>
+                    <label>Tên đề kiểm tra mới:</label>
+                    <input type="text" name="quiz_title" value="{{ matrix.title }} — Đề mới" required>
+                </div>
+                <div>
+                    <label>Cách chấm điểm Dạng II (Đúng/Sai 4 ý):</label>
+                    <select name="tf_scoring_mode" id="mat-gen-tf-mode" onchange="matToggleGenTf()">
+                        {% for val, lbl in tf_choices %}
+                            <option value="{{ val }}" {% if (has_tf_per_stmt_rows and val == 'per_statement') or (not has_tf_per_stmt_rows and val == 'progressive') %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div id="mat-gen-tf-custom" style="display:none; margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+                <div style="font-weight:700; font-size:0.86em; margin-bottom:6px;">Tỷ lệ % điểm theo số ý làm đúng:</div>
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+                    <div><label style="font-size:0.82em;">Đúng 1 ý (%):</label><input type="number" name="tf_pct_1" value="10" min="0" max="100"></div>
+                    <div><label style="font-size:0.82em;">Đúng 2 ý (%):</label><input type="number" name="tf_pct_2" value="25" min="0" max="100"></div>
+                    <div><label style="font-size:0.82em;">Đúng 3 ý (%):</label><input type="number" name="tf_pct_3" value="50" min="0" max="100"></div>
+                    <div><label style="font-size:0.82em;">Đúng 4 ý (%):</label><input type="number" name="tf_pct_4" value="100" min="0" max="100"></div>
+                </div>
+            </div>
+
+            <div id="mat-gen-tf-per-stmt" style="display:{% if has_tf_per_stmt_rows %}block{% else %}none{% endif %}; margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+                <div style="font-weight:700; font-size:0.86em; margin-bottom:6px;">Điểm mặc định cho 4 ý a, b, c, d (áp dụng cho câu chưa khai báo riêng ở từng dòng Ma trận):</div>
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+                    {% for k in ['a','b','c','d'] %}
+                        <div><label style="font-size:0.82em;">Ý {{ k }}):</label><input type="number" step="0.05" min="0" name="tf_stmt_pts_{{ k }}" value="0.25"></div>
+                    {% endfor %}
+                </div>
+            </div>
+
             <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-bolt"></i> Bốc ngẫu nhiên &amp; Tạo đề kiểm tra</button>
         </form>
     </div>
     {% endif %}
 </div>
+
+<script>
+function matToggleRowTf() {
+    var sel = document.getElementById('mat-add-qtype');
+    var box = document.getElementById('mat-add-tf-box');
+    var pts = document.getElementById('mat-add-points');
+    if (!sel || !box) return;
+    var isTf = (sel.value === 'true_false');
+    box.style.display = isTf ? 'block' : 'none';
+    if (isTf && pts && parseFloat(pts.value) < 0.5) pts.value = '1.00';
+}
+function matSumRowTf() {
+    var sum = 0, any = false;
+    document.querySelectorAll('.js-mat-tf-pt').forEach(function (el) {
+        var v = parseFloat(el.value);
+        if (!isNaN(v) && v >= 0) { sum += v; any = true; }
+    });
+    var pts = document.getElementById('mat-add-points');
+    if (any && pts) pts.value = sum.toFixed(2);
+}
+function matToggleGenTf() {
+    var sel = document.getElementById('mat-gen-tf-mode');
+    if (!sel) return;
+    var c1 = document.getElementById('mat-gen-tf-custom');
+    var c2 = document.getElementById('mat-gen-tf-per-stmt');
+    if (c1) c1.style.display = (sel.value === 'custom_count') ? 'block' : 'none';
+    if (c2) c2.style.display = (sel.value === 'per_statement') ? 'block' : 'none';
+}
+document.addEventListener('DOMContentLoaded', function () { matToggleRowTf(); matToggleGenTf(); });
+</script>
 {% endblock %}

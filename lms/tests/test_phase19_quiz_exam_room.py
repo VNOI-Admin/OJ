@@ -477,3 +477,137 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertEqual(r_pdf['Content-Type'], 'application/pdf')
         self.assertTrue(r_pdf.content.startswith(b'%PDF-'))
 
+    def test_true_false_custom_count_and_per_statement_scoring_with_matrix(self):
+        """Part II (True/False) supports custom count % AND per-statement a,b,c,d points in Question Bank, Quiz & Matrix."""
+        from lms.models import ExamMatrixTemplate
+        from lms.services.scoring import grade_true_false_question
+
+        # 1. Custom count % mode: 1->20%, 2->40%, 3->75%, 4->100% on a 2.00pt question
+        q_snap_base = {
+            'points': '2.00',
+            'statements': [
+                {'key': 'a', 'text': 'A', 'is_true': True},
+                {'key': 'b', 'text': 'B', 'is_true': False},
+                {'key': 'c', 'text': 'C', 'is_true': True},
+                {'key': 'd', 'text': 'D', 'is_true': False},
+            ],
+        }
+        cfg_cnt = {'count_pcts': {'1': '20', '2': '40', '3': '75', '4': '100'}}
+        self.assertEqual(grade_true_false_question(q_snap_base, {'a': False, 'b': True, 'c': False, 'd': True}, 'custom_count', cfg_cnt)['earned'], '0.00')
+        self.assertEqual(grade_true_false_question(q_snap_base, {'a': True, 'b': True, 'c': False, 'd': True}, 'custom_count', cfg_cnt)['earned'], '0.40')
+        self.assertEqual(grade_true_false_question(q_snap_base, {'a': True, 'b': False, 'c': False, 'd': True}, 'custom_count', cfg_cnt)['earned'], '0.80')
+        self.assertEqual(grade_true_false_question(q_snap_base, {'a': True, 'b': False, 'c': True, 'd': True}, 'custom_count', cfg_cnt)['earned'], '1.50')
+        self.assertEqual(grade_true_false_question(q_snap_base, {'a': True, 'b': False, 'c': True, 'd': False}, 'custom_count', cfg_cnt)['earned'], '2.00')
+
+        # 2. Per-statement weights mode (exact sum + proportional scaling)
+        q_snap_w = {
+            'points': '1.00',
+            'statements': [
+                {'key': 'a', 'text': 'NB', 'is_true': True, 'points': '0.10'},
+                {'key': 'b', 'text': 'TH', 'is_true': False, 'points': '0.20'},
+                {'key': 'c', 'text': 'VD', 'is_true': True, 'points': '0.30'},
+                {'key': 'd', 'text': 'VDC', 'is_true': False, 'points': '0.40'},
+            ],
+        }
+        # Only a (0.10) and d (0.40) correct -> 0.50!
+        r_ad = grade_true_false_question(q_snap_w, {'a': True, 'b': True, 'c': False, 'd': False}, 'per_statement')
+        self.assertEqual(r_ad['earned'], '0.50')
+        self.assertEqual(r_ad['per_statement']['a']['earned'], '0.10')
+        self.assertEqual(r_ad['per_statement']['d']['earned'], '0.40')
+        self.assertEqual(r_ad['per_statement']['c']['earned'], '0.00')
+        # Proportional scaling when question total is 2.00 while weights sum to 1.00: d (0.40/1.00) -> 0.80!
+        q_snap_w2 = {**q_snap_w, 'points': '2.00'}
+        r_d_only = grade_true_false_question(q_snap_w2, {'a': False, 'b': True, 'c': False, 'd': False}, 'per_statement')
+        self.assertEqual(r_d_only['earned'], '0.80')
+
+        # 3. End-to-end: Matrix Template row with per-statement points -> Generate Quiz -> Grade Attempt!
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        matrix = ExamMatrixTemplate.objects.create(
+            title='Ma trận Đ/S riêng từng ý', owner=self.prof_gv, subject=self.subj, grade_level=11, rows=[],
+        )
+        r_add = c_gv.post(
+            reverse('lms:matrix_detail', args=[matrix.id]),
+            {
+                'action': 'add_row',
+                'topic_id': str(self.topic.id),
+                'question_type': 'true_false',
+                'cognitive_level': 'TH',
+                'count': '1',
+                'points': '0.50',  # Should auto-sum to 1.00 from a+b+c+d!
+                'tf_pts_a': '0.15',
+                'tf_pts_b': '0.15',
+                'tf_pts_c': '0.35',
+                'tf_pts_d': '0.35',
+            },
+        )
+        self.assertEqual(r_add.status_code, 302)
+        matrix.refresh_from_db()
+        self.assertEqual(len(matrix.rows), 1)
+        self.assertEqual(matrix.rows[0]['points'], '1.00')
+        self.assertEqual(
+            matrix.rows[0]['statement_points'],
+            {'a': '0.15', 'b': '0.15', 'c': '0.35', 'd': '0.35'},
+        )
+
+        # Generate live Quiz from Matrix using per_statement scoring
+        r_gen = c_gv.post(
+            reverse('lms:matrix_generate_quiz', args=[matrix.id]),
+            {
+                'quiz_title': 'Đề từ Ma trận Đ/S riêng ý',
+                'tf_scoring_mode': 'per_statement',
+                'tf_stmt_pts_a': '0.25',
+                'tf_stmt_pts_b': '0.25',
+                'tf_stmt_pts_c': '0.25',
+                'tf_stmt_pts_d': '0.25',
+            },
+        )
+        self.assertEqual(r_gen.status_code, 302)
+        gen_quiz = Quiz.objects.get(title='Đề từ Ma trận Đ/S riêng ý')
+        self.assertEqual(gen_quiz.tf_scoring_mode, 'per_statement')
+
+        # Build snapshot & verify matrix per-statement override (0.15, 0.15, 0.35, 0.35) is applied!
+        snap = build_quiz_attempt_snapshot(gen_quiz)
+        tf_q_snap = snap['questions'][0]
+        self.assertEqual(
+            {s['key']: s.get('points') for s in tf_q_snap['statements']},
+            {'a': '0.15', 'b': '0.15', 'c': '0.35', 'd': '0.35'},
+        )
+        res_q = Resource.objects.create(title=gen_quiz.title, owner=self.prof_gv, subject=self.subj, handler_code='quiz')
+        get_handler('quiz').on_save(res_q, {'quiz': gen_quiz}, user=self.teacher)
+        ci_m = CourseItem.objects.create(module=self.mod, resource=res_q, pinned_version=res_q.current_version, max_score=Decimal('1.00'))
+        att_m = Attempt.objects.create(
+            course_item=ci_m, profile=self.prof_stu, attempt_number=1, status='submitted',
+            submitted_at=timezone.now(), max_score=Decimal('1.00'), attempt_snapshot=snap,
+            # Student answers c & d correctly (0.35 + 0.35 = 0.70), a & b wrong
+            answers={str(self.q_tf.id): {'a': False, 'b': True, 'c': True, 'd': False}},
+        )
+        grade_quiz_attempt(att_m, att_m.answers)
+        att_m.refresh_from_db()
+        self.assertEqual(att_m.score, Decimal('0.70'))
+
+        # Verify Question Bank form persists per-statement points & levels
+        r_qf = c_gv.post(
+            reverse('lms:question_create'),
+            {
+                'question_type': 'true_false',
+                'cognitive_level': 'TH',
+                'subject': str(self.subj.id),
+                'grade_level': '11',
+                'default_points': '1.00',
+                'share_scope': 'private',
+                'stem': 'Câu Đúng/Sai có điểm riêng từng ý:',
+                'tf_text_a': 'Ý a NB', 'tf_ans_a': 'true', 'tf_pts_a': '0.10', 'tf_lvl_a': 'NB',
+                'tf_text_b': 'Ý b TH', 'tf_ans_b': 'false', 'tf_pts_b': '0.20', 'tf_lvl_b': 'TH',
+                'tf_text_c': 'Ý c VD', 'tf_ans_c': 'true', 'tf_pts_c': '0.30', 'tf_lvl_c': 'VD',
+                'tf_text_d': 'Ý d VD', 'tf_ans_d': 'false', 'tf_pts_d': '0.40', 'tf_lvl_d': 'VD',
+            },
+        )
+        self.assertEqual(r_qf.status_code, 302)
+        created_q = Question.objects.get(stem='Câu Đúng/Sai có điểm riêng từng ý:')
+        self.assertEqual(
+            {s['key']: (s.get('points'), s.get('level')) for s in created_q.payload['statements']},
+            {'a': ('0.10', 'NB'), 'b': ('0.20', 'TH'), 'c': ('0.30', 'VD'), 'd': ('0.40', 'VD')},
+        )
+
+

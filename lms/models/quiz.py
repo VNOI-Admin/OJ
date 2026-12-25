@@ -130,6 +130,8 @@ class Quiz(models.Model):
     TF_SCORING_CHOICES = [
         ('progressive', 'Lũy tiến CT 2018 (1 ý=10%, 2 ý=25%, 3 ý=50%, 4 ý=100%)'),
         ('equal', 'Chấm đều (mỗi ý đúng 25%)'),
+        ('custom_count', 'Tùy chỉnh theo số ý đúng (1, 2, 3, 4 ý)'),
+        ('per_statement', 'Điểm riêng từng ý a, b, c, d (theo câu / ma trận)'),
     ]
 
     REVIEW_POLICY_CHOICES = [

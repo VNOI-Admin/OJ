@@ -676,13 +676,13 @@ class QuizExchangeSpec(BaseDataExchangeSpec):
     group = 'assessment'
     icon = 'fa-check-square-o'
     description = 'Xuất danh sách đề kiểm tra và nhập nhanh khung đề kiểm tra theo kế hoạch giảng dạy.'
-    ai_prompt_hint = 'tf_scoring_mode chọn trong ["progressive", "equal"].'
+    ai_prompt_hint = 'tf_scoring_mode chọn trong ["progressive", "equal", "custom_count", "per_statement"].'
     back_url_name = 'lms:quiz_list'
     fields = [
         FieldSpec('title', 'Tên đề kiểm tra', required=True, example='Kiểm tra 15 phút Chương 2 - Tin 10', width=32),
         FieldSpec('subject_code', 'Mã môn', default='', example='TIN', width=10),
         FieldSpec('grade_level', 'Khối', field_type='int', default=0, example=10, width=8),
-        FieldSpec('tf_scoring_mode', 'Thang chấm Đ/S', field_type='choice', choices=['progressive', 'equal'], default='progressive', example='progressive', width=14),
+        FieldSpec('tf_scoring_mode', 'Thang chấm Đ/S', field_type='choice', choices=['progressive', 'equal', 'custom_count', 'per_statement'], default='progressive', example='progressive', width=14),
         FieldSpec('shuffle_questions', 'Trộn câu hỏi', field_type='bool', default=True, example=True, width=12),
         FieldSpec('shuffle_choices', 'Trộn đáp án', field_type='bool', default=True, example=True, width=12),
         FieldSpec('description', 'Mô tả', default='', example='Đề luyện tập trắc nghiệm chuẩn CT 2018', width=28),

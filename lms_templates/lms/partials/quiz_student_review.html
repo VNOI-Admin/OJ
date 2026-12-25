@@ -146,6 +146,8 @@
                             {% elif q.question_type == 'true_false' %}
                                 <div style="margin-bottom:10px;">{{ q.stem|lms_md }}</div>
                                 {% set tf_ans = stu_raw if (stu_raw is mapping) else {} %}
+                                {% set tf_per_st = bd.get('per_statement', {}) %}
+                                {% set _has_st_pts = (bd.get('tf_scoring_mode') == 'per_statement') %}
                                 <div class="lms-table-wrap">
                                     <table class="lms-table" style="font-size:0.9em;">
                                         <thead>
@@ -153,6 +155,7 @@
                                                 <th>Phát biểu</th>
                                                 <th style="width:92px; text-align:center;">Bạn chọn</th>
                                                 <th style="width:92px; text-align:center;">Đáp án</th>
+                                                {% if _has_st_pts %}<th style="width:86px; text-align:center;">Điểm ý</th>{% endif %}
                                                 <th style="width:54px; text-align:center;">KQ</th>
                                             </tr>
                                         </thead>
@@ -160,6 +163,7 @@
                                             {% for st in q.statements %}
                                                 {% set st_val = tf_ans.get(st.key) %}
                                                 {% set st_ok = (st_val is sameas st.is_true) %}
+                                                {% set st_det = tf_per_st.get(st.key, {}) %}
                                                 <tr>
                                                     <td><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }}</td>
                                                     <td style="text-align:center;">
@@ -168,6 +172,11 @@
                                                         {% else %}<span class="lms-muted">—</span>{% endif %}
                                                     </td>
                                                     <td style="text-align:center;"><strong style="color:#16a34a;">{{ 'Đúng' if st.is_true else 'Sai' }}</strong></td>
+                                                    {% if _has_st_pts %}
+                                                        <td style="text-align:center; white-space:nowrap;">
+                                                            <strong style="color:{{ '#16a34a' if st_ok else '#dc2626' }};">{{ st_det.get('earned', '0.00') }}</strong>/{{ st_det.get('max_points', '0.25') }}đ
+                                                        </td>
+                                                    {% endif %}
                                                     <td style="text-align:center;">
                                                         {% if st_ok %}<span class="lms-badge lms-badge-success"><i class="fa fa-check"></i></span>
                                                         {% else %}<span class="lms-badge lms-badge-danger"><i class="fa fa-times"></i></span>{% endif %}

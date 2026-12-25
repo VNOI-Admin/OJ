@@ -212,6 +212,58 @@ def resolve_exam_codes(*, num_variants=4, start_code='1001', code_length=4, cust
     return [f'{raw_start}{i + 1}' for i in range(n_vars)]
 
 
+def parse_statement_points_map(raw_map):
+    """Parse optional per-statement points mapping `{'a': '0.20', 'b': '0.20', 'c': '0.30', 'd': '0.30'}`."""
+    if not isinstance(raw_map, dict):
+        return {}
+    out = {}
+    for k in ('a', 'b', 'c', 'd'):
+        v = raw_map.get(k)
+        if v is None or str(v).strip() == '':
+            continue
+        try:
+            d = Decimal(str(v).strip().replace(',', '.'))
+            if d >= Decimal('0'):
+                out[k] = str(_q2(d))
+        except (InvalidOperation, ValueError):
+            continue
+    return out
+
+
+def get_quiz_tf_scoring_config(quiz):
+    """Read normalized True/False (Part II) scoring config stored in `quiz.matrix_config['tf_scoring_config']`."""
+    raw = (getattr(quiz, 'matrix_config', None) or {}).get('tf_scoring_config') or {}
+    raw_pcts = raw.get('count_pcts') if isinstance(raw.get('count_pcts'), dict) else {}
+    defaults_pct = {'1': '10', '2': '25', '3': '50', '4': '100'}
+    count_pcts = {}
+    for k, def_v in defaults_pct.items():
+        v = raw_pcts.get(k, raw_pcts.get(int(k)))
+        try:
+            dv = Decimal(str(v).strip().replace(',', '.')) if (v is not None and str(v).strip() != '') else Decimal(def_v)
+            dv = max(Decimal('0'), min(Decimal('100'), dv))
+            count_pcts[k] = str(dv.normalize()) if dv == dv.to_integral() else str(_q2(dv))
+        except (InvalidOperation, ValueError):
+            count_pcts[k] = def_v
+
+    stmt_pts = parse_statement_points_map(raw.get('statement_points') or {})
+    if not stmt_pts:
+        stmt_pts = {'a': '0.25', 'b': '0.25', 'c': '0.25', 'd': '0.25'}
+
+    raw_q_map = raw.get('question_statement_points') if isinstance(raw.get('question_statement_points'), dict) else {}
+    q_stmt_map = {}
+    for qid_k, sm in raw_q_map.items():
+        parsed = parse_statement_points_map(sm)
+        if parsed:
+            q_stmt_map[str(qid_k)] = parsed
+
+    return {
+        'mode': getattr(quiz, 'tf_scoring_mode', 'progressive') or 'progressive',
+        'count_pcts': count_pcts,
+        'statement_points': stmt_pts,
+        'question_statement_points': q_stmt_map,
+    }
+
+
 def get_quiz_exam_code_config(quiz):
     """Read normalized fixed-exam-code settings stored in `quiz.matrix_config['exam_code_config']`."""
     raw = (getattr(quiz, 'matrix_config', None) or {}).get('exam_code_config') or {}
@@ -327,6 +379,9 @@ def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
             rng.shuffle(other_qqs)
         ordered_sections.append(('other', 'Câu hỏi khác', '', other_qqs))
 
+    tf_cfg = get_quiz_tf_scoring_config(quiz)
+    q_stmt_overrides = tf_cfg.get('question_statement_points') or {}
+
     questions_snap = []
     sections_meta = []
     total_points = Decimal('0.00')
@@ -373,14 +428,30 @@ def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
                 snap_entry['correct'] = mapped_correct
             elif q.question_type == 'true_false':
                 statements = list(payload.get('statements') or [])
-                snap_entry['statements'] = [
-                    {
-                        'key': str(s.get('key', '')).lower(),
+                row_override = q_stmt_overrides.get(str(q.id)) or {}
+                built_stmts = []
+                for s in statements:
+                    sk = str(s.get('key', '')).lower()
+                    st_entry = {
+                        'key': sk,
                         'text': str(s.get('text', '')),
                         'is_true': bool(s.get('is_true', False)),
                     }
-                    for s in statements
-                ]
+                    # Priority: Matrix/Quiz row override > Question-level statement points
+                    st_pt_raw = row_override.get(sk)
+                    if st_pt_raw is None or str(st_pt_raw).strip() == '':
+                        st_pt_raw = s.get('points')
+                    if st_pt_raw is not None and str(st_pt_raw).strip() != '':
+                        try:
+                            d_pt = Decimal(str(st_pt_raw).strip().replace(',', '.'))
+                            if d_pt >= Decimal('0'):
+                                st_entry['points'] = str(_q2(d_pt))
+                        except (InvalidOperation, ValueError):
+                            pass
+                    if s.get('level'):
+                        st_entry['level'] = str(s.get('level')).strip()
+                    built_stmts.append(st_entry)
+                snap_entry['statements'] = built_stmts
             elif q.question_type == 'short_answer':
                 snap_entry['accepted_answers'] = [str(a) for a in (payload.get('accepted_answers') or [])]
                 snap_entry['numeric_tolerance'] = payload.get('numeric_tolerance')
@@ -433,6 +504,7 @@ def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
         'quiz_title': quiz.title,
         'exam_code': resolved_code,
         'tf_scoring_mode': quiz.tf_scoring_mode,
+        'tf_scoring_config': tf_cfg,
         'review_policy': quiz.review_policy,
         'total_points': str(total_points),
         'sections': sections_meta,
@@ -524,10 +596,11 @@ def grade_mcq_question(q_snap, student_answer):
     }
 
 
-def grade_true_false_question(q_snap, student_answer, tf_scoring_mode='progressive'):
+def grade_true_false_question(q_snap, student_answer, tf_scoring_mode='progressive', tf_scoring_config=None):
     points = Decimal(str(q_snap.get('points', '1.00')))
     statements = q_snap.get('statements', [])
     ans_map = student_answer if isinstance(student_answer, dict) else {}
+    tf_cfg = tf_scoring_config if isinstance(tf_scoring_config, dict) else {}
 
     correct_count = 0
     per_stmt = {}
@@ -547,13 +620,75 @@ def grade_true_false_question(q_snap, student_answer, tf_scoring_mode='progressi
             correct_count += 1
         per_stmt[key] = {'answered': True, 'given': given, 'is_correct': matched}
 
-    if tf_scoring_mode == 'equal':
+    if tf_scoring_mode == 'per_statement':
+        default_stmt_pts = tf_cfg.get('statement_points') if isinstance(tf_cfg.get('statement_points'), dict) else {}
+        weights = {}
+        has_any_weight = False
+        for st in statements:
+            key = str(st['key']).lower()
+            raw_w = st.get('points')
+            if raw_w is None or str(raw_w).strip() == '':
+                raw_w = default_stmt_pts.get(key)
+            if raw_w is not None and str(raw_w).strip() != '':
+                try:
+                    dw = Decimal(str(raw_w).strip().replace(',', '.'))
+                    if dw >= Decimal('0'):
+                        weights[key] = dw
+                        has_any_weight = True
+                        continue
+                except (InvalidOperation, ValueError):
+                    pass
+            weights[key] = None
+
+        if has_any_weight:
+            # Fill any unset statement with 0 if explicit weights exist on siblings
+            resolved_w = {k: (w if w is not None else Decimal('0.00')) for k, w in weights.items()}
+            total_w = sum(resolved_w.values(), Decimal('0.00'))
+            if total_w > Decimal('0.00'):
+                earned_sum = Decimal('0.00')
+                for st in statements:
+                    key = str(st['key']).lower()
+                    w_k = resolved_w[key]
+                    # Scale proportionally if total_w != question points, exact when equal
+                    st_max = w_k if total_w == points else (points * (w_k / total_w))
+                    st_earned = st_max if per_stmt[key]['is_correct'] else Decimal('0.00')
+                    earned_sum += st_earned
+                    per_stmt[key]['max_points'] = str(_q2(st_max))
+                    per_stmt[key]['earned'] = str(_q2(st_earned))
+                earned = _q2(min(points, max(Decimal('0.00'), earned_sum)))
+            else:
+                earned = Decimal('0.00')
+        else:
+            total_stmts = max(len(statements), 1)
+            each = points / Decimal(total_stmts)
+            for st in statements:
+                key = str(st['key']).lower()
+                per_stmt[key]['max_points'] = str(_q2(each))
+                per_stmt[key]['earned'] = str(_q2(each if per_stmt[key]['is_correct'] else Decimal('0.00')))
+            earned = _q2(points * (Decimal(correct_count) / Decimal(total_stmts)))
+    elif tf_scoring_mode == 'custom_count':
+        count_pcts = tf_cfg.get('count_pcts') if isinstance(tf_cfg.get('count_pcts'), dict) else {}
+        if correct_count <= 0:
+            ratio = Decimal('0.00')
+        else:
+            raw_pct = count_pcts.get(str(correct_count), count_pcts.get(correct_count))
+            if raw_pct is not None and str(raw_pct).strip() != '':
+                try:
+                    pct_val = max(Decimal('0'), min(Decimal('100'), Decimal(str(raw_pct).strip().replace(',', '.'))))
+                    ratio = pct_val / Decimal('100')
+                except (InvalidOperation, ValueError):
+                    ratio = PROGRESSIVE_TF_RATIOS.get(correct_count, Decimal('0.00'))
+            else:
+                ratio = PROGRESSIVE_TF_RATIOS.get(correct_count, Decimal('0.00'))
+        earned = _q2(points * ratio)
+    elif tf_scoring_mode == 'equal':
         total_stmts = max(len(statements), 1)
         ratio = Decimal(correct_count) / Decimal(total_stmts)
+        earned = _q2(points * ratio)
     else:
         ratio = PROGRESSIVE_TF_RATIOS.get(correct_count, Decimal('0.00'))
+        earned = _q2(points * ratio)
 
-    earned = _q2(points * ratio)
     return {
         'earned': str(earned),
         'max_points': str(_q2(points)),
@@ -601,7 +736,7 @@ def grade_short_answer_question(q_snap, student_answer):
     }
 
 
-def grade_composite_question(q_snap, student_answer, *, tf_scoring_mode='progressive', existing_sub_bd=None):
+def grade_composite_question(q_snap, student_answer, *, tf_scoring_mode='progressive', tf_scoring_config=None, existing_sub_bd=None):
     """Score a `reading_passage` or `cluster` question across all its sub_questions with exact scaling."""
     target_pts = Decimal(str(q_snap.get('points', '1.00')))
     sub_qs = q_snap.get('sub_questions') or []
@@ -629,7 +764,7 @@ def grade_composite_question(q_snap, student_answer, *, tf_scoring_mode='progres
                 correct_count += 1
             sub_breakdown[sqid] = r
         elif sqt == 'true_false':
-            r = grade_true_false_question(sq, sq_ans, tf_scoring_mode=tf_scoring_mode)
+            r = grade_true_false_question(sq, sq_ans, tf_scoring_mode=tf_scoring_mode, tf_scoring_config=tf_scoring_config)
             raw_auto += Decimal(r['earned'])
             if r.get('is_correct'):
                 correct_count += 1
@@ -692,6 +827,7 @@ def grade_quiz_attempt(attempt, answers_dict, *, quiz=None, is_auto_expire=False
     snapshot = attempt.attempt_snapshot or {}
     questions = snapshot.get('questions', [])
     tf_mode = snapshot.get('tf_scoring_mode', 'progressive')
+    tf_cfg = snapshot.get('tf_scoring_config') or {}
     if quiz is None and snapshot.get('quiz_id'):
         quiz = Quiz.objects.filter(pk=snapshot['quiz_id']).first()
 
@@ -718,7 +854,7 @@ def grade_quiz_attempt(attempt, answers_dict, *, quiz=None, is_auto_expire=False
             auto_score += Decimal(res['earned'])
             breakdown[qid] = res
         elif qtype == 'true_false':
-            res = grade_true_false_question(q_snap, ans, tf_scoring_mode=tf_mode)
+            res = grade_true_false_question(q_snap, ans, tf_scoring_mode=tf_mode, tf_scoring_config=tf_cfg)
             auto_score += Decimal(res['earned'])
             breakdown[qid] = res
         elif qtype == 'short_answer':
@@ -748,7 +884,9 @@ def grade_quiz_attempt(attempt, answers_dict, *, quiz=None, is_auto_expire=False
                 }
         elif qtype in COMPOSITE_QUESTION_TYPES:
             prev_sub_bd = (existing_bd.get(qid) or {}).get('sub_breakdown')
-            res = grade_composite_question(q_snap, ans, tf_scoring_mode=tf_mode, existing_sub_bd=prev_sub_bd)
+            res = grade_composite_question(
+                q_snap, ans, tf_scoring_mode=tf_mode, tf_scoring_config=tf_cfg, existing_sub_bd=prev_sub_bd
+            )
             auto_score += Decimal(res['auto_earned'])
             manual_score += Decimal(res['manual_earned'])
             if res.get('needs_manual'):
@@ -952,11 +1090,15 @@ def evaluate_review_visibility(course_item, quiz, *, is_staff=False):
 
 
 @transaction.atomic
-def generate_quiz_from_matrix(quiz, matrix_rows, visible_questions_qs):
+def generate_quiz_from_matrix(quiz, matrix_rows, visible_questions_qs, *, tf_scoring_mode=None, tf_scoring_config=None):
     """Populate `quiz` by drawing random non-duplicate questions matching CT 2018 matrix rows.
 
     Each row in `matrix_rows`:
-        {'topic_id': int|None, 'cognitive_level': 'NB'|'TH'|'VD'|'', 'question_type': str|'', 'count': int, 'points': Decimal}
+        {
+            'topic_id': int|None, 'cognitive_level': 'NB'|'TH'|'VD'|'', 'question_type': str|'',
+            'count': int, 'points': Decimal,
+            'statement_points': {'a': '0.20', 'b': '0.20', 'c': '0.30', 'd': '0.30'}  # optional for true_false
+        }
     Returns:
         dict: {'added': int, 'shortfalls': list[str]}
     """
@@ -965,11 +1107,26 @@ def generate_quiz_from_matrix(quiz, matrix_rows, visible_questions_qs):
     added = 0
     shortfalls = []
 
+    mc = dict(quiz.matrix_config or {})
+    tf_cfg = dict(mc.get('tf_scoring_config') or {})
+    if isinstance(tf_scoring_config, dict):
+        if tf_scoring_config.get('count_pcts'):
+            tf_cfg['count_pcts'] = dict(tf_scoring_config['count_pcts'])
+        if tf_scoring_config.get('statement_points'):
+            tf_cfg['statement_points'] = dict(tf_scoring_config['statement_points'])
+    q_stmt_map = dict(tf_cfg.get('question_statement_points') or {})
+
     for row in matrix_rows:
         count = int(row.get('count') or 0)
         if count <= 0:
             continue
-        pts = _q2(Decimal(str(row.get('points') or '1.00')))
+        row_stmt_pts = parse_statement_points_map(row.get('statement_points') or {})
+        if row_stmt_pts and (row.get('question_type') == 'true_false'):
+            row_sum = sum((Decimal(v) for v in row_stmt_pts.values()), Decimal('0.00'))
+            pts = _q2(row_sum if row_sum > Decimal('0.00') else Decimal(str(row.get('points') or '1.00')))
+        else:
+            pts = _q2(Decimal(str(row.get('points') or '1.00')))
+
         qs = visible_questions_qs.filter(is_archived=False).exclude(id__in=used_ids)
         if quiz.subject_id:
             qs = qs.filter(subject_id=quiz.subject_id)
@@ -990,10 +1147,21 @@ def generate_quiz_from_matrix(quiz, matrix_rows, visible_questions_qs):
             )
         for q in picked:
             QuizQuestion.objects.create(quiz=quiz, question=q, order=next_order, points=pts)
+            if q.question_type == 'true_false' and row_stmt_pts:
+                q_stmt_map[str(q.id)] = row_stmt_pts
             used_ids.add(q.id)
             next_order += 1
             added += 1
 
-    quiz.matrix_config = {'rows': matrix_rows}
-    quiz.save(update_fields=['matrix_config', 'updated_at'])
+    if q_stmt_map:
+        tf_cfg['question_statement_points'] = q_stmt_map
+    if tf_cfg:
+        mc['tf_scoring_config'] = tf_cfg
+    mc['rows'] = matrix_rows
+    quiz.matrix_config = mc
+    update_fields = ['matrix_config', 'updated_at']
+    if tf_scoring_mode in ('progressive', 'equal', 'custom_count', 'per_statement'):
+        quiz.tf_scoring_mode = tf_scoring_mode
+        update_fields.append('tf_scoring_mode')
+    quiz.save(update_fields=update_fields)
     return {'added': added, 'shortfalls': shortfalls}
