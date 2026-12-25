@@ -1,26 +1,25 @@
-{# Reusable 2-Column Student Group Splitter Studio (inspired by dark projector UI + Classroom/Course sync + Persistent History) #}
+{# Reusable 2-Column Student Group Splitter Studio — synced 100% with CSOJ LMS Light/Dark theme #}
 <style>
 .lms-gs-studio {
-    background: linear-gradient(145deg, #0b1120 0%, #111827 60%, #0f172a 100%);
-    color: #f1f5f9;
-    border-radius: 14px;
-    padding: 18px;
-    border: 1px solid #1e293b;
-    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.28);
+    background: var(--lms-surface);
+    color: var(--lms-text);
+    border-radius: 12px;
+    padding: 16px;
+    border: 1px solid var(--lms-border);
 }
 .lms-gs-grid {
     display: grid;
     grid-template-columns: minmax(300px, 380px) 1fr;
-    gap: 18px;
+    gap: 16px;
     align-items: start;
 }
 @media (max-width: 880px) {
     .lms-gs-grid { grid-template-columns: 1fr; }
 }
 .lms-gs-panel {
-    background: rgba(15, 23, 42, 0.88);
-    border: 1px solid #1e293b;
-    border-radius: 12px;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
     padding: 16px;
 }
 .lms-gs-panel-head {
@@ -33,14 +32,14 @@
 }
 .lms-gs-panel-head h4 {
     margin: 0;
-    color: #f8fafc;
-    font-size: 1.08em;
+    color: var(--lms-text);
+    font-size: 1.06em;
     font-weight: 700;
 }
 .lms-gs-label {
     display: block;
     font-size: 0.84em;
-    color: #cbd5e1;
+    color: var(--lms-text);
     margin-bottom: 4px;
     font-weight: 600;
 }
@@ -48,36 +47,48 @@
     width: 100%;
     padding: 8px 10px;
     border-radius: 8px;
-    border: 1px solid #334155;
-    background: #1e293b;
-    color: #f8fafc;
+    border: 1px solid var(--lms-border);
+    background: var(--lms-surface);
+    color: var(--lms-text);
     font-size: 0.92em;
     box-sizing: border-box;
 }
-.lms-gs-select option { background: #1e293b; color: #f8fafc; }
+.lms-gs-select option {
+    background: var(--lms-bg);
+    color: var(--lms-text);
+}
 .lms-gs-textarea {
     width: 100%;
     padding: 10px 12px;
     border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #0f172a;
+    border: 1px solid var(--lms-border);
+    background: var(--lms-bg);
+    color: var(--lms-text);
     font-size: 0.94em;
     line-height: 1.5;
     box-sizing: border-box;
     resize: vertical;
+}
+.lms-gs-count-badge {
+    font-size: 0.82em;
+    font-weight: 700;
+    color: var(--lms-primary);
+    background: rgba(37, 99, 235, 0.12);
+    border: 1px solid rgba(37, 99, 235, 0.28);
+    padding: 2px 9px;
+    border-radius: 999px;
 }
 .lms-gs-btn-go {
     width: 100%;
     padding: 11px 16px !important;
     border: none !important;
     border-radius: 10px !important;
-    background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%) !important;
+    background: linear-gradient(90deg, #4f46e5 0%, #6366f1 55%, #7c3aed 100%) !important;
     color: #ffffff !important;
     font-size: 1.02em !important;
     font-weight: 700 !important;
     cursor: pointer;
-    box-shadow: 0 6px 18px rgba(139, 92, 246, 0.35);
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
     transition: transform 0.12s ease, opacity 0.15s ease;
 }
 .lms-gs-btn-go:hover { opacity: 0.94; transform: translateY(-1px); }
@@ -87,14 +98,22 @@
     gap: 5px;
     padding: 6px 12px;
     border-radius: 999px;
-    border: 1px solid #38bdf8;
-    background: rgba(14, 165, 233, 0.12);
-    color: #7dd3fc;
+    border: 1px solid var(--lms-border);
+    background: var(--lms-surface);
+    color: var(--lms-text);
     font-size: 0.84em;
     font-weight: 600;
     cursor: pointer;
 }
-.lms-gs-btn-pill:hover { background: rgba(14, 165, 233, 0.24); color: #e0f2fe; }
+.lms-gs-btn-pill:hover {
+    border-color: var(--lms-primary);
+    color: var(--lms-primary);
+}
+.lms-gs-btn-pill.is-accent {
+    border-color: var(--lms-primary);
+    background: rgba(37, 99, 235, 0.1);
+    color: var(--lms-primary);
+}
 .lms-gs-btn-save {
     display: inline-flex;
     align-items: center;
@@ -102,26 +121,46 @@
     padding: 8px 13px;
     border-radius: 8px;
     border: none;
-    background: #6366f1;
+    background: var(--lms-primary);
     color: #ffffff;
     font-size: 0.86em;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
 }
-.lms-gs-btn-save:hover { background: #4f46e5; }
+.lms-gs-btn-save:hover { background: var(--lms-primary-hover); }
+.lms-gs-save-bar {
+    display: none;
+    padding: 10px;
+    margin-bottom: 12px;
+    background: var(--lms-surface);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+}
 .lms-gs-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
     gap: 12px;
 }
+.lms-gs-empty {
+    grid-column: 1 / -1;
+    padding: 38px 16px;
+    text-align: center;
+    color: var(--lms-muted);
+    border: 1px dashed var(--lms-border);
+    border-radius: 10px;
+    background: var(--lms-surface);
+}
 .lms-gs-card {
-    background: #131c2e;
-    border: 1px solid #243249;
+    background: var(--lms-surface);
+    border: 1px solid var(--lms-border);
     border-top: 3px solid var(--gs-accent, #3b82f6);
     border-radius: 10px;
     padding: 12px;
-    box-shadow: 0 4px 12px rgba(2, 6, 23, 0.25);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+body[data-theme="dark"] .lms-gs-card {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
 }
 .lms-gs-card-head {
     display: flex;
@@ -132,13 +171,14 @@
 .lms-gs-card-title {
     font-weight: 700;
     font-size: 0.96em;
-    color: var(--gs-accent, #60a5fa);
+    color: var(--gs-accent, #2563eb);
 }
 .lms-gs-card-cnt {
     font-size: 0.78em;
     font-weight: 700;
-    color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.16);
+    color: var(--lms-muted);
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
     padding: 2px 8px;
     border-radius: 999px;
 }
@@ -149,16 +189,17 @@
     padding: 7px 10px;
     margin-bottom: 6px;
     border-radius: 7px;
-    background: #1e293b;
-    border: 1px solid #2b3a52;
-    color: #f8fafc;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    color: var(--lms-text);
     font-size: 0.9em;
     font-weight: 600;
 }
 .lms-gs-member:last-child { margin-bottom: 0; }
-.lms-gs-member i { color: #94a3b8; font-size: 0.88em; }
+.lms-gs-member i { color: var(--lms-muted); font-size: 0.88em; }
 .lms-gs-results-panel:fullscreen {
-    background: #0b1120 !important;
+    background: var(--lms-bg) !important;
+    color: var(--lms-text) !important;
     padding: 24px !important;
     overflow-y: auto !important;
 }
@@ -179,8 +220,8 @@
         {# === LEFT COLUMN: Student Roster Input, Class/Course Loader & Split Settings === #}
         <div class="lms-gs-panel">
             <div class="lms-gs-panel-head">
-                <h4><i class="fa fa-list-ol" style="color:#60a5fa;"></i> Danh sách học sinh</h4>
-                <span id="gs-student-count-badge" style="font-size:0.82em; font-weight:700; color:#93c5fd; background:rgba(59,130,246,0.18); padding:2px 9px; border-radius:999px;">0 HS</span>
+                <h4><i class="fa fa-list-ol" style="color:var(--lms-primary);"></i> Danh sách học sinh</h4>
+                <span id="gs-student-count-badge" class="lms-gs-count-badge">0 HS</span>
             </div>
 
             {# Quick load from Classroom/Course OR Saved Roster #}
@@ -228,7 +269,7 @@
                     <i class="fa fa-save"></i> Lưu thành lớp
                 </button>
             </div>
-            <div style="font-size:0.78em; color:#94a3b8; margin-bottom:12px;">
+            <div class="lms-muted" style="font-size:0.78em; margin-bottom:12px;">
                 Lần sau khỏi gõ lại — chọn ngay từ danh sách đã lưu phía trên.
             </div>
 
@@ -260,35 +301,35 @@
         <div id="gs-results-panel" class="lms-gs-panel lms-gs-results-panel">
             <div class="lms-gs-panel-head">
                 <div>
-                    <h4><i class="fa fa-users" style="color:#34d399;"></i> Kết quả chia nhóm <span id="gs-result-summary" style="font-size:0.8em; font-weight:500; color:#94a3b8;"></span></h4>
+                    <h4><i class="fa fa-users" style="color:var(--lms-success);"></i> Kết quả chia nhóm <span id="gs-result-summary" class="lms-muted" style="font-size:0.8em; font-weight:500;"></span></h4>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                     <button type="button" class="lms-gs-btn-pill" onclick="gsCopyResult(this)" title="Sao chép kết quả chia nhóm để dán sang Zalo / Word">
                         <i class="fa fa-copy"></i> Sao chép
                     </button>
-                    <button type="button" class="lms-gs-btn-pill" style="border-color:#a78bfa; color:#ddd6fe; background:rgba(139,92,246,0.16);" onclick="gsToggleFullscreen()" title="Chiếu kết quả chia nhóm toàn màn hình lên máy chiếu">
+                    <button type="button" class="lms-gs-btn-pill is-accent" onclick="gsToggleFullscreen()" title="Chiếu kết quả chia nhóm toàn màn hình lên máy chiếu">
                         <i class="fa fa-arrows-alt"></i> Toàn màn hình
                     </button>
                 </div>
             </div>
 
             {# Save History & Sync ClassGroup bar (shown once split is generated) #}
-            <div id="gs-save-bar" style="display:none; padding:10px; margin-bottom:12px; background:rgba(30,41,59,0.78); border:1px solid #334155; border-radius:10px;">
+            <div id="gs-save-bar" class="lms-gs-save-bar">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <input type="text" id="gs-session-title" class="lms-gs-input" style="flex:1; min-width:200px;" placeholder="Tên hoạt động lưu lịch sử (VD: Thảo luận Bài 5 - 10A1)...">
-                    <button type="button" class="lms-gs-btn-save" style="background:#059669;" onclick="gsSaveHistory()">
+                    <button type="button" class="lms-gs-btn-save" style="background:var(--lms-success);" onclick="gsSaveHistory()">
                         <i class="fa fa-history"></i> Lưu lịch sử chia nhóm
                     </button>
-                    <button type="button" id="gs-btn-sync-classgroup" class="lms-gs-btn-save" style="background:#2563eb; display:none;" onclick="gsSyncToClassGroups()" title="Đồng bộ thành Nhóm lớp thật (ClassGroup) để giao bài phân hóa">
+                    <button type="button" id="gs-btn-sync-classgroup" class="lms-gs-btn-save" style="display:none;" onclick="gsSyncToClassGroups()" title="Đồng bộ thành Nhóm lớp thật (ClassGroup) để giao bài phân hóa">
                         <i class="fa fa-check-circle"></i> Lưu thành Nhóm lớp
                     </button>
                 </div>
-                <div id="gs-feedback-msg" style="font-size:0.84em; margin-top:6px; display:none;"></div>
+                <div id="gs-feedback-msg" style="font-size:0.84em; margin-top:6px; display:none; font-weight:600;"></div>
             </div>
 
             <div id="gs-cards-grid" class="lms-gs-cards">
-                <div style="grid-column:1/-1; padding:38px 16px; text-align:center; color:#94a3b8; border:1px dashed #334155; border-radius:10px;">
-                    <div style="font-size:2em; margin-bottom:6px; color:#6366f1;"><i class="fa fa-random"></i></div>
+                <div class="lms-gs-empty">
+                    <div style="font-size:2em; margin-bottom:6px; color:var(--lms-primary);"><i class="fa fa-random"></i></div>
                     <div>Chọn lớp học hoặc dán danh sách học sinh bên trái rồi bấm <strong>Chia Nhóm Ngay</strong>!</div>
                 </div>
             </div>
@@ -380,7 +421,7 @@
         var el = document.getElementById('gs-feedback-msg');
         if (!el) return;
         el.style.display = 'block';
-        el.style.color = isErr ? '#fca5a5' : '#6ee7b7';
+        el.style.color = isErr ? 'var(--lms-danger)' : 'var(--lms-success)';
         el.textContent = text;
         if (window.showLiveToast) window.showLiveToast(text);
     }
@@ -496,7 +537,7 @@
         if (!grid) return;
 
         if (!state.currentGroups.length) {
-            grid.innerHTML = '<div style="grid-column:1/-1; padding:32px; text-align:center; color:#94a3b8;">Chưa có nhóm nào.</div>';
+            grid.innerHTML = '<div class="lms-gs-empty">Chưa có nhóm nào.</div>';
             if (saveBar) saveBar.style.display = 'none';
             return;
         }
