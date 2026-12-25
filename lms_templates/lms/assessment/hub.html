@@ -10,6 +10,9 @@
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:group_splitter') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Dán danh sách hoặc lấy từ lớp học để chia nhóm nhanh & lưu lịch sử">
+                <i class="fa fa-users"></i> Chia nhóm học sinh
+            </a>
             <a href="{{ url('lms:grading_queue') }}" class="lms-btn lms-btn-sm {% if kpis['pending_grade'] > 0 %}lms-btn-danger{% else %}lms-btn-outline-primary{% endif %}">
                 <i class="fa fa-inbox"></i> Hàng đợi chấm ({{ kpis['pending_grade'] }})
             </a>

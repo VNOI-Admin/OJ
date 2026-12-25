@@ -114,18 +114,11 @@
         </div>
     </div>
 
-    {# === TAB 3: INSTANT RANDOM GROUP GENERATOR === #}
+    {# === TAB 3: FULL 2-COLUMN STUDENT GROUP SPLITTER + HISTORY === #}
     <div id="live-tab-groups" class="live-tab-pane" style="display:none;">
-        <div class="lms-filter-bar">
-            <label style="font-weight:600;">Số nhóm muốn chia:</label>
-            <input type="number" id="gen-group-count" min="2" max="12" value="4" style="width:80px;">
-            <input type="text" id="gen-group-prefix" value="Nhóm" placeholder="Tiền tố tên nhóm..." style="width:140px;">
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="generateRandomGroups()"><i class="fa fa-random"></i> Chia nhóm ngẫu nhiên</button>
-            <button type="button" id="btn-save-groups" class="lms-btn lms-btn-sm lms-btn-success" style="display:none;" onclick="saveGeneratedGroups()"><i class="fa fa-save"></i> Lưu thành Nhóm lớp</button>
-        </div>
-        <div id="generated-groups-grid" class="lms-grid"></div>
+        {% include "lms/teaching/partials/group_splitter_widget.html" %}
         {% if groups %}
-            <h4 class="lms-section-title">Các nhóm hiện có trong lớp ({{ groups|length }})</h4>
+            <h4 class="lms-section-title" style="margin-top:16px;">Các nhóm lớp hiện có (ClassGroup của {{ classroom.name }}: {{ groups|length }} nhóm)</h4>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 {% for g in groups %}
                     <span class="lms-badge lms-badge-primary">{{ g.name }} ({{ g.members.count() }} HS)</span>

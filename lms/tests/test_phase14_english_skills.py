@@ -2388,3 +2388,82 @@ class LmsEnglishSkillsTestCase(TestCase):
 
         self.assertEqual(c_gv.post(reverse('lms:library_version_delete', args=[res.id, v2.id])).status_code, 302)
         self.assertFalse(ResourceVersion.objects.filter(pk=v2.id).exists())
+
+    def test_live_group_splitter_paste_roster_classroom_load_history_export_and_rbac(self):
+        from lms.models import GroupingSession, SavedStudentRoster
+
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        c_s1 = Client()
+        c_s1.force_login(self.stu1)
+        c_out = Client()
+        c_out.force_login(self.outsider)
+
+        # 1. Standalone Group Splitter & Live Board accessible to teacher, forbidden to student (403)
+        r_page = c_gv.get(reverse('lms:group_splitter'))
+        self.assertEqual(r_page.status_code, 200)
+        self.assertContains(r_page, 'Chia Nhóm Ngay')
+        self.assertEqual(c_s1.get(reverse('lms:group_splitter')).status_code, 403)
+
+        r_live = c_gv.get(reverse('lms:live_teach_board', args=[self.classroom.code]))
+        self.assertEqual(r_live.status_code, 200)
+        self.assertContains(r_live, 'Lịch sử chia nhóm đã lưu')
+
+        # 2. Load student roster from Classroom API (teacher 200, outsider/student 403)
+        roster_api = reverse('lms:api_classroom_roster_json', args=[self.classroom.code])
+        r_cls_roster = c_gv.get(roster_api)
+        self.assertEqual(r_cls_roster.status_code, 200)
+        self.assertTrue(r_cls_roster.json()['ok'])
+        self.assertGreaterEqual(len(r_cls_roster.json()['students']), 1)
+        self.assertEqual(c_s1.get(roster_api).status_code, 403)
+        self.assertEqual(c_out.get(roster_api).status_code, 403)
+
+        # 3. Save pasted roster ("7A") & verify owner-only delete
+        r_save_roster = c_gv.post(
+            reverse('lms:api_roster_save'),
+            data=json.dumps({'name': '7A', 'students_text': 'Nguyễn Văn An\nTrần Thị Bình\nLê Hoàng Cường\nPhạm Minh Duy'}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_save_roster.status_code, 200)
+        roster_id = r_save_roster.json()['roster']['id']
+        self.assertEqual(SavedStudentRoster.objects.get(pk=roster_id).student_count, 4)
+        self.assertEqual(c_s1.post(reverse('lms:api_roster_delete', args=[roster_id])).status_code, 403)
+
+        # 4. Save GroupingSession history + Excel export + RBAC isolation + delete
+        r_save_hist = c_gv.post(
+            reverse('lms:api_grouping_session_save'),
+            data=json.dumps({
+                'title': 'Thảo luận Bài 5 - 7A',
+                'classroom_code': self.classroom.code,
+                'source_label': '7A',
+                'split_mode': 'by_group_count',
+                'split_value': 2,
+                'groups_data': [
+                    {'name': 'Nhóm 1', 'color': '#3b82f6', 'members': [{'name': 'Nguyễn Văn An'}, {'name': 'Trần Thị Bình'}]},
+                    {'name': 'Nhóm 2', 'color': '#10b981', 'members': [{'name': 'Lê Hoàng Cường'}, {'name': 'Phạm Minh Duy'}]},
+                ],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_save_hist.status_code, 200)
+        sess_id = r_save_hist.json()['session']['id']
+        sess = GroupingSession.objects.get(pk=sess_id)
+        self.assertEqual(sess.total_students, 4)
+        self.assertEqual(sess.group_count, 2)
+
+        # Export Excel works for teacher, 403 for student/outsider
+        exp_url = reverse('lms:grouping_session_export_xlsx', args=[sess_id])
+        r_xlsx = c_gv.get(exp_url)
+        self.assertEqual(r_xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', r_xlsx['Content-Type'])
+        self.assertEqual(c_s1.get(exp_url).status_code, 403)
+        self.assertEqual(c_out.get(exp_url).status_code, 403)
+
+        # Delete session & roster cleanly
+        del_hist_url = reverse('lms:api_grouping_session_delete', args=[sess_id])
+        self.assertEqual(c_out.post(del_hist_url).status_code, 403)
+        self.assertEqual(c_gv.post(del_hist_url).status_code, 200)
+        self.assertFalse(GroupingSession.objects.filter(pk=sess_id).exists())
+
+        self.assertEqual(c_gv.post(reverse('lms:api_roster_delete', args=[roster_id])).status_code, 200)
+        self.assertFalse(SavedStudentRoster.objects.filter(pk=roster_id).exists())

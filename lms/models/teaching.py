@@ -226,3 +226,80 @@ class QuickPollVote(models.Model):
         unique_together = [('poll', 'voter_token')]
         verbose_name = 'Phiếu khảo sát nhanh'
         verbose_name_plural = 'Phiếu khảo sát nhanh'
+
+
+class SavedStudentRoster(models.Model):
+    """Teacher's reusable pasted student roster (e.g. '7A', '10A1') for instant group splitting without re-typing."""
+
+    owner = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.CASCADE,
+        related_name='lms_saved_rosters',
+    )
+    name = models.CharField(max_length=120, verbose_name='Tên lớp / Danh sách')
+    students_text = models.TextField(verbose_name='Danh sách học sinh (mỗi tên 1 dòng)')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        verbose_name = 'Danh sách lớp lưu nhanh'
+        verbose_name_plural = 'Danh sách lớp lưu nhanh'
+
+    @property
+    def student_list(self):
+        return [line.strip() for line in (self.students_text or '').splitlines() if line.strip()]
+
+    @property
+    def student_count(self):
+        return len(self.student_list)
+
+    def __str__(self):
+        return f'{self.name} ({self.student_count} HS)'
+
+
+class GroupingSession(models.Model):
+    """Persistent history record of an in-class student group split (from pasted roster or Classroom/Course)."""
+
+    SPLIT_MODE_CHOICES = [
+        ('by_group_count', 'Theo số lượng nhóm'),
+        ('by_group_size', 'Theo số HS mỗi nhóm'),
+    ]
+
+    owner = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.CASCADE,
+        related_name='lms_grouping_sessions',
+    )
+    classroom = models.ForeignKey(
+        Classroom,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='grouping_sessions',
+    )
+    title = models.CharField(max_length=200, verbose_name='Tên hoạt động chia nhóm')
+    source_label = models.CharField(max_length=120, blank=True, verbose_name='Nguồn danh sách')
+    split_mode = models.CharField(max_length=24, choices=SPLIT_MODE_CHOICES, default='by_group_count')
+    split_value = models.PositiveIntegerField(default=4)
+    total_students = models.PositiveIntegerField(default=0)
+    # List of dicts: [{'name': 'Nhóm 1', 'color': '#3b82f6', 'members': [{'name': '...', 'profile_id': int|None, 'username': '...'}]}]
+    groups_data = models.JSONField(default=list, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['owner', '-created_at']),
+            models.Index(fields=['classroom', '-created_at']),
+        ]
+        verbose_name = 'Lịch sử chia nhóm'
+        verbose_name_plural = 'Lịch sử chia nhóm'
+
+    @property
+    def group_count(self):
+        return len(self.groups_data or [])
+
+    def __str__(self):
+        return f'{self.title} ({self.group_count} nhóm / {self.total_students} HS)'

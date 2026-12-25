@@ -6,8 +6,10 @@ from lms.models.teaching import (
     ClassroomParticipationLog,
     ExamMatrixTemplate,
     FeedbackCommentTemplate,
+    GroupingSession,
     QuickPoll,
     QuickPollVote,
+    SavedStudentRoster,
 )
 from lms.models.web_project import WebProjectAsset
 from lms.models.assessment import (
@@ -99,5 +101,7 @@ __all__ = [
     'ClassroomParticipationLog',
     'QuickPoll',
     'QuickPollVote',
+    'SavedStudentRoster',
+    'GroupingSession',
     'WebProjectAsset',
 ]

@@ -1,0 +1,24 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card" style="margin-bottom:14px;">
+    <div class="lms-page-header" style="margin-bottom:0;">
+        <div>
+            <h3 style="margin:0;"><i class="fa fa-users" style="color:#6366f1;"></i> Chia nhóm học sinh trên lớp</h3>
+            <div class="lms-muted">Dán nhanh danh sách học sinh từ Excel/Word hoặc lấy trực tiếp từ Lớp học / Khóa học, chiếu toàn màn hình và lưu lại lịch sử các lần chia nhóm.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if classroom %}
+                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                    <i class="fa fa-television"></i> Bảng Dạy học lớp {{ classroom.name }}
+                </a>
+            {% endif %}
+            <a href="{{ url('lms:assessment_hub') }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-th-large"></i> Công cụ KTĐG
+            </a>
+        </div>
+    </div>
+</div>
+
+{% include "lms/teaching/partials/group_splitter_widget.html" %}
+{% endblock %}

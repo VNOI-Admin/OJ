@@ -1,0 +1,690 @@
+{# Reusable 2-Column Student Group Splitter Studio (inspired by dark projector UI + Classroom/Course sync + Persistent History) #}
+<style>
+.lms-gs-studio {
+    background: linear-gradient(145deg, #0b1120 0%, #111827 60%, #0f172a 100%);
+    color: #f1f5f9;
+    border-radius: 14px;
+    padding: 18px;
+    border: 1px solid #1e293b;
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.28);
+}
+.lms-gs-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 380px) 1fr;
+    gap: 18px;
+    align-items: start;
+}
+@media (max-width: 880px) {
+    .lms-gs-grid { grid-template-columns: 1fr; }
+}
+.lms-gs-panel {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 16px;
+}
+.lms-gs-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.lms-gs-panel-head h4 {
+    margin: 0;
+    color: #f8fafc;
+    font-size: 1.08em;
+    font-weight: 700;
+}
+.lms-gs-label {
+    display: block;
+    font-size: 0.84em;
+    color: #cbd5e1;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+.lms-gs-select, .lms-gs-input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #f8fafc;
+    font-size: 0.92em;
+    box-sizing: border-box;
+}
+.lms-gs-select option { background: #1e293b; color: #f8fafc; }
+.lms-gs-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.94em;
+    line-height: 1.5;
+    box-sizing: border-box;
+    resize: vertical;
+}
+.lms-gs-btn-go {
+    width: 100%;
+    padding: 11px 16px !important;
+    border: none !important;
+    border-radius: 10px !important;
+    background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%) !important;
+    color: #ffffff !important;
+    font-size: 1.02em !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(139, 92, 246, 0.35);
+    transition: transform 0.12s ease, opacity 0.15s ease;
+}
+.lms-gs-btn-go:hover { opacity: 0.94; transform: translateY(-1px); }
+.lms-gs-btn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #38bdf8;
+    background: rgba(14, 165, 233, 0.12);
+    color: #7dd3fc;
+    font-size: 0.84em;
+    font-weight: 600;
+    cursor: pointer;
+}
+.lms-gs-btn-pill:hover { background: rgba(14, 165, 233, 0.24); color: #e0f2fe; }
+.lms-gs-btn-save {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 13px;
+    border-radius: 8px;
+    border: none;
+    background: #6366f1;
+    color: #ffffff;
+    font-size: 0.86em;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.lms-gs-btn-save:hover { background: #4f46e5; }
+.lms-gs-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 12px;
+}
+.lms-gs-card {
+    background: #131c2e;
+    border: 1px solid #243249;
+    border-top: 3px solid var(--gs-accent, #3b82f6);
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: 0 4px 12px rgba(2, 6, 23, 0.25);
+}
+.lms-gs-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 9px;
+}
+.lms-gs-card-title {
+    font-weight: 700;
+    font-size: 0.96em;
+    color: var(--gs-accent, #60a5fa);
+}
+.lms-gs-card-cnt {
+    font-size: 0.78em;
+    font-weight: 700;
+    color: #cbd5e1;
+    background: rgba(148, 163, 184, 0.16);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+.lms-gs-member {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    background: #1e293b;
+    border: 1px solid #2b3a52;
+    color: #f8fafc;
+    font-size: 0.9em;
+    font-weight: 600;
+}
+.lms-gs-member:last-child { margin-bottom: 0; }
+.lms-gs-member i { color: #94a3b8; font-size: 0.88em; }
+.lms-gs-results-panel:fullscreen {
+    background: #0b1120 !important;
+    padding: 24px !important;
+    overflow-y: auto !important;
+}
+.lms-gs-results-panel:fullscreen .lms-gs-cards {
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 16px;
+}
+.lms-gs-results-panel:fullscreen .lms-gs-member {
+    font-size: 1.05em;
+    padding: 9px 12px;
+}
+</style>
+
+<div id="lms-gs-root" class="lms-gs-studio">
+    <input type="hidden" id="gs-csrf" value="{{ csrf_token }}">
+
+    <div class="lms-gs-grid">
+        {# === LEFT COLUMN: Student Roster Input, Class/Course Loader & Split Settings === #}
+        <div class="lms-gs-panel">
+            <div class="lms-gs-panel-head">
+                <h4><i class="fa fa-list-ol" style="color:#60a5fa;"></i> Danh sách học sinh</h4>
+                <span id="gs-student-count-badge" style="font-size:0.82em; font-weight:700; color:#93c5fd; background:rgba(59,130,246,0.18); padding:2px 9px; border-radius:999px;">0 HS</span>
+            </div>
+
+            {# Quick load from Classroom/Course OR Saved Roster #}
+            <div style="display:grid; gap:8px; margin-bottom:10px;">
+                <div>
+                    <label class="lms-gs-label"><i class="fa fa-graduation-cap"></i> Lấy danh sách từ Lớp học / Khóa học:</label>
+                    <select id="gs-classroom-select" class="lms-gs-select" onchange="gsLoadFromClassroom(this.value)">
+                        <option value="">-- Chọn lớp học / khóa học để nạp nhanh --</option>
+                        {% for c in gs_classrooms %}
+                            <option value="{{ c.code }}" {% if gs_initial_classroom_code == c.code %}selected{% endif %}>
+                                {{ c.name }}{% if c.course and c.course.subject %} ({{ c.course.subject.name }}){% endif %} · {{ c.active_student_count }} HS
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label class="lms-gs-label"><i class="fa fa-bookmark"></i> Hoặc chọn danh sách đã lưu:</label>
+                    <div style="display:flex; gap:6px;">
+                        <select id="gs-saved-roster-select" class="lms-gs-select" onchange="gsLoadSavedRoster(this.value)">
+                            <option value="">-- Danh sách lớp đã lưu ({{ gs_saved_rosters|length }}) --</option>
+                            {% for r in gs_saved_rosters %}
+                                <option value="{{ r.id }}">{{ r.name }} ({{ r.student_count }} HS)</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="gs-btn-del-roster" class="lms-gs-btn-save" style="background:#dc2626; display:none;" onclick="gsDeleteSelectedRoster()" title="Xóa danh sách lưu này">
+                            <i class="fa fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {# Paste or edit student names (1 per line) #}
+            <div style="margin-bottom:10px;">
+                <label class="lms-gs-label" for="gs-students-textarea">Nhập / dán danh sách (mỗi tên 1 dòng — tự bỏ STT nếu dán từ Excel):</label>
+                <textarea id="gs-students-textarea" class="lms-gs-textarea" rows="9"
+                          placeholder="Nguyễn Văn An&#10;Trần Thị Bình&#10;Lê Hoàng Cường&#10;..."
+                          oninput="gsOnManualRosterEdit()"></textarea>
+            </div>
+
+            {# Quick Save Roster as Class #}
+            <div style="display:flex; gap:6px; margin-bottom:4px;">
+                <input type="text" id="gs-roster-name-input" class="lms-gs-input" placeholder="Tên lớp, ví dụ: 10A1, 7A...">
+                <button type="button" class="lms-gs-btn-save" onclick="gsSaveRoster()">
+                    <i class="fa fa-save"></i> Lưu thành lớp
+                </button>
+            </div>
+            <div style="font-size:0.78em; color:#94a3b8; margin-bottom:12px;">
+                Lần sau khỏi gõ lại — chọn ngay từ danh sách đã lưu phía trên.
+            </div>
+
+            {# Split Settings #}
+            <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:8px; margin-bottom:8px;">
+                <div>
+                    <label class="lms-gs-label" for="gs-split-mode">Chia theo:</label>
+                    <select id="gs-split-mode" class="lms-gs-select" onchange="gsUpdateSplitLabel()">
+                        <option value="by_group_count">Số lượng nhóm</option>
+                        <option value="by_group_size">Số HS mỗi nhóm</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="lms-gs-label" id="gs-split-val-label" for="gs-split-value">Số nhóm:</label>
+                    <input type="number" id="gs-split-value" class="lms-gs-input" min="2" max="40" value="4">
+                </div>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label class="lms-gs-label" for="gs-prefix-input">Tiền tố tên nhóm:</label>
+                <input type="text" id="gs-prefix-input" class="lms-gs-input" value="Nhóm" placeholder="Nhóm / Tổ / Đội...">
+            </div>
+
+            <button type="button" class="lms-gs-btn-go" onclick="gsSplitNow()">
+                <i class="fa fa-random"></i> Chia Nhóm Ngay
+            </button>
+        </div>
+
+        {# === RIGHT COLUMN: Colored Group Cards Result + Projector + Save History === #}
+        <div id="gs-results-panel" class="lms-gs-panel lms-gs-results-panel">
+            <div class="lms-gs-panel-head">
+                <div>
+                    <h4><i class="fa fa-users" style="color:#34d399;"></i> Kết quả chia nhóm <span id="gs-result-summary" style="font-size:0.8em; font-weight:500; color:#94a3b8;"></span></h4>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="lms-gs-btn-pill" onclick="gsCopyResult(this)" title="Sao chép kết quả chia nhóm để dán sang Zalo / Word">
+                        <i class="fa fa-copy"></i> Sao chép
+                    </button>
+                    <button type="button" class="lms-gs-btn-pill" style="border-color:#a78bfa; color:#ddd6fe; background:rgba(139,92,246,0.16);" onclick="gsToggleFullscreen()" title="Chiếu kết quả chia nhóm toàn màn hình lên máy chiếu">
+                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                    </button>
+                </div>
+            </div>
+
+            {# Save History & Sync ClassGroup bar (shown once split is generated) #}
+            <div id="gs-save-bar" style="display:none; padding:10px; margin-bottom:12px; background:rgba(30,41,59,0.78); border:1px solid #334155; border-radius:10px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="text" id="gs-session-title" class="lms-gs-input" style="flex:1; min-width:200px;" placeholder="Tên hoạt động lưu lịch sử (VD: Thảo luận Bài 5 - 10A1)...">
+                    <button type="button" class="lms-gs-btn-save" style="background:#059669;" onclick="gsSaveHistory()">
+                        <i class="fa fa-history"></i> Lưu lịch sử chia nhóm
+                    </button>
+                    <button type="button" id="gs-btn-sync-classgroup" class="lms-gs-btn-save" style="background:#2563eb; display:none;" onclick="gsSyncToClassGroups()" title="Đồng bộ thành Nhóm lớp thật (ClassGroup) để giao bài phân hóa">
+                        <i class="fa fa-check-circle"></i> Lưu thành Nhóm lớp
+                    </button>
+                </div>
+                <div id="gs-feedback-msg" style="font-size:0.84em; margin-top:6px; display:none;"></div>
+            </div>
+
+            <div id="gs-cards-grid" class="lms-gs-cards">
+                <div style="grid-column:1/-1; padding:38px 16px; text-align:center; color:#94a3b8; border:1px dashed #334155; border-radius:10px;">
+                    <div style="font-size:2em; margin-bottom:6px; color:#6366f1;"><i class="fa fa-random"></i></div>
+                    <div>Chọn lớp học hoặc dán danh sách học sinh bên trái rồi bấm <strong>Chia Nhóm Ngay</strong>!</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# === PERSISTENT GROUPING HISTORY TABLE === #}
+<div class="lms-card" style="margin-top:16px;">
+    <div class="lms-card-header">
+        <h4 style="margin:0;"><i class="fa fa-history" style="color:#2563eb;"></i> Lịch sử chia nhóm đã lưu (<span id="gs-history-count">{{ gs_history|length }}</span>)</h4>
+        <span class="lms-muted" style="font-size:0.86em;">Bấm <strong>Xem / Chiếu lại</strong> để nạp lại kết quả chia nhóm cũ lên màn hình bất cứ lúc nào.</span>
+    </div>
+    <div class="lms-table-wrap">
+        <table class="lms-table">
+            <thead>
+                <tr>
+                    <th>Hoạt động / Tên phiên</th>
+                    <th>Nguồn lớp</th>
+                    <th>Quy mô</th>
+                    <th>Thời gian</th>
+                    <th>Thao tác</th>
+                </tr>
+            </thead>
+            <tbody id="gs-history-tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script type="application/json" id="gs-init-students">{{ gs_init_students_json|safe }}</script>
+<script type="application/json" id="gs-init-rosters">{{ gs_saved_rosters_json|safe }}</script>
+<script type="application/json" id="gs-init-history">{{ gs_history_json|safe }}</script>
+
+<script>
+(function () {
+    var ACCENTS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f97316', '#22c55e', '#e11d48', '#14b8a6'];
+    var state = {
+        classroomCode: "{{ gs_initial_classroom_code|escapejs }}",
+        sourceLabel: "{{ (gs_initial_classroom_name or 'Danh sách dán tay')|escapejs }}",
+        rosterMap: {},        // normalized name -> {name, username, profile_id} when loaded from Classroom
+        savedRosters: [],
+        history: [],
+        currentGroups: [],
+        lastSplitMode: 'by_group_count',
+        lastSplitValue: 4
+    };
+
+    try {
+        var initStus = JSON.parse(document.getElementById('gs-init-students').textContent || '[]');
+        var ta = document.getElementById('gs-students-textarea');
+        if (initStus.length && ta && !ta.value.trim()) {
+            initStus.forEach(function (s) { state.rosterMap[s.name.trim().toLowerCase()] = s; });
+            ta.value = initStus.map(function (s) { return s.name; }).join('\n');
+        }
+    } catch (e) {}
+    try { state.savedRosters = JSON.parse(document.getElementById('gs-init-rosters').textContent || '[]'); } catch (e) {}
+    try { state.history = JSON.parse(document.getElementById('gs-init-history').textContent || '[]'); } catch (e) {}
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function parseStudentLines() {
+        var ta = document.getElementById('gs-students-textarea');
+        var raw = (ta ? ta.value : '') || '';
+        var out = [];
+        raw.split(/\r?\n/).forEach(function (line) {
+            // Strip leading Excel index numbers like "1.\tNguyen Van A" or "12) Tran B"
+            var cleaned = line.replace(/^\s*\d+\s*[\.\)\-:\t]+\s*/, '').replace(/\t+/g, ' ').trim();
+            if (!cleaned) return;
+            var meta = state.rosterMap[cleaned.toLowerCase()];
+            if (meta) {
+                out.push({ name: meta.name, username: meta.username || '', profile_id: meta.profile_id || null });
+            } else {
+                out.push({ name: cleaned, username: '', profile_id: null });
+            }
+        });
+        return out;
+    }
+
+    function updateCountBadge() {
+        var list = parseStudentLines();
+        var badge = document.getElementById('gs-student-count-badge');
+        if (badge) badge.textContent = list.length + ' HS';
+        return list;
+    }
+
+    function showMsg(text, isErr) {
+        var el = document.getElementById('gs-feedback-msg');
+        if (!el) return;
+        el.style.display = 'block';
+        el.style.color = isErr ? '#fca5a5' : '#6ee7b7';
+        el.textContent = text;
+        if (window.showLiveToast) window.showLiveToast(text);
+    }
+
+    window.gsOnManualRosterEdit = function () {
+        updateCountBadge();
+    };
+
+    window.gsUpdateSplitLabel = function () {
+        var mode = document.getElementById('gs-split-mode').value;
+        var lbl = document.getElementById('gs-split-val-label');
+        if (lbl) lbl.textContent = (mode === 'by_group_size') ? 'Số HS / nhóm:' : 'Số nhóm:';
+    };
+
+    window.gsLoadFromClassroom = function (code) {
+        if (!code) {
+            state.classroomCode = '';
+            state.sourceLabel = 'Danh sách dán tay';
+            return;
+        }
+        fetch('/lms/teaching/groups/classroom-roster/' + encodeURIComponent(code) + '/')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok) { showMsg((d && d.error) || 'Không tải được danh sách lớp.', true); return; }
+                state.classroomCode = d.classroom_code;
+                state.sourceLabel = d.classroom_name;
+                state.rosterMap = {};
+                (d.students || []).forEach(function (s) { state.rosterMap[s.name.trim().toLowerCase()] = s; });
+                var ta = document.getElementById('gs-students-textarea');
+                if (ta) ta.value = (d.students || []).map(function (s) { return s.name; }).join('\n');
+                var rn = document.getElementById('gs-roster-name-input');
+                if (rn) rn.value = d.classroom_name;
+                updateCountBadge();
+                if (!d.students.length) alert('Lớp "' + d.classroom_name + '" hiện chưa có học sinh nào.');
+            }).catch(function () {});
+    };
+
+    window.gsLoadSavedRoster = function (rid) {
+        var delBtn = document.getElementById('gs-btn-del-roster');
+        if (delBtn) delBtn.style.display = rid ? 'inline-flex' : 'none';
+        if (!rid) return;
+        var found = state.savedRosters.find(function (r) { return String(r.id) === String(rid); });
+        if (!found) return;
+        state.classroomCode = '';
+        state.rosterMap = {};
+        state.sourceLabel = found.name;
+        var clsSel = document.getElementById('gs-classroom-select');
+        if (clsSel) clsSel.value = '';
+        var ta = document.getElementById('gs-students-textarea');
+        if (ta) ta.value = found.students_text || '';
+        var rn = document.getElementById('gs-roster-name-input');
+        if (rn) rn.value = found.name;
+        updateCountBadge();
+    };
+
+    function refreshRosterSelect(selectedId) {
+        var sel = document.getElementById('gs-saved-roster-select');
+        if (!sel) return;
+        sel.innerHTML = '<option value="">-- Danh sách lớp đã lưu (' + state.savedRosters.length + ') --</option>' +
+            state.savedRosters.map(function (r) {
+                return '<option value="' + r.id + '"' + (String(r.id) === String(selectedId) ? ' selected' : '') + '>' +
+                    esc(r.name) + ' (' + r.student_count + ' HS)</option>';
+            }).join('');
+        var delBtn = document.getElementById('gs-btn-del-roster');
+        if (delBtn) delBtn.style.display = selectedId ? 'inline-flex' : 'none';
+    }
+
+    window.gsSaveRoster = function () {
+        var nameInp = document.getElementById('gs-roster-name-input');
+        var ta = document.getElementById('gs-students-textarea');
+        var name = (nameInp && nameInp.value.trim()) || '';
+        var list = parseStudentLines();
+        if (!name) { alert('Vui lòng nhập Tên lớp (VD: 10A1, 7A) trước khi lưu.'); nameInp && nameInp.focus(); return; }
+        if (!list.length) { alert('Danh sách học sinh đang trống.'); return; }
+        var csrf = document.getElementById('gs-csrf').value;
+        fetch("{{ url('lms:api_roster_save') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ name: name, students_text: list.map(function (s) { return s.name; }).join('\n') })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (!res || !res.ok) { alert((res && res.error) || 'Không thể lưu danh sách.'); return; }
+            var idx = state.savedRosters.findIndex(function (x) { return x.id === res.roster.id; });
+            if (idx >= 0) state.savedRosters[idx] = res.roster;
+            else state.savedRosters.unshift(res.roster);
+            refreshRosterSelect(res.roster.id);
+            state.sourceLabel = res.roster.name;
+            showMsg('✓ Đã lưu danh sách "' + res.roster.name + '" (' + res.roster.student_count + ' HS) để dùng lại lần sau!', false);
+        });
+    };
+
+    window.gsDeleteSelectedRoster = function () {
+        var sel = document.getElementById('gs-saved-roster-select');
+        var rid = sel && sel.value;
+        if (!rid || !confirm('Xóa danh sách lớp đã lưu này?')) return;
+        var csrf = document.getElementById('gs-csrf').value;
+        fetch('/lms/teaching/groups/rosters/' + rid + '/delete/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf }
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (res && res.ok) {
+                state.savedRosters = state.savedRosters.filter(function (x) { return String(x.id) !== String(rid); });
+                refreshRosterSelect('');
+            }
+        });
+    };
+
+    function renderGroupCards(groups, summaryText) {
+        state.currentGroups = groups || [];
+        var grid = document.getElementById('gs-cards-grid');
+        var sumEl = document.getElementById('gs-result-summary');
+        var saveBar = document.getElementById('gs-save-bar');
+        var syncBtn = document.getElementById('gs-btn-sync-classgroup');
+        if (!grid) return;
+
+        if (!state.currentGroups.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1; padding:32px; text-align:center; color:#94a3b8;">Chưa có nhóm nào.</div>';
+            if (saveBar) saveBar.style.display = 'none';
+            return;
+        }
+        var totalStu = state.currentGroups.reduce(function (acc, g) { return acc + (g.members || []).length; }, 0);
+        if (sumEl) sumEl.textContent = summaryText || ('(' + state.currentGroups.length + ' nhóm · ' + totalStu + ' HS)');
+        if (saveBar) saveBar.style.display = 'block';
+
+        // Show "Lưu thành Nhóm lớp" button whenever we have a linked classroom & profile IDs
+        var hasProfileIds = state.classroomCode && state.currentGroups.some(function (g) {
+            return (g.members || []).some(function (m) { return !!m.profile_id; });
+        });
+        if (syncBtn) syncBtn.style.display = hasProfileIds ? 'inline-flex' : 'none';
+
+        grid.innerHTML = state.currentGroups.map(function (g, idx) {
+            var accent = g.color || ACCENTS[idx % ACCENTS.length];
+            var membersHtml = (g.members || []).map(function (m) {
+                return '<div class="lms-gs-member"><i class="fa fa-user"></i><span>' + esc(m.name) + '</span></div>';
+            }).join('');
+            return '<div class="lms-gs-card" style="--gs-accent:' + esc(accent) + ';">' +
+                '<div class="lms-gs-card-head">' +
+                    '<div class="lms-gs-card-title"><i class="fa fa-users"></i> ' + esc(g.name) + '</div>' +
+                    '<span class="lms-gs-card-cnt">' + (g.members || []).length + ' HS</span>' +
+                '</div>' +
+                membersHtml +
+            '</div>';
+        }).join('');
+    }
+
+    window.gsSplitNow = function () {
+        var students = updateCountBadge();
+        if (students.length < 2) {
+            alert('Vui lòng nhập hoặc chọn ít nhất 2 học sinh để chia nhóm.');
+            return;
+        }
+        // Unbiased Fisher-Yates shuffle
+        var arr = students.slice();
+        for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+
+        var mode = document.getElementById('gs-split-mode').value;
+        var val = Math.max(1, parseInt(document.getElementById('gs-split-value').value, 10) || 4);
+        var prefix = (document.getElementById('gs-prefix-input').value || 'Nhóm').trim();
+        var numGroups = (mode === 'by_group_size')
+            ? Math.max(1, Math.ceil(arr.length / val))
+            : Math.max(1, Math.min(arr.length, val));
+
+        var groups = [];
+        for (var k = 0; k < numGroups; k++) {
+            groups.push({ name: prefix + ' ' + (k + 1), color: ACCENTS[k % ACCENTS.length], members: [] });
+        }
+        arr.forEach(function (stu, idx) {
+            groups[idx % numGroups].members.push(stu);
+        });
+
+        state.lastSplitMode = mode;
+        state.lastSplitValue = val;
+        renderGroupCards(groups);
+        var titleInp = document.getElementById('gs-session-title');
+        if (titleInp && !titleInp.value.trim()) {
+            var now = new Date();
+            var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+            titleInp.value = (state.sourceLabel || 'Chia nhóm') + ' (' + numGroups + ' nhóm · ' + pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + ')';
+        }
+    };
+
+    window.gsCopyResult = function (btn) {
+        if (!state.currentGroups.length) return;
+        var txt = state.currentGroups.map(function (g) {
+            return '=== ' + g.name + ' (' + g.members.length + ' HS) ===\n' +
+                g.members.map(function (m, i) { return (i + 1) + '. ' + m.name; }).join('\n');
+        }).join('\n\n');
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});
+        var old = btn.innerHTML;
+        btn.innerHTML = '<i class="fa fa-check"></i> Đã chép!';
+        setTimeout(function () { btn.innerHTML = old; }, 1500);
+    };
+
+    window.gsToggleFullscreen = function () {
+        var panel = document.getElementById('gs-results-panel');
+        if (!panel) return;
+        if (document.fullscreenElement === panel) {
+            document.exitFullscreen && document.exitFullscreen().catch(function () {});
+        } else if (panel.requestFullscreen) {
+            panel.requestFullscreen().catch(function () {});
+        }
+    };
+
+    window.gsSaveHistory = function () {
+        if (!state.currentGroups.length) return;
+        var csrf = document.getElementById('gs-csrf').value;
+        var title = (document.getElementById('gs-session-title').value || '').trim();
+        fetch("{{ url('lms:api_grouping_session_save') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({
+                title: title,
+                classroom_code: state.classroomCode || '',
+                source_label: state.sourceLabel || 'Danh sách dán tay',
+                split_mode: state.lastSplitMode,
+                split_value: state.lastSplitValue,
+                groups_data: state.currentGroups
+            })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (!res || !res.ok) { showMsg((res && res.error) || 'Không thể lưu lịch sử.', true); return; }
+            state.history.unshift(res.session);
+            renderHistoryTable();
+            showMsg('✓ Đã lưu phiên chia nhóm "' + res.session.title + '" vào lịch sử!', false);
+        });
+    };
+
+    window.gsSyncToClassGroups = function () {
+        if (!state.classroomCode || !state.currentGroups.length) return;
+        var csrf = document.getElementById('gs-csrf').value;
+        var payloadGroups = state.currentGroups.map(function (g) {
+            return {
+                name: g.name,
+                member_ids: (g.members || []).map(function (m) { return m.profile_id; }).filter(Boolean)
+            };
+        }).filter(function (g) { return g.member_ids.length > 0; });
+        if (!payloadGroups.length) return;
+        fetch('/lms/classes/' + encodeURIComponent(state.classroomCode) + '/live-teach/save-groups/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ groups: payloadGroups })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (res && res.ok) showMsg('✓ Đã đồng bộ ' + res.saved_count + ' nhóm vào Nhóm lớp (ClassGroup) của ' + state.sourceLabel + '!', false);
+            else showMsg((res && res.error) || 'Không thể đồng bộ Nhóm lớp.', true);
+        });
+    };
+
+    window.gsLoadHistorySession = function (sid) {
+        var found = state.history.find(function (s) { return String(s.id) === String(sid); });
+        if (!found) return;
+        state.classroomCode = found.classroom_code || '';
+        state.sourceLabel = found.source_label || found.classroom_name || 'Lịch sử';
+        renderGroupCards(found.groups_data || [], '(Lịch sử: ' + found.title + ' · ' + found.group_count + ' nhóm / ' + found.total_students + ' HS)');
+        var titleInp = document.getElementById('gs-session-title');
+        if (titleInp) titleInp.value = found.title;
+        var panel = document.getElementById('gs-results-panel');
+        if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    window.gsDeleteHistorySession = function (sid) {
+        var found = state.history.find(function (s) { return String(s.id) === String(sid); });
+        if (!found || !confirm('Xóa phiên lịch sử chia nhóm "' + found.title + '"?')) return;
+        var csrf = document.getElementById('gs-csrf').value;
+        fetch(found.delete_url, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf }
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (res && res.ok) {
+                state.history = state.history.filter(function (x) { return String(x.id) !== String(sid); });
+                renderHistoryTable();
+            }
+        });
+    };
+
+    function renderHistoryTable() {
+        var tbody = document.getElementById('gs-history-tbody');
+        var cntEl = document.getElementById('gs-history-count');
+        if (cntEl) cntEl.textContent = String(state.history.length);
+        if (!tbody) return;
+        if (!state.history.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="lms-muted">Chưa có lịch sử chia nhóm nào. Hãy chia nhóm ở trên rồi bấm <strong>Lưu lịch sử chia nhóm</strong>.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = state.history.map(function (s) {
+            return '<tr>' +
+                '<td><strong>' + esc(s.title) + '</strong></td>' +
+                '<td><span class="lms-badge lms-badge-info">' + esc(s.source_label || s.classroom_name || 'Dán tay') + '</span></td>' +
+                '<td><strong>' + s.group_count + '</strong> nhóm · ' + s.total_students + ' HS</td>' +
+                '<td class="lms-muted">' + esc(s.created_at) + '</td>' +
+                '<td style="white-space:nowrap;">' +
+                    '<div style="display:flex; gap:5px; flex-wrap:wrap;">' +
+                        '<button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="gsLoadHistorySession(' + s.id + ')"><i class="fa fa-eye"></i> Xem / Chiếu lại</button>' +
+                        '<a href="' + esc(s.export_url) + '" class="lms-btn lms-btn-sm"><i class="fa fa-file-excel-o"></i> Excel</a>' +
+                        '<button type="button" class="lms-btn lms-btn-sm lms-btn-danger" onclick="gsDeleteHistorySession(' + s.id + ')" title="Xóa"><i class="fa fa-trash"></i></button>' +
+                    '</div>' +
+                '</td>' +
+            '</tr>';
+        }).join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        updateCountBadge();
+        renderHistoryTable();
+    });
+})();
+</script>
