@@ -1088,7 +1088,6 @@ body[data-theme="dark"] .lms-timer-pill,
 }
 
 @media (max-width: 768px) {
-@media (max-width: 768px) {
     .lms-shell-sticky-bar {
         flex-direction: row !important;
         flex-wrap: nowrap !important;

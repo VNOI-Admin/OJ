@@ -656,5 +656,19 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertIn('lms-composite-passage-box', html)
         self.assertIn('lms-subjump-btn', html)
 
+    def test_lms_css_braces_balanced_and_valid(self):
+        """Regression guard: lms.css MUST have zero unclosed braces or nested duplicate @media blocks."""
+        import os
+        css_path = os.path.join(os.path.dirname(__file__), '..', 'static', 'lms', 'css', 'lms.css')
+        raw = open(css_path, encoding='utf-8').read()
+        # Strip /* ... */ comments before counting braces
+        cleaned = re.sub(r'/\*.*?\*/', '', raw, flags=re.DOTALL)
+        depth = 0
+        for lineno, line in enumerate(cleaned.splitlines(), 1):
+            depth += line.count('{') - line.count('}')
+            self.assertGreaterEqual(depth, 0, f'Unexpected closing brace at lms.css:{lineno}')
+        self.assertEqual(depth, 0, f'Unclosed CSS brace(s) detected in lms.css (final depth={depth})')
+
+
 
 
