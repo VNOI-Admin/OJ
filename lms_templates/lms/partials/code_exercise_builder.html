@@ -1,0 +1,116 @@
+{# Builder UI for Lightweight LMS Coding Exercise (`code_exercise`) #}
+<div style="padding:14px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:14px;">
+    <div style="font-weight:700; margin-bottom:10px; color:#0f766e;">
+        <i class="fa fa-terminal"></i> Bước 2: Thiết lập Ngôn ngữ lập trình, Đề bài ngắn gọn &amp; Test mẫu
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:10px;">
+        <div>
+            <label for="{{ handler_form.programming_language.id_for_label }}"><strong>Ngôn ngữ lập trình (Editor sẽ tự bật ngôn ngữ này):</strong></label>
+            {{ handler_form.programming_language }}
+            {{ handler_form.programming_language.errors }}
+        </div>
+        <div>
+            <label for="{{ handler_form.io_mode.id_for_label }}">Kiểu vào / ra (I/O chạy thử):</label>
+            {{ handler_form.io_mode }}
+        </div>
+        <div>
+            <label for="{{ handler_form.suggested_minutes.id_for_label }}">Thời gian gợi ý (phút, 0 = không giới hạn):</label>
+            {{ handler_form.suggested_minutes }}
+        </div>
+        <div>
+            <label for="{{ handler_form.max_attempts.id_for_label }}">Số lần nộp tối đa (0 = không giới hạn):</label>
+            {{ handler_form.max_attempts }}
+        </div>
+    </div>
+
+    <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:10px;">
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+            {{ handler_form.lock_language }}
+            <strong>Khóa đúng ngôn ngữ đã chọn</strong> <span class="lms-muted">(học sinh không đổi sang ngôn ngữ khác)</span>
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+            {{ handler_form.allow_try_run }}
+            <strong>Bật nút Chạy thử (F9)</strong> <span class="lms-muted">(Python, C++, C, JS — nộp bài lưu thẳng vào LMS, không chấm trên server CSOJ)</span>
+        </label>
+    </div>
+
+    <div id="ce-file-io-row" style="display:none; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:10px; padding:10px; border:1px dashed var(--lms-border); border-radius:6px; background:var(--lms-bg);">
+        <div>
+            <label for="{{ handler_form.input_file.id_for_label }}">Tên tệp Input:</label>
+            {{ handler_form.input_file }}
+        </div>
+        <div>
+            <label for="{{ handler_form.output_file.id_for_label }}">Tên tệp Output:</label>
+            {{ handler_form.output_file }}
+        </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+        <label for="{{ handler_form.prompt_body.id_for_label }}"><strong>Đề bài ngắn gọn (Markdown + LaTeX):</strong></label>
+        {{ handler_form.prompt_body }}
+        {{ handler_form.prompt_body.errors }}
+    </div>
+
+    <div style="padding:12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg); margin-bottom:12px;">
+        <div style="font-weight:700; margin-bottom:8px; color:var(--lms-primary);">
+            <i class="fa fa-flask"></i> Bộ Test mẫu (tùy chọn — nạp 1 hoặc 2 test mẫu để học sinh đối chiếu &amp; chạy thử)
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+            <div>
+                <label for="{{ handler_form.sample1_input.id_for_label }}">Test mẫu 1 — Input:</label>
+                {{ handler_form.sample1_input }}
+            </div>
+            <div>
+                <label for="{{ handler_form.sample1_output.id_for_label }}">Test mẫu 1 — Expected Output:</label>
+                {{ handler_form.sample1_output }}
+            </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+                <label for="{{ handler_form.sample2_input.id_for_label }}">Test mẫu 2 — Input (tùy chọn):</label>
+                {{ handler_form.sample2_input }}
+            </div>
+            <div>
+                <label for="{{ handler_form.sample2_output.id_for_label }}">Test mẫu 2 — Expected Output (tùy chọn):</label>
+                {{ handler_form.sample2_output }}
+            </div>
+        </div>
+        <details style="margin-top:8px;">
+            <summary style="cursor:pointer; font-size:0.86em;" class="lms-muted">
+                <i class="fa fa-plus-circle"></i> Thêm nhiều test mẫu khác (JSON mở rộng — tùy chọn)
+            </summary>
+            <div style="margin-top:6px;">
+                {{ handler_form.extra_samples_json }}
+                {{ handler_form.extra_samples_json.errors }}
+            </div>
+        </details>
+    </div>
+
+    <details {% if handler_form.starter_code.value() %}open{% endif %}>
+        <summary style="cursor:pointer; font-weight:600; font-size:0.92em; color:var(--lms-text);">
+            <i class="fa fa-code"></i> Mã nguồn gợi ý ban đầu — Starter Code (tùy chọn; để trống để học sinh gõ từ đầu)
+        </summary>
+        <div style="margin-top:8px;">
+            {{ handler_form.starter_code }}
+            {{ handler_form.starter_code.errors }}
+        </div>
+    </details>
+</div>
+
+<script>
+(function () {
+    function syncIoRow() {
+        var sel = document.querySelector('select[name="io_mode"]');
+        var row = document.getElementById('ce-file-io-row');
+        if (sel && row) {
+            row.style.display = (sel.value === 'file') ? 'grid' : 'none';
+        }
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.name === 'io_mode') syncIoRow();
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncIoRow);
+    else syncIoRow();
+})();
+</script>

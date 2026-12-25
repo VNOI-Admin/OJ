@@ -461,6 +461,101 @@ def assignment_submit_view(request, item_id):
 
 @login_required
 @require_POST
+def code_exercise_submit_view(request, item_id):
+    """Student submission endpoint for `code_exercise` (stores code directly in LMS Attempt; zero CSOJ judge calls)."""
+    from lms.resources.handlers.code_exercise import VALID_CODE_LANGS, get_code_lang_meta
+
+    course_item = get_object_or_404(
+        CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
+        pk=item_id,
+    )
+    allowed, reason, _staff = check_course_item_entry(request.user, course_item)
+    if not allowed:
+        raise PermissionDenied(reason)
+
+    profile = get_profile(request.user)
+    if not profile:
+        raise PermissionDenied('Tài khoản chưa có hồ sơ.')
+
+    cfg = effective_item_config(course_item)
+    version = course_item.effective_version
+    payload = (version.payload or {}) if version else {}
+
+    max_attempts = int(cfg.get('max_attempts') or 0)
+    submitted_count = Attempt.objects.filter(
+        course_item=course_item, profile=profile,
+    ).exclude(status='in_progress').count()
+    if max_attempts > 0 and submitted_count >= max_attempts:
+        messages.error(request, f'Bạn đã hết số lần nộp bài cho phép ({max_attempts} lần).')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    source_code = (request.POST.get('source') or '').rstrip()
+    if not source_code.strip():
+        messages.error(request, 'Vui lòng gõ mã nguồn trước khi nộp bài.')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+    if len(source_code.encode('utf-8')) > 256 * 1024:
+        messages.error(request, 'Mã nguồn vượt quá giới hạn 256KB.')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    configured_lang = payload.get('programming_language') or cfg.get('programming_language') or 'python'
+    lock_language = bool(cfg.get('lock_language', True))
+    req_lang = (request.POST.get('code_language') or configured_lang).strip().lower()
+    final_lang = configured_lang if lock_language else (req_lang if req_lang in VALID_CODE_LANGS else configured_lang)
+    lang_meta = get_code_lang_meta(final_lang)
+    student_note = (request.POST.get('student_note') or '').strip()[:1000]
+
+    now = timezone.now()
+    active = Attempt.objects.filter(
+        course_item=course_item, profile=profile, status='in_progress',
+    ).order_by('-started_at').first()
+
+    if active and active.is_expired_server_side(grace_seconds=15):
+        active.status = 'expired'
+        active.submitted_at = active.expires_at
+        active.save(update_fields=['status', 'submitted_at', 'updated_at'])
+        messages.error(request, 'Đã quá thời gian làm bài theo đồng hồ máy chủ.')
+        return redirect('lms:course_item_play', item_id=course_item.id)
+
+    ans_data = {
+        'text_answer': source_code,
+        'code_language': lang_meta['code'],
+        'code_language_label': lang_meta['label'],
+        'code_ext': lang_meta['ext'],
+        'line_count': len(source_code.splitlines()),
+        'student_note': student_note,
+    }
+
+    if active:
+        active.status = 'submitted'
+        active.submitted_at = now
+        active.elapsed_seconds = max(0, int((now - active.started_at).total_seconds()))
+        active.progress_pct = Decimal('100.00')
+        active.answers = ans_data
+        active.save(update_fields=['status', 'submitted_at', 'elapsed_seconds', 'progress_pct', 'answers', 'updated_at'])
+        att_num = active.attempt_number
+    else:
+        att_num = Attempt.objects.filter(course_item=course_item, profile=profile).count() + 1
+        Attempt.objects.create(
+            course_item=course_item,
+            profile=profile,
+            resource_version=version,
+            attempt_number=att_num,
+            status='submitted',
+            started_at=now,
+            submitted_at=now,
+            max_score=course_item.max_score,
+            progress_pct=Decimal('100.00'),
+            is_late=bool(course_item.due_at and now > course_item.due_at),
+            answers=ans_data,
+        )
+
+    sync_attempts_to_grade_entry(course_item, profile)
+    messages.success(request, f'Đã nộp bài lập trình ({lang_meta["label"]}) vào LMS thành công (lần nộp #{att_num}).')
+    return redirect('lms:course_item_play', item_id=course_item.id)
+
+
+@login_required
+@require_POST
 def assignment_grade_view(request, attempt_id):
     """Teacher manual grading for an Assignment attempt."""
     attempt = get_object_or_404(Attempt.objects.select_related('course_item__module__course', 'profile'), pk=attempt_id)

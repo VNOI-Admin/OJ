@@ -49,7 +49,7 @@
               data-monaco-lang="{{ ide_lang|default('cpp') }}"
               data-monaco-height="{{ ide_height|default(480) }}"
               data-monaco-presets="480,580,720,max"
-              data-monaco-starter="1"
+              {% if ide_enable_starter is not defined or ide_enable_starter %}data-monaco-starter="1"{% endif %}
               {% if ide_show_lang_picker %}data-monaco-lang-picker="1"{% endif %}
               {% if ide_lang_select %}data-monaco-lang-select="{{ ide_lang_select }}" data-monaco-embed-lang-select="1"{% endif %}
               {% if ide_storage_key %}data-monaco-storage-key="{{ ide_storage_key }}"{% endif %}
@@ -57,7 +57,8 @@
               style="width:100%; font-family:monospace; font-size:13px; padding:10px; border:1px solid var(--lms-border); border-radius:6px;"
     >{{ ide_initial_value|default('') }}</textarea>
 
-    {# Bottom Test Runner Dock (Matches screenshot: Sample tabs + Limits + Run F9 / Run All / Submit + Standard/File IO + 2-col Input/Output) #}
+    {# Bottom Test Runner Dock (optional when teacher disables try-run or language is non-runnable) #}
+    {% if ide_show_runner_dock is not defined or ide_show_runner_dock %}
     <div class="lms-ide-dock">
         <div class="lms-ide-dock-top">
             <div class="lms-ide-tabs-wrap">
@@ -137,4 +138,5 @@
             </div>
         </div>
     </div>
+    {% endif %}
 </div>

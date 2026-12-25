@@ -419,10 +419,20 @@ def inspect_attempt_preview(attempt, *, anonymous=False):
             else:
                 info['mode'] = 'download_only'
 
-    # If no attached file, fall back cleanly to text_answer / link_url
+    # If no attached file, fall back cleanly to code_exercise / text_answer / link_url
     if info['mode'] == 'empty':
         if text_answer:
-            if info['text_is_html']:
+            code_lang = (answers.get('code_language') or '').strip().lower()
+            if code_lang:
+                code_ext = (answers.get('code_ext') or code_lang).strip().lstrip('.') or 'txt'
+                info['mode'] = 'code'
+                info['code_files'] = [{
+                    'path': f'solution.{code_ext}',
+                    'lang': code_lang,
+                    'content': text_answer[:MAX_CODE_PREVIEW_BYTES],
+                    'truncated': len(text_answer) > MAX_CODE_PREVIEW_BYTES,
+                }]
+            elif info['text_is_html']:
                 info['mode'] = 'text_html'
                 info['can_live_web'] = True
                 info['web_preview_url'] = reverse('lms:attempt_preview_html', args=[attempt.id])

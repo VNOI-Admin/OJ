@@ -70,10 +70,11 @@
     <div class="lms-card">
         <h4>Danh sách thành viên ({{ enrollments|length }})</h4>
         <table class="lms-table">
-            <thead><tr><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th style="width:48px; text-align:center;">STT</th><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>
                 {% for e in enrollments %}
                     <tr>
+                        <td style="text-align:center; font-weight:700; color:var(--lms-muted);">{{ loop.index }}</td>
                         <td><code>{{ e.profile.user.username }}</code></td>
                         <td>{{ e.profile.user.get_full_name() or '-' }}</td>
                         <td><span class="lms-badge">{{ e.get_role_display() }}</span></td>

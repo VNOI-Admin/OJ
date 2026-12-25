@@ -65,6 +65,8 @@
             {% include "lms/partials/english_speaking_builder.html" %}
         {% elif handler.code == 'english_listening' %}
             {% include "lms/partials/english_listening_builder.html" %}
+        {% elif handler.code == 'code_exercise' %}
+            {% include "lms/partials/code_exercise_builder.html" %}
         {% else %}
             {{ handler_form.as_p() }}
         {% endif %}

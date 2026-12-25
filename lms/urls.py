@@ -100,6 +100,7 @@ urlpatterns = [
     path('api/reading-ping/', api.api_reading_ping, name='api_reading_ping'),
     path('api/embed/<int:item_id>/complete/', api.api_embed_self_complete, name='api_embed_self_complete'),
     path('assignment/<int:item_id>/submit/', api.assignment_submit_view, name='assignment_submit'),
+    path('code-exercise/<int:item_id>/submit/', api.code_exercise_submit_view, name='code_exercise_submit'),
     path('assignment/attempt/<int:attempt_id>/grade/', api.assignment_grade_view, name='assignment_grade'),
     path('doc/<int:item_id>/retry-convert/', api.doc_retry_convert, name='doc_retry_convert'),
     path('secure/html/<int:item_id>/<path:asset_path>', api.secure_html_ai_asset, name='secure_html_ai_asset'),
