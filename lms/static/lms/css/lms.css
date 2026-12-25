@@ -980,9 +980,19 @@ body[data-theme="dark"] .lms-select-option.selected {
 #lms-shell-root:-webkit-full-screen #lms-exam-content,
 #lms-shell-root.lms-is-fullscreen #lms-exam-content {
     flex: 1 1 auto !important;
+    min-height: 0 !important;
+    position: relative;
     overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: 10px;
+}
+#lms-shell-root:fullscreen .lms-quiz-sidebar,
+#lms-shell-root:-webkit-full-screen .lms-quiz-sidebar,
+#lms-shell-root.lms-is-fullscreen .lms-quiz-sidebar {
+    top: 8px;
+    max-height: calc(100vh - 82px);
 }
 
 /* === Sticky LMS Player Header & Prominent Authoritative Countdown Clock === */
@@ -3819,6 +3829,7 @@ body[data-theme="dark"] button.lms-qflag-btn.is-flagged {
     color: #fde68a !important;
 }
 .lms-quiz-choice {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 10px;
@@ -3835,6 +3846,9 @@ body[data-theme="dark"] button.lms-qflag-btn.is-flagged {
 }
 .lms-quiz-choice input[type="radio"] {
     position: absolute;
+    top: 50%;
+    left: 16px;
+    margin: 0;
     opacity: 0;
     width: 1px;
     height: 1px;

@@ -189,7 +189,7 @@
                                         <button type="button"
                                                 class="lms-subjump-btn"
                                                 data-subjump="{{ q.display_index }}_{{ sq.id }}"
-                                                onclick="event.stopPropagation(); var el=document.getElementById('subq-{{ q.display_index }}-{{ sq.id }}'); if(el) el.scrollIntoView({behavior:'smooth', block:'center'});">
+                                                onclick="event.stopPropagation(); var el=document.getElementById('subq-{{ q.display_index }}-{{ sq.id }}'); if(el && window.lmsQuizRoom) window.lmsQuizRoom.scrollToEl(el);">
                                             {{ q.display_index }}.{{ sq.display_sub_index }}
                                         </button>
                                     {% endfor %}
@@ -528,6 +528,35 @@
     }
     buildQuestionGroups();
 
+    // Safe container-aware scroll helper: never scrolls overflow:hidden fullscreen shell (#lms-shell-root)
+    function scrollExamToElement(el, smooth) {
+        if (!el) return;
+        var behavior = smooth ? 'smooth' : 'auto';
+        var inFs = !!(shellRoot && (
+            document.fullscreenElement === shellRoot
+            || document.webkitFullscreenElement === shellRoot
+            || shellRoot.classList.contains('lms-is-fullscreen')
+        ));
+        var examScroll = document.getElementById('lms-exam-content');
+        if (inFs && examScroll) {
+            // Keep outer fullscreen root pinned at (0,0) so it can NEVER shift exam off-screen
+            try { shellRoot.scrollTop = 0; shellRoot.scrollLeft = 0; } catch (e) {}
+            var cRect = examScroll.getBoundingClientRect();
+            var eRect = el.getBoundingClientRect();
+            var targetTop = Math.max(0, examScroll.scrollTop + (eRect.top - cRect.top) - 14);
+            try { examScroll.scrollTo({ top: targetTop, behavior: behavior }); } catch (e) { examScroll.scrollTop = targetTop; }
+            return;
+        }
+        var stickyTop = 76;
+        if (shellRoot) {
+            var cssVal = parseInt(getComputedStyle(shellRoot).getPropertyValue('--lms-sticky-top') || '0', 10) || 0;
+            stickyTop = cssVal + 74;
+        }
+        var rect = el.getBoundingClientRect();
+        var docTop = Math.max(0, window.pageYOffset + rect.top - stickyTop);
+        try { window.scrollTo({ top: docTop, behavior: behavior }); } catch (e) { window.scrollTo(0, docTop); }
+    }
+
     function renderGroupTabs() {
         var bar = document.getElementById('lms-qgroup-bar');
         if (!bar) return;
@@ -541,6 +570,7 @@
                 currentGroupIdx = gIdx;
                 if (g.qIdxs.length) currentIdx = g.qIdxs[0];
                 applyViewMode();
+                scrollExamToElement(document.getElementById('lms-qgroup-bar') || room, false);
             };
             bar.appendChild(btn);
         });
@@ -758,14 +788,25 @@
             activeGroup.qIdxs.forEach(function (n) { groupSet[String(n)] = true; });
         }
 
+        var visibleCount = 0;
         cards.forEach(function (card) {
             var idx = parseInt(card.getAttribute('data-qidx'), 10);
             var show = (viewMode === 'all')
                 || (viewMode === 'single' && idx === currentIdx)
                 || (viewMode === 'group' && !!groupSet[String(idx)]);
             card.style.display = show ? '' : 'none';
-            if (show) visibleSecCodes[card.getAttribute('data-sec-code') || ''] = true;
+            if (show) {
+                visibleCount++;
+                visibleSecCodes[card.getAttribute('data-sec-code') || ''] = true;
+            }
         });
+
+        // Hard safety guard: NEVER allow 0 visible question cards (prevents blank screen on any edge state)
+        if (visibleCount === 0 && cards.length > 0) {
+            cards[0].style.display = '';
+            currentIdx = parseInt(cards[0].getAttribute('data-qidx'), 10) || 1;
+            visibleSecCodes[cards[0].getAttribute('data-sec-code') || ''] = true;
+        }
 
         room.querySelectorAll('.js-quiz-sec-hdr').forEach(function (hdr) {
             hdr.style.display = visibleSecCodes[hdr.getAttribute('data-sec-code') || ''] ? '' : 'none';
@@ -832,7 +873,7 @@
         }
         var card = document.getElementById('quiz-qcard-' + idx);
         if (card) {
-            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            scrollExamToElement(card, viewMode === 'all');
             card.style.boxShadow = '0 0 0 2.5px rgba(37,99,235,0.45)';
             setTimeout(function () { card.style.boxShadow = ''; }, 900);
         }
@@ -968,6 +1009,10 @@
             viewMode = (mode === 'single' || mode === 'group') ? mode : 'all';
             if (viewMode === 'group') currentGroupIdx = findGroupForQuestion(currentIdx);
             applyViewMode();
+            var target = (viewMode === 'all')
+                ? (document.getElementById('quiz-qcard-' + currentIdx) || room)
+                : (document.getElementById('lms-quiz-single-nav-top') || document.getElementById('lms-qgroup-bar') || room);
+            scrollExamToElement(target, false);
         },
         step: function (delta) {
             if (viewMode === 'group') {
@@ -975,12 +1020,12 @@
                 var grp = questionGroups[currentGroupIdx];
                 if (grp && grp.qIdxs.length) currentIdx = grp.qIdxs[0];
                 applyViewMode();
-                var topBar = document.getElementById('lms-qgroup-bar') || document.getElementById('lms-quiz-single-nav-top');
-                if (topBar) topBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                scrollExamToElement(document.getElementById('lms-qgroup-bar') || document.getElementById('lms-quiz-single-nav-top') || room, false);
             } else {
                 jumpTo(currentIdx + delta);
             }
         },
+        scrollToEl: scrollExamToElement,
         setNavFilter: function (flt, btn) {
             activeFilter = flt || 'all';
             room.querySelectorAll('.lms-qnav-flt-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
