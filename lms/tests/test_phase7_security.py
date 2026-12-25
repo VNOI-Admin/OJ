@@ -446,3 +446,22 @@ class LmsSecurityAuditTestCase(TestCase):
         self.assertEqual(c.get(reverse('lms:ai_prompt_list')).status_code, 403)
         self.assertEqual(c.get(reverse('lms:ide_runner_settings')).status_code, 403)
 
+        # Executive Dashboard renders teacher KPIs & 4 SVG chart containers (no anti-cheat alert leak on homepage)
+        r_dash_t = c.get(reverse('lms:dashboard'))
+        self.assertEqual(r_dash_t.status_code, 200)
+        self.assertContains(r_dash_t, 'dash-chart-activity')
+        self.assertContains(r_dash_t, 'dash-chart-scores')
+        self.assertContains(r_dash_t, 'lms_dashboard_charts.js')
+        self.assertNotContains(r_dash_t, 'Cảnh báo chống gian lận gần đây')
+
+        # Student Dashboard renders personal progress ring & 7d chart WITHOUT teacher system KPIs
+        c_stu = Client()
+        c_stu.force_login(self.stu1)
+        r_dash_s = c_stu.get(reverse('lms:dashboard'))
+        self.assertEqual(r_dash_s.status_code, 200)
+        self.assertContains(r_dash_s, 'dash-stu-ring')
+        self.assertContains(r_dash_s, 'dash-stu-chart-activity')
+        self.assertNotContains(r_dash_s, 'dash-chart-activity')
+        self.assertNotContains(r_dash_s, 'Hàng đợi chờ chấm')
+
+

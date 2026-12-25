@@ -1,23 +1,214 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-    <div>
-        <h3 style="margin:0;">Xin chào, {{ request.user.first_name or request.user.username }}!</h3>
-        <div class="lms-muted">Hệ thống quản lý học tập CSOJ LMS tích hợp trực tiếp chấm bài lập trình VNOI.</div>
+{# === 1. Refined Hero Welcome Banner === #}
+<section class="lms-dash-hero lms-dash-anim" style="--dash-delay:0ms;">
+    <div class="lms-dash-hero-left">
+        <div class="lms-dash-hero-meta">
+            <span class="lms-dash-role-pill">
+                <i class="fa {% if is_lms_admin %}fa-shield{% elif is_teacher %}fa-graduation-cap{% else %}fa-user{% endif %}"></i>
+                {% if is_lms_admin %}Quản trị LMS{% elif is_teacher %}Không gian Giáo viên{% else %}Không gian Học tập{% endif %}
+            </span>
+            <span class="lms-dash-date-txt"><i class="fa fa-calendar-o"></i> {{ date_label_vn }}</span>
+        </div>
+        <h2 class="lms-dash-hero-title">{{ greeting_text }}, {{ request.user.first_name or request.user.username }}!</h2>
+        <p class="lms-dash-hero-sub">
+            {% if is_teacher %}
+                Tổng quan tình hình giảng dạy, hoạt động học tập và chất lượng kiểm tra đánh giá trên hệ thống CSOJ LMS.
+            {% else %}
+                Theo dõi tiến độ học tập, lịch nộp bài và kết quả rèn luyện của bạn trên hệ thống CSOJ LMS.
+            {% endif %}
+        </p>
     </div>
-    <form action="{{ url('lms:classroom_join') }}" method="post" style="display:flex; gap:8px; align-items:center;">
+
+    <form action="{{ url('lms:classroom_join') }}" method="post" class="lms-dash-join-form">
         {% csrf_token %}
-        <input type="text" name="join_code" placeholder="Nhập mã tham gia lớp..." required
-               style="padding:6px 10px; border:1px solid var(--lms-border); border-radius:6px; text-transform:uppercase;">
+        <input type="text" name="join_code" placeholder="Nhập mã tham gia lớp..." required class="lms-dash-join-input">
         <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-sign-in"></i> Tham gia lớp</button>
     </form>
-</div>
+</section>
 
+{# === 2. Teacher / Admin Executive KPI Strip & Interactive Charts === #}
+{% if is_teacher and teacher_kpis %}
+<section class="lms-dash-kpi-grid" aria-label="Thống kê tổng quan hệ thống">
+    <a href="{{ url('lms:classroom_list') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:50ms; --kpi-accent:#4f46e5; --kpi-tint:rgba(79,70,229,0.10);">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-graduation-cap"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Lớp học đang dạy</div>
+            <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.classroom_count }}">{{ teacher_kpis.classroom_count }}</div>
+            <div class="lms-dash-kpi-sub">{{ teacher_kpis.unique_students }} học sinh đang theo học</div>
+        </div>
+    </a>
+
+    <a href="{{ url('lms:library_list') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:100ms; --kpi-accent:#0ea5e9; --kpi-tint:rgba(14,165,233,0.10);">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-archive"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Kho học liệu</div>
+            <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.library_count }}">{{ teacher_kpis.library_count }}</div>
+            <div class="lms-dash-kpi-sub">{{ teacher_kpis.blueprint_count }} khóa học mẫu</div>
+        </div>
+    </a>
+
+    <a href="{{ url('lms:question_bank_list') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:150ms; --kpi-accent:#8b5cf6; --kpi-tint:rgba(139,92,246,0.10);">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-database"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Ngân hàng câu hỏi</div>
+            <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.question_count }}">{{ teacher_kpis.question_count }}</div>
+            <div class="lms-dash-kpi-sub">{{ teacher_kpis.quiz_count }} đề kiểm tra CT 2018</div>
+        </div>
+    </a>
+
+    <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:200ms; --kpi-accent:#10b981; --kpi-tint:rgba(16,185,129,0.10);">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-line-chart"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Lượt làm bài (14 ngày)</div>
+            <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.recent_submissions_14d }}">{{ teacher_kpis.recent_submissions_14d }}</div>
+            <div class="lms-dash-kpi-sub">{{ teacher_kpis.active_qr_count }} phiên Học liệu mở QR</div>
+        </div>
+    </a>
+
+    <a href="{{ url('lms:item_analysis') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:250ms; --kpi-accent:#0284c7; --kpi-tint:rgba(2,132,199,0.10);">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-bar-chart"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Điểm TB (hệ 10)</div>
+            {% if teacher_kpis.avg_score_10 is not none %}
+                <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.avg_score_10 }}" data-decimals="2">{{ '%.2f'|format(teacher_kpis.avg_score_10) }}</div>
+            {% else %}
+                <div class="lms-dash-kpi-val">—</div>
+            {% endif %}
+            <div class="lms-dash-kpi-sub">Trên {{ teacher_kpis.graded_total }} bài đã chấm</div>
+        </div>
+    </a>
+
+    <a href="{{ url('lms:grading_queue') }}" class="lms-dash-kpi lms-dash-anim" style="--dash-delay:300ms; --kpi-accent:{% if teacher_kpis.pending_grading_count > 0 %}#f59e0b{% else %}#10b981{% endif %}; --kpi-tint:{% if teacher_kpis.pending_grading_count > 0 %}rgba(245,158,11,0.12){% else %}rgba(16,185,129,0.10){% endif %};">
+        <div class="lms-dash-kpi-icon"><i class="fa fa-inbox"></i></div>
+        <div class="lms-dash-kpi-body">
+            <div class="lms-dash-kpi-label">Hàng đợi chờ chấm</div>
+            <div class="lms-dash-kpi-val js-dash-count" data-target="{{ teacher_kpis.pending_grading_count }}">{{ teacher_kpis.pending_grading_count }}</div>
+            <div class="lms-dash-kpi-sub">{% if teacher_kpis.pending_grading_count > 0 %}Bấm để chấm bài ngay{% else %}Đã chấm xong toàn bộ{% endif %}</div>
+        </div>
+    </a>
+</section>
+
+{# 2x2 Refined Charts Grid #}
+<section class="lms-dash-charts-grid" aria-label="Biểu đồ phân tích dữ liệu">
+    {# Chart 1: 14-day Activity Trend #}
+    <div class="lms-card lms-dash-chart-card lms-dash-anim" style="--dash-delay:220ms;">
+        <div class="lms-dash-chart-head">
+            <div>
+                <h4 class="lms-dash-chart-title"><i class="fa fa-area-chart" style="color:#4f46e5;"></i> Xu hướng hoạt động học tập (14 ngày)</h4>
+                <div class="lms-muted" style="font-size:0.83em;">Số lượt làm bài mỗi ngày theo giờ Việt Nam (Lớp học &amp; Học liệu mở QR)</div>
+            </div>
+            <div class="lms-dash-inline-legend">
+                <span><i style="background:#4f46e5;"></i>Trong lớp</span>
+                <span><i style="background:#10b981;"></i>QR Mở</span>
+            </div>
+        </div>
+        <div id="dash-chart-activity" class="lms-dash-chart-canvas"></div>
+    </div>
+
+    {# Chart 2: Score Distribution TT 22 #}
+    <div class="lms-card lms-dash-chart-card lms-dash-anim" style="--dash-delay:280ms;">
+        <div class="lms-dash-chart-head">
+            <div>
+                <h4 class="lms-dash-chart-title"><i class="fa fa-bar-chart" style="color:#10b981;"></i> Phân bố phổ điểm chuẩn Thông tư 22</h4>
+                <div class="lms-muted" style="font-size:0.83em;">Quy đổi về thang điểm 10 từ tất cả các bài đã chấm điểm</div>
+            </div>
+            <a href="{{ url('lms:item_analysis') }}" class="lms-btn lms-btn-sm">Phân tích sâu</a>
+        </div>
+        <div id="dash-chart-scores" class="lms-dash-chart-canvas"></div>
+    </div>
+
+    {# Chart 3: Resource Library Composition (Donut) #}
+    <div class="lms-card lms-dash-chart-card lms-dash-anim" style="--dash-delay:340ms;">
+        <div class="lms-dash-chart-head">
+            <div>
+                <h4 class="lms-dash-chart-title"><i class="fa fa-pie-chart" style="color:#0ea5e9;"></i> Cơ cấu Kho học liệu</h4>
+                <div class="lms-muted" style="font-size:0.83em;">Tỷ trọng các định dạng học liệu hiện có trong hệ thống</div>
+            </div>
+            <a href="{{ url('lms:library_list') }}" class="lms-btn lms-btn-sm">Mở kho</a>
+        </div>
+        {% if library_count > 0 %}
+            <div class="lms-dash-donut-layout">
+                <div id="dash-chart-resources" class="lms-dash-donut-wrap"></div>
+                <div id="dash-chart-resources-legend" class="lms-dash-legend-list"></div>
+            </div>
+        {% else %}
+            <div class="lms-dash-empty-chart">Chưa có học liệu nào trong kho. Hãy tạo học liệu đầu tiên!</div>
+        {% endif %}
+    </div>
+
+    {# Chart 4: Classrooms Activity & Enrollment Bars #}
+    <div class="lms-card lms-dash-chart-card lms-dash-anim" style="--dash-delay:400ms;">
+        <div class="lms-dash-chart-head">
+            <div>
+                <h4 class="lms-dash-chart-title"><i class="fa fa-users" style="color:#8b5cf6;"></i> Sĩ số &amp; Tương tác theo Lớp học</h4>
+                <div class="lms-muted" style="font-size:0.83em;">Top lớp đang giảng dạy (sĩ số học sinh &amp; lượt nộp bài)</div>
+            </div>
+            <a href="{{ url('lms:classroom_list') }}" class="lms-btn lms-btn-sm">Tất cả lớp</a>
+        </div>
+        {% if teaching_classrooms %}
+            {% set _max_stu = teaching_classrooms|map(attribute='student_count')|max or 1 %}
+            <div class="lms-dash-hbar-list">
+                {% for cls in teaching_classrooms[:6] %}
+                    {% set _pct = ((cls.student_count / _max_stu) * 100)|round|int if _max_stu > 0 else 0 %}
+                    <a href="{{ url('lms:classroom_detail', cls.code) }}" class="lms-dash-hbar-row">
+                        <div class="lms-dash-hbar-meta">
+                            <span class="lms-dash-hbar-name">{{ cls.name }}</span>
+                            <span class="lms-muted" style="font-size:0.82em;">
+                                <strong>{{ cls.student_count }}</strong> HS{% if cls.course.subject %} · {{ cls.course.subject.name }}{% endif %}
+                            </span>
+                        </div>
+                        <div class="lms-dash-hbar-track">
+                            <div class="lms-dash-hbar-fill js-dash-hbar" data-w="{{ _pct if _pct > 4 else (4 if cls.student_count > 0 else 0) }}%"></div>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="lms-dash-empty-chart">Chưa có lớp học nào. Bấm <strong>Tạo lớp học</strong> bên dưới để bắt đầu.</div>
+        {% endif %}
+    </div>
+</section>
+{% elif student_analytics %}
+{# === Student Personal Analytics Strip === #}
+<section class="lms-dash-stu-grid lms-dash-anim" style="--dash-delay:80ms;">
+    <div class="lms-card lms-dash-stu-ring-card">
+        <div id="dash-stu-ring"></div>
+        <div>
+            <div class="lms-dash-kpi-label">Tiến độ hoàn thành</div>
+            <div style="font-size:1.15em; font-weight:800; color:var(--lms-text); margin:2px 0;">
+                {{ student_analytics.completed_count }} / {{ student_analytics.total_assigned }} nhiệm vụ
+            </div>
+            <div class="lms-muted" style="font-size:0.84em;">
+                {% if student_analytics.avg_score is not none %}
+                    Điểm TB đã công bố: <strong style="color:#10b981;">{{ '%.2f'|format(student_analytics.avg_score) }} / 10</strong>
+                {% else %}
+                    {{ student_analytics.class_count }} lớp học đang tham gia
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="lms-card lms-dash-chart-card" style="margin:0;">
+        <div class="lms-dash-chart-head">
+            <div>
+                <h4 class="lms-dash-chart-title"><i class="fa fa-line-chart" style="color:#3b82f6;"></i> Nhịp độ học tập 7 ngày gần nhất</h4>
+                <div class="lms-muted" style="font-size:0.82em;">Số lượt làm bài &amp; thực hành của bạn theo từng ngày</div>
+            </div>
+        </div>
+        <div id="dash-stu-chart-activity" class="lms-dash-chart-canvas"></div>
+    </div>
+</section>
+{% endif %}
+
+{# === 3. Teacher Workspace (Classrooms Grid) === #}
 {% if is_teacher %}
-<div class="lms-card">
+<div class="lms-card lms-dash-anim" style="--dash-delay:380ms;">
     <div class="lms-card-header">
-        <h3><i class="fa fa-chalkboard-teacher fa-user-circle"></i> Không gian Giáo viên</h3>
+        <div>
+            <h3 style="margin:0;"><i class="fa fa-university" style="color:var(--lms-primary);"></i> Không gian Giáo viên</h3>
+            <div class="lms-muted" style="font-size:0.85em;">Truy cập nhanh các lớp đang giảng dạy, soạn bài và quản lý thành viên</div>
+        </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="{{ url('lms:classroom_create') }}" class="lms-btn lms-btn-primary"><i class="fa fa-plus"></i> Tạo lớp học</a>
             <a href="{{ url('lms:library_create') }}" class="lms-btn lms-btn-success"><i class="fa fa-plus-circle"></i> Tạo học liệu</a>
@@ -25,16 +216,10 @@
         </div>
     </div>
 
-    <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
-        <span class="lms-badge lms-badge-primary">Lớp đang dạy: {{ teaching_classrooms|length }}</span>
-        <span class="lms-badge lms-badge-success">Học liệu khả dụng: {{ library_count }}</span>
-        <span class="lms-badge">Khóa học mẫu: {{ blueprint_count }}</span>
-    </div>
-
     {% if teaching_classrooms %}
         <div class="lms-grid">
             {% for cls in teaching_classrooms %}
-                <div class="lms-card" style="margin:0;">
+                <div class="lms-card lms-dash-class-card" style="margin:0;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                         <h4 style="margin:0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
                         {% if cls.academic_year %}<span class="lms-badge">{{ cls.academic_year }}</span>{% endif %}
@@ -58,10 +243,11 @@
 </div>
 {% endif %}
 
-<div class="lms-grid-2">
+{# === 4. Student Classrooms & Upcoming Deadlines === #}
+<div class="lms-grid-2 lms-dash-anim" style="--dash-delay:440ms;">
     <div class="lms-card">
         <div class="lms-card-header">
-            <h3><i class="fa fa-book"></i> Lớp học của tôi (Học sinh)</h3>
+            <h3><i class="fa fa-book" style="color:#0ea5e9;"></i> Lớp học của tôi (Học sinh)</h3>
         </div>
         {% if student_classrooms %}
             {% for cls in student_classrooms %}
@@ -83,7 +269,7 @@
 
     <div class="lms-card">
         <div class="lms-card-header">
-            <h3><i class="fa fa-clock-o"></i> Việc cần làm &amp; Sắp đến hạn</h3>
+            <h3><i class="fa fa-clock-o" style="color:#f59e0b;"></i> Việc cần làm &amp; Sắp đến hạn</h3>
         </div>
         {% if upcoming_items %}
             {% for entry in upcoming_items %}
@@ -114,4 +300,15 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block lms_js %}
+<script src="{{ static('lms/js/lms_dashboard_charts.js') }}?v=20261225a"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var tData = {% if is_teacher %}{{ teacher_charts_json|safe }}{% else %}null{% endif %};
+    var sData = {% if student_analytics %}{{ student_chart_json|safe }}{% else %}null{% endif %};
+    if (window.initLmsDashboard) window.initLmsDashboard(tData, sData);
+});
+</script>
 {% endblock %}
