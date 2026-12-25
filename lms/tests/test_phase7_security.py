@@ -406,3 +406,43 @@ class LmsSecurityAuditTestCase(TestCase):
             c_tb.post(reverse('lms:rubric_detail', args=[pub_rb.id]), {'action': 'edit_rubric', 'title': 'Hacked'}).status_code,
             403,
         )
+
+    def test_lms_only_teacher_group_grants_lms_but_not_csoj_or_admin(self):
+        """Dedicated 'Giáo viên LMS' group gives full LMS teacher access with ZERO CSOJ core or LMS Admin permissions."""
+        from lms.management.commands.lms_setup import LMS_TEACHER_GROUP_NAME, ensure_lms_teacher_group
+        from lms.permissions import is_lms_admin, is_lms_teacher
+
+        grp, _created, perms = ensure_lms_teacher_group()
+        self.assertEqual(grp.name, LMS_TEACHER_GROUP_NAME)
+        self.assertEqual({p.codename for p in perms}, {'create_course', 'manage_library'})
+
+        lms_gv = User.objects.create_user('gv_lms_only', 'gvlms@test.local', 'pass1234')
+        Profile.objects.create(user=lms_gv)
+        lms_gv.groups.add(grp)
+
+        self.assertTrue(is_lms_teacher(lms_gv))
+        self.assertFalse(is_lms_admin(lms_gv))
+        self.assertFalse(lms_gv.is_staff)
+        self.assertFalse(lms_gv.has_perm('judge.change_problem'))
+        self.assertFalse(lms_gv.has_perm('judge.change_contest'))
+        self.assertFalse(lms_gv.has_perm('auth.change_user'))
+        self.assertFalse(lms_gv.has_perm('lms.manage_department'))
+
+        c = Client()
+        c.force_login(lms_gv)
+        for url_name in (
+            'lms:dashboard',
+            'lms:classroom_list',
+            'lms:library_list',
+            'lms:question_bank_list',
+            'lms:quiz_list',
+            'lms:assessment_hub',
+            'lms:open_manage_dashboard',
+            'lms:rubric_list',
+        ):
+            self.assertEqual(c.get(reverse(url_name)).status_code, 200, f'Expected 200 for {url_name}')
+
+        # Super Admin / LMS Admin endpoints remain strictly blocked (403)
+        self.assertEqual(c.get(reverse('lms:ai_prompt_list')).status_code, 403)
+        self.assertEqual(c.get(reverse('lms:ide_runner_settings')).status_code, 403)
+

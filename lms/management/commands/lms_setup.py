@@ -17,6 +17,24 @@ DEFAULT_SUBJECTS = [
 ]
 
 
+LMS_TEACHER_GROUP_NAME = 'Giáo viên LMS'
+LMS_TEACHER_PERM_CODENAMES = ('create_course', 'manage_library')
+
+
+def ensure_lms_teacher_group(group_name=LMS_TEACHER_GROUP_NAME):
+    """Idempotently create/sync the dedicated 'Giáo viên LMS' auth.Group with exact LMS teacher permissions only."""
+    perms = list(
+        Permission.objects.filter(
+            content_type__app_label='lms',
+            codename__in=LMS_TEACHER_PERM_CODENAMES,
+        )
+    )
+    group, created = Group.objects.get_or_create(name=group_name)
+    if perms:
+        group.permissions.set(perms)
+    return group, created, perms
+
+
 class Command(BaseCommand):
     help = 'Initialize CSOJ LMS navigation entry, default subjects, and teacher group permissions.'
 
@@ -24,7 +42,12 @@ class Command(BaseCommand):
         parser.add_argument(
             '--teacher-group',
             default='Giáo viên NTMK',
-            help='Existing auth.Group name to grant LMS teacher permissions (default: "Giáo viên NTMK").',
+            help='Existing auth.Group name to also grant LMS teacher permissions (default: "Giáo viên NTMK").',
+        )
+        parser.add_argument(
+            '--lms-teacher-group',
+            default=LMS_TEACHER_GROUP_NAME,
+            help=f'Dedicated LMS-only teacher auth.Group name to create/sync (default: "{LMS_TEACHER_GROUP_NAME}").',
         )
         parser.add_argument(
             '--skip-navbar',
@@ -58,15 +81,28 @@ class Command(BaseCommand):
             status = 'created' if created else 'already exists'
             self.stdout.write(self.style.SUCCESS(f'NavigationBar "lms" ({nav.path}) {status}.'))
 
-        # 3. Grant LMS permissions to teacher group if present
-        group_name = options['teacher_group']
-        perms = list(
-            Permission.objects.filter(
-                content_type__app_label='lms',
-                codename__in=['create_course', 'manage_library'],
+        # 3. Create/sync dedicated "Giáo viên LMS" group (LMS-only teacher perms, zero CSOJ core admin perms)
+        lms_group_name = (options.get('lms_teacher_group') or '').strip()
+        if lms_group_name:
+            lms_group, created, perms = ensure_lms_teacher_group(lms_group_name)
+            st = 'created' if created else 'synced'
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'Group "{lms_group.name}" {st} with {len(perms)} LMS teacher permissions '
+                    f'({", ".join(p.codename for p in perms)}).'
+                )
             )
-        )
-        if group_name:
+        else:
+            perms = list(
+                Permission.objects.filter(
+                    content_type__app_label='lms',
+                    codename__in=LMS_TEACHER_PERM_CODENAMES,
+                )
+            )
+
+        # 4. Also grant LMS permissions to existing CSOJ teacher group if present
+        group_name = options['teacher_group']
+        if group_name and group_name != lms_group_name:
             group = Group.objects.filter(name=group_name).first()
             if group and perms:
                 group.permissions.add(*perms)
