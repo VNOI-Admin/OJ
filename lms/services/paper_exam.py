@@ -12,12 +12,14 @@ Features:
   - Automatic Fallback pipeline: `python-docx` + `ReportLab` Unicode math & Markdown so exports NEVER fail.
 """
 
+import copy
 import io
 import random
 import re
 from xml.sax.saxutils import escape as xml_escape
 
 from docx import Document
+from docx.enum.section import WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
@@ -27,7 +29,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.pdfgen import canvas as rl_canvas
+from reportlab.platypus import Flowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from lms.models.quiz import COMPOSITE_QUESTION_TYPES
 from lms.services.data_exchange.exporters import _ensure_vietnamese_pdf_fonts
@@ -372,6 +375,92 @@ def _set_equal_col_widths(table, total_cm=17.2):
                 p.paragraph_format.space_after = Pt(1)
 
 
+def _add_word_field(paragraph, instr):
+    """Insert an OOXML complex field (`PAGE`, `PAGEREF ...`) evaluated natively by Word & LibreOffice."""
+    run = paragraph.add_run()
+    run.font.name = 'Times New Roman'
+    run.font.size = Pt(10)
+    fld1 = OxmlElement('w:fldChar')
+    fld1.set(qn('w:fldCharType'), 'begin')
+    it = OxmlElement('w:instrText')
+    it.set(qn('xml:space'), 'preserve')
+    it.text = f' {instr} '
+    fld2 = OxmlElement('w:fldChar')
+    fld2.set(qn('w:fldCharType'), 'separate')
+    fld3 = OxmlElement('w:fldChar')
+    fld3.set(qn('w:fldCharType'), 'end')
+    run._r.extend([fld1, it, fld2, fld3])
+
+
+def _add_word_bookmark(paragraph, bm_id, bm_name):
+    """Attach an invisible bookmark at the end of a section so `PAGEREF` computes exact per-section page count."""
+    s = OxmlElement('w:bookmarkStart')
+    s.set(qn('w:id'), str(bm_id))
+    s.set(qn('w:name'), bm_name)
+    e = OxmlElement('w:bookmarkEnd')
+    e.set(qn('w:id'), str(bm_id))
+    paragraph._p.append(s)
+    paragraph._p.append(e)
+
+
+def _enable_word_auto_update_fields(doc):
+    """Tell Microsoft Word to auto-refresh `PAGE`/`PAGEREF` fields immediately on open."""
+    try:
+        settings_el = doc.settings.element
+        if settings_el.find(qn('w:updateFields')) is None:
+            uf = OxmlElement('w:updateFields')
+            uf.set(qn('w:val'), 'true')
+            settings_el.append(uf)
+    except Exception:
+        pass
+
+
+def _apply_exam_section_footer(section, *, label, bm_name):
+    """Configure a crisp official right-aligned footer: `Trang X/Y - Mã đề 1201` with hairline top border."""
+    section.footer.is_linked_to_previous = False
+    section.footer_distance = Cm(0.9)
+    for old_pg in section._sectPr.findall(qn('w:pgNumType')):
+        section._sectPr.remove(old_pg)
+    pg_num = OxmlElement('w:pgNumType')
+    pg_num.set(qn('w:start'), '1')
+    section._sectPr.append(pg_num)
+
+    fp = section.footer.paragraphs[0]
+    fp.text = ''
+    fp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    fp.paragraph_format.space_before = Pt(3)
+    fp.paragraph_format.space_after = Pt(0)
+
+    # Subtle hairline top border on footer
+    pPr = fp._p.get_or_add_pPr()
+    for old_bdr in pPr.findall(qn('w:pBdr')):
+        pPr.remove(old_bdr)
+    pBdr = OxmlElement('w:pBdr')
+    top_el = OxmlElement('w:top')
+    top_el.set(qn('w:val'), 'single')
+    top_el.set(qn('w:sz'), '4')
+    top_el.set(qn('w:space'), '4')
+    top_el.set(qn('w:color'), '94A3B8')
+    pBdr.append(top_el)
+    pPr.append(pBdr)
+
+    r_pre = fp.add_run('Trang ')
+    r_pre.font.name = 'Times New Roman'
+    r_pre.font.size = Pt(10)
+    r_pre.italic = True
+    _add_word_field(fp, 'PAGE')
+    r_sl = fp.add_run('/')
+    r_sl.font.name = 'Times New Roman'
+    r_sl.font.size = Pt(10)
+    r_sl.italic = True
+    _add_word_field(fp, f'PAGEREF {bm_name}')
+    r_post = fp.add_run(f' - {label}')
+    r_post.font.name = 'Times New Roman'
+    r_post.font.size = Pt(10)
+    r_post.italic = True
+    r_post.bold = True
+
+
 # ===========================================================================
 # PANDOC + OMML WORD PIPELINE (PRIMARY — NATIVE WORD EQUATIONS <m:oMath>)
 # ===========================================================================
@@ -533,7 +622,9 @@ def _build_exam_pandoc_markdown(
 
         lines.append('**---------- HẾT ----------**')
         lines.append('')
-        lines.append('*Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.*')
+        lines.append(r'*\- Thí sinh không được sử dụng tài liệu.*')
+        lines.append('')
+        lines.append(r'*\- Cán bộ coi thi không giải thích gì thêm.*')
         lines.append('')
 
     # Consolidated Answer Key page
@@ -557,26 +648,71 @@ def _build_exam_pandoc_markdown(
     return '\n'.join(lines)
 
 
-def _postprocess_pandoc_docx(raw_docx_bytes):
-    """Apply official Ministry exam paper styling to Pandoc OMML `.docx` without touching `<m:oMath>` equations."""
+def _postprocess_pandoc_docx(raw_docx_bytes, *, section_labels=None):
+    """Apply official Ministry exam paper styling, per-variant section footers (`Trang X/Y - Mã đề XXXX`)
+    and right-aligned hyphenated end-of-exam notes without touching `<m:oMath>` equations."""
     doc = Document(io.BytesIO(raw_docx_bytes))
     for sec in doc.sections:
         sec.page_width = Cm(21.0)
         sec.page_height = Cm(29.7)
         sec.top_margin = Cm(1.6)
-        sec.bottom_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.8)
         sec.left_margin = Cm(2.0)
         sec.right_margin = Cm(1.8)
 
-    for p in list(doc.paragraphs):
+    base_sectPr = copy.deepcopy(doc._body._body.sectPr)
+    all_paras = list(doc.paragraphs)
+    sec_idx = 0
+    last_content_p = None
+
+    for p in all_paras:
         txt = (p.text or '').strip()
         if txt == _PAGE_BREAK_MARKER:
+            # Attach end-of-section bookmark on the last paragraph BEFORE the section break
+            if last_content_p is not None:
+                _add_word_bookmark(last_content_p, 500 + sec_idx, f'csoj_sec_end_{sec_idx}')
+            else:
+                _add_word_bookmark(p, 500 + sec_idx, f'csoj_sec_end_{sec_idx}')
+            sec_idx += 1
             p.text = ''
-            p.add_run().add_break()
-            for br in p._element.iter('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}br'):
-                br.set('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}type', 'page')
-        elif txt in ('---------- HẾT ----------', '--- HẾT ---') or txt.startswith('Thí sinh không được sử dụng tài liệu'):
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
+            new_sectPr = copy.deepcopy(base_sectPr)
+            for old_t in new_sectPr.findall(qn('w:type')):
+                new_sectPr.remove(old_t)
+            tp = OxmlElement('w:type')
+            tp.set(qn('w:val'), 'nextPage')
+            new_sectPr.append(tp)
+            p._p.get_or_add_pPr().append(new_sectPr)
+            last_content_p = None
+        else:
+            if txt in ('---------- HẾT ----------', '--- HẾT ---'):
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            elif txt.startswith('- Thí sinh không được sử dụng tài liệu') or txt.startswith('- Cán bộ coi thi không giải thích gì thêm'):
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                p.paragraph_format.space_before = Pt(1)
+                p.paragraph_format.space_after = Pt(1)
+            if txt:
+                last_content_p = p
+
+    # Bookmark the final section (Answer Key) on the last paragraph of the document
+    end_p = doc.add_paragraph()
+    end_p.paragraph_format.space_before = Pt(0)
+    end_p.paragraph_format.space_after = Pt(0)
+    _add_word_bookmark(end_p, 500 + sec_idx, f'csoj_sec_end_{sec_idx}')
+
+    # Apply per-section margins + `Trang X/Y - Mã đề XXXX` footer
+    labels = list(section_labels or [])
+    for s_i, sec in enumerate(doc.sections):
+        sec.page_width = Cm(21.0)
+        sec.page_height = Cm(29.7)
+        sec.top_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.8)
+        sec.left_margin = Cm(2.0)
+        sec.right_margin = Cm(1.8)
+        lbl = labels[s_i] if s_i < len(labels) else f'Phần {s_i + 1}'
+        _apply_exam_section_footer(sec, label=lbl, bm_name=f'csoj_sec_end_{s_i}')
+    _enable_word_auto_update_fields(doc)
 
     for tbl in doc.tables:
         if not tbl.rows:
@@ -729,7 +865,7 @@ def _export_paper_exam_docx_fallback(
 
     for v_idx, var in enumerate(variants):
         if v_idx > 0:
-            doc.add_page_break()
+            doc.add_section(WD_SECTION.NEW_PAGE)
 
         htbl = doc.add_table(rows=2, cols=2)
         _set_table_borders_none(htbl)
@@ -829,12 +965,27 @@ def _export_paper_exam_docx_fallback(
         p_end = doc.add_paragraph()
         p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_end.paragraph_format.space_before = Pt(10)
+        p_end.paragraph_format.space_after = Pt(4)
         p_end.add_run('---------- HẾT ----------').bold = True
-        p_note = doc.add_paragraph()
-        p_note.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_note.add_run('Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.').italic = True
 
-    doc.add_page_break()
+        p_note1 = doc.add_paragraph()
+        p_note1.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_note1.paragraph_format.space_before = Pt(1)
+        p_note1.paragraph_format.space_after = Pt(1)
+        r_n1 = p_note1.add_run('- Thí sinh không được sử dụng tài liệu.')
+        r_n1.italic = True
+        r_n1.font.size = Pt(10.5)
+
+        p_note2 = doc.add_paragraph()
+        p_note2.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_note2.paragraph_format.space_before = Pt(0)
+        p_note2.paragraph_format.space_after = Pt(2)
+        r_n2 = p_note2.add_run('- Cán bộ coi thi không giải thích gì thêm.')
+        r_n2.italic = True
+        r_n2.font.size = Pt(10.5)
+        _add_word_bookmark(p_note2, 500 + v_idx, f'csoj_sec_end_{v_idx}')
+
+    doc.add_section(WD_SECTION.NEW_PAGE)
     p_ans_title = doc.add_paragraph()
     p_ans_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     rt = p_ans_title.add_run(f'BẢNG ĐÁP ÁN TỔNG HỢP — {title_str}')
@@ -856,6 +1007,23 @@ def _export_paper_exam_docx_fallback(
             for c_i, var in enumerate(variants, start=1):
                 entry = var['answer_key'][r_i] if r_i < len(var['answer_key']) else {}
                 tbl.cell(r_i + 1, c_i).text = latex_to_readable_unicode(str(entry.get('answer', '-')))
+
+    end_ans_p = doc.add_paragraph()
+    end_ans_p.paragraph_format.space_before = Pt(0)
+    end_ans_p.paragraph_format.space_after = Pt(0)
+    _add_word_bookmark(end_ans_p, 500 + len(variants), f'csoj_sec_end_{len(variants)}')
+
+    section_labels = [f'Mã đề {v["exam_code"]}' for v in variants] + ['Bảng đáp án tổng hợp']
+    for s_i, sec in enumerate(doc.sections):
+        sec.page_width = Cm(21.0)
+        sec.page_height = Cm(29.7)
+        sec.top_margin = Cm(1.6)
+        sec.bottom_margin = Cm(1.8)
+        sec.left_margin = Cm(2.0)
+        sec.right_margin = Cm(1.8)
+        lbl = section_labels[s_i] if s_i < len(section_labels) else f'Phần {s_i + 1}'
+        _apply_exam_section_footer(sec, label=lbl, bm_name=f'csoj_sec_end_{s_i}')
+    _enable_word_auto_update_fields(doc)
 
     out = io.BytesIO()
     doc.save(out)
@@ -889,8 +1057,9 @@ def export_paper_exam_docx(
         ref_bytes = _build_reference_docx_bytes()
         pandoc_bytes = pandoc_markdown_to_docx_bytes(md_doc, reference_docx_bytes=ref_bytes)
         if pandoc_bytes:
+            section_labels = [f'Mã đề {v["exam_code"]}' for v in variants] + ['Bảng đáp án tổng hợp']
             try:
-                return _postprocess_pandoc_docx(pandoc_bytes)
+                return _postprocess_pandoc_docx(pandoc_bytes, section_labels=section_labels)
             except Exception:
                 return pandoc_bytes
 
@@ -960,6 +1129,69 @@ def _append_reportlab_statements(story, statements, st_opt, usable_w, *, compact
             story.append(Paragraph(f'<b>{xml_escape(st["key"])})</b> {markdown_to_reportlab_markup(st["text"])}', st_opt))
 
 
+class _PdfSectionMarker(Flowable):
+    """Zero-height ReportLab flowable tagging the active exam code/section for per-variant `Trang X/Y - Mã đề` footers."""
+
+    def __init__(self, label):
+        super().__init__()
+        self.label = label
+        self.width = 0
+        self.height = 0
+
+    def draw(self):
+        if hasattr(self.canv, 'set_section_label'):
+            self.canv.set_section_label(self.label)
+
+
+def _make_exam_numbered_canvas(font_name):
+    class _ExamNumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+            self._current_label = ''
+
+        def set_section_label(self, label):
+            self._current_label = label
+
+        def showPage(self):
+            state = dict(self.__dict__)
+            state['_exam_section_label'] = self._current_label
+            self._saved_page_states.append(state)
+            self._startPage()
+
+        def save(self):
+            # Compute per-section local page number & total pages for every saved page
+            sec_totals = {}
+            sec_idx = -1
+            prev_lbl = None
+            page_meta = []
+            for st in self._saved_page_states:
+                lbl = st.get('_exam_section_label') or ''
+                if lbl != prev_lbl:
+                    sec_idx += 1
+                    prev_lbl = lbl
+                    sec_totals[sec_idx] = 0
+                sec_totals[sec_idx] += 1
+                page_meta.append((sec_idx, sec_totals[sec_idx], lbl))
+
+            for st, (s_i, local_pg, lbl) in zip(self._saved_page_states, page_meta):
+                self.__dict__.update(st)
+                tot_pg = sec_totals[s_i]
+                footer_txt = f'Trang {local_pg}/{tot_pg} - {lbl}' if lbl else f'Trang {local_pg}/{tot_pg}'
+                self.saveState()
+                self.setStrokeColor(colors.HexColor('#94A3B8'))
+                self.setLineWidth(0.5)
+                self.line(16 * mm, 13 * mm, A4[0] - 16 * mm, 13 * mm)
+                self.setFont(font_name, 9)
+                self.setFillColor(colors.HexColor('#334155'))
+                self.drawRightString(A4[0] - 16 * mm, 9 * mm, footer_txt)
+                self.restoreState()
+                super().showPage()
+            super().save()
+
+    return _ExamNumberedCanvas
+
+
 def _export_paper_exam_pdf_reportlab(
     quiz,
     variants,
@@ -969,7 +1201,8 @@ def _export_paper_exam_pdf_reportlab(
     duration_minutes=45,
     compact_choices=True,
 ):
-    """Fallback ReportLab PDF exporter with official Ministry layout, packed MCQ columns & Unicode math."""
+    """Fallback ReportLab PDF exporter with official Ministry layout, packed MCQ columns,
+    per-variant `Trang X/Y - Mã đề XXXX` footer & right-aligned hyphenated notes."""
     font_reg, font_bold = _ensure_vietnamese_pdf_fonts()
     buf = io.BytesIO()
     margin = 16 * mm
@@ -980,13 +1213,14 @@ def _export_paper_exam_pdf_reportlab(
         leftMargin=margin,
         rightMargin=margin,
         topMargin=14 * mm,
-        bottomMargin=14 * mm,
+        bottomMargin=17 * mm,
         title=exam_title or quiz.title,
     )
 
     styles = getSampleStyleSheet()
     st_h = ParagraphStyle('PEHdr', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=13.5, alignment=1)
     st_h_sub = ParagraphStyle('PEHdrSub', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12, alignment=1)
+    st_note_r = ParagraphStyle('PENoteR', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12.5, alignment=2)
     st_sec = ParagraphStyle('PESec', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=14, spaceBefore=6, spaceAfter=1)
     st_ins = ParagraphStyle('PEIns', parent=styles['Normal'], fontName=font_reg, fontSize=8.8, leading=11.5, spaceAfter=3, textColor=colors.HexColor('#334155'))
     st_q = ParagraphStyle('PEQ', parent=styles['Normal'], fontName=font_reg, fontSize=9.8, leading=13, spaceBefore=3, spaceAfter=2)
@@ -1001,6 +1235,7 @@ def _export_paper_exam_pdf_reportlab(
     for v_idx, var in enumerate(variants):
         if v_idx > 0:
             story.append(PageBreak())
+        story.append(_PdfSectionMarker(f'Mã đề {var["exam_code"]}'))
 
         # Official 2-column Ministry header table with boxed Mã đề
         hdr_tbl = Table(
@@ -1063,9 +1298,12 @@ def _export_paper_exam_pdf_reportlab(
 
         story.append(Spacer(1, 8))
         story.append(Paragraph('<b>---------- HẾT ----------</b>', st_h))
-        story.append(Paragraph('<i>Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.</i>', st_h_sub))
+        story.append(Spacer(1, 3))
+        story.append(Paragraph('<i>- Thí sinh không được sử dụng tài liệu.</i>', st_note_r))
+        story.append(Paragraph('<i>- Cán bộ coi thi không giải thích gì thêm.</i>', st_note_r))
 
     story.append(PageBreak())
+    story.append(_PdfSectionMarker('Bảng đáp án tổng hợp'))
     story.append(Paragraph(xml_escape(f'BẢNG ĐÁP ÁN TỔNG HỢP — {title_str}'), st_h))
     story.append(Spacer(1, 6))
 
@@ -1089,7 +1327,7 @@ def _export_paper_exam_pdf_reportlab(
         ]))
         story.append(t)
 
-    doc.build(story)
+    doc.build(story, canvasmaker=_make_exam_numbered_canvas(font_reg))
     return buf.getvalue()
 
 

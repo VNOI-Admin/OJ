@@ -669,6 +669,55 @@ class QuizExamRoomAndShufflingTest(TestCase):
             self.assertGreaterEqual(depth, 0, f'Unexpected closing brace at lms.css:{lineno}')
         self.assertEqual(depth, 0, f'Unclosed CSS brace(s) detected in lms.css (final depth={depth})')
 
+    def test_paper_exam_footer_page_x_of_y_exam_code_and_right_aligned_notes(self):
+        """Word (.docx OMML & fallback) and PDF (LibreOffice & ReportLab) include per-variant
+        `Trang X/Y - Mã đề 1201` footers and right-aligned hyphenated end-of-exam notes."""
+        import io
+        import pypdf
+        from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from lms.services.paper_exam import (
+            export_paper_exam_docx,
+            export_paper_exam_pdf,
+            generate_shuffled_exam_variants,
+        )
+
+        variants = generate_shuffled_exam_variants(self.quiz, num_variants=2, start_code='1201', code_length=4)
+        self.assertEqual([v['exam_code'] for v in variants], ['1201', '1202'])
+
+        # 1. Verify BOTH Word pipelines (Pandoc OMML + python-docx fallback)
+        for use_p in (True, False):
+            docx_bytes = export_paper_exam_docx(self.quiz, variants, use_pandoc=use_p)
+            doc = Document(io.BytesIO(docx_bytes))
+            self.assertEqual(len(doc.sections), 3, f'Expected 3 sections (2 codes + answer key), use_pandoc={use_p}')
+            # Check per-section footer text & alignment
+            f0 = doc.sections[0].footer.paragraphs[0]
+            f1 = doc.sections[1].footer.paragraphs[0]
+            f2 = doc.sections[2].footer.paragraphs[0]
+            self.assertEqual(f0.alignment, WD_ALIGN_PARAGRAPH.RIGHT)
+            self.assertIn('Mã đề 1201', f0.text)
+            self.assertIn('Mã đề 1202', f1.text)
+            self.assertIn('Bảng đáp án tổng hợp', f2.text)
+            # Check end-of-exam hyphenated notes are right-aligned
+            note_ps = [p for p in doc.paragraphs if p.text.strip().startswith('- Thí sinh không được sử dụng tài liệu')]
+            note2_ps = [p for p in doc.paragraphs if p.text.strip().startswith('- Cán bộ coi thi không giải thích')]
+            self.assertEqual(len(note_ps), 2, f'Expected 2 hyphenated notes (use_pandoc={use_p})')
+            self.assertEqual(len(note2_ps), 2, f'Expected 2 second hyphenated notes (use_pandoc={use_p})')
+            for np in note_ps + note2_ps:
+                self.assertEqual(np.alignment, WD_ALIGN_PARAGRAPH.RIGHT)
+
+        # 2. Verify BOTH PDF pipelines (LibreOffice Office + ReportLab fallback) via pypdf text extraction!
+        for use_off in (True, False):
+            pdf_bytes = export_paper_exam_pdf(self.quiz, variants, use_office_pipeline=use_off)
+            reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
+            full_pdf_txt = '\n'.join(pg.extract_text() or '' for pg in reader.pages)
+            self.assertIn('Trang 1/', full_pdf_txt, f'Missing Trang 1/ footer (office={use_off})')
+            self.assertIn('Mã đề 1201', full_pdf_txt, f'Missing Mã đề 1201 footer (office={use_off})')
+            self.assertIn('Mã đề 1202', full_pdf_txt, f'Missing Mã đề 1202 footer (office={use_off})')
+            self.assertIn('- Thí sinh không được sử dụng tài liệu.', full_pdf_txt)
+            self.assertIn('- Cán bộ coi thi không giải thích gì thêm.', full_pdf_txt)
+
+
 
 
 
