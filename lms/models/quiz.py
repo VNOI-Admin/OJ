@@ -258,3 +258,65 @@ class EssayAttachment(models.Model):
 
     def __str__(self):
         return f'{self.original_filename} (Q#{self.question_id_snapshot})'
+
+
+class PaperExamBatch(models.Model):
+    """Immutable saved paper exam shuffle batch preserving full mapping back to master Quiz & offline graded imports."""
+
+    quiz = models.ForeignKey(
+        Quiz,
+        on_delete=models.CASCADE,
+        related_name='paper_batches',
+        verbose_name='Đề gốc',
+    )
+    owner = models.ForeignKey(
+        'judge.Profile',
+        on_delete=models.PROTECT,
+        related_name='lms_paper_batches',
+        verbose_name='Giáo viên tạo',
+    )
+    title = models.CharField(max_length=255, verbose_name='Tiêu đề đợt kiểm tra')
+    department_name = models.CharField(
+        max_length=200,
+        blank=True,
+        default='SỞ GD&ĐT TP. CẦN THƠ',
+        verbose_name='Đơn vị chủ quản (Sở / Phòng GD)',
+    )
+    school_name = models.CharField(
+        max_length=200,
+        blank=True,
+        default='TRƯỜNG THPT CHUYÊN / CSOJ LMS',
+        verbose_name='Tên trường',
+    )
+    duration_minutes = models.PositiveIntegerField(default=45, verbose_name='Thời lượng (phút)')
+    exam_codes = models.JSONField(default=list, blank=True, verbose_name='Danh sách mã đề')
+    variants_snapshot = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Snapshot trộn đề & ánh xạ về đề gốc',
+    )
+    offline_results = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Dữ liệu kết quả chấm giấy Offline đã nạp',
+    )
+    offline_meta = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Thông tin đợt nạp kết quả Offline',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'Đợt trộn đề giấy (Lưu ánh xạ)'
+        verbose_name_plural = 'Các đợt trộn đề giấy'
+
+    @property
+    def offline_count(self):
+        return len(self.offline_results or [])
+
+    def __str__(self):
+        codes_str = ', '.join(str(c) for c in (self.exam_codes or [])[:4])
+        return f'{self.title} [{codes_str}]'

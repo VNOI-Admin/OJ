@@ -4,62 +4,224 @@
 <div class="lms-card">
     <div class="lms-page-header">
         <div>
-            <h3><i class="fa fa-bar-chart"></i> Phân tích đề thi &amp; Chẩn đoán lỗ hổng kiến thức</h3>
-            <div class="lms-muted">Phát hiện nhanh câu hỏi sai nhiều nhất, phương án nhiễu phổ biến và tỷ lệ đạt theo mức độ NB/TH/VD &amp; Chủ đề.</div>
+            <h3><i class="fa fa-bar-chart"></i> Phân tích khảo thí (CTT) &amp; Báo cáo kết quả kiểm tra</h3>
+            <div class="lms-muted">
+                Áp dụng Lý thuyết khảo thí cổ điển (Độ khó P, Độ phân biệt Kelley 27% D, Tương quan r, Độ tin cậy Cronbach's Alpha α) &amp; Xếp loại TT 22 — dùng chung cho <strong>Online</strong>, <strong>QR Mở</strong> và <strong>Chấm giấy Offline</strong>.
+            </div>
         </div>
-        {% if analysis and analysis['item_rows'] %}
+        {% if analysis %}
+            {% set _qs = ('batch_id=' ~ selected_batch_id) if selected_batch_id else (('quiz_id=' ~ selected_quiz_id ~ ('&classroom_id=' ~ selected_classroom_id if selected_classroom_id else '')) if selected_quiz_id else ('share_id=' ~ selected_share_id)) %}
             <div class="lms-btn-group">
-                {% set _qs = ('quiz_id=' ~ selected_quiz_id) if selected_quiz_id else ('share_id=' ~ selected_share_id) %}
+                <a href="#export-word-report-box" class="lms-btn lms-btn-sm lms-btn-primary" onclick="var d=document.getElementById('export-word-report-box'); if(d) d.open=true;"><i class="fa fa-file-word-o"></i> Xuất Báo cáo Word (.docx)</a>
                 <a href="?{{ _qs }}&export=xlsx" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Excel</a>
                 <a href="?{{ _qs }}&export=pdf" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> PDF</a>
             </div>
         {% endif %}
     </div>
 
-    <form method="get" class="lms-filter-bar">
+    <form method="get" class="lms-filter-bar" style="flex-wrap:wrap;">
         <div class="lms-filter-grow">
-            <select name="quiz_id" onchange="if(this.value){ this.form.share_id.value=''; this.form.submit(); }">
-                <option value="">-- Chọn Đề kiểm tra (Quiz) --</option>
+            <select name="quiz_id" onchange="if(this.value){ this.form.share_id.value=''; this.form.batch_id.value=''; this.form.submit(); }">
+                <option value="">-- Đề kiểm tra Online / Gộp Offline (Quiz) --</option>
                 {% for qz in quizzes %}
                     <option value="{{ qz.id }}" {% if selected_quiz_id == qz.id|string %}selected{% endif %}>[Quiz] {{ qz.title }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="lms-filter-grow">
-            <select name="share_id" onchange="if(this.value){ this.form.quiz_id.value=''; this.form.submit(); }">
-                <option value="">-- Hoặc chọn Phiên Học liệu mở (QR/HTML/Quiz) --</option>
+            <select name="batch_id" onchange="if(this.value){ this.form.quiz_id.value=''; this.form.share_id.value=''; this.form.submit(); }">
+                <option value="">-- Hoặc Đợt chấm giấy Offline đã nạp --</option>
+                {% for b in batches %}
+                    <option value="{{ b.id }}" {% if selected_batch_id == b.id|string %}selected{% endif %}>[Offline {{ b.offline_count }} bài] {{ b.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lms-filter-grow">
+            <select name="share_id" onchange="if(this.value){ this.form.quiz_id.value=''; this.form.batch_id.value=''; this.form.submit(); }">
+                <option value="">-- Hoặc Phiên Học liệu mở (QR) --</option>
                 {% for sh in shares %}
                     <option value="{{ sh.id }}" {% if selected_share_id == sh.id|string %}selected{% endif %}>[QR {{ sh.access_code }}] {{ sh.display_title }}</option>
                 {% endfor %}
             </select>
         </div>
+        {% if selected_quiz_id and classrooms %}
+            <div>
+                <select name="classroom_id" onchange="this.form.submit()">
+                    <option value="">Tất cả lớp</option>
+                    {% for cl in classrooms %}
+                        <option value="{{ cl.id }}" {% if selected_classroom_id == cl.id|string %}selected{% endif %}>Lớp {{ cl.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% endif %}
         <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Phân tích</button>
     </form>
 
     {% if analysis %}
         <h4 class="lms-section-title">{{ analysis['source_title'] }}</h4>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px;">
+
+        {# === 1. CTT Psychometric KPI Strip === #}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:10px; margin-bottom:14px;">
             <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
-                <div style="font-size:1.6em; font-weight:800; color:#2563eb;">{{ analysis['submission_count'] }}</div>
-                <div class="lms-muted">Tổng bài nộp</div>
+                <div style="font-size:1.55em; font-weight:800; color:#2563eb;">{{ analysis['submission_count'] }}</div>
+                <div class="lms-muted">Số bài dự thi</div>
             </div>
             <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
-                <div style="font-size:1.6em; font-weight:800; color:#059669;">{{ analysis['avg_score'] if analysis['avg_score'] is not none else '—' }}</div>
+                <div style="font-size:1.55em; font-weight:800; color:#059669;">{{ analysis['avg_score'] if analysis['avg_score'] is not none else '—' }}</div>
                 <div class="lms-muted">Điểm TB (hệ 10)</div>
             </div>
             <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
-                <div style="font-size:1.6em; font-weight:800;">{{ analysis['max_score'] if analysis['max_score'] is not none else '—' }} / {{ analysis['min_score'] if analysis['min_score'] is not none else '—' }}</div>
-                <div class="lms-muted">Cao nhất / Thấp nhất</div>
+                <div style="font-size:1.35em; font-weight:800;">
+                    {{ analysis['median_score'] if analysis['median_score'] is not none else '—' }} / {{ analysis['std_dev'] if analysis['std_dev'] is not none else '—' }}
+                </div>
+                <div class="lms-muted">Trung vị / Độ lệch chuẩn SD</div>
             </div>
             <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;">
-                <div style="display:flex; justify-content:center; gap:5px; flex-wrap:wrap; margin-top:4px;">
-                    <span class="lms-badge lms-badge-success">≥8: {{ analysis['dist']['gte8'] }}</span>
-                    <span class="lms-badge lms-badge-primary">6.5-8: {{ analysis['dist']['b65_8'] }}</span>
-                    <span class="lms-badge lms-badge-warning">5-6.5: {{ analysis['dist']['b5_65'] }}</span>
-                    <span class="lms-badge lms-badge-danger">&lt;5: {{ analysis['dist']['lt5'] }}</span>
+                <div style="font-size:1.35em; font-weight:800;">
+                    {{ analysis['max_score'] if analysis['max_score'] is not none else '—' }} / {{ analysis['min_score'] if analysis['min_score'] is not none else '—' }}
                 </div>
-                <div class="lms-muted" style="margin-top:4px;">Phổ điểm</div>
+                <div class="lms-muted">Cao nhất / Thấp nhất</div>
             </div>
+            <div class="lms-card lms-card-compact lms-card-subtle" style="margin:0; text-align:center;" title="{{ analysis['cronbach_label'] }}">
+                <div style="font-size:1.45em; font-weight:800; color:{{ '#059669' if (analysis['cronbach_alpha'] is not none and analysis['cronbach_alpha'] >= 0.7) else ('#d97706' if (analysis['cronbach_alpha'] is not none and analysis['cronbach_alpha'] >= 0.6) else '#64748b') }};">
+                    {{ '%.3f'|format(analysis['cronbach_alpha']) if analysis['cronbach_alpha'] is not none else '—' }}
+                </div>
+                <div class="lms-muted">Tin cậy Cronbach's α</div>
+            </div>
+        </div>
+        {% if analysis['cronbach_label'] %}
+            <div class="lms-muted" style="font-size:0.86em; margin:-6px 0 12px 0;">
+                <i class="fa fa-graduation-cap" style="color:var(--lms-primary);"></i>
+                <strong>Nhận định độ tin cậy đề thi (CTT):</strong> {{ analysis['cronbach_label'] }}.
+            </div>
+        {% endif %}
+
+        {# === 2. Official Export to Word (.docx) Form (Exact School Template!) === #}
+        <details id="export-word-report-box" class="lms-card lms-card-subtle" style="margin-bottom:14px; border:1.5px solid var(--lms-primary);">
+            <summary style="cursor:pointer; font-weight:700; color:var(--lms-primary); font-size:0.96em;">
+                <i class="fa fa-file-word-o"></i> Xuất Báo cáo Phân tích kết quả chuẩn mẫu Word (.docx) — Bấm để chỉnh tiêu đề &amp; Phần IV trước khi tải
+            </summary>
+            <form action="{{ url('lms:item_analysis_export_docx') }}" method="post" class="lms-form" style="margin-top:12px;">
+                {% csrf_token %}
+                <input type="hidden" name="quiz_id" value="{{ selected_quiz_id }}">
+                <input type="hidden" name="share_id" value="{{ selected_share_id }}">
+                <input type="hidden" name="batch_id" value="{{ selected_batch_id }}">
+                <input type="hidden" name="classroom_id" value="{{ selected_classroom_id }}">
+                <input type="hidden" name="include_offline" value="{{ '1' if include_offline else '0' }}">
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px;">
+                    <p><label>Đơn vị chủ quản:</label><input type="text" name="department_name" value="{{ analysis['department_name'] }}"></p>
+                    <p><label>Tên trường:</label><input type="text" name="school_name" value="{{ analysis['school_name'] }}"></p>
+                    <p><label>Tên kỳ kiểm tra:</label><input type="text" name="exam_period" value="KIỂM TRA GIỮA HỌC KÌ II"></p>
+                    <p><label>Năm học:</label><input type="text" name="school_year" value="2026 – 2027"></p>
+                    <p><label>Môn học:</label><input type="text" name="subject_name" value="{{ analysis['subject_name'] }}"></p>
+                    <p><label>Khối:</label><input type="text" name="grade_label" value="{{ analysis['grade_label'] }}" placeholder="VD: Khối 11"></p>
+                    <p><label>Thời gian làm bài (phút):</label><input type="number" name="duration_minutes" value="{{ analysis['duration_minutes'] }}"></p>
+                    <p><label>Giáo viên bộ môn:</label><input type="text" name="teacher_name" value="{{ teacher_display_name }}"></p>
+                    <p><label>Địa danh (dòng ký tên):</label><input type="text" name="location_name" value="Cần Thơ"></p>
+                    <p><label>Tổng số HS:</label><input type="number" name="total_enrolled" value="{{ analysis['total_enrolled'] }}"></p>
+                    <p><label>Số HS vắng:</label><input type="number" name="absent_count" value="{{ analysis['absent_count'] }}"></p>
+                </div>
+
+                <div style="margin-top:8px;">
+                    <div style="font-weight:700; margin-bottom:4px;">IV. Nguyên nhân, biện pháp và kết luận (đã gợi ý tự động từ dữ liệu thật — có thể sửa):</div>
+                    <p><label>1. Ưu điểm:</label><textarea name="strengths" rows="2">{{ analysis['auto_narrative']['strengths'] }}</textarea></p>
+                    <p><label>2. Hạn chế, sai sót phổ biến của học sinh:</label><textarea name="weaknesses" rows="2">{{ analysis['auto_narrative']['weaknesses'] }}</textarea></p>
+                    <p><label>3. Nguyên nhân:</label><textarea name="causes" rows="2">{{ analysis['auto_narrative']['causes'] }}</textarea></p>
+                    <p><label>4. Biện pháp khắc phục, điều chỉnh dạy học:</label><textarea name="remedies" rows="2">{{ analysis['auto_narrative']['remedies'] }}</textarea></p>
+                    <p><label>5. Kiến nghị, đề xuất (nếu có):</label><textarea name="recommendations" rows="2">{{ analysis['auto_narrative']['recommendations'] }}</textarea></p>
+                </div>
+
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-download"></i> Tải Báo cáo Word (.docx) chuẩn mẫu</button>
+            </form>
+        </details>
+
+        {# === 3. II. Thống kê kết quả điểm số theo Lớp & Xếp loại TT 22 === #}
+        <h4 class="lms-section-title">II. Thống kê kết quả điểm số theo Lớp &amp; Xếp loại (TT 22)</h4>
+        <div class="lms-table-wrap" style="margin-bottom:12px;">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th>Lớp</th>
+                        <th style="text-align:center;">Số bài</th>
+                        <th style="text-align:center;">0 – dưới 3,5</th>
+                        <th style="text-align:center;">3,5 – dưới 5</th>
+                        <th style="text-align:center;">5 – dưới 6,5</th>
+                        <th style="text-align:center;">6,5 – dưới 8</th>
+                        <th style="text-align:center;">8 – 10</th>
+                        <th style="text-align:center;">Điểm TB</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cr in analysis['class_rows'] %}
+                        <tr>
+                            <td><strong>{{ cr['class_name'] }}</strong></td>
+                            <td style="text-align:center;">{{ cr['count'] }}</td>
+                            <td style="text-align:center;">{{ cr['b_0_35'] }}</td>
+                            <td style="text-align:center;">{{ cr['b_35_5'] }}</td>
+                            <td style="text-align:center;">{{ cr['b_5_65'] }}</td>
+                            <td style="text-align:center;">{{ cr['b_65_8'] }}</td>
+                            <td style="text-align:center;">{{ cr['b_8_10'] }}</td>
+                            <td style="text-align:center;"><strong>{{ '%.2f'|format(cr['avg_score']) }}</strong></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="8" class="lms-muted" style="text-align:center;">Chưa có bài nộp nào.</td></tr>
+                    {% endfor %}
+                    {% if analysis['class_rows'] %}
+                        <tr style="background:var(--lms-surface); font-weight:700;">
+                            <td>Cộng</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['count'] }}</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['b_0_35'] }}</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['b_35_5'] }}</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['b_5_65'] }}</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['b_65_8'] }}</td>
+                            <td style="text-align:center;">{{ analysis['class_totals']['b_8_10'] }}</td>
+                            <td style="text-align:center;">{{ '%.2f'|format(analysis['class_totals']['avg_score']) }}</td>
+                        </tr>
+                        <tr style="background:var(--lms-surface);">
+                            <td><strong>Tỉ lệ %</strong></td>
+                            <td style="text-align:center;">100%</td>
+                            <td style="text-align:center;">{{ analysis['class_pcts']['b_0_35'] }}%</td>
+                            <td style="text-align:center;">{{ analysis['class_pcts']['b_35_5'] }}%</td>
+                            <td style="text-align:center;">{{ analysis['class_pcts']['b_5_65'] }}%</td>
+                            <td style="text-align:center;">{{ analysis['class_pcts']['b_65_8'] }}%</td>
+                            <td style="text-align:center;">{{ analysis['class_pcts']['b_8_10'] }}%</td>
+                            <td style="text-align:center;">—</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        {% set tiers = analysis['tt22_tiers'] %}
+        <div class="lms-table-wrap" style="margin-bottom:14px;">
+            <table class="lms-table" style="text-align:center;">
+                <thead>
+                    <tr>
+                        <th>Xếp loại (TT 22)</th>
+                        <th>Tốt (≥ 8,0)</th>
+                        <th>Khá (6,5 – &lt;8,0)</th>
+                        <th>Đạt (5,0 – &lt;6,5)</th>
+                        <th>Chưa đạt (&lt; 5,0)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Số học sinh</strong></td>
+                        <td><strong style="color:#059669;">{{ tiers['tot']['count'] }}</strong></td>
+                        <td><strong style="color:#2563eb;">{{ tiers['kha']['count'] }}</strong></td>
+                        <td><strong style="color:#d97706;">{{ tiers['dat']['count'] }}</strong></td>
+                        <td><strong style="color:#dc2626;">{{ tiers['chuadat']['count'] }}</strong></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Tỉ lệ %</strong></td>
+                        <td>{{ tiers['tot']['pct'] }}%</td>
+                        <td>{{ tiers['kha']['pct'] }}%</td>
+                        <td>{{ tiers['dat']['pct'] }}%</td>
+                        <td>{{ tiers['chuadat']['pct'] }}%</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
 
         <div class="lms-grid-2" style="margin-bottom:14px;">
@@ -94,23 +256,54 @@
             </div>
         </div>
 
-        <h4 class="lms-section-title"><i class="fa fa-exclamation-circle" style="color:#dc2626;"></i> Chi tiết từng câu hỏi (Xếp câu sai nhiều nhất lên đầu để ưu tiên chữa bài)</h4>
-        {% if analysis['item_rows'] %}
+        {# === 4. III. Phân tích từng câu hỏi theo Đề gốc (CTT: P, D, r_pb, Nhiễu) === #}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h4 class="lms-section-title" style="margin:0;"><i class="fa fa-list-ol" style="color:var(--lms-primary);"></i> III. Phân tích kết quả theo từng câu hỏi (Ánh xạ Đề gốc)</h4>
+            <div style="display:flex; gap:4px;">
+                {% set _qs2 = ('batch_id=' ~ selected_batch_id) if selected_batch_id else (('quiz_id=' ~ selected_quiz_id) if selected_quiz_id else ('share_id=' ~ selected_share_id)) %}
+                <a href="?{{ _qs2 }}&sort=master" class="lms-btn lms-btn-compact {% if sort_mode != 'hardest' %}lms-btn-primary{% endif %}">Theo thứ tự Đề gốc (1→N)</a>
+                <a href="?{{ _qs2 }}&sort=hardest" class="lms-btn lms-btn-compact {% if sort_mode == 'hardest' %}lms-btn-primary{% endif %}">Sai nhiều nhất lên đầu</a>
+            </div>
+        </div>
+
+        {% set display_items = analysis['item_rows_hardest_first'] if sort_mode == 'hardest' else analysis['item_rows'] %}
+        {% if display_items %}
             <div class="lms-table-wrap">
                 <table class="lms-table">
                     <thead>
-                        <tr><th>Câu</th><th>Nội dung</th><th>Mức / Chủ đề</th><th>Đúng / Tổng</th><th>Tỷ lệ đúng</th><th>Đáp án sai phổ biến</th><th>Đánh giá</th></tr>
+                        <tr>
+                            <th>Câu</th>
+                            <th>Nội dung</th>
+                            <th>Mức / Chủ đề</th>
+                            <th style="text-align:center;">Đúng / Tổng</th>
+                            <th style="text-align:center;" title="Độ khó P = tỷ lệ điểm đạt được (0.30–0.70 là tối ưu)">Tỷ lệ % (P)</th>
+                            <th style="text-align:center;" title="Kelley 27% D (≥0.30 tốt; <0 cảnh báo âm) & Tương quan r">Phân biệt (D / r)</th>
+                            <th>Đáp án sai phổ biến</th>
+                            <th>Nhận xét</th>
+                        </tr>
                     </thead>
                     <tbody>
-                        {% for r in analysis['item_rows'] %}
+                        {% for r in display_items %}
                             <tr>
                                 <td><strong>{{ r['label'] }}</strong></td>
-                                <td style="max-width:340px;">{{ r['stem']|lms_md_excerpt(180) }}</td>
-                                <td><span class="lms-badge">{{ r['cognitive_level'] }}</span> <div class="lms-muted">{{ r['topic_name'] }}</div></td>
-                                <td>{{ r['correct'] }} / {{ r['total'] }}</td>
-                                <td><strong>{{ r['accuracy_pct'] }}%</strong></td>
+                                <td style="max-width:300px;">{{ r['stem'] }}</td>
+                                <td><span class="lms-badge">{{ r['cognitive_level'] }}</span> <div class="lms-muted" style="font-size:0.84em;">{{ r['topic_name'] }}</div></td>
+                                <td style="text-align:center;">{{ r['correct'] }} / {{ r['total'] }}</td>
+                                <td style="text-align:center;">
+                                    <strong>{{ r['accuracy_pct'] }}%</strong>
+                                    <div class="lms-muted" style="font-size:0.8em;">P={{ '%.2f'|format(r['difficulty_p']) }}</div>
+                                </td>
+                                <td style="text-align:center; white-space:nowrap;">
+                                    <div><span class="lms-badge {{ r['discrimination_badge'] }}">D={{ '%.2f'|format(r['discrimination_d']) if r['discrimination_d'] is not none else '—' }}</span></div>
+                                    <div class="lms-muted" style="font-size:0.8em;">r={{ '%.2f'|format(r['point_biserial_r']) if r['point_biserial_r'] is not none else '—' }}</div>
+                                </td>
                                 <td><code>{{ r['top_wrong'] }}</code></td>
-                                <td><span class="lms-badge {{ r['difficulty_badge'] }}">{{ r['difficulty_label'] }}</span></td>
+                                <td style="font-size:0.86em;">
+                                    <span class="lms-badge {{ r['difficulty_badge'] }}">{{ r['difficulty_label'] }}</span>
+                                    {% if r['discrimination_d'] is not none and r['discrimination_d'] < 0 %}
+                                        <div style="color:#dc2626; font-weight:700; margin-top:2px;">⚠ Phân biệt âm — rà soát đề!</div>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -120,7 +313,7 @@
             <p class="lms-muted">Đề/phiên này chưa có lượt làm bài nào có dữ liệu chi tiết từng câu.</p>
         {% endif %}
     {% else %}
-        <p class="lms-muted">Hãy chọn một Đề kiểm tra hoặc Phiên Học liệu mở ở phía trên để xem phân tích.</p>
+        <div class="alert alert-info">Hãy chọn một Đề kiểm tra Online, Đợt chấm giấy Offline hoặc Phiên Học liệu mở (QR) ở phía trên để xem báo cáo phân tích khảo thí.</div>
     {% endif %}
 </div>
 {% endblock %}

@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from lms.models import (
@@ -17,6 +18,7 @@ from lms.models import (
     ExamMatrixTemplate,
     FeedbackCommentTemplate,
     OpenAccessShare,
+    PaperExamBatch,
     PeerReviewAssignment,
     PeerReviewConfig,
     Quiz,
@@ -42,6 +44,13 @@ from lms.services.assessment_tools import (
 )
 from lms.services.data_exchange.exporters import export_tabular_pdf, export_tabular_xlsx
 from lms.services.pagination import paginate_queryset
+from lms.services.exam_psychometrics import (
+    compute_ctt_psychometric_report,
+    export_analysis_report_docx,
+    export_answer_key_xlsx,
+    export_offline_import_template_xlsx,
+    parse_and_grade_offline_excel,
+)
 from lms.services.paper_exam import (
     export_paper_exam_docx,
     export_paper_exam_pdf,
@@ -159,9 +168,17 @@ def grading_queue_view(request):
     })
 
 
+def _visible_paper_batches_qs(user):
+    qs = PaperExamBatch.objects.select_related('quiz__subject', 'owner__user')
+    if user.is_superuser:
+        return qs
+    profile = get_profile(user)
+    return qs.filter(Q(owner=profile) | Q(quiz__in=visible_quizzes_queryset(user))).distinct()
+
+
 @login_required
 def item_analysis_view(request):
-    """Exam & Open-Share Item Analysis (top missed questions, NB/TH/VD breakdown, score distribution + PDF/Excel)."""
+    """Unified CTT Psychometric & TT 22 Exam Analysis (Online Classroom, QR Open Access, Offline Paper Batch + Word/Excel/PDF)."""
     _require_teacher(request.user)
     profile = get_profile(request.user)
 
@@ -170,30 +187,55 @@ def item_analysis_view(request):
         OpenAccessShare.objects.all() if request.user.is_superuser
         else OpenAccessShare.objects.filter(owner=profile)
     ).order_by('-created_at')[:100]
+    batches = _visible_paper_batches_qs(request.user).order_by('-created_at')[:80]
+    classrooms = teacher_managed_classrooms_qs(request.user).order_by('-created_at')[:80]
 
     quiz_id = (request.GET.get('quiz_id') or '').strip()
     share_id = (request.GET.get('share_id') or '').strip()
+    batch_id = (request.GET.get('batch_id') or '').strip()
+    classroom_id = (request.GET.get('classroom_id') or '').strip()
+    include_offline = request.GET.get('include_offline', '1') != '0'
+    sort_mode = (request.GET.get('sort') or 'master').strip()
+
     analysis = None
-    if quiz_id.isdigit():
-        analysis = compute_item_analysis(request.user, quiz_id=int(quiz_id))
+    if batch_id.isdigit():
+        analysis = compute_ctt_psychometric_report(request.user, batch_id=int(batch_id))
+    elif quiz_id.isdigit():
+        analysis = compute_ctt_psychometric_report(
+            request.user,
+            quiz_id=int(quiz_id),
+            classroom_id=int(classroom_id) if classroom_id.isdigit() else None,
+            include_offline=include_offline,
+        )
     elif share_id.isdigit():
-        analysis = compute_item_analysis(request.user, share_id=int(share_id))
+        analysis = compute_ctt_psychometric_report(request.user, share_id=int(share_id))
+    elif batches.exists() and batches.first().offline_results:
+        first_b = batches.first()
+        batch_id = str(first_b.id)
+        analysis = compute_ctt_psychometric_report(request.user, batch_id=first_b.id)
     elif quizzes.exists():
         first_q = quizzes.first()
         quiz_id = str(first_q.id)
-        analysis = compute_item_analysis(request.user, quiz_id=first_q.id)
+        analysis = compute_ctt_psychometric_report(request.user, quiz_id=first_q.id)
 
     export_fmt = (request.GET.get('export') or '').strip().lower()
     if export_fmt in ('xlsx', 'pdf') and analysis:
-        headers = ['Câu', 'Nội dung tóm tắt', 'Mức độ', 'Chủ đề', 'Lượt trả lời', 'Đúng', 'Tỷ lệ đúng (%)', 'Đáp án sai phổ biến', 'Nhận định']
+        headers = ['Câu', 'Nội dung tóm tắt', 'Mức độ', 'Chủ đề', 'Đúng / Tổng', 'Tỷ lệ đúng (%)', 'Độ khó (P)', 'Phân biệt (D)', 'Tương quan (r)', 'Đáp án sai phổ biến', 'Nhận xét']
         rows = [
             [
                 r['label'], r['stem'], r['cognitive_level'], r['topic_name'],
-                r['total'], r['correct'], r['accuracy_pct'], r['top_wrong'], r['difficulty_label'],
+                f'{r["correct"]}/{r["total"]}', r['accuracy_pct'], r['difficulty_p'],
+                r['discrimination_d'] if r['discrimination_d'] is not None else '—',
+                r['point_biserial_r'] if r['point_biserial_r'] is not None else '—',
+                r['top_wrong'], r['remark'],
             ]
             for r in analysis['item_rows']
         ]
-        sub = f'Tổng bài: {analysis["submission_count"]} · Điểm TB (hệ 10): {analysis["avg_score"] or "—"}'
+        sub = (
+            f'Tổng bài: {analysis["submission_count"]} · TB: {analysis["avg_score"] or "—"} · '
+            f'SD: {analysis["std_dev"] if analysis["std_dev"] is not None else "—"} · '
+            f'Cronbach α: {analysis["cronbach_alpha"] if analysis["cronbach_alpha"] is not None else "—"}'
+        )
         if export_fmt == 'pdf':
             data = export_tabular_pdf(f'PHÂN TÍCH ĐỀ: {analysis["source_title"]}', headers, rows, subtitle=sub, force_landscape=True)
             resp = HttpResponse(data, content_type='application/pdf')
@@ -205,22 +247,84 @@ def item_analysis_view(request):
         return resp
 
     return render(request, 'lms/assessment/item_analysis.html', {
-        'title': 'Phân tích đề & Chẩn đoán lỗ hổng kiến thức',
+        'title': 'Phân tích khảo thí & Báo cáo kết quả kiểm tra',
         'nav_tab': ['lms'],
         'quizzes': quizzes,
         'shares': shares,
+        'batches': batches,
+        'classrooms': classrooms,
         'selected_quiz_id': quiz_id,
         'selected_share_id': share_id,
+        'selected_batch_id': batch_id,
+        'selected_classroom_id': classroom_id,
+        'include_offline': include_offline,
+        'sort_mode': sort_mode,
         'analysis': analysis,
+        'teacher_display_name': request.user.get_full_name() or request.user.username,
     })
 
 
 @login_required
+def item_analysis_export_docx(request):
+    """Export official Ministry-format Word (.docx) Exam Analysis Report for Online, QR, or Offline Batch."""
+    _require_teacher(request.user)
+    params = request.POST if request.method == 'POST' else request.GET
+    quiz_id = (params.get('quiz_id') or '').strip()
+    share_id = (params.get('share_id') or '').strip()
+    batch_id = (params.get('batch_id') or '').strip()
+    classroom_id = (params.get('classroom_id') or '').strip()
+    include_offline = params.get('include_offline', '1') != '0'
+
+    report = None
+    if batch_id.isdigit():
+        report = compute_ctt_psychometric_report(request.user, batch_id=int(batch_id))
+    elif quiz_id.isdigit():
+        report = compute_ctt_psychometric_report(
+            request.user,
+            quiz_id=int(quiz_id),
+            classroom_id=int(classroom_id) if classroom_id.isdigit() else None,
+            include_offline=include_offline,
+        )
+    elif share_id.isdigit():
+        report = compute_ctt_psychometric_report(request.user, share_id=int(share_id))
+
+    if not report:
+        raise Http404('Không tìm thấy dữ liệu phân tích để xuất báo cáo.')
+
+    meta = {
+        'department_name': params.get('department_name') or report.get('department_name'),
+        'school_name': params.get('school_name') or report.get('school_name'),
+        'exam_period': params.get('exam_period') or 'KIỂM TRA GIỮA HỌC KÌ II',
+        'school_year': params.get('school_year') or '2026 – 2027',
+        'subject_name': params.get('subject_name') or report.get('subject_name'),
+        'grade_label': params.get('grade_label') or report.get('grade_label'),
+        'duration_minutes': params.get('duration_minutes') or report.get('duration_minutes') or 45,
+        'teacher_name': params.get('teacher_name') or (request.user.get_full_name() or request.user.username),
+        'location_name': params.get('location_name') or 'Cần Thơ',
+        'total_enrolled': params.get('total_enrolled') or report.get('total_enrolled'),
+        'absent_count': params.get('absent_count') if params.get('absent_count') not in (None, '') else report.get('absent_count'),
+        'strengths': params.get('strengths'),
+        'weaknesses': params.get('weaknesses'),
+        'causes': params.get('causes'),
+        'remedies': params.get('remedies'),
+        'recommendations': params.get('recommendations'),
+    }
+    docx_bytes = export_analysis_report_docx(report, meta=meta)
+    resp = HttpResponse(
+        docx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+    resp['Content-Disposition'] = 'attachment; filename="BaoCaoPhanTichKetQua_CSOJ.docx"'
+    return resp
+
+
+@login_required
 def quiz_paper_export(request, quiz_id):
-    """Shuffle a CT 2018 Quiz into N paper exam codes (default 4 chars, customizable 2..8 chars) & export Word/PDF."""
+    """Shuffle a CT 2018 Quiz into N paper exam codes, persist mapping as PaperExamBatch & export Word/PDF/Excel Key."""
     _require_teacher(request.user)
     quiz = get_object_or_404(visible_quizzes_queryset(request.user).select_related('subject'), pk=quiz_id)
     ec_cfg = get_quiz_exam_code_config(quiz)
+    profile = get_profile(request.user)
 
     if request.method == 'POST':
         fmt = (request.POST.get('format') or 'docx').strip().lower()
@@ -243,11 +347,13 @@ def quiz_paper_export(request, quiz_id):
 
         start_code = (request.POST.get('start_code') or '').strip()[:12]
         custom_codes = (request.POST.get('custom_codes') or '').strip()[:300]
+        dept_name = (request.POST.get('department_name') or 'SỞ GD&ĐT TP. CẦN THƠ').strip()[:160]
         school_name = (request.POST.get('school_name') or 'TRƯỜNG THPT CHUYÊN / CSOJ LMS').strip()[:120]
         exam_title = (request.POST.get('exam_title') or quiz.title).strip()[:160]
         shuffle_q = request.POST.get('shuffle_questions') in ('1', 'on', 'true')
         shuffle_c = request.POST.get('shuffle_choices') in ('1', 'on', 'true')
         compact_choices = request.POST.get('compact_choices', '1') in ('1', 'on', 'true')
+        save_batch = request.POST.get('save_batch', '1') in ('1', 'on', 'true')
 
         if quiz.quiz_questions.count() == 0:
             messages.error(request, 'Đề kiểm tra chưa có câu hỏi nào. Hãy thêm câu hỏi trước khi xuất đề giấy.')
@@ -262,7 +368,27 @@ def quiz_paper_export(request, quiz_id):
             shuffle_questions=shuffle_q,
             shuffle_choices=shuffle_c,
         )
+        if save_batch and profile:
+            PaperExamBatch.objects.create(
+                quiz=quiz,
+                owner=profile,
+                title=exam_title,
+                department_name=dept_name,
+                school_name=school_name,
+                duration_minutes=duration,
+                exam_codes=[v['exam_code'] for v in variants],
+                variants_snapshot=variants,
+            )
+
         n_out = len(variants)
+        if fmt == 'save_only':
+            messages.success(request, f'Đã lưu đợt trộn đề "{exam_title}" ({n_out} mã đề: {", ".join(v["exam_code"] for v in variants)}) kèm bảng ánh xạ về đề gốc!')
+            return redirect('lms:quiz_paper_export', quiz_id=quiz.id)
+        if fmt == 'xlsx_key':
+            data = export_answer_key_xlsx(variants, title=exam_title)
+            resp = HttpResponse(data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            resp['Content-Disposition'] = f'attachment; filename="DapAn_{quiz.id}_{n_out}MaDe.xlsx"'
+            return resp
         if fmt == 'pdf':
             data = export_paper_exam_pdf(
                 quiz, variants, school_name=school_name, exam_title=exam_title,
@@ -282,6 +408,7 @@ def quiz_paper_export(request, quiz_id):
         resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{n_out}MaDe.docx"'
         return resp
 
+    saved_batches = _visible_paper_batches_qs(request.user).filter(quiz=quiz)[:20]
     return render(request, 'lms/assessment/paper_export.html', {
         'title': f'Trộn & Xuất đề thi giấy: {quiz.title}',
         'nav_tab': ['lms'],
@@ -289,7 +416,96 @@ def quiz_paper_export(request, quiz_id):
         'question_count': quiz.quiz_questions.count(),
         'total_points': quiz.total_points(),
         'exam_code_cfg': ec_cfg,
+        'saved_batches': saved_batches,
     })
+
+
+@login_required
+@require_GET
+def paper_batch_download(request, batch_id, kind):
+    """Download saved paper batch artifacts: docx, pdf, answer_key (Excel template), or offline_template."""
+    _require_teacher(request.user)
+    batch = get_object_or_404(_visible_paper_batches_qs(request.user), pk=batch_id)
+    variants = batch.variants_snapshot or []
+    n_out = len(variants)
+
+    if kind == 'answer_key':
+        data = export_answer_key_xlsx(variants, title=batch.title)
+        resp = HttpResponse(data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = f'attachment; filename="DapAn_Batch{batch.id}_{n_out}MaDe.xlsx"'
+        return resp
+    if kind == 'offline_template':
+        data = export_offline_import_template_xlsx(batch)
+        resp = HttpResponse(data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = f'attachment; filename="MauNapChamOffline_Batch{batch.id}.xlsx"'
+        return resp
+    if kind == 'pdf':
+        data = export_paper_exam_pdf(
+            batch.quiz, variants, school_name=batch.school_name, exam_title=batch.title,
+            duration_minutes=batch.duration_minutes, compact_choices=True,
+        )
+        resp = HttpResponse(data, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="DeGiay_Batch{batch.id}_{n_out}MaDe.pdf"'
+        return resp
+    if kind == 'docx':
+        data = export_paper_exam_docx(
+            batch.quiz, variants, school_name=batch.school_name, exam_title=batch.title,
+            duration_minutes=batch.duration_minutes, compact_choices=True,
+        )
+        resp = HttpResponse(data, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        resp['Content-Disposition'] = f'attachment; filename="DeGiay_Batch{batch.id}_{n_out}MaDe.docx"'
+        return resp
+    raise Http404('Định dạng tải không hợp lệ.')
+
+
+@login_required
+@require_POST
+def paper_batch_import_offline(request, batch_id):
+    """Import offline graded Excel results into a saved PaperExamBatch and redirect to CTT Psychometric Analysis."""
+    _require_teacher(request.user)
+    batch = get_object_or_404(_visible_paper_batches_qs(request.user), pk=batch_id)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or batch.owner_id == profile.id):
+        raise PermissionDenied('Chỉ giáo viên tạo đợt trộn đề này mới được nạp dữ liệu chấm offline.')
+
+    f = request.FILES.get('offline_excel')
+    if not f:
+        messages.error(request, 'Vui lòng chọn file Excel (.xlsx) chứa dữ liệu chấm offline.')
+        return redirect('lms:quiz_paper_export', quiz_id=batch.quiz_id)
+
+    try:
+        total_enr = int(request.POST.get('total_enrolled') or 0)
+        absent_c = int(request.POST.get('absent_count') or 0)
+    except ValueError:
+        total_enr, absent_c = 0, 0
+
+    try:
+        res = parse_and_grade_offline_excel(batch, f, total_enrolled=total_enr, absent_count=absent_c)
+        msg = (
+            f'Đã nạp & tự động chấm + ánh xạ về đề gốc cho {res["imported_count"]} bài làm '
+            f'({len(res["classes"])} lớp: {", ".join(res["classes"])}).'
+        )
+        if res['warnings']:
+            msg += f' ({len(res["warnings"])} cảnh báo nhỏ.)'
+        messages.success(request, msg)
+        return redirect(f"{reverse('lms:item_analysis')}?batch_id={batch.id}")
+    except Exception as exc:
+        messages.error(request, f'Lỗi đọc file Excel chấm offline: {exc}')
+        return redirect('lms:quiz_paper_export', quiz_id=batch.quiz_id)
+
+
+@login_required
+@require_POST
+def paper_batch_delete(request, batch_id):
+    _require_teacher(request.user)
+    batch = get_object_or_404(PaperExamBatch, pk=batch_id)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or batch.owner_id == profile.id):
+        raise PermissionDenied('Bạn không có quyền xóa đợt trộn đề này.')
+    qid = batch.quiz_id
+    batch.delete()
+    messages.info(request, 'Đã xóa đợt trộn đề đã lưu.')
+    return redirect('lms:quiz_paper_export', quiz_id=qid)
 
 
 @login_required

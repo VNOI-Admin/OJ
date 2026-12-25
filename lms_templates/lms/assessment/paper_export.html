@@ -1,23 +1,28 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-card" style="max-width:780px; margin:0 auto;">
+<div class="lms-card" style="max-width:960px; margin:0 auto;">
     <div class="lms-page-header">
         <div>
-            <h3><i class="fa fa-print"></i> Trộn đề &amp; Xuất đề thi giấy chuẩn CT 2018 (Word &amp; PDF)</h3>
+            <h3><i class="fa fa-print"></i> Trộn đề, Lưu ánh xạ &amp; Xuất đề thi giấy (Word / PDF / Excel Đáp án)</h3>
             <div class="lms-muted">
                 Đề gốc: <strong>{{ quiz.title }}</strong> ({{ question_count }} câu · {{ total_points }}đ).
-                Xuất 1 file duy nhất gồm tất cả các mã đề định dạng chuẩn đề thi thật (gom dòng phương án ngắn 4 cột / 2 cột) + Bảng đáp án tổng hợp ở cuối.
+                Mỗi lần trộn có thể <strong>lưu lại phương án trộn &amp; bảng ánh xạ về đề gốc</strong> để xuất Excel đáp án chuẩn máy chấm và nạp lại dữ liệu chấm giấy Offline phân tích khảo thí!
             </div>
         </div>
-        <a href="{{ url('lms:quiz_builder', quiz.id) }}" class="lms-btn lms-btn-sm">Quay lại soạn đề</a>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="{{ url('lms:item_analysis') }}?quiz_id={{ quiz.id }}" class="lms-btn lms-btn-sm lms-btn-outline-primary"><i class="fa fa-bar-chart"></i> Phân tích khảo thí</a>
+            <a href="{{ url('lms:quiz_builder', quiz.id) }}" class="lms-btn lms-btn-sm">Quay lại soạn đề</a>
+        </div>
     </div>
 
     <form method="post" class="lms-form" id="paper-export-form">
         {% csrf_token %}
         <div class="lms-form-grid-2">
-            <p><label>Tên đơn vị / Sở / Trường (in đầu đề):</label><input type="text" name="school_name" value="TRƯỜNG THPT CHUYÊN / CSOJ LMS" required></p>
+            <p><label>Đơn vị chủ quản (Sở / Phòng GD):</label><input type="text" name="department_name" value="SỞ GD&ĐT TP. CẦN THƠ"></p>
+            <p><label>Tên đơn vị / Trường (in đầu đề):</label><input type="text" name="school_name" value="TRƯỜNG THPT CHUYÊN / CSOJ LMS" required></p>
             <p><label>Tiêu đề kỳ kiểm tra:</label><input type="text" name="exam_title" value="{{ quiz.title }}" required></p>
+            <p><label>Thời gian làm bài ghi trên đề (phút):</label><input type="number" name="duration_minutes" min="5" max="240" value="45"></p>
 
             <p>
                 <label>Độ dài Mã đề (số ký tự, mặc định 4):</label>
@@ -28,47 +33,104 @@
                 <input type="number" name="num_variants" id="pe-num-vars" min="1" max="12" value="{{ exam_code_cfg.num_codes|default(4) }}" oninput="peSyncCodePreview(false)">
             </p>
             <p>
-                <label>Mã đề bắt đầu (VD: 1001, 0101, 101, 10001):</label>
+                <label>Mã đề bắt đầu (VD: 1101, 1001, 0101, 101):</label>
                 <input type="text" name="start_code" id="pe-start-code" value="{{ exam_code_cfg.start_code|default('1001') }}" maxlength="12" oninput="peSyncCodePreview(false)">
             </p>
             <p>
-                <label>Thời gian làm bài ghi trên đề (phút):</label>
-                <input type="number" name="duration_minutes" min="5" max="240" value="45">
+                <label>Định dạng xuất ngay:</label>
+                <select name="format">
+                    <option value="docx">Word (.docx) — công thức Toán chuẩn OMML + chân trang từng mã đề</option>
+                    <option value="pdf">PDF (.pdf) — chuẩn vector in trực tiếp giữ nguyên định dạng</option>
+                    <option value="xlsx_key">Excel Đáp án (.xlsx) — Sheet1 chuẩn mẫu máy chấm + Sheet2 Ánh xạ đề gốc</option>
+                    <option value="save_only">Chỉ lưu đợt trộn đề &amp; ánh xạ (tải Word/PDF/Excel sau)</option>
+                </select>
             </p>
         </div>
 
         <p style="margin-top:4px;">
             <label>Hoặc nhập danh sách Mã đề tùy chọn (cách nhau bằng dấu phẩy — bỏ trống để tự sinh theo mã bắt đầu):</label>
             <input type="text" name="custom_codes" id="pe-custom-codes" value="{{ exam_code_cfg.custom_codes|default('') }}"
-                   placeholder="VD: 1001, 1002, 1003, 1004 hoặc 0101, 0102, 0103 hoặc A101, A102"
+                   placeholder="VD: 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108"
                    oninput="peSyncCodePreview(false)">
         </p>
 
         <div style="padding:8px 12px; border-radius:8px; background:var(--lms-surface); border:1px solid var(--lms-border); margin-bottom:12px; font-size:0.9em;">
             <i class="fa fa-barcode" style="color:var(--lms-primary);"></i>
-            <strong>Xem trước các mã đề sẽ xuất:</strong>
+            <strong>Xem trước các mã đề sẽ trộn:</strong>
             <span id="pe-code-preview" style="margin-left:4px;"></span>
-            <div class="lms-muted" style="font-size:0.84em; margin-top:3px;">
-                Nếu đề kiểm tra online dùng cùng bộ mã đề này trong mục <em>Thiết lập đề thi</em>, thứ tự câu hỏi và đáp án A–D sẽ <strong>trùng khớp 100%</strong> giữa máy tính và đề giấy!
-            </div>
         </div>
 
-        <p>
-            <label>Định dạng tải về:</label>
-            <select name="format">
-                <option value="docx">Word (.docx) — công thức Toán chuẩn OMML, chỉnh sửa tự do &amp; in ấn</option>
-                <option value="pdf">PDF (.pdf) — chuẩn vector in trực tiếp giữ nguyên định dạng đề thi thật</option>
-            </select>
-        </p>
-
-        <div style="display:flex; flex-direction:column; gap:6px; margin:10px 0 16px 0;">
+        <div style="display:flex; flex-direction:column; gap:6px; margin:10px 0 14px 0;">
+            <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="save_batch" value="1" checked> <strong>Lưu lại đợt trộn đề &amp; bảng ánh xạ về đề gốc</strong> (để xuất Excel đáp án &amp; nạp kết quả chấm giấy Offline về sau)</label>
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" value="1" checked> Xáo trộn thứ tự câu hỏi trong phạm vi từng Phần (PHẦN I, II, III, IV)</label>
-            <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" value="1" checked> Xáo trộn nội dung phương án (nhãn A. B. C. D. cố định) &amp; tự tạo Bảng đáp án tổng hợp</label>
+            <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" value="1" checked> Xáo trộn nội dung phương án (nhãn A. B. C. D. cố định) &amp; ánh xạ gốc</label>
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="compact_choices" value="1" checked> Tự động gom dòng cho phương án trả lời ngắn (4 cột / 2 cột không khung chuẩn đề thi thật)</label>
         </div>
 
-        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-download"></i> Trộn đề &amp; Tải xuống ngay</button>
+        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-download"></i> Trộn đề &amp; Thực hiện ngay</button>
     </form>
+
+    {# === SAVED PAPER EXAM BATCHES: Re-download Word/PDF/Excel Key + Upload Offline Grading === #}
+    <hr style="margin:20px 0;">
+    <h4 style="margin:0 0 10px 0;"><i class="fa fa-history" style="color:var(--lms-primary);"></i> Các đợt trộn đề đã lưu &amp; Nạp dữ liệu chấm giấy Offline ({{ saved_batches|length }})</h4>
+
+    {% for b in saved_batches %}
+        <div class="lms-card lms-card-subtle" style="margin-bottom:12px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <div>
+                    <strong>{{ b.title }}</strong>
+                    <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">{{ b.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+                    <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                        <span class="lms-muted" style="font-size:0.84em;">Mã đề ({{ b.exam_codes|length }}):</span>
+                        {% for c in b.exam_codes %}
+                            <span class="lms-badge lms-badge-info" style="font-size:0.78em;">{{ c }}</span>
+                        {% endfor %}
+                        {% if b.offline_count %}
+                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã nạp {{ b.offline_count }} bài chấm Offline</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <a href="{{ url('lms:paper_batch_download', b.id, 'docx') }}" class="lms-btn lms-btn-sm" title="Tải lại đúng file Word (.docx) của đợt trộn này"><i class="fa fa-file-word-o"></i> Word</a>
+                    <a href="{{ url('lms:paper_batch_download', b.id, 'pdf') }}" class="lms-btn lms-btn-sm" title="Tải lại đúng file PDF của đợt trộn này"><i class="fa fa-file-pdf-o"></i> PDF</a>
+                    <a href="{{ url('lms:paper_batch_download', b.id, 'answer_key') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Xuất Excel đáp án theo mẫu Sheet1 + Sheet2 Ánh xạ đề gốc"><i class="fa fa-file-excel-o"></i> Excel Đáp án</a>
+                    <a href="{{ url('lms:paper_batch_download', b.id, 'offline_template') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Tải file Excel mẫu để nhập bài làm chấm giấy Offline"><i class="fa fa-table"></i> Mẫu nạp Offline</a>
+                    {% if b.offline_count %}
+                        <a href="{{ url('lms:item_analysis') }}?batch_id={{ b.id }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-bar-chart"></i> Xem phân tích &amp; Xuất Word</a>
+                    {% endif %}
+                    <form action="{{ url('lms:paper_batch_delete', b.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa đợt trộn đề này?');">
+                        {% csrf_token %}
+                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa đợt trộn đề"><i class="fa fa-trash"></i></button>
+                    </form>
+                </div>
+            </div>
+
+            <details style="margin-top:6px;">
+                <summary style="cursor:pointer; font-weight:600; font-size:0.86em; color:var(--lms-primary);">
+                    <i class="fa fa-upload"></i> Nạp file Excel kết quả chấm giấy Offline cho đợt này (tự chấm theo từng Mã đề &amp; ánh xạ về Đề gốc)
+                </summary>
+                <form action="{{ url('lms:paper_batch_import_offline', b.id) }}" method="post" enctype="multipart/form-data"
+                      style="margin-top:8px; padding:10px; border:1px dashed var(--lms-border); border-radius:8px; background:var(--lms-bg); display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                    {% csrf_token %}
+                    <div style="flex:1 1 240px;">
+                        <label style="font-size:0.82em; display:block; margin-bottom:3px;">File Excel kết quả chấm Offline (.xlsx):</label>
+                        <input type="file" name="offline_excel" accept=".xlsx" required>
+                    </div>
+                    <div style="width:120px;">
+                        <label style="font-size:0.82em; display:block; margin-bottom:3px;">Tổng sĩ số (tùy chọn):</label>
+                        <input type="number" name="total_enrolled" min="0" placeholder="Tự tính" style="width:100%;">
+                    </div>
+                    <div style="width:100px;">
+                        <label style="font-size:0.82em; display:block; margin-bottom:3px;">Vắng:</label>
+                        <input type="number" name="absent_count" min="0" value="0" style="width:100%;">
+                    </div>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-upload"></i> Nạp &amp; Phân tích ngay</button>
+                </form>
+            </details>
+        </div>
+    {% else %}
+        <p class="lms-muted">Chưa có đợt trộn đề nào được lưu cho đề này. Hãy trộn đề ở phía trên (tích chọn <strong>Lưu lại đợt trộn đề</strong>).</p>
+    {% endfor %}
 </div>
 
 <script>
@@ -92,10 +154,7 @@ function peSyncCodePreview(lenChanged) {
     if (!codes.length) {
         var cLen = Math.max(2, Math.min(8, parseInt(lenEl && lenEl.value || '4', 10) || 4));
         var nVars = Math.max(1, Math.min(12, parseInt(numEl && numEl.value || '4', 10) || 4));
-        if (lenChanged && startEl) {
-            var defStart = String(Math.pow(10, cLen - 1) + 1);
-            startEl.value = defStart;
-        }
+        if (lenChanged && startEl) startEl.value = String(Math.pow(10, cLen - 1) + 1);
         var rawStart = (startEl && startEl.value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         if (!rawStart) rawStart = String(Math.pow(10, cLen - 1) + 1);
         if (/^\d+$/.test(rawStart)) {

@@ -133,6 +133,7 @@ def generate_shuffled_exam_variants(
     )
 
     qqs = list(quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id'))
+    master_index_map = {qq.question_id: m_i for m_i, qq in enumerate(qqs, start=1)}
     grouped = {code: [] for code, _, _ in QUIZ_SECTION_SPECS}
     for qq in qqs:
         qtype = qq.question.question_type
@@ -164,13 +165,17 @@ def generate_shuffled_exam_variants(
                 total_q_count += 1
                 q = qq.question
                 payload = dict(q.payload or {})
+                m_idx = master_index_map.get(q.id, total_q_count)
                 q_entry = {
                     'index': local_i,
+                    'global_index': total_q_count,
+                    'master_index': m_idx,
                     'question_id': q.id,
                     'question_type': qtype,
                     'stem': q.stem,
                     'points': str(qq.points),
                     'cognitive_level': q.cognitive_level,
+                    'topic_name': q.topic.name if q.topic_id else '',
                 }
 
                 if qtype == 'mcq':
@@ -180,9 +185,21 @@ def generate_shuffled_exam_variants(
                         do_shuffle=bool(shuffle_choices),
                         rng=rng,
                     )
-                    q_entry['choices'] = [{'key': c['key'], 'text': c['text']} for c in relabeled]
+                    q_entry['choices'] = [
+                        {'key': c['key'], 'orig_key': c.get('orig_key', c['key']), 'text': c['text']}
+                        for c in relabeled
+                    ]
+                    q_entry['correct'] = new_correct
                     q_entry['answer_display'] = new_correct
-                    answer_key.append({'section': roman, 'num': local_i, 'answer': new_correct or '-'})
+                    answer_key.append({
+                        'global_num': total_q_count,
+                        'question_id': q.id,
+                        'master_index': m_idx,
+                        'question_type': qtype,
+                        'section': roman,
+                        'num': local_i,
+                        'answer': new_correct or '-',
+                    })
 
                 elif qtype == 'true_false':
                     stmts = list(payload.get('statements') or [])
@@ -191,23 +208,53 @@ def generate_shuffled_exam_variants(
                     for st in stmts:
                         sk = str(st.get('key', '')).lower()
                         is_t = bool(st.get('is_true', False))
-                        new_stmts.append({'key': sk, 'text': str(st.get('text', '')), 'is_true': is_t})
+                        st_item = {'key': sk, 'text': str(st.get('text', '')), 'is_true': is_t}
+                        if st.get('points') is not None:
+                            st_item['points'] = str(st.get('points'))
+                        new_stmts.append(st_item)
                         ans_parts.append(f'{sk}:{"Đ" if is_t else "S"}')
                     q_entry['statements'] = new_stmts
                     ans_str = ' '.join(ans_parts)
                     q_entry['answer_display'] = ans_str
-                    answer_key.append({'section': roman, 'num': local_i, 'answer': ans_str})
+                    answer_key.append({
+                        'global_num': total_q_count,
+                        'question_id': q.id,
+                        'master_index': m_idx,
+                        'question_type': qtype,
+                        'section': roman,
+                        'num': local_i,
+                        'answer': ans_str,
+                    })
 
                 elif qtype == 'short_answer':
                     acc = [str(a) for a in (payload.get('accepted_answers') or [])]
                     ans_str = ' / '.join(acc) or '-'
+                    q_entry['accepted_answers'] = acc
+                    q_entry['numeric_tolerance'] = payload.get('numeric_tolerance')
+                    q_entry['case_sensitive'] = bool(payload.get('case_sensitive', False))
                     q_entry['answer_display'] = ans_str
-                    answer_key.append({'section': roman, 'num': local_i, 'answer': ans_str})
+                    answer_key.append({
+                        'global_num': total_q_count,
+                        'question_id': q.id,
+                        'master_index': m_idx,
+                        'question_type': qtype,
+                        'section': roman,
+                        'num': local_i,
+                        'answer': ans_str,
+                    })
 
                 elif qtype == 'essay':
                     guide = str(payload.get('model_answer') or payload.get('grading_guide') or 'Chấm theo biểu điểm')
                     q_entry['answer_display'] = guide[:120]
-                    answer_key.append({'section': roman, 'num': local_i, 'answer': guide[:80]})
+                    answer_key.append({
+                        'global_num': total_q_count,
+                        'question_id': q.id,
+                        'master_index': m_idx,
+                        'question_type': qtype,
+                        'section': roman,
+                        'num': local_i,
+                        'answer': guide[:80],
+                    })
 
                 elif qtype in COMPOSITE_QUESTION_TYPES:
                     norm = normalize_composite_payload(payload)
