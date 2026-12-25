@@ -83,13 +83,14 @@ def _parse_json_body(request):
 
 
 def _parse_datetime_local(raw):
+    from lms.templatetags.lms_tags import VN_TZ
     val = (raw or '').strip()
     if not val:
         return None
-    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M'):
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d %H:%M:%S'):
         try:
             dt = datetime.strptime(val, fmt)
-            return timezone.make_aware(dt, timezone.get_current_timezone())
+            return timezone.make_aware(dt, VN_TZ)
         except ValueError:
             continue
     return None

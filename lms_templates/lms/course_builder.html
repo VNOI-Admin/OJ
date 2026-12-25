@@ -89,7 +89,7 @@
                                         </div>
                                         <div class="lms-muted">
                                             Dùng ở {{ row.usage.classroom_count }} lớp, {{ row.usage.course_count }} khóa
-                                            {% if row.item.due_at %} · Hạn: {{ row.item.due_at.strftime('%d/%m %H:%M') }}{% endif %}
+                                            {% if row.item.due_at %} · Hạn: {{ row.item.due_at|lms_dt('%d/%m %H:%M') }}{% endif %}
                                             · {{ row.item.max_score }}đ (×{{ row.item.weight }})
                                         </div>
                                     </div>

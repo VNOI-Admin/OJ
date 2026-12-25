@@ -78,7 +78,7 @@
                             <tr>
                                 <td>#{{ ga.attempt_number }}</td>
                                 <td><strong>{{ ga.profile.user.get_full_name() or ga.profile.user.username }}</strong></td>
-                                <td>{{ ga.submitted_at.strftime('%d/%m/%Y %H:%M') if ga.submitted_at else '-' }}</td>
+                                <td>{{ ga.submitted_at|lms_dt('%d/%m/%Y %H:%M') if ga.submitted_at else '-' }}</td>
                                 <td>
                                     {% if gdet.get('group_approved') %}
                                         <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> GV đã hậu kiểm &amp; duyệt</span>

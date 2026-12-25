@@ -75,7 +75,7 @@
                                 <a href="{{ url('lms:open_share_detail', sh.id) }}"><strong>{{ sh.display_title }}</strong></a>
                                 {% if sh.require_login %}<span class="lms-badge lms-badge-warning">Cần đăng nhập</span>{% endif %}
                                 {% if sh.passcode %}<span class="lms-badge">Có mật khẩu</span>{% endif %}
-                                <div class="lms-muted" style="font-size:0.84em;">Tạo lúc {{ sh.created_at.strftime('%d/%m/%Y %H:%M') }}</div>
+                                <div class="lms-muted" style="font-size:0.84em;">Tạo lúc {{ sh.created_at|lms_dt('%d/%m/%Y %H:%M') }}</div>
                             </td>
                             <td><span class="lms-badge">{{ sh.effective_handler_code }}</span></td>
                             <td>
@@ -224,7 +224,7 @@
                             <td>{% if s.score is not none %}<strong>{{ s.score }} / {{ s.max_score }}</strong>{% else %}—{% endif %}</td>
                             <td>{{ s.elapsed_seconds }}s <span class="lms-muted">({{ s.get_device_type_display() }})</span></td>
                             <td>{% if s.violation_count %}<span class="lms-badge lms-badge-danger">{{ s.violation_count }}</span>{% else %}0{% endif %}</td>
-                            <td>{{ s.submitted_at.strftime('%d/%m %H:%M') if s.submitted_at else s.started_at.strftime('%d/%m %H:%M') }}</td>
+                            <td>{{ s.submitted_at|lms_dt('%d/%m %H:%M') if s.submitted_at else s.started_at|lms_dt('%d/%m %H:%M') }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

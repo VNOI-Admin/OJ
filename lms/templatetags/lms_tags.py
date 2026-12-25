@@ -1,15 +1,49 @@
 """Django/Jinja2 template helpers exposing canonical LMS RBAC checks and smart site-wide breadcrumbs."""
 
+from datetime import date, datetime
 import json
+from zoneinfo import ZoneInfo
 
 from django import template
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django_jinja import library
 
 from lms.permissions import is_lms_admin, is_lms_teacher
 
 register = template.Library()
+
+VN_TIMEZONE_NAME = 'Asia/Ho_Chi_Minh'
+VN_TZ = ZoneInfo(VN_TIMEZONE_NAME)
+
+
+def to_vn_datetime(value):
+    """Convert any aware/naive datetime to Asia/Ho_Chi_Minh (+07:00); pass pure date through."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, datetime):
+        if timezone.is_aware(value):
+            return value.astimezone(VN_TZ)
+        return value.replace(tzinfo=VN_TZ)
+    return value
+
+
+def format_vn_datetime(value, fmt='%d/%m/%Y %H:%M', empty=''):
+    """Format a datetime/date strictly in Asia/Ho_Chi_Minh (+07:00)."""
+    dt = to_vn_datetime(value)
+    if dt is None:
+        return empty
+    if isinstance(dt, (datetime, date)):
+        return dt.strftime(fmt)
+    return str(dt)
+
+
+@library.filter
+@register.filter(name='lms_dt')
+def lms_dt(value, fmt='%d/%m/%Y %H:%M', empty=''):
+    """Template filter: always render datetimes in Asia/Ho_Chi_Minh (+07:00), never raw UTC."""
+    return format_vn_datetime(value, fmt=fmt, empty=empty)
 
 
 @library.global_function

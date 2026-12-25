@@ -51,7 +51,7 @@
                         {% for att in past_attempts %}
                             <tr>
                                 <td>#{{ att.attempt_number }}</td>
-                                <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                                 <td>
                                     {% if course_item.scores_published %}
                                         {{ (att.result_detail or {}).get('correct_count', 0) }} / {{ (att.result_detail or {}).get('total_questions', 0) }}
@@ -410,7 +410,7 @@
                                 <div class="lms-muted">{{ sub.profile.user.username }}</div>
                             </td>
                             <td>#{{ sub.attempt_number }}</td>
-                            <td>{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</td>
+                            <td>{{ sub.submitted_at|lms_dt('%d/%m %H:%M') if sub.submitted_at else '-' }}</td>
                             <td>{{ sdet.get('correct_count', 0) }} / {{ sdet.get('total_questions', 0) }}</td>
                             <td style="white-space:nowrap;">
                                 <strong>{{ sub.score }} / {{ sub.max_score }}</strong>

@@ -91,7 +91,7 @@
                     <div>
                         <a href="{{ url('lms:course_item_play', entry.item.id) }}"><strong>{{ entry.item.display_title }}</strong></a>
                         <div class="lms-muted">
-                            {{ entry.classroom.name }} · Hạn: {{ entry.item.due_at.strftime('%d/%m/%Y %H:%M') }}
+                            {{ entry.classroom.name }} · Hạn: {{ entry.item.due_at|lms_dt('%d/%m/%Y %H:%M') }}
                         </div>
                     </div>
                     <div>

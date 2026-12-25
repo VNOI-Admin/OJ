@@ -241,7 +241,7 @@
                         {% for att in my_attempts %}
                             <tr>
                                 <td>#{{ att.attempt_number }}</td>
-                                <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                                 <td>
                                     <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
                                     {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} tài nguyên</span>{% endif %}
@@ -330,7 +330,7 @@
                                         <div class="lms-muted">{{ att.profile.user.username }}</div>
                                     </td>
                                     <td>#{{ att.attempt_number }}</td>
-                                    <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                                    <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                                     <td>
                                         <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
                                         {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} media</span>{% endif %}

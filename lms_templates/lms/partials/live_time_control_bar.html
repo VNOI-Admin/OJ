@@ -8,7 +8,7 @@
             <div class="lms-muted" style="font-size:0.84em; margin-top:2px;">
                 Nguồn áp dụng: <strong>{{ item_config.get('time_limit_source_label') or 'Đồng hồ máy chủ' }}</strong>
                 · Đang làm bài: <span class="lms-badge lms-badge-info">{{ _active_cnt }} HS</span>
-                {% if course_item.due_at %} · Hạn đóng: <strong>{{ course_item.due_at.strftime('%d/%m %H:%M') }}</strong>{% endif %}
+                {% if course_item.due_at %} · Hạn đóng: <strong>{{ course_item.due_at|lms_dt('%d/%m %H:%M') }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">

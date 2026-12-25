@@ -81,7 +81,7 @@
             <div>
                 <strong><i class="fa fa-eye"></i> Phần 1: Review bài của <code>{{ attempt.profile.user.username }}</code></strong>
                 <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">
-                    {{ attempt.submitted_at.strftime('%d/%m/%Y %H:%M') if attempt.submitted_at else '' }}
+                    {{ attempt.submitted_at|lms_dt('%d/%m/%Y %H:%M') if attempt.submitted_at else '' }}
                     {% if attempt.is_late %}<span class="lms-badge lms-badge-danger">Nộp muộn</span>{% endif %}
                 </span>
             </div>

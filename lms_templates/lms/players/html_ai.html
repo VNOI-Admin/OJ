@@ -184,7 +184,7 @@
                             <td>{% if (is_staff_view or course_item.scores_published) and att.result_detail %}{{ att.result_detail.get('summary', '-') }}{% else %}-{% endif %}</td>
                             <td>{{ att.elapsed_seconds }}s</td>
                             <td>
-                                {{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}
+                                {{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}
                                 {% if review_mode in ('show_summary', 'keep_html_review') and course_item.scores_published and att.status != 'locked' %}
                                     <a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ att.id }}" class="lms-btn lms-btn-sm lms-btn-outline-primary" style="margin-left:6px;">
                                         <i class="fa fa-eye"></i> Xem lại
@@ -329,7 +329,7 @@
                                             <strong>Nhật ký chống gian lận ({{ logs|length }}):</strong>
                                             <ul style="margin:4px 0 0 16px; padding:0; font-size:0.85em; color:#991b1b;">
                                                 {% for lg in logs %}
-                                                    <li>{{ lg.created_at.strftime('%H:%M:%S') }} — <strong>{{ lg.get_event_type_display() }}</strong>: {{ lg.detail }}</li>
+                                                    <li>{{ lg.created_at|lms_dt('%H:%M:%S') }} — <strong>{{ lg.get_event_type_display() }}</strong>: {{ lg.detail }}</li>
                                                 {% endfor %}
                                             </ul>
                                         {% endif %}

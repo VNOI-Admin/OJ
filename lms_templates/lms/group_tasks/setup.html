@@ -141,7 +141,7 @@
                         <select name="session_id" style="flex:1; min-width:200px;" required>
                             <option value="">-- Chọn phiên Chia nhóm đã chiếu trên lớp --</option>
                             {% for s in saved_sessions %}
-                                <option value="{{ s.id }}">{{ s.title }} ({{ s.groups_data|length }} nhóm · {{ s.total_students }} HS · {{ s.created_at.strftime('%d/%m %H:%M') }})</option>
+                                <option value="{{ s.id }}">{{ s.title }} ({{ s.groups_data|length }} nhóm · {{ s.total_students }} HS · {{ s.created_at|lms_dt('%d/%m %H:%M') }})</option>
                             {% endfor %}
                         </select>
                         <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-copy"></i> Nạp phiên này</button>

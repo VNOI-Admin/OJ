@@ -212,7 +212,7 @@
                                         {% endif %}
                                     </td>
                                     <td><strong>{{ r.minutes_display }}</strong></td>
-                                    <td>{{ r.last_ping_at.strftime('%d/%m/%Y %H:%M') if r.last_ping_at else '-' }}</td>
+                                    <td>{{ r.last_ping_at|lms_dt('%d/%m/%Y %H:%M') if r.last_ping_at else '-' }}</td>
                                 </tr>
                             {% endfor %}
                         </tbody>

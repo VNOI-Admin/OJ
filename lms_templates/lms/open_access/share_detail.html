@@ -94,8 +94,8 @@
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
                         <div><label>Tên phiên mở:</label><input type="text" name="title" value="{{ share.title }}" placeholder="{{ share.display_title }}"></div>
                         <div><label>Mật khẩu phòng (để trống = không đặt):</label><input type="text" name="passcode" value="{{ share.passcode }}"></div>
-                        <div><label>Mở từ lúc:</label><input type="datetime-local" name="open_at" value="{{ share.open_at.strftime('%Y-%m-%dT%H:%M') if share.open_at else '' }}"></div>
-                        <div><label>Đóng lúc:</label><input type="datetime-local" name="close_at" value="{{ share.close_at.strftime('%Y-%m-%dT%H:%M') if share.close_at else '' }}"></div>
+                        <div><label>Mở từ lúc:</label><input type="datetime-local" name="open_at" value="{{ share.open_at|lms_dt('%Y-%m-%dT%H:%M') if share.open_at else '' }}"></div>
+                        <div><label>Đóng lúc:</label><input type="datetime-local" name="close_at" value="{{ share.close_at|lms_dt('%Y-%m-%dT%H:%M') if share.close_at else '' }}"></div>
                         <div><label>Thang điểm tối đa:</label><input type="number" step="0.5" name="max_score" value="{{ share.max_score }}"></div>
                         <div><label>Thời gian làm bài (phút, 0 = KGH):</label><input type="number" min="0" name="time_limit_minutes" value="{{ share.time_limit_minutes }}"></div>
                         <div><label>Số lần làm tối đa (0 = KGH):</label><input type="number" min="0" name="max_attempts" value="{{ share.max_attempts }}"></div>
@@ -140,7 +140,7 @@
             <div class="lms-muted" style="font-size:0.84em; margin-top:2px;">
                 Thời lượng hiệu lực: <strong>{% if effective_policy.time_limit_minutes %}{{ effective_policy.time_limit_minutes }} phút{% else %}Không giới hạn{% endif %}</strong>
                 · Đang làm bài: <span class="lms-badge lms-badge-info">{{ _open_active_cnt }} HS</span>
-                {% if share.close_at %} · Đóng phiên: <strong>{{ share.close_at.strftime('%d/%m %H:%M') }}</strong>{% endif %}
+                {% if share.close_at %} · Đóng phiên: <strong>{{ share.close_at|lms_dt('%d/%m %H:%M') }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -324,7 +324,7 @@
                                 <span class="lms-badge {% if s.status == 'locked' or s.cheat_flag %}lms-badge-danger{% elif s.status == 'graded' %}lms-badge-success{% elif s.status == 'submitted' %}lms-badge-warning{% endif %}">
                                     {{ s.get_status_display() }}
                                 </span>
-                                <div class="lms-muted" style="font-size:0.8em;">{{ s.submitted_at.strftime('%d/%m %H:%M') if s.submitted_at else s.started_at.strftime('%d/%m %H:%M') }}</div>
+                                <div class="lms-muted" style="font-size:0.8em;">{{ s.submitted_at|lms_dt('%d/%m %H:%M') if s.submitted_at else s.started_at|lms_dt('%d/%m %H:%M') }}</div>
                             </td>
                             <td>
                                 {% if s.score is not none %}

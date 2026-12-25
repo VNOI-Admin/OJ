@@ -17,6 +17,7 @@ from lms.permissions import (
 )
 from lms.services.enrollment import join_classroom_by_code
 from lms.services.open_access import generate_qr_card_png, generate_qr_svg
+from lms.templatetags.lms_tags import format_vn_datetime
 
 
 def _item_live_counts(course_item):
@@ -124,7 +125,7 @@ def course_item_qr_json(request, item_id):
         'join_code': classroom.join_code,
         'module_title': course_item.module.title,
         'handler_label': handler.label if handler else course_item.resource.handler_code,
-        'due_text': course_item.due_at.strftime('%d/%m/%Y %H:%M') if course_item.due_at else '',
+        'due_text': format_vn_datetime(course_item.due_at) if course_item.due_at else '',
         'short_url': short_url,
         'projector_url': reverse('lms:course_item_qr_projector', args=[course_item.id]),
         'png_url': reverse('lms:course_item_qr_png', args=[course_item.id]),

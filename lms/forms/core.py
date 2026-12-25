@@ -197,6 +197,12 @@ class CourseItemConfigForm(forms.ModelForm):
 
     def __init__(self, *args, classroom=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from lms.templatetags.lms_tags import format_vn_datetime
+        if self.instance and self.instance.pk:
+            if self.instance.open_at:
+                self.initial['open_at'] = format_vn_datetime(self.instance.open_at, '%Y-%m-%dT%H:%M')
+            if self.instance.due_at:
+                self.initial['due_at'] = format_vn_datetime(self.instance.due_at, '%Y-%m-%dT%H:%M')
         if classroom:
             self.fields['target_groups'].queryset = classroom.groups.all()
         else:
@@ -227,6 +233,27 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['group_submit_policy'].initial = (self.instance.config or {}).get('group_submit_policy', 'any_member') if (self.instance and self.instance.pk) else 'any_member'
         self.fields['group_allow_solo_fallback'].initial = bool((self.instance.config or {}).get('group_allow_solo_fallback', False)) if (self.instance and self.instance.pk) else False
         self.fields['review_after_submit'].initial = cfg.get('review_after_submit', 'hide_strict')
+
+    def _clean_vn_datetime_field(self, field_name):
+        """Parse HTML datetime-local strictly as Asia/Ho_Chi_Minh (+07:00), immune to profile TZ drift."""
+        from datetime import datetime as _dt
+        from django.utils import timezone as _tz
+        from lms.templatetags.lms_tags import VN_TZ
+
+        raw = (self.data.get(self.add_prefix(field_name)) or '').strip() if self.is_bound else ''
+        if raw:
+            for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d %H:%M:%S'):
+                try:
+                    return _tz.make_aware(_dt.strptime(raw, fmt), VN_TZ)
+                except ValueError:
+                    continue
+        return self.cleaned_data.get(field_name)
+
+    def clean_open_at(self):
+        return self._clean_vn_datetime_field('open_at')
+
+    def clean_due_at(self):
+        return self._clean_vn_datetime_field('due_at')
 
     def save(self, commit=True):
         obj = super().save(commit=False)

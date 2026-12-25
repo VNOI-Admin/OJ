@@ -79,7 +79,7 @@
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
                 <div>
                     <strong>{{ b.title }}</strong>
-                    <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">{{ b.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+                    <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">{{ b.created_at|lms_dt('%d/%m/%Y %H:%M') }}</span>
                     <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
                         <span class="lms-muted" style="font-size:0.84em;">Mã đề ({{ b.exam_codes|length }}):</span>
                         {% for c in b.exam_codes %}

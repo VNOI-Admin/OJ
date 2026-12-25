@@ -6,7 +6,7 @@
             {% if alias %}
                 Alias: <code>{{ alias.alias_slug }}</code> · Chế độ: <strong>{{ alias.get_contest_scoring_mode_display() }}</strong>
             {% endif %}
-            {% if course_item.due_at %} · Hạn chót lớp: <strong>{{ course_item.due_at.strftime('%d/%m/%Y %H:%M') }}</strong>{% endif %}
+            {% if course_item.due_at %} · Hạn chót lớp: <strong>{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>{% endif %}
             {% if item_config.time_limit_minutes %} · Thời gian làm bài: <strong>{{ item_config.time_limit_minutes }} phút</strong>{% endif %}
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -49,7 +49,7 @@
             <div style="padding:8px 12px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface); margin-bottom:12px; font-size:0.9em;">
                 <strong>Contest gốc CSOJ:</strong> {{ contest.name }} (<code>{{ contest.key }}</code>)
                 {% if contest.is_private %}<span class="lms-badge lms-badge-warning">Private trên CSOJ</span>{% endif %}
-                · Lịch gốc CSOJ ({{ contest.start_time.strftime('%d/%m/%Y %H:%M') }} → {{ contest.end_time.strftime('%d/%m/%Y %H:%M') }})
+                · Lịch gốc CSOJ ({{ contest.start_time|lms_dt('%d/%m/%Y %H:%M') }} → {{ contest.end_time|lms_dt('%d/%m/%Y %H:%M') }})
                 <strong>được giữ nguyên 100%</strong>; học sinh lớp này thi độc lập theo lịch &amp; đồng hồ LMS.
             </div>
         {% endif %}

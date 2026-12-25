@@ -1087,7 +1087,7 @@
                                     </div>
                                 {% endif %}
                                 <strong>{{ sub.profile.user.get_full_name() or sub.profile.user.username }}</strong>
-                                <div class="lms-muted">{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
+                                <div class="lms-muted">{{ sub.submitted_at|lms_dt('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
                             </td>
                             <td>{% if dp and dp.get('code') %}<code>{{ dp.get('code') }}</code> · {% endif %}{{ dp.title if dp else '—' }}</td>
                             <td>

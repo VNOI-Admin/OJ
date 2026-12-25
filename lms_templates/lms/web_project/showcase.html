@@ -32,7 +32,7 @@
                             <span class="lms-muted" style="font-size:0.84em;">({{ c.username }})</span>
                         </div>
                         <span class="lms-muted" style="font-size:0.8em;">
-                            {{ c.attempt.submitted_at.strftime('%d/%m %H:%M') if c.attempt.submitted_at else '' }}
+                            {{ c.attempt.submitted_at|lms_dt('%d/%m %H:%M') if c.attempt.submitted_at else '' }}
                         </span>
                     </div>
 

@@ -40,7 +40,7 @@
                             </td>
                         {% endif %}
                         <td>
-                            {{ asub.submitted_at.strftime('%d/%m/%Y %H:%M:%S') }}
+                            {{ asub.submitted_at|lms_dt('%d/%m/%Y %H:%M:%S') }}
                             {% if asub.is_late %}<span class="lms-badge lms-badge-warning">Muộn</span>{% endif %}
                         </td>
                         <td>{{ s.language.short_name or s.language.name }}</td>

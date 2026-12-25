@@ -10,7 +10,7 @@
             <div class="lms-muted" style="margin-top:4px;">
                 {% if classroom %}Lớp: <strong>{{ classroom.name }}</strong> · {{ course_item.module.title }}{% endif %}
                 {% if alias %} · Alias: <code>{{ alias.alias_slug }}</code>{% endif %}
-                {% if course_item.due_at %} · Hạn nộp: <strong>{{ course_item.due_at.strftime('%d/%m/%Y %H:%M') }}</strong>{% endif %}
+                {% if course_item.due_at %} · Hạn nộp: <strong>{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">

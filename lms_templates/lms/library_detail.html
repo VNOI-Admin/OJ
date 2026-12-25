@@ -110,7 +110,7 @@
                         </td>
                         <td style="font-size:0.86em;">
                             <div>{{ v.changelog or '-' }}</div>
-                            <div class="lms-muted">{{ v.created_at.strftime('%d/%m/%Y %H:%M') }}{% if v.created_by %} · {{ v.created_by.user.username }}{% endif %}</div>
+                            <div class="lms-muted">{{ v.created_at|lms_dt('%d/%m/%Y %H:%M') }}{% if v.created_by %} · {{ v.created_by.user.username }}{% endif %}</div>
                         </td>
                         <td style="white-space:nowrap;">
                             <div style="display:flex; gap:4px; flex-wrap:wrap;">

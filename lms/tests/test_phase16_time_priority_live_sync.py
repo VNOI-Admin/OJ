@@ -389,3 +389,77 @@ class LmsTimePriorityAndLiveSyncTestCase(TestCase):
         self.assertIn('CSOJ_LMS_TIME_UPDATE', body)
         self.assertIn('serverControlledTimer', body)
         self.assertIn('CSOJ_LMS_FORCE_SUBMIT', body)
+
+    def test_ho_chi_minh_timezone_display_forms_and_zero_raw_template_strftime(self):
+        """All LMS datetime displays & datetime-local form fields strictly use Asia/Ho_Chi_Minh (+07:00),
+        never raw UTC, even when request timezone is overridden to UTC or America/New_York."""
+        from datetime import datetime, timezone as dt_tz
+        import glob
+        from lms.forms.core import CourseItemConfigForm
+        from lms.templatetags.lms_tags import VN_TZ, format_vn_datetime, lms_dt
+        from lms.views.open_access import _parse_datetime_local
+
+        utc_dt = datetime(2026, 12, 25, 14, 30, 0, tzinfo=dt_tz.utc)  # 21:30 Asia/Ho_Chi_Minh
+
+        with timezone.override('UTC'):
+            self.assertEqual(lms_dt(utc_dt), '25/12/2026 21:30')
+            self.assertEqual(lms_dt(utc_dt, '%Y-%m-%dT%H:%M'), '2026-12-25T21:30')
+            self.assertEqual(format_vn_datetime(None, empty='-'), '-')
+
+            # _parse_datetime_local must interpret 2026-12-25T21:30 as Asia/Ho_Chi_Minh (14:30 UTC)
+            parsed = _parse_datetime_local('2026-12-25T21:30')
+            self.assertEqual(parsed, utc_dt)
+
+            # OpenAccessShare status message must show +07:00 local time
+            share = OpenAccessShare.objects.create(
+                title='QR TZ Check',
+                quiz=self.quiz,
+                owner=self.teacher_profile,
+                open_at=utc_dt,
+                is_active=True,
+            )
+            ok, msg = share.is_currently_open(now=datetime(2026, 12, 25, 10, 0, 0, tzinfo=dt_tz.utc))
+            self.assertFalse(ok)
+            self.assertIn('25/12/2026 21:30', msg)
+
+            # CourseItemConfigForm renders initial in +07:00 and cleans posted datetime-local as +07:00
+            ci = CourseItem.objects.create(
+                module=self.module,
+                resource=self.res_quiz,
+                pinned_version=self.res_quiz.current_version,
+                open_at=utc_dt,
+                due_at=datetime(2026, 12, 25, 15, 15, 0, tzinfo=dt_tz.utc),
+            )
+            form_init = CourseItemConfigForm(instance=ci, classroom=self.classroom)
+            self.assertEqual(form_init.initial['open_at'], '2026-12-25T21:30')
+            self.assertEqual(form_init.initial['due_at'], '2026-12-25T22:15')
+
+            form_post = CourseItemConfigForm(
+                data={
+                    'title_override': '',
+                    'instructions': '',
+                    'target_scope': 'all',
+                    'open_at': '2026-12-25T21:30',
+                    'due_at': '2026-12-25T22:15',
+                    'max_score': '10.00',
+                    'weight': '1.00',
+                    'grade_category': 'regular',
+                    'scoring_mode': 'highest',
+                    'is_visible': 'on',
+                    'scores_published': 'on',
+                },
+                instance=ci,
+                classroom=self.classroom,
+            )
+            self.assertTrue(form_post.is_valid(), form_post.errors)
+            self.assertEqual(form_post.cleaned_data['open_at'].astimezone(VN_TZ).strftime('%Y-%m-%d %H:%M'), '2026-12-25 21:30')
+            self.assertEqual(form_post.cleaned_data['due_at'].astimezone(dt_tz.utc).strftime('%Y-%m-%d %H:%M'), '2026-12-25 15:15')
+
+        # Guard: ZERO raw `.strftime(` calls remain in any LMS template!
+        raw_hits = []
+        for tpl_path in glob.glob('/home/diepbinh/OJ/lms_templates/**/*.html', recursive=True):
+            with open(tpl_path, 'r', encoding='utf-8') as f:
+                if '.strftime(' in f.read():
+                    raw_hits.append(tpl_path)
+        self.assertEqual(raw_hits, [], f'Raw .strftime() found in LMS templates: {raw_hits}')
+

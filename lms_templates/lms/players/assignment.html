@@ -259,7 +259,7 @@
                     {% for att in my_attempts %}
                         <tr>
                             <td>#{{ att.attempt_number }}</td>
-                            <td>{{ att.submitted_at.strftime('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
+                            <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                             <td>
                                 {% if att.answers.file_path %}
                                     <a href="{{ url('lms:attempt_review', att.id) }}" title="Xem trước trực tiếp bài nộp">
@@ -367,7 +367,7 @@
                                 {% endif %}
                                 <strong>{{ sub.profile.user.username }}</strong>
                                 {% if sub.task_group %}<span class="lms-muted" style="font-size:0.8em;">(đại diện)</span>{% endif %}
-                                <div class="lms-muted">{{ sub.submitted_at.strftime('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
+                                <div class="lms-muted">{{ sub.submitted_at|lms_dt('%d/%m %H:%M') if sub.submitted_at else '-' }}</div>
                             </td>
                             <td>#{{ sub.attempt_number }}</td>
                             <td>

@@ -6,7 +6,7 @@
         <div>
             <h3><i class="fa fa-television" style="color:#0284c7;"></i> Hỗ trợ Dạy học trực tiếp: {{ classroom.name }}</h3>
             <div class="lms-muted">
-                Sĩ số: <strong>{{ student_rows|length }} học sinh</strong> · Ngày: {{ today.strftime('%d/%m/%Y') }} ·
+                Sĩ số: <strong>{{ student_rows|length }} học sinh</strong> · Ngày: {{ today|lms_dt('%d/%m/%Y') }} ·
                 Bộ công cụ dùng trực tiếp trên máy chiếu hoặc điện thoại trong giờ dạy.
             </div>
         </div>

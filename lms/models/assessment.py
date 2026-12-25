@@ -129,7 +129,8 @@ class AntiCheatLog(models.Model):
         verbose_name_plural = 'Nhật ký chống gian lận'
 
     def __str__(self):
-        return f'{self.profile} - {self.event_type} ({self.created_at:%Y-%m-%d %H:%M})'
+        from lms.templatetags.lms_tags import format_vn_datetime
+        return f'{self.profile} - {self.event_type} ({format_vn_datetime(self.created_at, "%Y-%m-%d %H:%M")})'
 
 
 class ReadingLog(models.Model):

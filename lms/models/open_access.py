@@ -157,13 +157,14 @@ class OpenAccessShare(models.Model):
         return [c.strip() for c in (self.suggested_cohorts or '').replace('\n', ',').split(',') if c.strip()]
 
     def is_currently_open(self, now=None):
+        from lms.templatetags.lms_tags import format_vn_datetime
         if not self.is_active:
             return False, 'Phiên học liệu mở này hiện đang tạm đóng bởi giáo viên.'
         now = now or timezone.now()
         if self.open_at and now < self.open_at:
-            return False, f'Học liệu này sẽ mở vào lúc {self.open_at.strftime("%d/%m/%Y %H:%M")}.'
+            return False, f'Học liệu này sẽ mở vào lúc {format_vn_datetime(self.open_at)}.'
         if self.close_at and now > self.close_at:
-            return False, f'Học liệu này đã hết hạn nhận bài lúc {self.close_at.strftime("%d/%m/%Y %H:%M")}.'
+            return False, f'Học liệu này đã hết hạn nhận bài lúc {format_vn_datetime(self.close_at)}.'
         return True, ''
 
     def regenerate_code(self):

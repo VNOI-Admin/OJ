@@ -19,7 +19,7 @@
         </h4>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             {% if _rv_sub_at %}
-                <span class="lms-badge"><i class="fa fa-calendar"></i> Nộp lúc {{ _rv_sub_at.strftime('%d/%m/%Y %H:%M') }}</span>
+                <span class="lms-badge"><i class="fa fa-calendar"></i> Nộp lúc {{ _rv_sub_at|lms_dt('%d/%m/%Y %H:%M') }}</span>
             {% endif %}
             {% if _rv_elapsed %}
                 <span class="lms-badge"><i class="fa fa-clock-o"></i> {{ _rv_elapsed // 60 }}p {{ _rv_elapsed % 60 }}s</span>

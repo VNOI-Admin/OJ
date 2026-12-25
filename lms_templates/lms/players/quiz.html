@@ -124,7 +124,7 @@
                         <td>#{{ pa.attempt_number }}</td>
                         <td><span class="lms-badge">{{ pa.get_status_display() }}</span></td>
                         <td>{% if review_policy.show_score and pa.score is not none %}{{ pa.score }} / {{ pa.max_score }}{% else %}-{% endif %}</td>
-                        <td>{{ pa.submitted_at.strftime('%d/%m/%Y %H:%M') if pa.submitted_at else '-' }}</td>
+                        <td>{{ pa.submitted_at|lms_dt('%d/%m/%Y %H:%M') if pa.submitted_at else '-' }}</td>
                         <td><a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ pa.id }}" class="lms-btn lms-btn-sm">Xem</a></td>
                     </tr>
                 {% endfor %}
@@ -172,7 +172,7 @@
                                         <span class="lms-badge lms-badge-warning">+{{ det.get('total_extra_minutes') }}p</span>
                                     {% endif %}
                                 </td>
-                                <td>{{ sa.expires_at.strftime('%H:%M:%S %d/%m') if sa.expires_at else 'Không giới hạn' }}</td>
+                                <td>{{ sa.expires_at|lms_dt('%H:%M:%S %d/%m') if sa.expires_at else 'Không giới hạn' }}</td>
                                 <td style="white-space:nowrap;">
                                     {% if sa.score is not none %}
                                         <strong>{{ sa.score }} / {{ sa.max_score }}</strong>

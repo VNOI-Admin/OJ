@@ -11,7 +11,7 @@
             <div class="lms-muted" style="margin-top:4px;">
                 Học sinh: <strong>{{ alias_sub.profile.user.get_full_name() or alias_sub.profile.user.username }}</strong>
                 · Ngôn ngữ: <strong>{{ sub.language.name }}</strong>
-                · Nộp lúc: {{ alias_sub.submitted_at.strftime('%d/%m/%Y %H:%M:%S') }}
+                · Nộp lúc: {{ alias_sub.submitted_at|lms_dt('%d/%m/%Y %H:%M:%S') }}
             </div>
         </div>
         <div style="display:flex; gap:8px;">

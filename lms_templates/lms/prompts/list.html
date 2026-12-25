@@ -95,7 +95,7 @@
                             </div>
                         </td>
                         <td style="white-space:nowrap; font-size:0.86em;">
-                            {{ p.updated_at.strftime('%d/%m/%Y %H:%M') if p.updated_at else '-' }}
+                            {{ p.updated_at|lms_dt('%d/%m/%Y %H:%M') if p.updated_at else '-' }}
                             {% if p.updated_by %}
                                 <div class="lms-muted">{{ p.updated_by.user.username }}</div>
                             {% endif %}

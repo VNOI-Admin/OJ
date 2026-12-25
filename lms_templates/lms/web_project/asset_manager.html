@@ -98,7 +98,7 @@
                         <td><code>{{ a.virtual_path }}</code></td>
                         <td><span class="lms-badge">{{ a.get_asset_kind_display() }}</span></td>
                         <td>{{ a.size_kb }} KB</td>
-                        <td>{{ a.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>{{ a.created_at|lms_dt('%d/%m/%Y %H:%M') }}</td>
                         <td>
                             <form action="{{ url('lms:api_web_project_delete_asset', a.id) }}" method="post" onsubmit="return confirm('Xóa tệp tải lên của học sinh này?');">
                                 {% csrf_token %}

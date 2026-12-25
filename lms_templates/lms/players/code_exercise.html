@@ -256,7 +256,7 @@
                                         {% else %}—{% endif %}
                                     </td>
                                     <td>{{ det.get('teacher_feedback', '-') if course_item.scores_published else '-' }}</td>
-                                    <td>{{ ma.submitted_at.strftime('%d/%m/%Y %H:%M') if ma.submitted_at else '-' }}</td>
+                                    <td>{{ ma.submitted_at|lms_dt('%d/%m/%Y %H:%M') if ma.submitted_at else '-' }}</td>
                                     <td>
                                         <a href="{{ url('lms:attempt_review', ma.id) }}" class="lms-btn lms-btn-sm">
                                             <i class="fa fa-eye"></i> Xem code
@@ -347,7 +347,7 @@
                                         <span class="lms-badge {% if sub.status == 'graded' %}lms-badge-success{% elif sub.status == 'in_progress' %}lms-badge-info{% elif sub.status in ('locked', 'expired') %}lms-badge-danger{% endif %}">
                                             {{ sub.get_status_display() }}
                                         </span>
-                                        {% if sub.submitted_at %}<div class="lms-muted" style="font-size:0.8em;">{{ sub.submitted_at.strftime('%d/%m %H:%M') }}</div>{% endif %}
+                                        {% if sub.submitted_at %}<div class="lms-muted" style="font-size:0.8em;">{{ sub.submitted_at|lms_dt('%d/%m %H:%M') }}</div>{% endif %}
                                     </td>
                                     <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}—{% endif %}</td>
                                     <td>

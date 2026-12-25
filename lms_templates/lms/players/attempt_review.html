@@ -12,7 +12,7 @@
                     <em>Bài nộp ẩn danh</em>
                 {% endif %}
                 · Lần nộp #{{ attempt.attempt_number }}
-                {% if attempt.submitted_at %} · {{ attempt.submitted_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+                {% if attempt.submitted_at %} · {{ attempt.submitted_at|lms_dt('%d/%m/%Y %H:%M') }}{% endif %}
                 {% if attempt.score is not none %} · Điểm: <strong>{{ attempt.score }} / {{ attempt.max_score }}</strong>{% endif %}
             </div>
         </div>

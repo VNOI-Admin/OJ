@@ -28,6 +28,7 @@ from lms.services.scoring import (
     grade_short_answer_question,
     grade_true_false_question,
 )
+from lms.templatetags.lms_tags import format_vn_datetime
 
 
 def _q2(val):
@@ -210,7 +211,7 @@ def submit_open_html_score(sub, *, raw_score, raw_max_score, answers=None, detai
         sub.cheat_flag = True
         evts = list(sub.anti_cheat_events or [])
         evts.append({
-            'time': now.strftime('%H:%M:%S'),
+            'time': format_vn_datetime(now, '%H:%M:%S'),
             'event_type': 'suspicious_speed',
             'detail': f'Nộp đạt {norm_score}/{target_max} chỉ sau {elapsed} giây.',
         })
@@ -357,7 +358,7 @@ def record_open_anticheat(sub, event_type, detail=''):
     clean_ev = sanitize_event_type(event_type)
     events = list(sub.anti_cheat_events or [])
     events.append({
-        'time': now.strftime('%H:%M:%S'),
+        'time': format_vn_datetime(now, '%H:%M:%S'),
         'event_type': clean_ev,
         'detail': str(detail or '')[:300],
     })
@@ -377,7 +378,7 @@ def record_open_anticheat(sub, event_type, detail=''):
         sub.submitted_at = now
         sub.elapsed_seconds = max(0, int((now - sub.started_at).total_seconds()))
         events.append({
-            'time': now.strftime('%H:%M:%S'),
+            'time': format_vn_datetime(now, '%H:%M:%S'),
             'event_type': 'auto_locked',
             'detail': f'Tự động khóa bài sau {sub.violation_count}/{max_sw} lần vi phạm.',
         })

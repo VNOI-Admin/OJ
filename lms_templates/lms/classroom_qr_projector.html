@@ -198,7 +198,7 @@
                 <p class="proj-sub">
                     {{ subtitle }}
                     {% if course_item and course_item.due_at %}
-                        · Hạn nộp: <strong style="color:#fbbf24;">{{ course_item.due_at.strftime('%d/%m/%Y %H:%M') }}</strong>
+                        · Hạn nộp: <strong style="color:#fbbf24;">{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>
                     {% endif %}
                 </p>
 
