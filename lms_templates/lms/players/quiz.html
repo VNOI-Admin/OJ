@@ -126,7 +126,7 @@
         </div>
     {% endif %}
 
-    {% if past_attempts %}
+    {% if past_attempts and not (attempt and attempt.status == 'in_progress') and not quiz_preview_active %}
         <hr>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
             <h4 style="margin:0;"><i class="fa fa-history"></i> Lịch sử các lần làm bài ({{ past_attempts|length }})</h4>
@@ -182,7 +182,7 @@
         </div>
     {% endif %}
 
-    {% if review_attempt %}
+    {% if review_attempt and not (attempt and attempt.status == 'in_progress') and not quiz_preview_active %}
         <div id="lms-review-section" style="margin-top:16px;">
             <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
                 <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">

@@ -48,7 +48,7 @@
         <div id="lms-lst-result" class="lms-card" style="display:none; margin-top:14px;"></div>
 
         {% if past_attempts %}
-            <div class="lms-card" style="margin-top:14px;">
+            <div id="lms-lst-history" class="lms-card" style="margin-top:14px;{% if active_attempt or preview_mode %} display:none;{% endif %}">
                 <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử các lần làm bài Nghe</h4>
                 <table class="lms-table">
                     <thead><tr><th>Lần</th><th>Thời gian nộp</th><th>Đúng / Tổng</th><th>Điểm</th></tr></thead>
@@ -282,6 +282,8 @@
                         playCounts = data.play_counts || {};
                         responses = data.responses || {};
                         document.getElementById('lms-lst-intro').style.display = 'none';
+                        var histBox = document.getElementById('lms-lst-history');
+                        if (histBox) histBox.style.display = 'none';
                         document.getElementById('lms-lst-workspace').style.display = 'block';
                         renderTabs();
                         renderActivePart();

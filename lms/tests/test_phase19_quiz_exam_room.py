@@ -1068,6 +1068,23 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertTrue(qvis['show_score'])
         self.assertFalse(qvis['show_answers'])
 
+        # Anti-cheat during Retry (Attempt #2): while Attempt #2 is in_progress, past_attempts history
+        # AND direct ?review=<att1_id> MUST be completely hidden so student cannot peek at Attempt #1 answers!
+        c_gv.post(reverse('lms:item_toggle_publish_scores', args=[self.ci.id]), {'review_policy': 'after_submit'})
+        att1 = Attempt.objects.filter(course_item=self.ci, profile=self.prof_stu).first()
+        r_retry = c_a.get(reverse('lms:course_item_play', args=[self.ci.id]) + '?new_attempt=1')
+        self.assertEqual(r_retry.status_code, 200)
+        self.assertContains(r_retry, 'id="lms-quiz-exam-room"')
+        self.assertNotContains(r_retry, 'Lịch sử các lần làm bài')
+        self.assertNotContains(r_retry, 'id="lms-quiz-review-room"')
+
+        # Even manually visiting ?review=<att1_id> while Attempt #2 is in_progress MUST NOT render Attempt #1 review!
+        r_peek = c_a.get(reverse('lms:course_item_play', args=[self.ci.id]) + f'?review={att1.id}')
+        self.assertEqual(r_peek.status_code, 200)
+        self.assertContains(r_peek, 'id="lms-quiz-exam-room"')
+        self.assertNotContains(r_peek, 'Lịch sử các lần làm bài')
+        self.assertNotContains(r_peek, 'id="lms-quiz-review-room"')
+
 
 
 

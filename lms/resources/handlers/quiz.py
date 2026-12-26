@@ -221,8 +221,9 @@ class QuizHandler(BaseResourceHandler):
 
             review_attempt = None
             review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view) if is_real_item else {'show_score': False, 'show_answers': False}
+            has_active_student_attempt = bool(not staff_view and attempt and attempt.status == 'in_progress')
             review_id = request.GET.get('review')
-            if review_id and review_id.isdigit() and profile and is_real_item:
+            if review_id and review_id.isdigit() and profile and is_real_item and not has_active_student_attempt:
                 cand = course_item.attempts.filter(pk=int(review_id)).select_related('quiz_submission').first()
                 is_teammate_cand = bool(task_grp and cand and cand.task_group_id == task_grp.id)
                 if cand and (staff_view or cand.profile_id == profile.id or is_teammate_cand) and cand.status != 'in_progress':

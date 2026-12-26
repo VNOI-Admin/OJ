@@ -158,7 +158,7 @@
         <div class="alert alert-warning">Học liệu chưa có tệp HTML+JS.</div>
     {% endif %}
 
-    {% if past_attempts %}
+    {% if past_attempts and not (attempt and attempt.status == 'in_progress') %}
         <div class="lms-hide-in-fs" style="margin-top:16px;">
             <h4>Lịch sử làm bài của bạn</h4>
             <table class="lms-table">
