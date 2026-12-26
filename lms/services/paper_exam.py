@@ -737,7 +737,7 @@ def _build_exam_pandoc_markdown(
                             lines.append('*Đáp số: ...........................................*')
                             lines.append('')
 
-        lines.append('**---------- HẾT ----------**')
+        lines.append('**—————— HẾT ——————**')
         lines.append('')
         lines.append(r'*\- Thí sinh không được sử dụng tài liệu.*')
         lines.append('')
@@ -803,10 +803,12 @@ def _postprocess_pandoc_docx(raw_docx_bytes, *, section_labels=None):
             p._p.get_or_add_pPr().append(new_sectPr)
             last_content_p = None
         else:
-            if txt in ('---------- HẾT ----------', '--- HẾT ---'):
+            if 'HẾT' in txt and len(txt) <= 40 and txt.replace('-', '').replace('—', '').replace('–', '').strip() == 'HẾT':
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p.paragraph_format.space_before = Pt(10)
+                p.paragraph_format.space_after = Pt(4)
             elif txt.startswith('- Thí sinh không được sử dụng tài liệu') or txt.startswith('- Cán bộ coi thi không giải thích gì thêm'):
-                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
                 p.paragraph_format.space_before = Pt(1)
                 p.paragraph_format.space_after = Pt(1)
             if txt:
@@ -1083,10 +1085,10 @@ def _export_paper_exam_docx_fallback(
         p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_end.paragraph_format.space_before = Pt(10)
         p_end.paragraph_format.space_after = Pt(4)
-        p_end.add_run('---------- HẾT ----------').bold = True
+        p_end.add_run('—————— HẾT ——————').bold = True
 
         p_note1 = doc.add_paragraph()
-        p_note1.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_note1.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p_note1.paragraph_format.space_before = Pt(1)
         p_note1.paragraph_format.space_after = Pt(1)
         r_n1 = p_note1.add_run('- Thí sinh không được sử dụng tài liệu.')
@@ -1094,7 +1096,7 @@ def _export_paper_exam_docx_fallback(
         r_n1.font.size = Pt(10.5)
 
         p_note2 = doc.add_paragraph()
-        p_note2.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_note2.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p_note2.paragraph_format.space_before = Pt(0)
         p_note2.paragraph_format.space_after = Pt(2)
         r_n2 = p_note2.add_run('- Cán bộ coi thi không giải thích gì thêm.')
@@ -1337,7 +1339,7 @@ def _export_paper_exam_pdf_reportlab(
     styles = getSampleStyleSheet()
     st_h = ParagraphStyle('PEHdr', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=13.5, alignment=1)
     st_h_sub = ParagraphStyle('PEHdrSub', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12, alignment=1)
-    st_note_r = ParagraphStyle('PENoteR', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12.5, alignment=2)
+    st_note_l = ParagraphStyle('PENoteL', parent=styles['Normal'], fontName=font_reg, fontSize=9.2, leading=12.5, alignment=0)
     st_sec = ParagraphStyle('PESec', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, leading=14, spaceBefore=6, spaceAfter=1)
     st_ins = ParagraphStyle('PEIns', parent=styles['Normal'], fontName=font_reg, fontSize=8.8, leading=11.5, spaceAfter=3, textColor=colors.HexColor('#334155'))
     st_q = ParagraphStyle('PEQ', parent=styles['Normal'], fontName=font_reg, fontSize=9.8, leading=13, spaceBefore=3, spaceAfter=2)
@@ -1414,10 +1416,10 @@ def _export_paper_exam_pdf_reportlab(
                             story.append(Paragraph('&nbsp;&nbsp;<i>Đáp số: .......................................</i>', st_opt))
 
         story.append(Spacer(1, 8))
-        story.append(Paragraph('<b>---------- HẾT ----------</b>', st_h))
+        story.append(Paragraph('<b>—————— HẾT ——————</b>', st_h))
         story.append(Spacer(1, 3))
-        story.append(Paragraph('<i>- Thí sinh không được sử dụng tài liệu.</i>', st_note_r))
-        story.append(Paragraph('<i>- Cán bộ coi thi không giải thích gì thêm.</i>', st_note_r))
+        story.append(Paragraph('<i>- Thí sinh không được sử dụng tài liệu.</i>', st_note_l))
+        story.append(Paragraph('<i>- Cán bộ coi thi không giải thích gì thêm.</i>', st_note_l))
 
     story.append(PageBreak())
     story.append(_PdfSectionMarker('Bảng đáp án tổng hợp'))
