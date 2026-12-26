@@ -37,7 +37,7 @@ from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, HTTPSHandle
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -519,6 +519,7 @@ class Command(BaseCommand):
                         return
 
                     att = Attempt.objects.filter(course_item_id=item_id, profile_id=profile_id).order_by('-id').first()
+                    connection.close()
                     if not att:
                         record('2_open_exam', False, 0.0, 'Attempt not created')
                         return
@@ -582,6 +583,7 @@ class Command(BaseCommand):
                         return
 
                     att = Attempt.objects.filter(course_item_id=item_id, profile_id=profile_id).order_by('-id').first()
+                    connection.close()
                     if not att:
                         record('2_open_exam', False, 0.0, 'Attempt not created')
                         return
@@ -625,7 +627,7 @@ class Command(BaseCommand):
             finally:
                 if not reached_barrier:
                     _abort_barrier()
-                close_old_connections()
+                connection.close()
 
         def run_open_worker(sub):
             close_old_connections()
@@ -719,7 +721,7 @@ class Command(BaseCommand):
             finally:
                 if not reached_barrier:
                     _abort_barrier()
-                close_old_connections()
+                connection.close()
 
         t_run = time.perf_counter()
         try:
