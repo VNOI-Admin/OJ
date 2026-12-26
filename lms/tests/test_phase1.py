@@ -355,3 +355,33 @@ class LmsPhase1TestCase(TestCase):
         self.assertEqual(s_client.get(reverse('lms:course_item_play', args=[item.id])).status_code, 200)
         self.assertEqual(s_client.get(reverse('lms:library_list')).status_code, 403)
         self.assertEqual(s_client.get(reverse('lms:course_builder', args=[cls.course_id])).status_code, 403)
+
+    def test_library_view_modes_group_and_all(self):
+        r1 = self._create_problem_resource()
+        r2 = Resource.objects.create(
+            title='Video Bài giảng 1',
+            owner=self.teacher_profile,
+            subject=self.subject_tin,
+            grade_level=11,
+            handler_code='embed_url',
+            share_scope='private',
+        )
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        base = reverse('lms:library_list')
+        for qs, expect_group in [
+            ('', False),
+            ('?all=1', False),
+            ('?group=type', True),
+            ('?group=subject', True),
+            ('?group=topic', True),
+        ]:
+            resp = t_client.get(base + qs)
+            self.assertEqual(resp.status_code, 200, f'Failed {qs}')
+            html = resp.content.decode('utf-8')
+            self.assertIn(r1.title, html)
+            self.assertIn(r2.title, html)
+            if expect_group:
+                self.assertIn('lms-lib-group', html)
+            else:
+                self.assertNotIn('class="lms-lib-group"', html)

@@ -1,5 +1,47 @@
 {% extends "lms/base_lms.html" %}
 
+{% macro render_resource_row(row, hide_type=false) %}
+<tr>
+    {% if not hide_type %}
+    <td>
+        <span class="lms-badge" style="color:{{ row.handler.color if row.handler else '#475569' }};">
+            <i class="fa {{ row.handler.icon if row.handler else 'fa-file-o' }}"></i>
+            {{ row.handler.label if row.handler else row.resource.handler_code }}
+        </span>
+    </td>
+    {% endif %}
+    <td>
+        <a href="{{ url('lms:library_detail', row.resource.id) }}"><strong>{{ row.resource.title }}</strong></a>
+        <div class="lms-muted">
+            Tác giả: {{ row.resource.owner.user.username }}
+            {% if row.resource.topic %} · <i class="fa fa-folder-o"></i> {{ row.resource.topic.name }}{% endif %}
+        </div>
+    </td>
+    <td>
+        {{ row.resource.subject.name if row.resource.subject else '-' }}
+        {% if row.resource.grade_level %} · K{{ row.resource.grade_level }}{% endif %}
+    </td>
+    <td><span class="lms-badge">{{ row.resource.get_share_scope_display() }}</span></td>
+    <td>{% if row.resource.current_version %}v{{ row.resource.current_version.version_number }}{% else %}-{% endif %}</td>
+    <td>
+        <span class="lms-badge{% if row.usage.item_count %} lms-badge-primary{% endif %}">
+            Đang dùng ở {{ row.usage.classroom_count }} lớp, {{ row.usage.course_count }} khóa
+        </span>
+    </td>
+    <td style="white-space:nowrap;">
+        <a href="{{ url('lms:preview_resource', row.resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem như học sinh">
+            <i class="fa fa-eye"></i> Xem như HS
+        </a>
+        {% if row.can_edit %}
+            <a href="{{ url('lms:library_edit', row.resource.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Chỉnh sửa nội dung & thuộc tính học liệu">
+                <i class="fa fa-pencil"></i> Sửa
+            </a>
+        {% endif %}
+        <a href="{{ url('lms:library_detail', row.resource.id) }}" class="lms-btn lms-btn-sm">Chi tiết</a>
+    </td>
+</tr>
+{% endmacro %}
+
 {% block lms_body %}
 <div class="lms-card">
     <div class="lms-page-header">
@@ -39,11 +81,101 @@
             {% endfor %}
         </select></div>
         {% if filters.archived %}<input type="hidden" name="archived" value="1">{% endif %}
+        {% if filters.group %}<input type="hidden" name="group" value="{{ filters.group }}">{% endif %}
+        {% if filters.all %}<input type="hidden" name="all" value="1">{% endif %}
         <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-filter"></i> Lọc</button>
-        <a href="{{ url('lms:library_list') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+        <a href="{{ url('lms:library_list') }}{% if filters.group %}?group={{ filters.group }}{% elif filters.all %}?all=1{% endif %}" class="lms-btn lms-btn-sm">Xóa lọc</a>
     </form>
 
-    {% if rows %}
+    {# View mode switcher: Grouped by Type / Subject / Topic vs Full List #}
+    <div class="lms-lib-viewbar">
+        <div class="lms-lib-seg" role="tablist" aria-label="Chế độ hiển thị học liệu">
+            <a href="{{ mode_urls.paged }}" class="lms-lib-seg-btn{% if not filters.group and not filters.all %} is-active{% endif %}" title="Xem danh sách phân trang">
+                <i class="fa fa-list"></i> Phân trang
+            </a>
+            <a href="{{ mode_urls.all }}" class="lms-lib-seg-btn{% if not filters.group and filters.all %} is-active{% endif %}" title="Hiển thị toàn bộ học liệu trên cùng 1 trang">
+                <i class="fa fa-th-list"></i> Xem toàn bộ
+            </a>
+            <a href="{{ mode_urls.type }}" class="lms-lib-seg-btn{% if filters.group == 'type' %} is-active{% endif %}" title="Gom nhóm theo từng loại học liệu">
+                <i class="fa fa-cubes"></i> Nhóm theo Loại
+            </a>
+            <a href="{{ mode_urls.subject }}" class="lms-lib-seg-btn{% if filters.group == 'subject' %} is-active{% endif %}" title="Gom nhóm theo Môn học & Khối lớp">
+                <i class="fa fa-book"></i> Nhóm theo Môn / Khối
+            </a>
+            <a href="{{ mode_urls.topic }}" class="lms-lib-seg-btn{% if filters.group == 'topic' %} is-active{% endif %}" title="Gom nhóm theo Chủ đề">
+                <i class="fa fa-folder-open-o"></i> Nhóm theo Chủ đề
+            </a>
+        </div>
+
+        <div class="lms-lib-viewmeta">
+            <span class="lms-badge lms-badge-info">
+                Tổng: <strong>{{ total_count }}</strong> học liệu{% if grouped_sections %} · <strong>{{ grouped_sections|length }}</strong> nhóm{% endif %}
+            </span>
+            {% if grouped_sections %}
+                <button type="button" id="lms-lib-expand-all" class="lms-btn lms-btn-sm" title="Mở rộng tất cả các nhóm">
+                    <i class="fa fa-plus-square-o"></i> Mở hết
+                </button>
+                <button type="button" id="lms-lib-collapse-all" class="lms-btn lms-btn-sm" title="Thu gọn tất cả các nhóm">
+                    <i class="fa fa-minus-square-o"></i> Thu gọn
+                </button>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if truncated %}
+        <div class="alert alert-warning" style="margin-bottom:10px; font-size:0.9em;">
+            <i class="fa fa-info-circle"></i> Đang hiển thị 1.000 học liệu mới nhất trong tổng số {{ total_count }}. Hãy dùng bộ lọc phía trên để thu hẹp phạm vi.
+        </div>
+    {% endif %}
+
+    {% if grouped_sections %}
+        <div class="lms-lib-groups" id="lms-lib-groups">
+            {% for sec in grouped_sections %}
+                <details class="lms-lib-group" open style="--grp-accent:{{ sec.color }};">
+                    <summary class="lms-lib-group-head">
+                        <div class="lms-lib-group-title">
+                            <i class="fa fa-chevron-right lms-lib-group-caret"></i>
+                            <span class="lms-lib-group-icon" style="color:{{ sec.color }};">
+                                <i class="fa {{ sec.icon }}"></i>
+                            </span>
+                            <strong>{{ sec.title }}</strong>
+                            {% if sec.subtitle %}
+                                <span class="lms-muted" style="font-weight:500;">({{ sec.subtitle }})</span>
+                            {% endif %}
+                            <span class="lms-badge lms-badge-primary">{{ sec.count }} học liệu</span>
+                        </div>
+                        {% if sec.create_url %}
+                            <div class="lms-lib-group-actions" onclick="event.stopPropagation();">
+                                <a href="{{ sec.create_url }}" class="lms-btn lms-btn-sm" title="Tạo nhanh học liệu thuộc loại này">
+                                    <i class="fa fa-plus"></i> Tạo mới
+                                </a>
+                            </div>
+                        {% endif %}
+                    </summary>
+                    <div class="lms-table-wrap lms-lib-group-body">
+                        <table class="lms-table">
+                            <thead>
+                                <tr>
+                                    {% if filters.group != 'type' %}<th>Loại</th>{% endif %}
+                                    <th>Tiêu đề</th>
+                                    <th>Môn / Khối</th>
+                                    <th>Phạm vi</th>
+                                    <th>Phiên bản</th>
+                                    <th>Tham chiếu ngược</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in sec.rows %}
+                                    {{ render_resource_row(row, hide_type=(filters.group == 'type')) }}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            {% endfor %}
+        </div>
+    {% elif rows %}
         <div class="lms-table-wrap">
             <table class="lms-table">
                 <thead>
@@ -59,47 +191,35 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                        <tr>
-                            <td>
-                                <span class="lms-badge" style="color:{{ row.handler.color if row.handler else '#475569' }};">
-                                    <i class="fa {{ row.handler.icon if row.handler else 'fa-file-o' }}"></i>
-                                    {{ row.handler.label if row.handler else row.resource.handler_code }}
-                                </span>
-                            </td>
-                            <td>
-                                <a href="{{ url('lms:library_detail', row.resource.id) }}"><strong>{{ row.resource.title }}</strong></a>
-                                <div class="lms-muted">Tác giả: {{ row.resource.owner.user.username }}</div>
-                            </td>
-                            <td>
-                                {{ row.resource.subject.name if row.resource.subject else '-' }}
-                                {% if row.resource.grade_level %} · K{{ row.resource.grade_level }}{% endif %}
-                            </td>
-                            <td><span class="lms-badge">{{ row.resource.get_share_scope_display() }}</span></td>
-                            <td>{% if row.resource.current_version %}v{{ row.resource.current_version.version_number }}{% else %}-{% endif %}</td>
-                            <td>
-                                <span class="lms-badge{% if row.usage.item_count %} lms-badge-primary{% endif %}">
-                                    Đang dùng ở {{ row.usage.classroom_count }} lớp, {{ row.usage.course_count }} khóa
-                                </span>
-                            </td>
-                            <td style="white-space:nowrap;">
-                                <a href="{{ url('lms:preview_resource', row.resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem như học sinh">
-                                    <i class="fa fa-eye"></i> Xem như HS
-                                </a>
-                                {% if row.can_edit %}
-                                    <a href="{{ url('lms:library_edit', row.resource.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Chỉnh sửa nội dung & thuộc tính học liệu">
-                                        <i class="fa fa-pencil"></i> Sửa
-                                    </a>
-                                {% endif %}
-                                <a href="{{ url('lms:library_detail', row.resource.id) }}" class="lms-btn lms-btn-sm">Chi tiết</a>
-                            </td>
-                        </tr>
+                        {{ render_resource_row(row, hide_type=false) }}
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-        {% include "lms/partials/pagination.html" %}
+        {% if pagination %}
+            {% include "lms/partials/pagination.html" %}
+        {% endif %}
     {% else %}
         <p class="lms-muted">Chưa có học liệu nào khớp điều kiện lọc.</p>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block lms_js %}
+{% if grouped_sections %}
+<script>
+(function () {
+    var box = document.getElementById('lms-lib-groups');
+    var bExp = document.getElementById('lms-lib-expand-all');
+    var bCol = document.getElementById('lms-lib-collapse-all');
+    if (!box) return;
+    if (bExp) bExp.addEventListener('click', function () {
+        box.querySelectorAll('details.lms-lib-group').forEach(function (d) { d.open = true; });
+    });
+    if (bCol) bCol.addEventListener('click', function () {
+        box.querySelectorAll('details.lms-lib-group').forEach(function (d) { d.open = false; });
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

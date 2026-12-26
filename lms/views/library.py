@@ -1,6 +1,7 @@
 """Resource Library views (browse, create, inspect reverse-references, fork, archive)."""
 
 import inspect
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -8,6 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from lms.forms import ResourceMetaForm
@@ -78,6 +80,10 @@ def library_list(request):
     subject_id = (request.GET.get('subject') or '').strip()
     grade = (request.GET.get('grade') or '').strip()
     scope = (request.GET.get('scope') or '').strip()
+    group_by = (request.GET.get('group') or '').strip()
+    if group_by not in ('type', 'subject', 'topic'):
+        group_by = ''
+    show_all = request.GET.get('all') == '1'
 
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(tags__name__icontains=q)).distinct()
@@ -90,21 +96,154 @@ def library_list(request):
     if scope:
         qs = qs.filter(share_scope=scope)
 
-    pagination = paginate_queryset(request, qs.order_by('-updated_at', '-id'), default_per_page=20)
+    ordered_qs = qs.order_by('-updated_at', '-id')
+    total_count = ordered_qs.count()
+    truncated = False
+
+    if group_by or show_all:
+        max_items = 1000
+        items = list(ordered_qs[:max_items])
+        truncated = total_count > max_items
+        pagination = None
+    else:
+        pagination = paginate_queryset(request, ordered_qs, default_per_page=20)
+        items = list(pagination['items'])
+
+    # Batch reverse-reference counts in 1 query (instead of 3 queries per resource)
+    res_ids = [r.id for r in items]
+    usage_map = {}
+    if res_ids:
+        for rid, cid, clid in CourseItem.objects.filter(resource_id__in=res_ids).values_list(
+            'resource_id', 'module__course_id', 'module__course__classroom__id'
+        ):
+            st = usage_map.setdefault(rid, {'item_count': 0, 'courses': set(), 'classrooms': set()})
+            st['item_count'] += 1
+            if cid:
+                st['courses'].add(cid)
+            if clid:
+                st['classrooms'].add(clid)
+
     rows = []
-    for r in pagination['items']:
+    for r in items:
+        st = usage_map.get(r.id)
+        usage = {
+            'item_count': st['item_count'] if st else 0,
+            'course_count': len(st['courses']) if st else 0,
+            'classroom_count': len(st['classrooms']) if st else 0,
+        }
         rows.append({
             'resource': r,
             'handler': r.get_handler(),
-            'usage': r.usage_stats(),
+            'usage': usage,
             'can_edit': can_edit_resource(request.user, r),
         })
+
+    grouped_sections = []
+    if group_by == 'type':
+        all_handlers = list_handlers()
+        h_order = {h.code: idx for idx, h in enumerate(all_handlers)}
+        buckets = {}
+        for row in rows:
+            code = row['resource'].handler_code or '_other'
+            h = row['handler']
+            if code not in buckets:
+                buckets[code] = {
+                    'key': code,
+                    'order': h_order.get(code, 999),
+                    'title': h.label if h else code,
+                    'subtitle': '',
+                    'icon': h.icon if h else 'fa-file-o',
+                    'color': h.color if h else '#475569',
+                    'create_url': reverse('lms:library_create_handler', args=[code]) if h else '',
+                    'rows': [],
+                }
+            buckets[code]['rows'].append(row)
+        grouped_sections = sorted(buckets.values(), key=lambda b: (b['order'], b['title']))
+        for sec in grouped_sections:
+            sec['count'] = len(sec['rows'])
+    elif group_by == 'subject':
+        buckets = {}
+        for row in rows:
+            r = row['resource']
+            subj_name = r.subject.name if r.subject else 'Chưa phân môn'
+            g_lvl = r.grade_level or 0
+            bkey = (0 if r.subject else 1, subj_name.lower(), g_lvl)
+            if bkey not in buckets:
+                title = f'{subj_name} · Khối {g_lvl}' if g_lvl else subj_name
+                buckets[bkey] = {
+                    'key': f'{r.subject_id or 0}_{g_lvl}',
+                    'sort_key': bkey,
+                    'title': title,
+                    'subtitle': '',
+                    'icon': 'fa-book',
+                    'color': '#2563eb' if r.subject else '#64748b',
+                    'create_url': '',
+                    'rows': [],
+                }
+            buckets[bkey]['rows'].append(row)
+        grouped_sections = sorted(buckets.values(), key=lambda b: b['sort_key'])
+        for sec in grouped_sections:
+            sec['count'] = len(sec['rows'])
+    elif group_by == 'topic':
+        buckets = {}
+        for row in rows:
+            r = row['resource']
+            t = r.topic
+            bkey = (0 if t else 1, (t.name.lower() if t else 'zzz'), t.id if t else 0)
+            if bkey not in buckets:
+                buckets[bkey] = {
+                    'key': str(t.id if t else 0),
+                    'sort_key': bkey,
+                    'title': t.name if t else 'Chưa gán chủ đề',
+                    'subtitle': (t.subject.name if (t and t.subject) else ''),
+                    'icon': 'fa-folder-open-o' if t else 'fa-inbox',
+                    'color': '#0d9488' if t else '#64748b',
+                    'create_url': '',
+                    'rows': [],
+                }
+            buckets[bkey]['rows'].append(row)
+        grouped_sections = sorted(buckets.values(), key=lambda b: b['sort_key'])
+        for sec in grouped_sections:
+            sec['count'] = len(sec['rows'])
+
+    def _mode_url(target_group='', target_all=False):
+        params = []
+        if q:
+            params.append(('q', q))
+        if handler_code:
+            params.append(('handler', handler_code))
+        if subject_id:
+            params.append(('subject', subject_id))
+        if grade:
+            params.append(('grade', grade))
+        if scope:
+            params.append(('scope', scope))
+        if show_archived:
+            params.append(('archived', '1'))
+        if target_group:
+            params.append(('group', target_group))
+        elif target_all:
+            params.append(('all', '1'))
+        base = reverse('lms:library_list')
+        return f'{base}?{urlencode(params)}' if params else base
+
+    mode_urls = {
+        'paged': _mode_url('', False),
+        'all': _mode_url('', True),
+        'type': _mode_url('type', False),
+        'subject': _mode_url('subject', False),
+        'topic': _mode_url('topic', False),
+    }
 
     return render(request, 'lms/library_list.html', {
         'title': 'Kho học liệu gốc',
         'nav_tab': ['lms'],
         'rows': rows,
+        'grouped_sections': grouped_sections,
+        'total_count': total_count,
+        'truncated': truncated,
         'pagination': pagination,
+        'mode_urls': mode_urls,
         'handlers': list_handlers(),
         'subjects': Subject.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,
@@ -115,6 +254,8 @@ def library_list(request):
             'grade': grade,
             'scope': scope,
             'archived': show_archived,
+            'group': group_by,
+            'all': show_all,
         },
     })
 
