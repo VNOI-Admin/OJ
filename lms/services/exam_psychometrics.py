@@ -656,6 +656,39 @@ def _resolve_online_wrong_choice(q_snap, ans_val):
     return raw[:36]
 
 
+def count_batch_online_submissions(batches):
+    """Return `{batch_id: online_plus_qr_count}` for all submitted/graded attempts linked to each PaperExamBatch."""
+    batch_list = list(batches or [])
+    if not batch_list:
+        return {}
+    batch_ids = {b.id for b in batch_list}
+    quiz_ids = {b.quiz_id for b in batch_list if b.quiz_id}
+    counts = {bid: 0 for bid in batch_ids}
+
+    for qs in QuizSubmission.objects.filter(quiz_id__in=quiz_ids).select_related('attempt').only(
+        'id', 'attempt__score', 'attempt__max_score', 'attempt__attempt_snapshot'
+    ):
+        att = qs.attempt
+        if att.score is None or not att.max_score or att.max_score <= 0:
+            continue
+        pbid = (att.attempt_snapshot or {}).get('paper_batch_id')
+        if pbid in counts:
+            counts[pbid] += 1
+
+    open_qs = OpenSubmission.objects.filter(
+        Q(share__quiz_id__in=quiz_ids) | Q(share__resource__handler_code='quiz', share__resource__object_id__in=quiz_ids),
+        status__in=('submitted', 'graded', 'expired', 'locked'),
+    ).only('id', 'score', 'max_score', 'attempt_snapshot').distinct()
+    for osb in open_qs:
+        if osb.score is None or not osb.max_score or osb.max_score <= 0:
+            continue
+        pbid = (osb.attempt_snapshot or {}).get('paper_batch_id')
+        if pbid in counts:
+            counts[pbid] += 1
+
+    return counts
+
+
 def compute_ctt_psychometric_report(
     user,
     *,
@@ -664,6 +697,7 @@ def compute_ctt_psychometric_report(
     batch_id=None,
     classroom_id=None,
     include_offline=True,
+    batch_source='all',
 ):
     """Compute a complete Classical Test Theory (CTT) & TT 22 report across Online, QR, and/or Offline Batch."""
     profile = get_profile(user)
@@ -678,6 +712,11 @@ def compute_ctt_psychometric_report(
     school_name = 'TRƯỜNG THPT CHUYÊN / CSOJ LMS'
     department_name = 'SỞ GD&ĐT TP. CẦN THƠ'
     total_enrolled_hint = 0
+    if batch_source not in ('all', 'offline', 'online'):
+        batch_source = 'all'
+    batch_offline_total = 0
+    batch_online_total = 0
+    batch_exam_codes = []
 
     # Standardized student rows:
     # {'student_name', 'class_name', 'score_10', 'items': {qid_str: {'earned', 'max', 'is_correct', 'wrong_choice'}}}
@@ -697,7 +736,8 @@ def compute_ctt_psychometric_report(
                 'max_points': float(qq.points),
             }
 
-    def _collect_quiz_online_rows(qz, cls_filter_id=None):
+    def _collect_quiz_online_rows(qz, cls_filter_id=None, paper_batch_id=None):
+        added = 0
         qsubs = QuizSubmission.objects.filter(quiz=qz).select_related(
             'attempt__profile__user',
             'attempt__course_item__module__course__classroom',
@@ -708,13 +748,16 @@ def compute_ctt_psychometric_report(
             att = qs.attempt
             if att.score is None or not att.max_score or att.max_score <= 0:
                 continue
+            snap = att.attempt_snapshot or {}
+            if paper_batch_id is not None and snap.get('paper_batch_id') != paper_batch_id:
+                continue
             cls = att.course_item.classroom if att.course_item_id else None
             cls_name = cls.name if cls else '(Lớp online)'
             stu_name = att.profile.user.get_full_name() or att.profile.user.username
             sc10 = float(_q2((att.score / att.max_score) * Decimal('10.00')))
             bd = qs.grading_breakdown or {}
             items_m = {}
-            for q_snap in ((att.attempt_snapshot or {}).get('questions') or []):
+            for q_snap in (snap.get('questions') or []):
                 qid = str(q_snap['question_id'])
                 if qid not in master_meta:
                     master_meta[qid] = {
@@ -737,17 +780,24 @@ def compute_ctt_psychometric_report(
                 'class_name': cls_name,
                 'score_10': sc10,
                 'source': 'online',
+                'exam_code': str(snap.get('exam_code') or ''),
                 'items': items_m,
             })
+            added += 1
+        return added
 
-    def _collect_open_rows(osubs_qs):
+    def _collect_open_rows(osubs_qs, paper_batch_id=None):
+        added = 0
         for osb in osubs_qs:
             if osb.score is None or not osb.max_score or osb.max_score <= 0:
+                continue
+            snap = osb.attempt_snapshot or {}
+            if paper_batch_id is not None and snap.get('paper_batch_id') != paper_batch_id:
                 continue
             sc10 = float(_q2((osb.score / osb.max_score) * Decimal('10.00')))
             cls_name = (osb.class_name or '').strip() or '(QR Mở)'
             bd = (osb.result_detail or {}).get('breakdown') or {}
-            snap_qs = (osb.attempt_snapshot or {}).get('questions') or []
+            snap_qs = snap.get('questions') or []
             items_m = {}
             if snap_qs:
                 for q_snap in snap_qs:
@@ -796,8 +846,11 @@ def compute_ctt_psychometric_report(
                 'class_name': cls_name,
                 'score_10': sc10,
                 'source': 'qr',
+                'exam_code': str(snap.get('exam_code') or ''),
                 'items': items_m,
             })
+            added += 1
+        return added
 
     def _collect_batch_offline_rows(pb):
         for var in (pb.variants_snapshot or []):
@@ -840,7 +893,9 @@ def compute_ctt_psychometric_report(
         if not batch:
             return None
         quiz = batch.quiz
-        source_title = f'Đợt chấm giấy Offline: {batch.title}'
+        batch_exam_codes = [str(c) for c in (batch.exam_codes or [])]
+        batch_offline_total = len(batch.offline_results or [])
+        batch_online_total = count_batch_online_submissions([batch]).get(batch.id, 0)
         source_mode = 'offline_batch'
         subject_name = (quiz.subject.name if quiz.subject_id else 'Tin học').upper()
         grade_label = quiz.get_grade_level_display() if quiz.grade_level else ''
@@ -849,7 +904,27 @@ def compute_ctt_psychometric_report(
         department_name = batch.department_name or department_name
         total_enrolled_hint = int((batch.offline_meta or {}).get('total_enrolled') or 0)
         _seed_master_from_quiz(quiz)
-        _collect_batch_offline_rows(batch)
+
+        if batch_source in ('all', 'offline'):
+            _collect_batch_offline_rows(batch)
+        if batch_source in ('all', 'online'):
+            _collect_quiz_online_rows(quiz, paper_batch_id=batch.id)
+            open_qs = OpenSubmission.objects.filter(
+                Q(share__quiz=quiz) | Q(share__resource__handler_code='quiz', share__resource__object_id=quiz.id),
+                status__in=('submitted', 'graded', 'expired', 'locked'),
+            ).distinct()
+            _collect_open_rows(open_qs, paper_batch_id=batch.id)
+
+        if batch_source == 'offline':
+            source_title = f'Đợt trộn đề (Chỉ chấm giấy Offline): {batch.title}'
+        elif batch_source == 'online':
+            source_title = f'Đợt trộn đề (Chỉ thi Online / QR): {batch.title}'
+        elif batch_offline_total > 0 and batch_online_total > 0:
+            source_title = f'Đợt trộn đề (Gộp {batch_offline_total} Offline + {batch_online_total} Online/QR): {batch.title}'
+        elif batch_online_total > 0:
+            source_title = f'Đợt trộn đề (Đồng bộ Online/QR): {batch.title}'
+        else:
+            source_title = f'Đợt chấm giấy Offline: {batch.title}'
     elif quiz_id:
         quiz = visible_quizzes_queryset(user).select_related('subject').filter(pk=quiz_id).first()
         if not quiz:
@@ -1110,9 +1185,20 @@ def compute_ctt_psychometric_report(
     total_enrolled = max(total_enrolled_hint, n_total)
     absent_cnt = max(0, total_enrolled - n_total)
 
+    source_breakdown = {
+        'offline': sum(1 for sr in student_rows if sr.get('source') == 'offline'),
+        'online': sum(1 for sr in student_rows if sr.get('source') == 'online'),
+        'qr': sum(1 for sr in student_rows if sr.get('source') == 'qr'),
+    }
+
     return {
         'source_title': source_title,
         'source_mode': source_mode,
+        'batch_source': batch_source,
+        'batch_offline_total': batch_offline_total,
+        'batch_online_total': batch_online_total,
+        'batch_exam_codes': batch_exam_codes,
+        'source_breakdown': source_breakdown,
         'subject_name': subject_name,
         'grade_label': grade_label,
         'duration_minutes': duration_minutes,

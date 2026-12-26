@@ -150,11 +150,12 @@
     </div>
 
     <div style="margin:10px 0; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
-        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-barcode"></i> Chế độ Mã đề (Đồng bộ Online &amp; Word/PDF)</div>
+        <div style="font-weight:700; margin-bottom:6px;"><i class="fa fa-barcode"></i> Chế độ Mã đề (Đồng bộ Online &amp; Đề giấy Word/PDF)</div>
         <p style="margin-bottom:6px;">
-            <select name="exam_code_mode" id="qb-ec-mode" onchange="var b=document.getElementById('qb-ec-fields'); if(b) b.style.display=(this.value==='fixed')?'block':'none';">
-                <option value="random" {% if qsf_exam_code_cfg.mode != 'fixed' %}selected{% endif %}>Trộn ngẫu nhiên riêng cho từng lượt làm bài</option>
-                <option value="fixed" {% if qsf_exam_code_cfg.mode == 'fixed' %}selected{% endif %}>Phát hành bộ Mã đề cố định (trùng khớp 100% giữa thi máy &amp; đề giấy)</option>
+            <select name="exam_code_mode" id="qb-ec-mode" onchange="qbToggleEcMode(this.value)">
+                <option value="random" {% if qsf_exam_code_cfg.mode == 'random' %}selected{% endif %}>Trộn ngẫu nhiên riêng cho từng lượt làm bài</option>
+                <option value="fixed" {% if qsf_exam_code_cfg.mode == 'fixed' %}selected{% endif %}>Phát hành bộ Mã đề cố định (tự sinh theo số ký tự / mã bắt đầu)</option>
+                <option value="paper_batch" {% if qsf_exam_code_cfg.mode == 'paper_batch' %}selected{% endif %}>Đồng bộ theo Đợt trộn đề giấy đã lưu (gộp điểm Online + Offline)</option>
             </select>
         </p>
         <div id="qb-ec-fields" style="display:{% if qsf_exam_code_cfg.mode == 'fixed' %}block{% else %}none{% endif %};">
@@ -180,6 +181,37 @@
                 Mã đề hiện tại: <strong>{{ qsf_exam_code_cfg.codes|join(', ') }}</strong>
             </div>
         </div>
+        <div id="qb-ec-batch-fields" style="display:{% if qsf_exam_code_cfg.mode == 'paper_batch' %}block{% else %}none{% endif %};">
+            {% set _pb_list = qsf_paper_batches if qsf_paper_batches is defined else [] %}
+            {% if _pb_list %}
+                <p style="margin:4px 0;">
+                    <label style="font-size:0.84em;">Chọn Đợt trộn đề giấy muốn đồng bộ sang Online:</label>
+                    <select name="exam_code_paper_batch_id">
+                        {% for pb in _pb_list %}
+                            <option value="{{ pb.id }}" {% if qsf_exam_code_cfg.paper_batch_id == pb.id %}selected{% endif %}>
+                                {{ pb.title }} ({{ pb.exam_codes|join(', ') }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <div class="lms-muted" style="font-size:0.82em;">
+                    Thí sinh thi Online / QR sẽ chỉ random trong đúng nhóm mã đề của đợt này và kết quả tự động gộp vào mục <strong>Phân tích</strong> cùng dữ liệu chấm giấy Offline.
+                </div>
+            {% else %}
+                <div class="lms-muted" style="font-size:0.84em;">
+                    Đề này chưa có đợt trộn đề giấy nào được lưu.
+                    <a href="{{ url('lms:quiz_paper_export', qsf_quiz.id) }}"><strong>Mở Trộn &amp; Xuất đề giấy</strong></a> để tạo bộ mã đề trước.
+                </div>
+            {% endif %}
+        </div>
+        <script>
+        function qbToggleEcMode(v) {
+            var b1 = document.getElementById('qb-ec-fields');
+            var b2 = document.getElementById('qb-ec-batch-fields');
+            if (b1) b1.style.display = (v === 'fixed') ? 'block' : 'none';
+            if (b2) b2.style.display = (v === 'paper_batch') ? 'block' : 'none';
+        }
+        </script>
     </div>
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">

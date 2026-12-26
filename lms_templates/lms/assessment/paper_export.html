@@ -62,6 +62,10 @@
 
         <div style="display:flex; flex-direction:column; gap:6px; margin:10px 0 14px 0;">
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="save_batch" value="1" checked> <strong>Lưu lại đợt trộn đề &amp; bảng ánh xạ về đề gốc</strong> (để xuất Excel đáp án &amp; nạp kết quả chấm giấy Offline về sau)</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; color:var(--lms-primary);">
+                <input type="checkbox" name="sync_to_online" value="1">
+                <strong><i class="fa fa-refresh"></i> Đồng bộ bộ mã đề này sang Đề kiểm tra Online (Lớp học &amp; QR)</strong> — thí sinh thi máy chỉ random trong nhóm mã đề này &amp; kết quả tự động gộp vào mục Phân tích cùng dữ liệu chấm giấy Offline
+            </label>
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" value="1" checked> Xáo trộn thứ tự câu hỏi trong phạm vi từng Phần (PHẦN I, II, III, IV)</label>
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" value="1" checked> Xáo trộn nội dung phương án (nhãn A. B. C. D. cố định) &amp; ánh xạ gốc</label>
             <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="compact_choices" value="1" checked> Tự động gom dòng cho phương án trả lời ngắn (4 cột / 2 cột không khung chuẩn đề thi thật)</label>
@@ -75,29 +79,53 @@
     <h4 style="margin:0 0 10px 0;"><i class="fa fa-history" style="color:var(--lms-primary);"></i> Các đợt trộn đề đã lưu &amp; Nạp dữ liệu chấm giấy Offline ({{ saved_batches|length }})</h4>
 
     {% for b in saved_batches %}
-        <div class="lms-card lms-card-subtle" style="margin-bottom:12px; padding:12px 14px;">
+        {% set is_synced_online = (active_online_batch_id == b.id) %}
+        {% set online_cnt = online_counts_map.get(b.id, 0) if online_counts_map is defined else 0 %}
+        <div class="lms-card lms-card-subtle" style="margin-bottom:12px; padding:12px 14px;{% if is_synced_online %} border:1.5px solid #059669;{% endif %}">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
                 <div>
                     <strong>{{ b.title }}</strong>
                     <span class="lms-muted" style="font-size:0.84em; margin-left:6px;">{{ b.created_at|lms_dt('%d/%m/%Y %H:%M') }}</span>
+                    {% if is_synced_online %}
+                        <span class="lms-badge lms-badge-success" style="margin-left:6px;" title="Đề kiểm tra Online & QR đang dùng chính xác bộ mã đề này">
+                            <i class="fa fa-link"></i> Đang đồng bộ Online
+                        </span>
+                    {% endif %}
                     <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
                         <span class="lms-muted" style="font-size:0.84em;">Mã đề ({{ b.exam_codes|length }}):</span>
                         {% for c in b.exam_codes %}
                             <span class="lms-badge lms-badge-info" style="font-size:0.78em;">{{ c }}</span>
                         {% endfor %}
                         {% if b.offline_count %}
-                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã nạp {{ b.offline_count }} bài chấm Offline</span>
+                            <span class="lms-badge lms-badge-success"><i class="fa fa-file-excel-o"></i> Offline: {{ b.offline_count }} bài</span>
+                        {% endif %}
+                        {% if online_cnt %}
+                            <span class="lms-badge lms-badge-primary"><i class="fa fa-laptop"></i> Online/QR: {{ online_cnt }} bài</span>
                         {% endif %}
                     </div>
                 </div>
-                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
                     <a href="{{ url('lms:paper_batch_download', b.id, 'docx') }}" class="lms-btn lms-btn-sm" title="Tải lại đúng file Word (.docx) của đợt trộn này"><i class="fa fa-file-word-o"></i> Word</a>
                     <a href="{{ url('lms:paper_batch_download', b.id, 'pdf') }}" class="lms-btn lms-btn-sm" title="Tải lại đúng file PDF của đợt trộn này"><i class="fa fa-file-pdf-o"></i> PDF</a>
                     <a href="{{ url('lms:paper_batch_download', b.id, 'answer_key') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Xuất Excel đáp án theo mẫu Sheet1 + Sheet2 Ánh xạ đề gốc"><i class="fa fa-file-excel-o"></i> Excel Đáp án</a>
                     <a href="{{ url('lms:paper_batch_download', b.id, 'offline_template') }}" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Tải file Excel mẫu để nhập bài làm chấm giấy Offline"><i class="fa fa-table"></i> Mẫu nạp Offline</a>
-                    {% if b.offline_count %}
-                        <a href="{{ url('lms:item_analysis') }}?batch_id={{ b.id }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-bar-chart"></i> Xem phân tích &amp; Xuất Word</a>
-                    {% endif %}
+                    <a href="{{ url('lms:item_analysis') }}?batch_id={{ b.id }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Phân tích khảo thí CTT (gộp chấm giấy Offline + thi Online/QR) & Xuất Word">
+                        <i class="fa fa-bar-chart"></i> Phân tích{% if b.offline_count + online_cnt > 0 %} ({{ b.offline_count + online_cnt }}){% endif %}
+                    </a>
+                    <form action="{{ url('lms:paper_batch_sync_online', b.id) }}" method="post" style="display:inline;">
+                        {% csrf_token %}
+                        {% if is_synced_online %}
+                            <input type="hidden" name="action" value="unsync">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning" title="Tắt đồng bộ Online cho đợt trộn này">
+                                <i class="fa fa-unlink"></i> Tắt đồng bộ Online
+                            </button>
+                        {% else %}
+                            <input type="hidden" name="action" value="sync">
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Đồng bộ bộ mã đề này sang Đề kiểm tra Online & QR">
+                                <i class="fa fa-refresh"></i> Đồng bộ Online
+                            </button>
+                        {% endif %}
+                    </form>
                     <form action="{{ url('lms:paper_batch_delete', b.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Xóa đợt trộn đề này?');">
                         {% csrf_token %}
                         <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa đợt trộn đề"><i class="fa fa-trash"></i></button>

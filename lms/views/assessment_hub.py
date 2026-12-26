@@ -46,6 +46,7 @@ from lms.services.data_exchange.exporters import export_tabular_pdf, export_tabu
 from lms.services.pagination import paginate_queryset
 from lms.services.exam_psychometrics import (
     compute_ctt_psychometric_report,
+    count_batch_online_submissions,
     export_analysis_report_docx,
     export_answer_key_xlsx,
     export_offline_import_template_xlsx,
@@ -60,6 +61,8 @@ from lms.services.scoring import (
     generate_quiz_from_matrix,
     get_quiz_exam_code_config,
     parse_statement_points_map,
+    sync_paper_batch_to_quiz_online,
+    unsync_paper_batch_from_quiz_online,
 )
 
 
@@ -187,7 +190,8 @@ def item_analysis_view(request):
         OpenAccessShare.objects.all() if request.user.is_superuser
         else OpenAccessShare.objects.filter(owner=profile)
     ).order_by('-created_at')[:100]
-    batches = _visible_paper_batches_qs(request.user).order_by('-created_at')[:80]
+    batches = list(_visible_paper_batches_qs(request.user).order_by('-created_at')[:80])
+    batch_online_counts = count_batch_online_submissions(batches)
     classrooms = teacher_managed_classrooms_qs(request.user).order_by('-created_at')[:80]
 
     quiz_id = (request.GET.get('quiz_id') or '').strip()
@@ -195,11 +199,16 @@ def item_analysis_view(request):
     batch_id = (request.GET.get('batch_id') or '').strip()
     classroom_id = (request.GET.get('classroom_id') or '').strip()
     include_offline = request.GET.get('include_offline', '1') != '0'
+    batch_source = (request.GET.get('batch_source') or 'all').strip()
+    if batch_source not in ('all', 'offline', 'online'):
+        batch_source = 'all'
     sort_mode = (request.GET.get('sort') or 'master').strip()
 
     analysis = None
     if batch_id.isdigit():
-        analysis = compute_ctt_psychometric_report(request.user, batch_id=int(batch_id))
+        analysis = compute_ctt_psychometric_report(
+            request.user, batch_id=int(batch_id), batch_source=batch_source,
+        )
     elif quiz_id.isdigit():
         analysis = compute_ctt_psychometric_report(
             request.user,
@@ -209,10 +218,12 @@ def item_analysis_view(request):
         )
     elif share_id.isdigit():
         analysis = compute_ctt_psychometric_report(request.user, share_id=int(share_id))
-    elif batches.exists() and batches.first().offline_results:
-        first_b = batches.first()
+    elif batches and (batches[0].offline_results or batch_online_counts.get(batches[0].id, 0) > 0):
+        first_b = batches[0]
         batch_id = str(first_b.id)
-        analysis = compute_ctt_psychometric_report(request.user, batch_id=first_b.id)
+        analysis = compute_ctt_psychometric_report(
+            request.user, batch_id=first_b.id, batch_source=batch_source,
+        )
     elif quizzes.exists():
         first_q = quizzes.first()
         quiz_id = str(first_q.id)
@@ -252,12 +263,14 @@ def item_analysis_view(request):
         'quizzes': quizzes,
         'shares': shares,
         'batches': batches,
+        'batch_online_counts': batch_online_counts,
         'classrooms': classrooms,
         'selected_quiz_id': quiz_id,
         'selected_share_id': share_id,
         'selected_batch_id': batch_id,
         'selected_classroom_id': classroom_id,
         'include_offline': include_offline,
+        'batch_source': batch_source,
         'sort_mode': sort_mode,
         'analysis': analysis,
         'teacher_display_name': request.user.get_full_name() or request.user.username,
@@ -275,9 +288,15 @@ def item_analysis_export_docx(request):
     classroom_id = (params.get('classroom_id') or '').strip()
     include_offline = params.get('include_offline', '1') != '0'
 
+    batch_source = (params.get('batch_source') or 'all').strip()
+    if batch_source not in ('all', 'offline', 'online'):
+        batch_source = 'all'
+
     report = None
     if batch_id.isdigit():
-        report = compute_ctt_psychometric_report(request.user, batch_id=int(batch_id))
+        report = compute_ctt_psychometric_report(
+            request.user, batch_id=int(batch_id), batch_source=batch_source,
+        )
     elif quiz_id.isdigit():
         report = compute_ctt_psychometric_report(
             request.user,
@@ -353,7 +372,8 @@ def quiz_paper_export(request, quiz_id):
         shuffle_q = request.POST.get('shuffle_questions') in ('1', 'on', 'true')
         shuffle_c = request.POST.get('shuffle_choices') in ('1', 'on', 'true')
         compact_choices = request.POST.get('compact_choices', '1') in ('1', 'on', 'true')
-        save_batch = request.POST.get('save_batch', '1') in ('1', 'on', 'true')
+        sync_to_online = request.POST.get('sync_to_online') in ('1', 'on', 'true')
+        save_batch = (request.POST.get('save_batch', '1') in ('1', 'on', 'true')) or sync_to_online
 
         if quiz.quiz_questions.count() == 0:
             messages.error(request, 'Đề kiểm tra chưa có câu hỏi nào. Hãy thêm câu hỏi trước khi xuất đề giấy.')
@@ -368,8 +388,9 @@ def quiz_paper_export(request, quiz_id):
             shuffle_questions=shuffle_q,
             shuffle_choices=shuffle_c,
         )
+        created_batch = None
         if save_batch and profile:
-            PaperExamBatch.objects.create(
+            created_batch = PaperExamBatch.objects.create(
                 quiz=quiz,
                 owner=profile,
                 title=exam_title,
@@ -379,10 +400,16 @@ def quiz_paper_export(request, quiz_id):
                 exam_codes=[v['exam_code'] for v in variants],
                 variants_snapshot=variants,
             )
+            if sync_to_online:
+                sync_paper_batch_to_quiz_online(quiz, created_batch)
 
         n_out = len(variants)
         if fmt == 'save_only':
-            messages.success(request, f'Đã lưu đợt trộn đề "{exam_title}" ({n_out} mã đề: {", ".join(v["exam_code"] for v in variants)}) kèm bảng ánh xạ về đề gốc!')
+            extra_sync = ' và đã ĐỒNG BỘ sang đề kiểm tra Online (thí sinh chỉ random trong nhóm mã đề này)' if (sync_to_online and created_batch) else ''
+            messages.success(
+                request,
+                f'Đã lưu đợt trộn đề "{exam_title}" ({n_out} mã đề: {", ".join(v["exam_code"] for v in variants)}) kèm bảng ánh xạ về đề gốc{extra_sync}!',
+            )
             return redirect('lms:quiz_paper_export', quiz_id=quiz.id)
         if fmt == 'xlsx_key':
             data = export_answer_key_xlsx(variants, title=exam_title)
@@ -408,7 +435,9 @@ def quiz_paper_export(request, quiz_id):
         resp['Content-Disposition'] = f'attachment; filename="DeGiay_{quiz.id}_{n_out}MaDe.docx"'
         return resp
 
-    saved_batches = _visible_paper_batches_qs(request.user).filter(quiz=quiz)[:20]
+    saved_batches = list(_visible_paper_batches_qs(request.user).filter(quiz=quiz)[:20])
+    online_counts_map = count_batch_online_submissions(saved_batches)
+    active_online_batch_id = ec_cfg.get('paper_batch_id') if ec_cfg.get('mode') == 'paper_batch' else None
     return render(request, 'lms/assessment/paper_export.html', {
         'title': f'Trộn & Xuất đề thi giấy: {quiz.title}',
         'nav_tab': ['lms'],
@@ -417,6 +446,8 @@ def quiz_paper_export(request, quiz_id):
         'total_points': quiz.total_points(),
         'exam_code_cfg': ec_cfg,
         'saved_batches': saved_batches,
+        'online_counts_map': online_counts_map,
+        'active_online_batch_id': active_online_batch_id,
     })
 
 
@@ -496,13 +527,42 @@ def paper_batch_import_offline(request, batch_id):
 
 @login_required
 @require_POST
+def paper_batch_sync_online(request, batch_id):
+    """Sync (or unsync) a saved PaperExamBatch as the active exam-code pool for Online LMS & QR attempts."""
+    _require_teacher(request.user)
+    batch = get_object_or_404(_visible_paper_batches_qs(request.user), pk=batch_id)
+    profile = get_profile(request.user)
+    if not (request.user.is_superuser or batch.owner_id == profile.id or batch.quiz.owner_id == profile.id):
+        raise PermissionDenied('Bạn không có quyền đồng bộ đợt trộn đề này sang đề online.')
+
+    action = (request.POST.get('action') or 'sync').strip()
+    if action == 'unsync':
+        unsync_paper_batch_from_quiz_online(batch.quiz)
+        messages.info(request, f'Đã tắt đồng bộ Online cho đợt "{batch.title}". Đề online chuyển về chế độ trộn ngẫu nhiên riêng.')
+    else:
+        sync_paper_batch_to_quiz_online(batch.quiz, batch)
+        codes_str = ', '.join(str(c) for c in (batch.exam_codes or []))
+        messages.success(
+            request,
+            f'Đã đồng bộ đợt "{batch.title}" ({codes_str}) sang đề kiểm tra Online! '
+            'Thí sinh thi trên máy / QR sẽ chỉ random trong nhóm mã đề này và kết quả tự động gộp vào mục Phân tích của đợt.',
+        )
+    return redirect('lms:quiz_paper_export', quiz_id=batch.quiz_id)
+
+
+@login_required
+@require_POST
 def paper_batch_delete(request, batch_id):
     _require_teacher(request.user)
     batch = get_object_or_404(PaperExamBatch, pk=batch_id)
     profile = get_profile(request.user)
     if not (request.user.is_superuser or batch.owner_id == profile.id):
         raise PermissionDenied('Bạn không có quyền xóa đợt trộn đề này.')
+    quiz = batch.quiz
     qid = batch.quiz_id
+    ec_cfg = get_quiz_exam_code_config(quiz)
+    if ec_cfg.get('mode') == 'paper_batch' and ec_cfg.get('paper_batch_id') == batch.id:
+        unsync_paper_batch_from_quiz_online(quiz)
     batch.delete()
     messages.info(request, 'Đã xóa đợt trộn đề đã lưu.')
     return redirect('lms:quiz_paper_export', quiz_id=qid)

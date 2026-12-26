@@ -308,9 +308,16 @@ def get_quiz_display_config(quiz, item_config=None):
 
 
 def get_quiz_exam_code_config(quiz):
-    """Read normalized fixed-exam-code settings stored in `quiz.matrix_config['exam_code_config']`."""
+    """Read normalized exam-code settings stored in `quiz.matrix_config['exam_code_config']`.
+
+    Modes:
+      - 'random': fresh shuffle per online attempt
+      - 'fixed': deterministic fixed codes (generated on live quiz questions)
+      - 'paper_batch': locked 1-to-1 to a saved PaperExamBatch (students randomly draw one of its
+                       exact shuffled variants & online results sync into that batch's psychometric analysis)
+    """
     raw = (getattr(quiz, 'matrix_config', None) or {}).get('exam_code_config') or {}
-    mode = raw.get('mode') if raw.get('mode') in ('random', 'fixed') else 'random'
+    mode = raw.get('mode') if raw.get('mode') in ('random', 'fixed', 'paper_batch') else 'random'
     try:
         code_length = max(2, min(8, int(raw.get('code_length') or 4)))
     except (ValueError, TypeError):
@@ -323,6 +330,33 @@ def get_quiz_exam_code_config(quiz):
     if not start_code:
         start_code = str((10 ** (code_length - 1)) + 1)
     custom_codes = str(raw.get('custom_codes') or '').strip()
+
+    paper_batch_id = None
+    paper_batch_title = ''
+    raw_bid = raw.get('paper_batch_id')
+    if raw_bid and str(raw_bid).isdigit():
+        paper_batch_id = int(raw_bid)
+
+    if mode == 'paper_batch' and paper_batch_id and getattr(quiz, 'id', None):
+        from lms.models import PaperExamBatch
+        pb = PaperExamBatch.objects.filter(pk=paper_batch_id, quiz_id=quiz.id).only('id', 'title', 'exam_codes').first()
+        if pb and pb.exam_codes:
+            paper_batch_title = pb.title
+            codes = [str(c) for c in pb.exam_codes]
+            return {
+                'mode': 'paper_batch',
+                'paper_batch_id': pb.id,
+                'paper_batch_title': paper_batch_title,
+                'code_length': len(codes[0]) if codes else code_length,
+                'num_codes': len(codes),
+                'start_code': codes[0] if codes else start_code,
+                'custom_codes': ', '.join(codes),
+                'codes': codes,
+            }
+        # Batch was deleted — fall back cleanly
+        mode = 'random'
+        paper_batch_id = None
+
     codes = resolve_exam_codes(
         num_variants=num_codes,
         start_code=start_code,
@@ -331,11 +365,234 @@ def get_quiz_exam_code_config(quiz):
     )
     return {
         'mode': mode,
+        'paper_batch_id': paper_batch_id,
+        'paper_batch_title': paper_batch_title,
         'code_length': code_length,
         'num_codes': num_codes,
         'start_code': start_code,
         'custom_codes': custom_codes,
         'codes': codes,
+    }
+
+
+def sync_paper_batch_to_quiz_online(quiz, batch):
+    """Bind a Quiz's online exam delivery 1-to-1 to a saved PaperExamBatch's exact shuffled exam codes."""
+    codes = [str(c) for c in (batch.exam_codes or [])]
+    mc = dict(quiz.matrix_config or {})
+    mc['exam_code_config'] = {
+        'mode': 'paper_batch',
+        'paper_batch_id': batch.id,
+        'paper_batch_title': batch.title,
+        'code_length': len(codes[0]) if codes else 4,
+        'num_codes': len(codes) or 4,
+        'start_code': codes[0] if codes else '1001',
+        'custom_codes': ', '.join(codes),
+    }
+    quiz.matrix_config = mc
+    quiz.save(update_fields=['matrix_config', 'updated_at'])
+    return mc['exam_code_config']
+
+
+def unsync_paper_batch_from_quiz_online(quiz):
+    """Switch a Quiz back from paper_batch mode to standard per-attempt random shuffling."""
+    mc = dict(quiz.matrix_config or {})
+    ec = dict(mc.get('exam_code_config') or {})
+    ec['mode'] = 'random'
+    ec.pop('paper_batch_id', None)
+    ec.pop('paper_batch_title', None)
+    mc['exam_code_config'] = ec
+    quiz.matrix_config = mc
+    quiz.save(update_fields=['matrix_config', 'updated_at'])
+
+
+def _build_attempt_snapshot_from_paper_variant(quiz, batch, variant):
+    """Convert an exact saved PaperExamBatch variant into a canonical online attempt_snapshot.
+
+    Guarantees 100% identical section order, question order, and choice A/B/C/D mapping between
+    the printed Word/PDF paper exam code and the Online LMS / QR exam room, and stamps `paper_batch_id`
+    so online submissions automatically aggregate into that PaperExamBatch's CTT psychometric analysis.
+    """
+    sec_spec_map = {code: (title, sub) for code, title, sub in QUIZ_SECTION_SPECS}
+    tf_cfg = get_quiz_tf_scoring_config(quiz)
+    q_stmt_overrides = tf_cfg.get('question_statement_points') or {}
+
+    # Batch-fetch live Question records for explanation / essay fallback fields
+    qids = [
+        q['question_id']
+        for sec in (variant.get('sections') or [])
+        for q in (sec.get('questions') or [])
+        if q.get('question_id')
+    ]
+    live_q_map = {
+        q.id: q
+        for q in Question.objects.filter(id__in=qids).select_related('topic')
+    }
+
+    questions_snap = []
+    sections_meta = []
+    total_points = Decimal('0.00')
+    global_idx = 0
+
+    for sec_pos, sec in enumerate(variant.get('sections') or []):
+        sec_code = sec.get('type') or 'other'
+        roman = sec.get('roman') or (_ROMAN_NUMERALS[sec_pos] if sec_pos < len(_ROMAN_NUMERALS) else str(sec_pos + 1))
+        base_title, base_sub = sec_spec_map.get(sec_code, ('Câu hỏi khác', ''))
+        sec_full_title = f'PHẦN {roman}. {base_title}'
+        sec_start = global_idx + 1
+        sec_pts = Decimal('0.00')
+        sec_qs = sec.get('questions') or []
+
+        for local_idx, vq in enumerate(sec_qs, start=1):
+            global_idx += 1
+            qid = vq.get('question_id')
+            live_q = live_q_map.get(qid)
+            live_payload = dict(live_q.payload or {}) if live_q else {}
+            qtype = vq.get('question_type') or sec_code
+            try:
+                pts = _q2(Decimal(str(vq.get('points', '1.00'))))
+            except (InvalidOperation, ValueError):
+                pts = Decimal('1.00')
+            total_points += pts
+            sec_pts += pts
+
+            snap_entry = {
+                'question_id': qid,
+                'display_index': global_idx,
+                'section_code': sec_code,
+                'section_roman': roman,
+                'section_title': sec_full_title,
+                'section_subtitle': base_sub,
+                'section_index': local_idx,
+                'question_type': qtype,
+                'cognitive_level': vq.get('cognitive_level') or (live_q.cognitive_level if live_q else 'NB'),
+                'topic_name': vq.get('topic_name') or (live_q.topic.name if (live_q and live_q.topic_id) else ''),
+                'stem': vq.get('stem') if vq.get('stem') is not None else (live_q.stem if live_q else ''),
+                'points': str(pts),
+                'explanation': (live_q.explanation or '') if live_q else '',
+            }
+
+            if qtype == 'mcq':
+                snap_entry['choices'] = [
+                    {
+                        'key': str(c.get('key', '')).upper(),
+                        'orig_key': str(c.get('orig_key') or c.get('key', '')).upper(),
+                        'text': str(c.get('text', '')),
+                    }
+                    for c in (vq.get('choices') or [])
+                ]
+                snap_entry['correct'] = str(vq.get('correct') or vq.get('answer_display') or '').strip().upper()
+
+            elif qtype == 'true_false':
+                row_override = q_stmt_overrides.get(str(qid)) or {}
+                live_stmts_by_k = {
+                    str(s.get('key', '')).lower(): s for s in (live_payload.get('statements') or [])
+                }
+                built_stmts = []
+                for s in (vq.get('statements') or []):
+                    sk = str(s.get('key', '')).lower()
+                    st_entry = {
+                        'key': sk,
+                        'text': str(s.get('text', '')),
+                        'is_true': bool(s.get('is_true', False)),
+                    }
+                    st_pt_raw = row_override.get(sk)
+                    if st_pt_raw is None or str(st_pt_raw).strip() == '':
+                        st_pt_raw = s.get('points')
+                    if st_pt_raw is None or str(st_pt_raw).strip() == '':
+                        st_pt_raw = (live_stmts_by_k.get(sk) or {}).get('points')
+                    if st_pt_raw is not None and str(st_pt_raw).strip() != '':
+                        try:
+                            d_pt = Decimal(str(st_pt_raw).strip().replace(',', '.'))
+                            if d_pt >= Decimal('0'):
+                                st_entry['points'] = str(_q2(d_pt))
+                        except (InvalidOperation, ValueError):
+                            pass
+                    if (live_stmts_by_k.get(sk) or {}).get('level'):
+                        st_entry['level'] = str(live_stmts_by_k[sk]['level']).strip()
+                    built_stmts.append(st_entry)
+                snap_entry['statements'] = built_stmts
+
+            elif qtype == 'short_answer':
+                acc = vq.get('accepted_answers')
+                if acc is None:
+                    acc = live_payload.get('accepted_answers') or []
+                snap_entry['accepted_answers'] = [str(a) for a in acc]
+                snap_entry['numeric_tolerance'] = vq.get('numeric_tolerance', live_payload.get('numeric_tolerance'))
+                snap_entry['case_sensitive'] = bool(vq.get('case_sensitive', live_payload.get('case_sensitive', False)))
+
+            elif qtype == 'essay':
+                snap_entry['model_answer'] = str(vq.get('model_answer') or live_payload.get('model_answer') or '')
+                snap_entry['grading_guide'] = str(vq.get('grading_guide') or live_payload.get('grading_guide') or '')
+                snap_entry['allow_attachment'] = bool(vq.get('allow_attachment', live_payload.get('allow_attachment', True)))
+
+            elif qtype in COMPOSITE_QUESTION_TYPES:
+                live_comp = normalize_composite_payload(live_payload) if live_payload else {}
+                live_subs_by_id = {str(x.get('id')): x for x in (live_comp.get('sub_questions') or [])}
+                sub_snaps = []
+                for s_idx, vsq in enumerate(vq.get('sub_questions') or [], start=1):
+                    sq_id = str(vsq.get('id') or f'sq{s_idx}')
+                    lsq = live_subs_by_id.get(sq_id) or {}
+                    sqt = vsq.get('question_type') or lsq.get('question_type') or 'mcq'
+                    sq_copy = {
+                        'id': sq_id,
+                        'display_sub_index': vsq.get('sub_index') or s_idx,
+                        'question_type': sqt,
+                        'stem': vsq.get('stem') if vsq.get('stem') is not None else lsq.get('stem', ''),
+                        'points': str(vsq.get('points') or lsq.get('points') or '1.00'),
+                        'explanation': vsq.get('explanation') or lsq.get('explanation', ''),
+                    }
+                    if sqt == 'mcq':
+                        sq_copy['choices'] = [
+                            {
+                                'key': str(c.get('key', '')).upper(),
+                                'orig_key': str(c.get('orig_key') or c.get('key', '')).upper(),
+                                'text': str(c.get('text', '')),
+                            }
+                            for c in (vsq.get('choices') or lsq.get('choices') or [])
+                        ]
+                        sq_copy['correct'] = str(vsq.get('correct') or vsq.get('answer_display') or lsq.get('correct') or '').strip().upper()
+                    elif sqt == 'true_false':
+                        sq_copy['statements'] = list(vsq.get('statements') or lsq.get('statements') or [])
+                    elif sqt == 'short_answer':
+                        sq_copy['accepted_answers'] = list(vsq.get('accepted_answers') or lsq.get('accepted_answers') or [])
+                        sq_copy['numeric_tolerance'] = vsq.get('numeric_tolerance', lsq.get('numeric_tolerance'))
+                        sq_copy['case_sensitive'] = bool(vsq.get('case_sensitive', lsq.get('case_sensitive', False)))
+                    elif sqt == 'essay':
+                        sq_copy['model_answer'] = str(vsq.get('model_answer') or lsq.get('model_answer') or '')
+                        sq_copy['grading_guide'] = str(vsq.get('grading_guide') or lsq.get('grading_guide') or '')
+                        sq_copy['allow_attachment'] = bool(vsq.get('allow_attachment', lsq.get('allow_attachment', False)))
+                    sub_snaps.append(sq_copy)
+                snap_entry['passage_title'] = vq.get('passage_title') or live_comp.get('passage_title', '')
+                snap_entry['shuffle_sub_questions'] = bool(vq.get('shuffle_sub_questions', live_comp.get('shuffle_sub_questions', False)))
+                snap_entry['shuffle_sub_choices'] = bool(vq.get('shuffle_sub_choices', live_comp.get('shuffle_sub_choices', True)))
+                snap_entry['sub_questions'] = sub_snaps
+
+            questions_snap.append(snap_entry)
+
+        sections_meta.append({
+            'code': sec_code,
+            'roman': roman,
+            'title': sec_full_title,
+            'subtitle': base_sub,
+            'question_count': len(sec_qs),
+            'start_index': sec_start,
+            'end_index': global_idx,
+            'points': str(_q2(sec_pts)),
+        })
+
+    return {
+        'quiz_id': quiz.id,
+        'quiz_title': quiz.title,
+        'exam_code': str(variant.get('exam_code') or ''),
+        'paper_batch_id': batch.id,
+        'paper_batch_title': batch.title,
+        'tf_scoring_mode': quiz.tf_scoring_mode,
+        'tf_scoring_config': tf_cfg,
+        'display_config': get_quiz_display_config(quiz),
+        'review_policy': quiz.review_policy,
+        'total_points': str(total_points),
+        'sections': sections_meta,
+        'questions': questions_snap,
     }
 
 
@@ -376,14 +633,33 @@ def _map_live_correct_to_snapshot(choices_snap, live_correct):
     return live_c
 
 
-def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
+def build_quiz_attempt_snapshot(quiz, *, exam_code=None, paper_batch=None):
     """Capture an immutable server-side snapshot of quiz questions grouped by CT 2018 sections (I-IV).
 
-    - Questions are grouped by CT 2018 format (`mcq` -> `true_false` -> `short_answer` -> `reading_passage`/`cluster` -> `essay`)
-      and shuffled *within each section* when `quiz.shuffle_questions=True`.
-    - When `exam_code` is given OR `quiz` is configured with `mode='fixed'` exam codes, a deterministic
-      PRNG seeded by `(quiz.id, exam_code)` is used so Online LMS and Printed Word/PDF share the EXACT same order!
+    - If `paper_batch` is passed OR `quiz` is synced to a saved `PaperExamBatch` (`mode='paper_batch'`),
+      online students randomly draw one of that batch's exact shuffled exam codes (100% identical to the
+      printed Word/PDF variants) and the snapshot is tagged with `paper_batch_id` for unified analysis.
+    - Otherwise, when `exam_code` is given OR `mode='fixed'`, uses deterministic PRNG seeded by `(quiz.id, exam_code)`.
     """
+    ec_cfg = get_quiz_exam_code_config(quiz)
+    target_batch = paper_batch
+    if target_batch is None and ec_cfg['mode'] == 'paper_batch' and ec_cfg.get('paper_batch_id'):
+        from lms.models import PaperExamBatch
+        target_batch = PaperExamBatch.objects.filter(pk=ec_cfg['paper_batch_id'], quiz=quiz).first()
+
+    if target_batch is not None and (target_batch.variants_snapshot or []):
+        variants = list(target_batch.variants_snapshot)
+        chosen_var = None
+        if exam_code is not None and str(exam_code).strip():
+            want = str(exam_code).strip().upper()
+            for v in variants:
+                if str(v.get('exam_code', '')).strip().upper() == want:
+                    chosen_var = v
+                    break
+        if chosen_var is None:
+            chosen_var = random.choice(variants)
+        return _build_attempt_snapshot_from_paper_variant(quiz, target_batch, chosen_var)
+
     qq_list = list(
         quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')
     )
@@ -393,7 +669,6 @@ def build_quiz_attempt_snapshot(quiz, *, exam_code=None):
         resolved_code = str(exam_code).strip().upper()
         rng = random.Random(f'csoj_quiz:{quiz.id}:code:{resolved_code}')
     else:
-        ec_cfg = get_quiz_exam_code_config(quiz)
         if ec_cfg['mode'] == 'fixed' and ec_cfg['codes']:
             resolved_code = random.choice(ec_cfg['codes'])
             rng = random.Random(f'csoj_quiz:{quiz.id}:code:{resolved_code}')

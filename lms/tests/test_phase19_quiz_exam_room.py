@@ -712,13 +712,17 @@ class QuizExamRoomAndShufflingTest(TestCase):
             self.assertIn('Mã đề 1201', f0.text)
             self.assertIn('Mã đề 1202', f1.text)
             self.assertIn('Bảng đáp án tổng hợp', f2.text)
-            # Check end-of-exam hyphenated notes are right-aligned
+            # Check end-of-exam HẾT is centered & hyphenated notes are left-aligned
+            het_ps = [p for p in doc.paragraphs if 'HẾT' in p.text.strip() and len(p.text.strip()) <= 40]
+            self.assertEqual(len(het_ps), 2, f'Expected 2 centered HẾT markers (use_pandoc={use_p})')
+            for hp in het_ps:
+                self.assertEqual(hp.alignment, WD_ALIGN_PARAGRAPH.CENTER)
             note_ps = [p for p in doc.paragraphs if p.text.strip().startswith('- Thí sinh không được sử dụng tài liệu')]
             note2_ps = [p for p in doc.paragraphs if p.text.strip().startswith('- Cán bộ coi thi không giải thích')]
             self.assertEqual(len(note_ps), 2, f'Expected 2 hyphenated notes (use_pandoc={use_p})')
             self.assertEqual(len(note2_ps), 2, f'Expected 2 second hyphenated notes (use_pandoc={use_p})')
             for np in note_ps + note2_ps:
-                self.assertEqual(np.alignment, WD_ALIGN_PARAGRAPH.RIGHT)
+                self.assertEqual(np.alignment, WD_ALIGN_PARAGRAPH.LEFT)
 
         # 2. Verify BOTH PDF pipelines (LibreOffice Office + ReportLab fallback) via pypdf text extraction!
         for use_off in (True, False):

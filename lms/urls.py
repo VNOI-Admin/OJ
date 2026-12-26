@@ -259,6 +259,7 @@ urlpatterns = [
     path('assessment/quiz/<int:quiz_id>/paper-export/', assessment_hub.quiz_paper_export, name='quiz_paper_export'),
     path('assessment/paper-batches/<int:batch_id>/download/<str:kind>/', assessment_hub.paper_batch_download, name='paper_batch_download'),
     path('assessment/paper-batches/<int:batch_id>/import-offline/', assessment_hub.paper_batch_import_offline, name='paper_batch_import_offline'),
+    path('assessment/paper-batches/<int:batch_id>/sync-online/', assessment_hub.paper_batch_sync_online, name='paper_batch_sync_online'),
     path('assessment/paper-batches/<int:batch_id>/delete/', assessment_hub.paper_batch_delete, name='paper_batch_delete'),
     path('assessment/matrices/', assessment_hub.matrix_list_create, name='matrix_list_create'),
     path('assessment/matrices/<int:matrix_id>/', assessment_hub.matrix_detail, name='matrix_detail'),

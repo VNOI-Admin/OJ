@@ -10,7 +10,7 @@
             </div>
         </div>
         {% if analysis %}
-            {% set _qs = ('batch_id=' ~ selected_batch_id) if selected_batch_id else (('quiz_id=' ~ selected_quiz_id ~ ('&classroom_id=' ~ selected_classroom_id if selected_classroom_id else '')) if selected_quiz_id else ('share_id=' ~ selected_share_id)) %}
+            {% set _qs = ('batch_id=' ~ selected_batch_id ~ '&batch_source=' ~ (batch_source|default('all'))) if selected_batch_id else (('quiz_id=' ~ selected_quiz_id ~ ('&classroom_id=' ~ selected_classroom_id if selected_classroom_id else '')) if selected_quiz_id else ('share_id=' ~ selected_share_id)) %}
             <div class="lms-btn-group">
                 <a href="#export-word-report-box" class="lms-btn lms-btn-sm lms-btn-primary" onclick="var d=document.getElementById('export-word-report-box'); if(d) d.open=true;"><i class="fa fa-file-word-o"></i> Xuất Báo cáo Word (.docx)</a>
                 <a href="?{{ _qs }}&export=xlsx" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Excel</a>
@@ -30,9 +30,10 @@
         </div>
         <div class="lms-filter-grow">
             <select name="batch_id" onchange="if(this.value){ this.form.quiz_id.value=''; this.form.share_id.value=''; this.form.submit(); }">
-                <option value="">-- Hoặc Đợt chấm giấy Offline đã nạp --</option>
+                <option value="">-- Hoặc Đợt trộn đề giấy (Offline + Online đồng bộ) --</option>
                 {% for b in batches %}
-                    <option value="{{ b.id }}" {% if selected_batch_id == b.id|string %}selected{% endif %}>[Offline {{ b.offline_count }} bài] {{ b.title }}</option>
+                    {% set _bon = batch_online_counts.get(b.id, 0) if batch_online_counts is defined else 0 %}
+                    <option value="{{ b.id }}" {% if selected_batch_id == b.id|string %}selected{% endif %}>[Offline {{ b.offline_count }} · Online {{ _bon }}] {{ b.title }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -59,6 +60,31 @@
 
     {% if analysis %}
         <h4 class="lms-section-title">{{ analysis['source_title'] }}</h4>
+
+        {% if selected_batch_id %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:-4px 0 12px 0; padding:8px 12px; border-radius:8px; background:var(--lms-surface); border:1px solid var(--lms-border);">
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <span class="lms-muted" style="font-size:0.86em;">Nguồn dữ liệu đợt trộn:</span>
+                    <a href="?batch_id={{ selected_batch_id }}&batch_source=all" class="lms-btn lms-btn-sm {% if batch_source == 'all' %}lms-btn-primary{% endif %}">
+                        <i class="fa fa-object-group"></i> Gộp tất cả ({{ analysis['batch_offline_total'] + analysis['batch_online_total'] }})
+                    </a>
+                    <a href="?batch_id={{ selected_batch_id }}&batch_source=offline" class="lms-btn lms-btn-sm {% if batch_source == 'offline' %}lms-btn-primary{% endif %}">
+                        <i class="fa fa-file-excel-o"></i> Chỉ chấm giấy Offline ({{ analysis['batch_offline_total'] }})
+                    </a>
+                    <a href="?batch_id={{ selected_batch_id }}&batch_source=online" class="lms-btn lms-btn-sm {% if batch_source == 'online' %}lms-btn-primary{% endif %}">
+                        <i class="fa fa-laptop"></i> Chỉ thi Online / QR ({{ analysis['batch_online_total'] }})
+                    </a>
+                </div>
+                {% if analysis['batch_exam_codes'] %}
+                    <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                        <span class="lms-muted" style="font-size:0.82em;">Nhóm mã đề:</span>
+                        {% for c in analysis['batch_exam_codes'] %}
+                            <span class="lms-badge lms-badge-info" style="font-size:0.78em;">{{ c }}</span>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
 
         {# === 1. CTT Psychometric KPI Strip === #}
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:10px; margin-bottom:14px;">
@@ -106,6 +132,7 @@
                 <input type="hidden" name="quiz_id" value="{{ selected_quiz_id }}">
                 <input type="hidden" name="share_id" value="{{ selected_share_id }}">
                 <input type="hidden" name="batch_id" value="{{ selected_batch_id }}">
+                <input type="hidden" name="batch_source" value="{{ batch_source|default('all') }}">
                 <input type="hidden" name="classroom_id" value="{{ selected_classroom_id }}">
                 <input type="hidden" name="include_offline" value="{{ '1' if include_offline else '0' }}">
 

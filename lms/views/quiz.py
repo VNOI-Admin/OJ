@@ -666,7 +666,7 @@ def _apply_quiz_settings_post(quiz, request):
     quiz.shuffle_questions = request.POST.get('shuffle_questions') == 'on'
     quiz.shuffle_choices = request.POST.get('shuffle_choices') == 'on'
 
-    ec_mode = request.POST.get('exam_code_mode') if request.POST.get('exam_code_mode') in ('random', 'fixed') else 'random'
+    ec_mode = request.POST.get('exam_code_mode') if request.POST.get('exam_code_mode') in ('random', 'fixed', 'paper_batch') else 'random'
     try:
         ec_len = max(2, min(8, int(request.POST.get('exam_code_length') or 4)))
     except ValueError:
@@ -678,13 +678,41 @@ def _apply_quiz_settings_post(quiz, request):
     ec_start = (request.POST.get('exam_code_start') or '').strip()[:12]
     ec_custom = (request.POST.get('exam_code_custom') or '').strip()[:300]
     mc = dict(quiz.matrix_config or {})
-    mc['exam_code_config'] = {
-        'mode': ec_mode,
-        'code_length': ec_len,
-        'num_codes': ec_num,
-        'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
-        'custom_codes': ec_custom,
-    }
+
+    synced_batch_obj = None
+    if ec_mode == 'paper_batch':
+        raw_pbid = (request.POST.get('exam_code_paper_batch_id') or '').strip()
+        if raw_pbid.isdigit():
+            from lms.models import PaperExamBatch
+            synced_batch_obj = PaperExamBatch.objects.filter(pk=int(raw_pbid), quiz=quiz).first()
+        if synced_batch_obj:
+            b_codes = [str(c) for c in (synced_batch_obj.exam_codes or [])]
+            mc['exam_code_config'] = {
+                'mode': 'paper_batch',
+                'paper_batch_id': synced_batch_obj.id,
+                'paper_batch_title': synced_batch_obj.title,
+                'code_length': len(b_codes[0]) if b_codes else ec_len,
+                'num_codes': len(b_codes) or ec_num,
+                'start_code': b_codes[0] if b_codes else (ec_start or '1001'),
+                'custom_codes': ', '.join(b_codes),
+            }
+        else:
+            ec_mode = 'random'
+            mc['exam_code_config'] = {
+                'mode': 'random',
+                'code_length': ec_len,
+                'num_codes': ec_num,
+                'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
+                'custom_codes': ec_custom,
+            }
+    else:
+        mc['exam_code_config'] = {
+            'mode': ec_mode,
+            'code_length': ec_len,
+            'num_codes': ec_num,
+            'start_code': ec_start or str((10 ** (ec_len - 1)) + 1),
+            'custom_codes': ec_custom,
+        }
     # Persist custom Part II (True/False) scoring thresholds / default per-statement weights
     prev_tf_cfg = dict(mc.get('tf_scoring_config') or {})
     count_pcts = {}
@@ -737,6 +765,11 @@ def _apply_quiz_settings_post(quiz, request):
 
     quiz.matrix_config = mc
     quiz.save()
+    if ec_mode == 'paper_batch' and synced_batch_obj:
+        return (
+            f'Đã lưu thiết lập đề "{quiz.title}" · Đồng bộ Online theo đợt đề giấy '
+            f'"{synced_batch_obj.title}" ({", ".join(str(c) for c in (synced_batch_obj.exam_codes or []))}).'
+        )
     if ec_mode == 'fixed':
         preview_codes = resolve_exam_codes(
             num_variants=ec_num, start_code=ec_start, code_length=ec_len, custom_codes=ec_custom
@@ -790,6 +823,7 @@ def quiz_list(request):
         'pagination': pagination,
         'my_profile_id': profile.id if profile else None,
         'edit_quiz': edit_quiz,
+        'edit_paper_batches': list(edit_quiz.paper_batches.order_by('-created_at')[:20]) if edit_quiz else [],
         'edit_exam_code_cfg': get_quiz_exam_code_config(edit_quiz) if edit_quiz else None,
         'edit_tf_scoring_cfg': get_quiz_tf_scoring_config(edit_quiz) if edit_quiz else None,
         'edit_display_cfg': get_quiz_display_config(edit_quiz) if edit_quiz else None,
@@ -982,6 +1016,7 @@ def quiz_builder(request, quiz_id):
         'tf_choices': Quiz.TF_SCORING_CHOICES,
         'review_choices': Quiz.REVIEW_POLICY_CHOICES,
         'exam_code_cfg': get_quiz_exam_code_config(quiz),
+        'paper_batches': list(quiz.paper_batches.order_by('-created_at')[:20]),
         'tf_scoring_cfg': get_quiz_tf_scoring_config(quiz),
         'display_cfg': get_quiz_display_config(quiz),
     })

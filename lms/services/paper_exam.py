@@ -309,6 +309,9 @@ def generate_shuffled_exam_variants(
 
                 elif qtype == 'essay':
                     guide = str(payload.get('model_answer') or payload.get('grading_guide') or 'Chấm theo biểu điểm')
+                    q_entry['model_answer'] = str(payload.get('model_answer') or '')
+                    q_entry['grading_guide'] = str(payload.get('grading_guide') or '')
+                    q_entry['allow_attachment'] = bool(payload.get('allow_attachment', True))
                     q_entry['answer_display'] = guide[:120]
                     answer_key.append({
                         'global_num': total_q_count,
@@ -330,10 +333,12 @@ def generate_shuffled_exam_variants(
                     for s_idx, sq in enumerate(sub_list, start=1):
                         sqt = sq['question_type']
                         sq_entry = {
+                            'id': sq.get('id') or f'sq{s_idx}',
                             'sub_index': s_idx,
                             'question_type': sqt,
                             'stem': sq['stem'],
                             'points': sq['points'],
+                            'explanation': sq.get('explanation', ''),
                         }
                         if sqt == 'mcq':
                             rel_sub, new_corr = _relabel_mcq_choices(
@@ -342,7 +347,11 @@ def generate_shuffled_exam_variants(
                                 do_shuffle=do_shuf_ch,
                                 rng=rng,
                             )
-                            sq_entry['choices'] = [{'key': c['key'], 'text': c['text']} for c in rel_sub]
+                            sq_entry['choices'] = [
+                                {'key': c['key'], 'orig_key': c.get('orig_key', c['key']), 'text': c['text']}
+                                for c in rel_sub
+                            ]
+                            sq_entry['correct'] = new_corr
                             sq_entry['answer_display'] = new_corr or '-'
                         elif sqt == 'true_false':
                             new_st, parts = [], []
@@ -354,8 +363,15 @@ def generate_shuffled_exam_variants(
                             sq_entry['statements'] = new_st
                             sq_entry['answer_display'] = ' '.join(parts)
                         elif sqt == 'short_answer':
-                            sq_entry['answer_display'] = ' / '.join(str(a) for a in (sq.get('accepted_answers') or [])) or '-'
+                            acc_sub = [str(a) for a in (sq.get('accepted_answers') or [])]
+                            sq_entry['accepted_answers'] = acc_sub
+                            sq_entry['numeric_tolerance'] = sq.get('numeric_tolerance')
+                            sq_entry['case_sensitive'] = bool(sq.get('case_sensitive', False))
+                            sq_entry['answer_display'] = ' / '.join(acc_sub) or '-'
                         else:
+                            sq_entry['model_answer'] = str(sq.get('model_answer') or '')
+                            sq_entry['grading_guide'] = str(sq.get('grading_guide') or '')
+                            sq_entry['allow_attachment'] = bool(sq.get('allow_attachment', False))
                             sq_entry['answer_display'] = str(sq.get('model_answer') or 'Tự luận')[:60]
                         rendered_subs.append(sq_entry)
                         answer_key.append({
@@ -364,6 +380,8 @@ def generate_shuffled_exam_variants(
                             'answer': sq_entry['answer_display'],
                         })
                     q_entry['passage_title'] = norm.get('passage_title', '')
+                    q_entry['shuffle_sub_questions'] = bool(norm.get('shuffle_sub_questions', False))
+                    q_entry['shuffle_sub_choices'] = bool(norm.get('shuffle_sub_choices', True))
                     q_entry['sub_questions'] = rendered_subs
 
                 rendered_qs.append(q_entry)
