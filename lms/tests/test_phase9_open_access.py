@@ -429,15 +429,24 @@ class LmsOpenAccessTestCase(TestCase):
             'class_name': '10A5',
         })
         ac_url = reverse('lms:open_api_anti_cheat', args=[share.access_code])
-        r1 = guest.post(ac_url, data=json.dumps({'event_type': 'tab_switch', 'detail': 'Lần 1'}), content_type='application/json')
+        sub = OpenSubmission.objects.get(share=share)
+        r1 = guest.post(
+            ac_url,
+            data=json.dumps({'event_type': 'tab_switch', 'detail': 'Lần 1', 'attemptToken': sub.session_token}),
+            content_type='application/json',
+        )
         self.assertEqual(r1.status_code, 200)
         self.assertFalse(r1.json()['locked'])
 
-        r2 = guest.post(ac_url, data=json.dumps({'event_type': 'exit_fullscreen', 'detail': 'Lần 2'}), content_type='application/json')
+        r2 = guest.post(
+            ac_url,
+            data=json.dumps({'event_type': 'exit_fullscreen', 'detail': 'Lần 2', 'attemptToken': sub.session_token}),
+            content_type='application/json',
+        )
         self.assertEqual(r2.status_code, 200)
         self.assertTrue(r2.json()['locked'])
 
-        sub = OpenSubmission.objects.get(share=share)
+        sub.refresh_from_db()
         self.assertEqual(sub.status, 'locked')
         self.assertTrue(sub.cheat_flag)
         self.assertEqual(sub.violation_count, 2)

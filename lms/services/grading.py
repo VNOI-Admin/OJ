@@ -213,6 +213,7 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
     # Normalize rich telemetry detail (supports both simple {summary} and full structured breakdown)
     norm_detail = dict(detail) if isinstance(detail, dict) else {'detail': detail}
     items_list = norm_detail.get('items')
+    score_mismatch = False
     if isinstance(items_list, list) and items_list:
         if 'total_questions' not in norm_detail:
             norm_detail['total_questions'] = len(items_list)
@@ -222,6 +223,22 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
             norm_detail['wrong_count'] = norm_detail['total_questions'] - norm_detail['correct_count']
         if 'accuracy_pct' not in norm_detail and norm_detail['total_questions'] > 0:
             norm_detail['accuracy_pct'] = round((norm_detail['correct_count'] / norm_detail['total_questions']) * 100, 1)
+        # MEDIUM-02: Cross-check sum of per-item scores against reported raw score
+        try:
+            dict_items = [it for it in items_list if isinstance(it, dict) and it.get('score') is not None]
+            if dict_items and len(dict_items) == len(items_list):
+                sum_item_scores = sum((Decimal(str(it.get('score'))) for it in dict_items), Decimal('0'))
+                has_all_max = all(it.get('max_score') is not None for it in dict_items)
+                max_matches = True
+                if has_all_max:
+                    sum_item_max = sum((Decimal(str(it.get('max_score'))) for it in dict_items), Decimal('0'))
+                    max_matches = abs(sum_item_max - max_dec) <= Decimal('0.15')
+                if max_matches and abs(sum_item_scores - score_dec) > Decimal('0.15'):
+                    score_mismatch = True
+                    norm_detail['score_mismatch_flag'] = True
+                    norm_detail['sum_item_scores'] = str(_q2(sum_item_scores))
+        except Exception:
+            pass
     norm_detail['server_elapsed_seconds'] = elapsed
     norm_detail['violation_count'] = attempt.anti_cheat_logs.count()
 
@@ -234,7 +251,7 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
     attempt.submitted_at = now
     attempt.is_late = bool(attempt.course_item.due_at and now > attempt.course_item.due_at)
     attempt.status = 'graded'
-    if suspicious:
+    if suspicious or score_mismatch:
         attempt.cheat_flag = True
     attempt.save()
 
@@ -245,6 +262,14 @@ def submit_attempt_score(attempt, *, raw_score, raw_max_score, answers=None, det
             course_item=attempt.course_item,
             event_type='suspicious_speed',
             detail=f'Nộp bài đạt {score_dec}/{max_dec} chỉ sau {elapsed} giây.',
+        )
+    if score_mismatch:
+        AntiCheatLog.objects.create(
+            attempt=attempt,
+            profile=attempt.profile,
+            course_item=attempt.course_item,
+            event_type='suspicious_speed',
+            detail=f'Điểm tổng không khớp tổng điểm từng câu trong detail.items ({score_dec} vs {norm_detail.get("sum_item_scores")}).',
         )
 
     sync_attempts_to_grade_entry(attempt.course_item, attempt.profile)

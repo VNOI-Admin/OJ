@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1055,17 +1056,25 @@ def api_quiz_autosave(request, attempt_id):
 
 @login_required
 @require_POST
+@transaction.atomic
 def quiz_submit_view(request, attempt_id):
     """Submit a student Quiz Attempt (supports MCQ/TF/ShortAnswer + Essay text & file attachments)."""
     profile = get_profile(request.user)
-    attempt = get_object_or_404(
-        Attempt.objects.select_related('course_item__resource', 'course_item__module__course'),
-        pk=attempt_id,
-    )
+    try:
+        attempt = (
+            Attempt.objects.select_for_update()
+            .select_related('course_item__resource', 'course_item__module__course')
+            .get(pk=attempt_id)
+        )
+    except Attempt.DoesNotExist:
+        raise Http404('Phiên làm bài không tồn tại.')
     if not profile or attempt.profile_id != profile.id:
         raise PermissionDenied('Bạn không có quyền nộp bài cho phiên này.')
     if not can_access_course_item(request.user, attempt.course_item):
         raise PermissionDenied('Bạn không còn quyền truy cập bài kiểm tra này.')
+    posted_token = (request.POST.get('attempt_token') or '').strip()
+    if posted_token and posted_token != attempt.attempt_token:
+        raise PermissionDenied('Mã phiên làm bài không hợp lệ.')
     if attempt.status == 'locked':
         messages.error(request, 'Bài làm đã bị khóa do vi phạm quy chế.')
         return redirect('lms:course_item_play', item_id=attempt.course_item_id)

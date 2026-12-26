@@ -196,8 +196,10 @@
                 if (p.has_audio && p.audio_url) {
                     if (!audioEls[pid]) {
                         var a = document.createElement('audio');
-                        a.src = p.audio_url;
-                        a.preload = 'metadata';
+                        if (maxP === 0 || cfg.preview_mode) {
+                            a.src = p.audio_url;
+                        }
+                        a.preload = (maxP === 0 || cfg.preview_mode) ? 'metadata' : 'none';
                         a.setAttribute('controlsList', 'nodownload');
                         audioEls[pid] = a;
                     }
@@ -251,6 +253,9 @@
                             playCounts[pid] = data.used;
                             countedThisPlayback = true;
                             if (playsEl && maxP > 0) playsEl.textContent = 'Lượt nghe đã dùng: ' + data.used + ' / ' + maxP;
+                            if (data.audio_url) {
+                                au.src = data.audio_url;
+                            }
                             au.currentTime = 0;
                             au.play();
                             playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';

@@ -6,10 +6,34 @@ import mimetypes
 import os
 import re
 
+from django.core import signing
 from django.http import FileResponse, HttpResponse
 
 LISTENING_SCHEMA_VERSION = 'csoj_listening_v1'
 VALID_LISTENING_QTYPES = {'mcq', 'tf', 'tfng', 'fill_blank', 'short_answer'}
+_LISTENING_LEASE_SALT = 'lms-listening-lease'
+
+
+def sign_listening_lease(*, scope, record_id, part_id, play_no):
+    """Issue a short-lived signed playback lease token bound to (scope, record_id, part_id, play_no)."""
+    signer = signing.TimestampSigner(salt=_LISTENING_LEASE_SALT)
+    return signer.sign(f'{scope}:{int(record_id)}:{part_id}:{int(play_no)}')
+
+
+def verify_listening_lease(token, *, scope, record_id, part_id, max_age=1800):
+    """Verify a signed playback lease token matches the caller's attempt/submission & part."""
+    if not token or not isinstance(token, str):
+        return False
+    signer = signing.TimestampSigner(salt=_LISTENING_LEASE_SALT)
+    try:
+        raw = signer.unsign(token.strip(), max_age=max_age)
+    except (signing.BadSignature, signing.SignatureExpired):
+        return False
+    parts = raw.split(':', 3)
+    if len(parts) != 4:
+        return False
+    t_scope, t_id, t_part, _t_play = parts
+    return t_scope == str(scope) and t_id == str(int(record_id)) and t_part == str(part_id)
 
 
 def _q2(val):

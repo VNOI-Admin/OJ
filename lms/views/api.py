@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -57,14 +58,28 @@ def _parse_json_body(request):
 
 @login_required
 @require_POST
+@transaction.atomic
 def api_attempt_submit(request, attempt_id):
-    """Receive & strictly validate score submission from HTML AI postMessage (or shell)."""
+    """Receive & strictly validate score submission from HTML AI postMessage (ONLY for `html_ai` resources)."""
     profile = get_profile(request.user)
-    attempt = get_object_or_404(Attempt.objects.select_related('course_item__resource', 'course_item__module__course'), pk=attempt_id)
+    try:
+        attempt = (
+            Attempt.objects.select_for_update()
+            .select_related('course_item__resource', 'course_item__module__course')
+            .get(pk=attempt_id)
+        )
+    except Attempt.DoesNotExist:
+        raise Http404('Phiên làm bài không tồn tại.')
     if not profile or attempt.profile_id != profile.id:
         return JsonResponse({'ok': False, 'error': 'Không có quyền nộp bài cho phiên này.'}, status=403)
     if not can_access_course_item(request.user, attempt.course_item):
         return JsonResponse({'ok': False, 'error': 'Bạn không còn quyền truy cập bài học này.'}, status=403)
+    # CRITICAL-01: Block client-reported scores for server-graded exam types (Quiz CT 2018, Listening, Speaking, Essay, etc.)
+    if attempt.course_item.resource.handler_code != 'html_ai':
+        return JsonResponse(
+            {'ok': False, 'error': 'Loại bài này không hỗ trợ nộp điểm trực tiếp từ trình duyệt.'},
+            status=400,
+        )
 
     data = _parse_json_body(request)
     if data is None:
@@ -193,6 +208,9 @@ def api_anti_cheat(request):
     attempt = None
     if attempt_id:
         attempt = Attempt.objects.filter(pk=attempt_id, course_item=course_item, profile=profile).first()
+        req_tok = (data.get('attemptToken') or data.get('attempt_token') or '').strip()
+        if attempt and req_tok and req_tok != attempt.attempt_token:
+            return JsonResponse({'ok': False, 'error': 'Invalid attemptToken'}, status=403)
 
     AntiCheatLog.objects.create(
         attempt=attempt,

@@ -273,12 +273,16 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertEqual(r_t2.status_code, 400)
         self.assertFalse(r_t2.json()['allowed'])
 
-        # 3. Audio stream RBAC check
+        # 3. Audio stream RBAC + signed playback lease check (part1 has max_plays > 0)
         au_url = reverse('lms:secure_listening_audio', args=[ci.id, 'part1'])
-        self.assertEqual(c_stu.get(au_url).status_code, 200)
+        self.assertEqual(c_stu.get(au_url).status_code, 403)
+        r_p1 = c_stu.post(tick_url, data=json.dumps({'part_id': 'part1'}), content_type='application/json')
+        self.assertEqual(r_p1.status_code, 200)
+        au_leased_url = r_p1.json()['audio_url']
+        self.assertEqual(c_stu.get(au_leased_url).status_code, 200)
         c_out = Client()
         c_out.force_login(self.outsider)
-        self.assertEqual(c_out.get(au_url).status_code, 403)
+        self.assertEqual(c_out.get(au_leased_url).status_code, 403)
 
         # 4. Submit Listening answers (alternate accepted answer "Fifteen" with spaces!) -> 10.00/10.00 + transcript unlocked!
         r_sub = c_stu.post(
@@ -1440,14 +1444,18 @@ class LmsEnglishSkillsTestCase(TestCase):
         self.assertNotContains(r_lst_pre, 'SECRET_LISTENING_Q1_PROMPT')
         self.assertEqual(c_stu.get(au_lst_url).status_code, 403)
 
-        # Start -> audio allowed (200) -> Submit -> audio blocked again (403) & NO prompt in HTML!
+        # Start -> audio blocked without lease (403), allowed with play-tick lease (200) -> Submit -> audio blocked again (403) & NO prompt in HTML!
         att_l_id = c_stu.post(reverse('lms:api_listening_start', args=[ci_lst.id])).json()['attempt_id']
-        self.assertEqual(c_stu.get(au_lst_url).status_code, 200)
-        c_stu.post(reverse('lms:api_listening_submit', args=[att_l_id]), data=json.dumps({'responses': {'q1': 'A'}}), content_type='application/json')
         self.assertEqual(c_stu.get(au_lst_url).status_code, 403)
+        r_lst_tick = c_stu.post(reverse('lms:api_listening_play_tick', args=[att_l_id]), data=json.dumps({'part_id': 'part1'}), content_type='application/json')
+        self.assertEqual(r_lst_tick.status_code, 200)
+        au_lst_leased = r_lst_tick.json()['audio_url']
+        self.assertEqual(c_stu.get(au_lst_leased).status_code, 200)
+        c_stu.post(reverse('lms:api_listening_submit', args=[att_l_id]), data=json.dumps({'responses': {'q1': 'A'}}), content_type='application/json')
+        self.assertEqual(c_stu.get(au_lst_leased).status_code, 403)
         self.assertNotContains(c_stu.get(play_lst_url), 'SECRET_LISTENING_Q1_PROMPT')
 
-        # 4. Open Access QR (Listening): play/receipt have no-store, audio blocked 403 after submit, Back to /play/ redirects 302!
+        # 4. Open Access QR (Listening): play/receipt have no-store, audio requires lease & blocked 403 after submit, Back to /play/ redirects 302!
         sh = OpenAccessShare.objects.create(resource=res_lst, owner=self.prof_gv, title='QR Sec Listening', max_attempts=1)
         g = Client()
         r_ci = g.get(reverse('lms:open_share_checkin', args=[sh.access_code]))
@@ -1456,13 +1464,17 @@ class LmsEnglishSkillsTestCase(TestCase):
         r_op = g.get(reverse('lms:open_share_play', args=[sh.access_code]))
         self.assertEqual(r_op.status_code, 200)
         self.assertIn('no-store', r_op['Cache-Control'])
-        self.assertEqual(g.get(reverse('lms:open_listening_audio', args=[sh.access_code, 'part1'])).status_code, 200)
+        self.assertEqual(g.get(reverse('lms:open_listening_audio', args=[sh.access_code, 'part1'])).status_code, 403)
+        r_qr_tick = g.post(reverse('lms:open_api_listening_play_tick', args=[sh.access_code]), data=json.dumps({'part_id': 'part1'}), content_type='application/json')
+        self.assertEqual(r_qr_tick.status_code, 200)
+        qr_au_leased = r_qr_tick.json()['audio_url']
+        self.assertEqual(g.get(qr_au_leased).status_code, 200)
 
         g.post(reverse('lms:open_api_submit', args=[sh.access_code]), data=json.dumps({'responses': {'q1': 'A'}}), content_type='application/json')
         sub = OpenSubmission.objects.get(share=sh)
         # Back to /play/ -> 302 redirect to receipt; audio -> 403; receipt -> no-store + sessionStorage lock!
         self.assertEqual(g.get(reverse('lms:open_share_play', args=[sh.access_code])).status_code, 302)
-        self.assertEqual(g.get(reverse('lms:open_listening_audio', args=[sh.access_code, 'part1'])).status_code, 403)
+        self.assertEqual(g.get(qr_au_leased).status_code, 403)
         r_rc = g.get(reverse('lms:open_share_receipt', args=[sh.access_code, sub.id]))
         self.assertEqual(r_rc.status_code, 200)
         self.assertIn('no-store', r_rc['Cache-Control'])

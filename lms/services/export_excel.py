@@ -103,6 +103,7 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
     import openpyxl
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
+    from lms.services.data_exchange.exporters import sanitize_spreadsheet_cell
 
     matrix = build_gradebook_matrix(classroom, group_id=group_id, module_id=module_id, category=category)
     items = matrix['items']
@@ -113,11 +114,11 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
     ws.title = 'SoDiem'
 
     # Header Metadata Block
-    ws['A1'] = f'SỔ ĐIỂM TỔNG HỢP LỚP HỌC: {classroom.name}'
+    ws['A1'] = sanitize_spreadsheet_cell(f'SỔ ĐIỂM TỔNG HỢP LỚP HỌC: {classroom.name}')
     ws['A1'].font = Font(name='Calibri', size=14, bold=True, color='1E3A8A')
     subj_name = classroom.course.subject.name if classroom.course.subject else 'Chung'
     org_name = classroom.organization.name if classroom.organization else 'CSOJ LMS'
-    ws['A2'] = (
+    ws['A2'] = sanitize_spreadsheet_cell(
         f'Đơn vị: {org_name} | Môn: {subj_name} | '
         f'Năm học: {classroom.academic_year or "-"} | '
         f'Xuất lúc: {timezone.localtime(timezone.now()).strftime("%d/%m/%Y %H:%M")}'
@@ -128,7 +129,7 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
     headers = ['STT', 'Tài khoản', 'Họ và tên']
     for it in items:
         cat_short = {'regular': 'TX', 'midterm': 'GK', 'final': 'CK', 'practice': 'LT'}.get(it.grade_category, 'TX')
-        headers.append(f'{it.display_title}\n[{cat_short} · ×{it.weight} · /{it.max_score}]')
+        headers.append(sanitize_spreadsheet_cell(f'{it.display_title}\n[{cat_short} · ×{it.weight} · /{it.max_score}]'))
     headers.extend(['ĐTB Thường xuyên', 'ĐTB Tổng kết (hệ 10)', 'Ghi chú'])
 
     thin = Side(style='thin', color='CBD5E1')
@@ -150,8 +151,8 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
         r = header_row + idx
         prof = row_data['profile']
         ws.cell(row=r, column=1, value=idx).alignment = Alignment(horizontal='center')
-        ws.cell(row=r, column=2, value=prof.user.username)
-        ws.cell(row=r, column=3, value=prof.user.get_full_name() or prof.user.username)
+        ws.cell(row=r, column=2, value=sanitize_spreadsheet_cell(prof.user.username))
+        ws.cell(row=r, column=3, value=sanitize_spreadsheet_cell(prof.user.get_full_name() or prof.user.username))
 
         notes = []
         for c_offset, cell_info in enumerate(row_data['cells']):
@@ -194,7 +195,7 @@ def export_gradebook_xlsx(classroom, *, group_id=None, module_id=None, category=
         c_avg.alignment = Alignment(horizontal='center')
         c_avg.border = border
 
-        c_note = ws.cell(row=r, column=col_note, value='; '.join(notes))
+        c_note = ws.cell(row=r, column=col_note, value=sanitize_spreadsheet_cell('; '.join(notes)))
         c_note.border = border
 
         for base_col in (1, 2, 3):

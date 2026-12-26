@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 from lms.models import Attempt, CourseItem, PeerReviewConfig, Resource, Rubric, RubricCriterion
 from lms.permissions import (
     apply_no_store_headers,
+    can_access_course_item,
     can_edit_resource,
     check_course_item_entry,
     get_profile,
@@ -30,7 +31,9 @@ from lms.services.english_skills import (
     enrich_speaking_prompt_html,
     grade_listening_submission,
     sanitize_listening_parts_for_student,
+    sign_listening_lease,
     stream_private_audio_response,
+    verify_listening_lease,
 )
 from lms.services.markdown_render import render_lms_markdown
 from lms.services.rubric_matrix import build_default_levels_for_criterion
@@ -592,17 +595,26 @@ def api_listening_start(request, item_id):
 
 @login_required
 @require_POST
+@transaction.atomic
 def api_listening_play_tick(request, attempt_id):
-    """Server-side authoritative enforcement of `max_plays` per Listening Part."""
-    attempt = get_object_or_404(
-        Attempt.objects.select_related('course_item__module__course__classroom', 'profile'),
-        pk=attempt_id,
-    )
+    """Server-side authoritative enforcement of `max_plays` per Listening Part with signed playback lease."""
+    try:
+        attempt = (
+            Attempt.objects.select_for_update()
+            .select_related('course_item__module__course__classroom', 'profile')
+            .get(pk=attempt_id)
+        )
+    except Attempt.DoesNotExist:
+        raise Http404('Phiên làm bài không tồn tại.')
     profile = get_profile(request.user)
     if not profile or attempt.profile_id != profile.id:
         return JsonResponse({'ok': False, 'error': 'Không có quyền.'}, status=403)
+    if not can_access_course_item(request.user, attempt.course_item):
+        return JsonResponse({'ok': False, 'error': 'Bạn không còn quyền truy cập bài nghe này.'}, status=403)
     if attempt.status != 'in_progress':
-        return JsonResponse({'ok': False, 'error': 'Bài làm đã kết thúc.'}, status=400)
+        return JsonResponse({'ok': False, 'error': 'Bài làm đã kết thúc hoặc bị khóa.'}, status=400)
+    if attempt.is_expired_server_side(grace_seconds=5):
+        return JsonResponse({'ok': False, 'error': 'Đã hết giờ làm bài nghe.'}, status=400)
 
     try:
         body = json.loads(request.body.decode('utf-8') or '{}')
@@ -635,26 +647,39 @@ def api_listening_play_tick(request, attempt_id):
     attempt.answers = ans
     attempt.save(update_fields=['answers', 'updated_at'])
 
+    lease = sign_listening_lease(scope='attempt', record_id=attempt.id, part_id=part_id, play_no=used)
+    audio_url = f"{reverse('lms:secure_listening_audio', args=[attempt.course_item_id, part_id])}?lease={lease}"
     return JsonResponse({
         'ok': True,
         'allowed': True,
         'used': used,
         'max_plays': max_plays,
         'remaining': max(0, max_plays - used) if max_plays > 0 else -1,
+        'lease': lease,
+        'audio_url': audio_url,
     })
 
 
 @login_required
 @require_POST
+@transaction.atomic
 def api_listening_submit(request, attempt_id):
     """Auto-grade Listening responses, sync GradeEntry, and return breakdown (+ transcript if enabled)."""
-    attempt = get_object_or_404(
-        Attempt.objects.select_related('course_item__module__course__classroom', 'course_item__resource', 'profile'),
-        pk=attempt_id,
-    )
+    try:
+        attempt = (
+            Attempt.objects.select_for_update()
+            .select_related('course_item__module__course__classroom', 'course_item__resource', 'profile')
+            .get(pk=attempt_id)
+        )
+    except Attempt.DoesNotExist:
+        raise Http404('Phiên làm bài không tồn tại.')
     profile = get_profile(request.user)
     if not profile or attempt.profile_id != profile.id:
         return JsonResponse({'ok': False, 'error': 'Không có quyền nộp bài này.'}, status=403)
+    if not can_access_course_item(request.user, attempt.course_item):
+        return JsonResponse({'ok': False, 'error': 'Bạn không còn quyền truy cập bài nghe này.'}, status=403)
+    if attempt.status == 'locked':
+        return JsonResponse({'ok': False, 'error': 'Bài làm đã bị khóa do vi phạm quy chế.'}, status=403)
 
     cfg = effective_item_config(attempt.course_item)
     parts = (attempt.attempt_snapshot or {}).get('parts') or []
@@ -664,7 +689,17 @@ def api_listening_submit(request, attempt_id):
             body = json.loads(request.body.decode('utf-8') or '{}')
         except Exception:
             body = {}
-        responses = body.get('responses') if isinstance(body.get('responses'), dict) else {}
+        req_tok = str(body.get('attemptToken') or body.get('attempt_token') or '').strip()
+        if req_tok and req_tok != attempt.attempt_token:
+            return JsonResponse({'ok': False, 'error': 'Mã phiên làm bài không hợp lệ.'}, status=403)
+
+        is_expired = attempt.is_expired_server_side(grace_seconds=20)
+        if is_expired:
+            responses = (attempt.answers or {}).get('responses') or {}
+            if not isinstance(responses, dict):
+                responses = {}
+        else:
+            responses = body.get('responses') if isinstance(body.get('responses'), dict) else {}
         graded = grade_listening_submission(parts, responses, target_max_score=attempt.course_item.max_score)
 
         now = timezone.now()
@@ -673,14 +708,15 @@ def api_listening_submit(request, attempt_id):
         attempt.answers = ans
         attempt.score = graded['score']
         attempt.max_score = graded['max_score']
-        attempt.status = 'graded'
-        attempt.submitted_at = now
+        attempt.status = 'expired' if is_expired else 'graded'
+        attempt.submitted_at = attempt.expires_at if (is_expired and attempt.expires_at) else now
         attempt.is_late = bool(attempt.course_item.due_at and now > attempt.course_item.due_at)
         attempt.result_detail = {
             'total_questions': graded['total_questions'],
             'correct_count': graded['correct_count'],
             'accuracy_pct': graded['accuracy_pct'],
             'items': graded['items'],
+            'auto_expired': is_expired,
         }
         attempt.save()
         sync_attempts_to_grade_entry(attempt.course_item, profile)
@@ -766,6 +802,14 @@ def secure_listening_audio(request, item_id, part_id):
             raise PermissionDenied('Phiên làm bài Nghe đã kết thúc hoặc chưa bắt đầu — không thể phát tệp âm thanh đề thi.')
     version = course_item.effective_version
     parts = ((version.payload or {}).get('parts') or []) if version else []
+    if not is_staff:
+        part_obj = next((p for p in parts if p.get('id') == part_id), None)
+        if not part_obj:
+            raise Http404('Không tìm thấy Part.')
+        if int(part_obj.get('max_plays') or 0) > 0:
+            lease = (request.GET.get('lease') or '').strip()
+            if not verify_listening_lease(lease, scope='attempt', record_id=active_att.id, part_id=part_id):
+                raise PermissionDenied('Phiên phát âm thanh không hợp lệ hoặc đã hết lượt nghe cho phép.')
     return apply_no_store_headers(_serve_part_audio(request, parts, part_id))
 
 

@@ -97,6 +97,7 @@
               {% if qroom_multipart %}enctype="multipart/form-data"{% endif %}
               {% if qroom_preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL.');"{% endif %}>
             {% csrf_token %}
+            <input type="hidden" name="attempt_token" value="{{ attempt.attempt_token if (attempt is defined and attempt) else (sub.session_token if (sub is defined and sub) else '') }}">
 
             {% set _sec_ns = namespace(last_code='') %}
             {% set _sec_map = {} %}

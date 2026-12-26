@@ -877,7 +877,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(st);
         st.querySelectorAll('.js-olst-in').forEach(function (el) { el.addEventListener(el.type === 'radio' ? 'change' : 'input', function () { responses[el.getAttribute('data-qid')] = el.value; updCnt(); }); });
         if (p.has_audio && p.audio_url) {
-            if (!audioEls[pid]) { var a = document.createElement('audio'); a.src = p.audio_url; a.preload = 'metadata'; audioEls[pid] = a; }
+            if (!audioEls[pid]) { var a = document.createElement('audio'); if (maxP === 0) { a.src = p.audio_url; } a.preload = (maxP === 0) ? 'metadata' : 'none'; audioEls[pid] = a; }
             var au = audioEls[pid], pb = document.getElementById('olst-play-' + pid), sk = document.getElementById('olst-seek-' + pid), tm = document.getElementById('olst-tm-' + pid), ct = document.getElementById('olst-cnt-' + pid), counted = false;
             au.ontimeupdate = function () { var d = isFinite(au.duration) ? au.duration : 0; if (d > 0 && sk) sk.value = ((au.currentTime / d) * 100).toFixed(1); if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(d); };
             au.onended = function () { counted = false; pb.innerHTML = '<i class="fa fa-play"></i> Phát lại'; if (maxP > 0 && (playCounts[pid] || 0) >= maxP) pb.disabled = true; };
@@ -889,6 +889,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         if (!d.ok || !d.allowed) { alert(d.error || 'Hết lượt nghe'); pb.disabled = true; return; }
                         playCounts[pid] = d.used; counted = true;
                         if (ct && maxP > 0) ct.textContent = 'Lượt: ' + d.used + '/' + maxP;
+                        if (d.audio_url) au.src = d.audio_url;
                         au.currentTime = 0; au.play(); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
                     });
             };
