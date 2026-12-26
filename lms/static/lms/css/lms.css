@@ -5512,20 +5512,14 @@ button.lms-deck-fs-pill:hover {
     margin: 0;
 }
 
-/* Uniform column widths across all grouped and flat library tables */
+/* Auto-sized library tables; in grouped view JS syncs natural column % across all groups */
 .lms-lib-table {
-    table-layout: fixed;
+    table-layout: auto;
     width: 100%;
-    min-width: 980px;
 }
-.lms-lib-col-type { width: 210px; }
-.lms-lib-col-title { width: auto; }
-.lms-lib-col-subject { width: 122px; }
-.lms-lib-col-scope { width: 92px; }
-.lms-lib-col-ver { width: 76px; }
-.lms-lib-col-usage { width: 162px; }
-.lms-lib-col-act { width: 226px; }
-
+.lms-lib-table.is-synced {
+    table-layout: fixed;
+}
 .lms-lib-table th,
 .lms-lib-table td {
     box-sizing: border-box;

@@ -231,12 +231,115 @@
     var bExp = document.getElementById('lms-lib-expand-all');
     var bCol = document.getElementById('lms-lib-collapse-all');
     if (!box) return;
+
+    function syncLibraryGroupColumns() {
+        var tables = Array.prototype.slice.call(box.querySelectorAll('table.lms-lib-table'));
+        if (tables.length < 2) return;
+
+        // 1. Reset to natural auto layout so browser computes optimal content-fit widths
+        tables.forEach(function (tbl) {
+            tbl.classList.remove('is-synced');
+            tbl.querySelectorAll('colgroup col').forEach(function (c) { c.style.width = ''; });
+        });
+
+        var openTables = tables.filter(function (tbl) {
+            var det = tbl.closest('details.lms-lib-group');
+            return (!det || det.open) && tbl.offsetWidth > 0;
+        });
+        if (!openTables.length) return;
+
+        // 2. Measure natural column proportions across open tables (first table sets baseline,
+        //    expanded slightly if a later group needs a bit more room, with Title absorbing elastic remainder)
+        var firstCols = openTables[0].querySelectorAll('colgroup col');
+        var colCount = firstCols.length;
+        if (!colCount) return;
+
+        var titleIdx = -1;
+        var capPct = {
+            'lms-lib-col-type': 22,
+            'lms-lib-col-subject': 14,
+            'lms-lib-col-scope': 10,
+            'lms-lib-col-ver': 8,
+            'lms-lib-col-usage': 18,
+            'lms-lib-col-act': 25
+        };
+        var maxPct = new Array(colCount).fill(0);
+        for (var ci = 0; ci < colCount; ci++) {
+            if (firstCols[ci].classList.contains('lms-lib-col-title')) titleIdx = ci;
+        }
+
+        openTables.forEach(function (tbl) {
+            var tw = tbl.getBoundingClientRect().width;
+            if (tw <= 0) return;
+            var ths = tbl.querySelectorAll('thead th');
+            for (var i = 0; i < Math.min(colCount, ths.length); i++) {
+                var pct = (ths[i].getBoundingClientRect().width / tw) * 100;
+                if (pct > maxPct[i]) maxPct[i] = pct;
+            }
+        });
+
+        // Apply sensible caps on non-title columns and give Title the remaining elastic width
+        var usedOther = 0;
+        var finalPct = new Array(colCount).fill(0);
+        for (var j = 0; j < colCount; j++) {
+            if (j === titleIdx) continue;
+            var cls = firstCols[j].className || '';
+            var cap = capPct[cls] || 22;
+            var p = Math.min(cap, Math.max(5, maxPct[j]));
+            finalPct[j] = p;
+            usedOther += p;
+        }
+
+        if (titleIdx >= 0) {
+            var minTitle = 20;
+            if (usedOther > (100 - minTitle)) {
+                var scale = (100 - minTitle) / usedOther;
+                usedOther = 0;
+                for (var k = 0; k < colCount; k++) {
+                    if (k === titleIdx) continue;
+                    finalPct[k] = finalPct[k] * scale;
+                    usedOther += finalPct[k];
+                }
+            }
+            finalPct[titleIdx] = Math.max(minTitle, 100 - usedOther);
+        } else if (usedOther > 0) {
+            for (var m = 0; m < colCount; m++) finalPct[m] = (finalPct[m] / usedOther) * 100;
+        }
+
+        // 3. Apply identical proportional % widths to EVERY group table (open or collapsed)
+        tables.forEach(function (tbl) {
+            var cols = tbl.querySelectorAll('colgroup col');
+            for (var n = 0; n < Math.min(colCount, cols.length); n++) {
+                cols[n].style.width = finalPct[n].toFixed(2) + '%';
+            }
+            tbl.classList.add('is-synced');
+        });
+    }
+
     if (bExp) bExp.addEventListener('click', function () {
         box.querySelectorAll('details.lms-lib-group').forEach(function (d) { d.open = true; });
+        requestAnimationFrame(syncLibraryGroupColumns);
     });
     if (bCol) bCol.addEventListener('click', function () {
         box.querySelectorAll('details.lms-lib-group').forEach(function (d) { d.open = false; });
     });
+    box.querySelectorAll('details.lms-lib-group').forEach(function (d) {
+        d.addEventListener('toggle', function () {
+            if (d.open) requestAnimationFrame(syncLibraryGroupColumns);
+        });
+    });
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(syncLibraryGroupColumns, 140);
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { requestAnimationFrame(syncLibraryGroupColumns); });
+    } else {
+        requestAnimationFrame(syncLibraryGroupColumns);
+    }
 })();
 </script>
 {% endif %}
