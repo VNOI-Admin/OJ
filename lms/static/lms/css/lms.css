@@ -5512,6 +5512,36 @@ button.lms-deck-fs-pill:hover {
     margin: 0;
 }
 
+/* Uniform column widths across all grouped and flat library tables */
+.lms-lib-table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 980px;
+}
+.lms-lib-col-type { width: 210px; }
+.lms-lib-col-title { width: auto; }
+.lms-lib-col-subject { width: 122px; }
+.lms-lib-col-scope { width: 92px; }
+.lms-lib-col-ver { width: 76px; }
+.lms-lib-col-usage { width: 162px; }
+.lms-lib-col-act { width: 226px; }
+
+.lms-lib-table th,
+.lms-lib-table td {
+    box-sizing: border-box;
+    overflow-wrap: break-word;
+    vertical-align: middle;
+}
+.lms-lib-table td .lms-badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.3;
+    text-align: left;
+}
+.lms-lib-col-actions {
+    white-space: nowrap !important;
+}
+
 @media (max-width: 768px) {
     .lms-deck-viewport {
         min-height: 220px;

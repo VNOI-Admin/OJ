@@ -28,7 +28,7 @@
             Đang dùng ở {{ row.usage.classroom_count }} lớp, {{ row.usage.course_count }} khóa
         </span>
     </td>
-    <td style="white-space:nowrap;">
+    <td class="lms-lib-col-actions">
         <a href="{{ url('lms:preview_resource', row.resource.id) }}?next={{ request.path }}" class="lms-btn lms-btn-sm lms-btn-warning" target="_blank" title="Xem như học sinh">
             <i class="fa fa-eye"></i> Xem như HS
         </a>
@@ -153,7 +153,16 @@
                         {% endif %}
                     </summary>
                     <div class="lms-table-wrap lms-lib-group-body">
-                        <table class="lms-table">
+                        <table class="lms-table lms-lib-table">
+                            <colgroup>
+                                {% if filters.group != 'type' %}<col class="lms-lib-col-type">{% endif %}
+                                <col class="lms-lib-col-title">
+                                <col class="lms-lib-col-subject">
+                                <col class="lms-lib-col-scope">
+                                <col class="lms-lib-col-ver">
+                                <col class="lms-lib-col-usage">
+                                <col class="lms-lib-col-act">
+                            </colgroup>
                             <thead>
                                 <tr>
                                     {% if filters.group != 'type' %}<th>Loại</th>{% endif %}
@@ -177,7 +186,16 @@
         </div>
     {% elif rows %}
         <div class="lms-table-wrap">
-            <table class="lms-table">
+            <table class="lms-table lms-lib-table">
+                <colgroup>
+                    <col class="lms-lib-col-type">
+                    <col class="lms-lib-col-title">
+                    <col class="lms-lib-col-subject">
+                    <col class="lms-lib-col-scope">
+                    <col class="lms-lib-col-ver">
+                    <col class="lms-lib-col-usage">
+                    <col class="lms-lib-col-act">
+                </colgroup>
                 <thead>
                     <tr>
                         <th>Loại</th>
