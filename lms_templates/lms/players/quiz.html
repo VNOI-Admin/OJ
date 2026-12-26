@@ -34,12 +34,21 @@
                        title="Cấu hình bài tập nhóm & điểm danh học sinh vắng">
                         <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
                     </a>
-                    <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
+                    <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline-flex; align-items:center; gap:4px;">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                        <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
-                            {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
-                        </button>
+                        <select name="review_policy" onchange="this.form.submit()"
+                                class="lms-btn lms-btn-sm {{ effective_review_policy_meta.btn_class }}"
+                                style="padding:4px 8px !important; font-weight:600; cursor:pointer;"
+                                title="Đổi chế độ công bố điểm &amp; đáp án độc lập cho riêng lớp này (không ảnh hưởng Đề gốc hay lớp khác)">
+                            <option value="never" {% if effective_review_policy_code == 'never' %}selected{% endif %}>🔒 Khóa điểm &amp; đáp án</option>
+                            <option value="score_only" {% if effective_review_policy_code == 'score_only' %}selected{% endif %}>🔢 Chỉ công bố điểm</option>
+                            <option value="after_due" {% if effective_review_policy_code == 'after_due' %}selected{% endif %}>⏰ Điểm ngay · Đáp án sau hạn</option>
+                            <option value="after_submit" {% if effective_review_policy_code == 'after_submit' %}selected{% endif %}>✅ Công bố điểm &amp; đáp án</option>
+                        </select>
+                        {% if effective_review_policy_source == 'item' %}
+                            <span class="lms-badge lms-badge-info" style="font-size:0.75em;" title="Đang dùng chế độ công bố ghi đè riêng của lớp này">Riêng lớp này</span>
+                        {% endif %}
                     </form>
                 {% endif %}
                 {% if quiz and can_edit_quiz %}

@@ -31,14 +31,16 @@ class QuizResourceForm(forms.Form):
         min_value=0,
         required=False,
         initial=45,
-        label='Thời gian làm bài mặc định (phút, 0 = không giới hạn)',
+        label='Thời gian gợi ý mặc định (phút, 0 = không giới hạn)',
+        help_text='Chỉ là giá trị gợi ý ban đầu — giáo viên có thể ghi đè độc lập cho từng lớp học hoặc phiên QR.',
     )
     max_attempts = forms.IntegerField(
         min_value=0,
         max_value=50,
         required=False,
         initial=1,
-        label='Số lần làm bài tối đa mặc định (0 = không giới hạn)',
+        label='Số lần làm gợi ý mặc định (0 = không giới hạn)',
+        help_text='Có thể điều chỉnh riêng theo từng lớp học hoặc phiên QR khi giao bài.',
     )
 
     def __init__(self, *args, user=None, **kwargs):
@@ -215,7 +217,7 @@ class QuizHandler(BaseResourceHandler):
                     client_snapshot = sanitize_snapshot_for_client(attempt.attempt_snapshot)
                     if quiz:
                         from lms.services.scoring import get_quiz_display_config
-                        client_snapshot['display_config'] = get_quiz_display_config(quiz)
+                        client_snapshot['display_config'] = get_quiz_display_config(quiz, item_config=cfg)
 
             review_attempt = None
             review_policy = evaluate_review_visibility(course_item, quiz, is_staff=staff_view) if is_real_item else {'show_score': False, 'show_answers': False}
@@ -233,6 +235,10 @@ class QuizHandler(BaseResourceHandler):
                     course_item.attempts.select_related('profile__user', 'quiz_submission', 'task_group')
                     .order_by('-started_at', '-id')[:120]
                 )
+
+        from lms.services.scoring import REVIEW_POLICY_META
+        eff_rp_code, eff_rp_src = course_item.effective_review_policy(quiz=quiz) if is_real_item else ('after_submit', 'default')
+        eff_rp_meta = REVIEW_POLICY_META.get(eff_rp_code, REVIEW_POLICY_META['after_submit'])
 
         ctx = {
             'title': course_item.display_title,
@@ -252,6 +258,9 @@ class QuizHandler(BaseResourceHandler):
             'student_attempts': student_attempts if not preview_mode else [],
             'review_attempt': review_attempt,
             'review_policy': review_policy,
+            'effective_review_policy_code': eff_rp_code,
+            'effective_review_policy_source': eff_rp_src,
+            'effective_review_policy_meta': eff_rp_meta,
             'pending_manual_count': pending_manual_count,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),

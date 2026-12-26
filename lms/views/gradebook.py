@@ -72,11 +72,28 @@ def _safe_next_url(request, fallback_url):
 @login_required
 @require_POST
 def item_toggle_publish_scores(request, item_id):
-    """Toggle or set score publication status for a single CourseItem (classroom-scoped, NEVER touches root Resource)."""
+    """Toggle or set 4-level score/answer publication policy for a single CourseItem (classroom-scoped, NEVER touches root Quiz/Resource)."""
+    from lms.services.scoring import REVIEW_POLICY_META
+
     item = get_object_or_404(CourseItem.objects.select_related('module__course__classroom', 'resource'), pk=item_id)
     classroom = item.classroom
     if not classroom or not is_class_staff(request.user, classroom):
         raise PermissionDenied('Chỉ giáo viên/trợ giảng lớp mới được công bố hoặc khóa công bố điểm.')
+
+    req_policy = (request.POST.get('review_policy') or '').strip()
+    if req_policy in ('never', 'score_only', 'after_due', 'after_submit', 'inherit'):
+        target_policy = '' if req_policy == 'inherit' else req_policy
+        item.set_review_policy(target_policy, by_user=request.user)
+        if target_policy == '':
+            eff_code, _ = item.effective_review_policy()
+            lbl = REVIEW_POLICY_META.get(eff_code, {}).get('label', eff_code)
+            messages.info(request, f'Bài "{item.display_title}" (lớp {classroom.name}) đã chuyển về kế thừa mặc định Đề gốc ({lbl}).')
+        elif target_policy == 'never':
+            messages.warning(request, f'Đã KHÓA điểm & đáp án bài "{item.display_title}" trong lớp {classroom.name} (chỉ áp dụng riêng lớp này).')
+        else:
+            lbl = REVIEW_POLICY_META.get(target_policy, {}).get('label', target_policy)
+            messages.success(request, f'Đã chuyển chế độ công bố bài "{item.display_title}" (lớp {classroom.name}) → {lbl}.')
+        return redirect(_safe_next_url(request, request.META.get('HTTP_REFERER') or f'/lms/classes/{classroom.code}/gradebook/'))
 
     explicit = (request.POST.get('publish') or '').strip()
     if explicit in ('1', 'true', 'on'):

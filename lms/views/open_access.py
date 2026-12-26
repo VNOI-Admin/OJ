@@ -495,21 +495,10 @@ def open_share_receipt(request, code, sub_id):
     )
     open_quiz_review_policy = {'show_score': False, 'show_answers': False}
     if is_open_quiz_receipt:
-        quiz_obj = share.quiz
-        if not quiz_obj and share.resource_id:
-            try:
-                from lms.models import Quiz as _Quiz
-                qid = (share.resource.config or {}).get('quiz_id') or share.resource.object_id
-                if qid:
-                    quiz_obj = _Quiz.objects.filter(pk=qid).first()
-            except Exception:
-                quiz_obj = None
-        can_show_score = bool(is_owner_teacher or share.show_result_after_submit)
-        can_show_answers = bool(
-            is_owner_teacher
-            or (share.show_result_after_submit and (not quiz_obj or quiz_obj.review_policy == 'after_submit'))
+        from lms.services.scoring import evaluate_open_share_review_visibility
+        open_quiz_review_policy = evaluate_open_share_review_visibility(
+            share, quiz=share.effective_quiz, is_staff=is_owner_teacher,
         )
-        open_quiz_review_policy = {'show_score': can_show_score, 'show_answers': can_show_answers}
 
     return apply_no_store_headers(render(request, 'lms/open_access/receipt.html', {
         'title': f'Kết quả: {share.display_title}',
@@ -1014,6 +1003,15 @@ def open_share_quick_create(request):
         return redirect('lms:open_manage_dashboard')
 
     defaults = normalize_open_share_defaults(resource=resource, quiz=quiz, course_item=course_item)
+    init_review_policy = ''
+    init_show_result = True
+    if course_item is not None:
+        init_show_result = bool(course_item.scores_published)
+        ci_rp = ((course_item.config or {}).get('review_policy') or '').strip()
+        if not init_show_result:
+            init_review_policy = 'never'
+        elif ci_rp in ('never', 'score_only', 'after_due', 'after_submit'):
+            init_review_policy = ci_rp
     share = OpenAccessShare.objects.create(
         resource=resource,
         quiz=quiz,
@@ -1029,6 +1027,8 @@ def open_share_quick_create(request):
         require_fullscreen=defaults['require_fullscreen'],
         lockdown_anti_inspect=defaults['lockdown_anti_inspect'],
         max_tab_switches=defaults['max_tab_switches'],
+        show_result_after_submit=init_show_result,
+        review_policy=init_review_policy,
     )
     messages.success(request, f'Đã bật Học liệu mở! Mã truy cập: {share.access_code}')
     if request.POST.get('open_projector') == '1':
@@ -1070,7 +1070,19 @@ def open_share_detail(request, share_id):
                 setattr(share, int_field, int(raw))
         share.require_fullscreen = request.POST.get('require_fullscreen') in ('1', 'on', 'true')
         share.lockdown_anti_inspect = request.POST.get('lockdown_anti_inspect') in ('1', 'on', 'true')
-        share.show_result_after_submit = request.POST.get('show_result_after_submit') in ('1', 'on', 'true')
+        if 'review_policy' in request.POST:
+            rp_val = (request.POST.get('review_policy') or '').strip()
+            if rp_val == 'never':
+                share.review_policy = 'never'
+                share.show_result_after_submit = False
+            elif rp_val in ('score_only', 'after_due', 'after_submit'):
+                share.review_policy = rp_val
+                share.show_result_after_submit = True
+            else:
+                share.review_policy = ''
+                share.show_result_after_submit = True
+        else:
+            share.show_result_after_submit = request.POST.get('show_result_after_submit') in ('1', 'on', 'true')
         share.save()
         sync_note = ''
         if int(share.time_limit_minutes or 0) != old_time_limit:
@@ -1098,14 +1110,20 @@ def open_share_detail(request, share_id):
 
     from lms.resources.handlers.english_speaking import resolve_speaking_rubric
     from lms.services.rubric_matrix import build_rubric_matrix
+    from lms.services.scoring import REVIEW_POLICY_META
     attached_rubric = resolve_speaking_rubric(resource=share.resource) if share.resource_id else None
     rubric_matrix = build_rubric_matrix(attached_rubric) if attached_rubric else None
+    share_rp_code, share_rp_src = share.effective_review_policy()
+    share_rp_meta = REVIEW_POLICY_META.get(share_rp_code, REVIEW_POLICY_META['after_submit'])
 
     return render(request, 'lms/open_access/share_detail.html', {
         'title': f'Học liệu mở [{share.access_code}] — {share.display_title}',
         'nav_tab': ['lms'],
         'share': share,
         'effective_policy': effective_policy,
+        'share_review_policy_code': share_rp_code,
+        'share_review_policy_source': share_rp_src,
+        'share_review_policy_meta': share_rp_meta,
         'rubric_matrix': rubric_matrix,
         'public_url': public_url,
         'qr_svg': qr_svg,
@@ -1215,26 +1233,46 @@ def open_share_sync_source_policy(request, share_id):
 @login_required
 @require_POST
 def open_share_toggle_publish_scores(request, share_id):
-    """Toggle score publication for THIS specific OpenAccessShare (QR session) only — never affects root Resource."""
+    """Toggle or set 4-level publication policy for THIS specific OpenAccessShare (QR session) only — never affects root Quiz/Resource."""
     from django.utils.http import url_has_allowed_host_and_scheme
+    from lms.services.scoring import REVIEW_POLICY_META
 
     share = get_object_or_404(OpenAccessShare, pk=share_id)
     _require_share_owner(request.user, share)
 
-    explicit = (request.POST.get('publish') or '').strip()
-    if explicit in ('1', 'true', 'on'):
-        new_state = True
-    elif explicit in ('0', 'false', 'off'):
-        new_state = False
+    req_policy = (request.POST.get('review_policy') or '').strip()
+    if req_policy in ('never', 'score_only', 'after_due', 'after_submit', 'inherit'):
+        target_policy = '' if req_policy == 'inherit' else req_policy
+        share.set_review_policy(target_policy)
+        if target_policy == '':
+            eff_code, _ = share.effective_review_policy()
+            lbl = REVIEW_POLICY_META.get(eff_code, {}).get('label', eff_code)
+            messages.info(request, f'Phiên QR [{share.access_code}] đã chuyển về kế thừa mặc định Đề gốc ({lbl}).')
+        elif target_policy == 'never':
+            messages.warning(request, f'Đã KHÓA điểm & đáp án riêng cho phiên QR [{share.access_code}].')
+        else:
+            lbl = REVIEW_POLICY_META.get(target_policy, {}).get('label', target_policy)
+            messages.success(request, f'Đã chuyển chế độ công bố phiên QR [{share.access_code}] → {lbl}.')
     else:
-        new_state = not share.show_result_after_submit
+        explicit = (request.POST.get('publish') or '').strip()
+        if explicit in ('1', 'true', 'on'):
+            new_state = True
+        elif explicit in ('0', 'false', 'off'):
+            new_state = False
+        else:
+            new_state = not share.show_result_after_submit
 
-    share.show_result_after_submit = new_state
-    share.save(update_fields=['show_result_after_submit', 'updated_at'])
-    if new_state:
-        messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
-    else:
-        messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
+        share.show_result_after_submit = new_state
+        if not new_state:
+            if share.effective_handler_code == 'quiz':
+                share.review_policy = 'never'
+        elif share.review_policy == 'never':
+            share.review_policy = 'score_only'
+        share.save(update_fields=['show_result_after_submit', 'review_policy', 'updated_at'])
+        if new_state:
+            messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
+        else:
+            messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
 
     nxt = (request.POST.get('next') or '').strip()
     if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
@@ -1794,26 +1832,46 @@ def open_share_sync_source_policy(request, share_id):
 @login_required
 @require_POST
 def open_share_toggle_publish_scores(request, share_id):
-    """Toggle score publication for THIS specific OpenAccessShare (QR session) only — never affects root Resource."""
+    """Toggle or set 4-level publication policy for THIS specific OpenAccessShare (QR session) only — never affects root Quiz/Resource."""
     from django.utils.http import url_has_allowed_host_and_scheme
+    from lms.services.scoring import REVIEW_POLICY_META
 
     share = get_object_or_404(OpenAccessShare, pk=share_id)
     _require_share_owner(request.user, share)
 
-    explicit = (request.POST.get('publish') or '').strip()
-    if explicit in ('1', 'true', 'on'):
-        new_state = True
-    elif explicit in ('0', 'false', 'off'):
-        new_state = False
+    req_policy = (request.POST.get('review_policy') or '').strip()
+    if req_policy in ('never', 'score_only', 'after_due', 'after_submit', 'inherit'):
+        target_policy = '' if req_policy == 'inherit' else req_policy
+        share.set_review_policy(target_policy)
+        if target_policy == '':
+            eff_code, _ = share.effective_review_policy()
+            lbl = REVIEW_POLICY_META.get(eff_code, {}).get('label', eff_code)
+            messages.info(request, f'Phiên QR [{share.access_code}] đã chuyển về kế thừa mặc định Đề gốc ({lbl}).')
+        elif target_policy == 'never':
+            messages.warning(request, f'Đã KHÓA điểm & đáp án riêng cho phiên QR [{share.access_code}].')
+        else:
+            lbl = REVIEW_POLICY_META.get(target_policy, {}).get('label', target_policy)
+            messages.success(request, f'Đã chuyển chế độ công bố phiên QR [{share.access_code}] → {lbl}.')
     else:
-        new_state = not share.show_result_after_submit
+        explicit = (request.POST.get('publish') or '').strip()
+        if explicit in ('1', 'true', 'on'):
+            new_state = True
+        elif explicit in ('0', 'false', 'off'):
+            new_state = False
+        else:
+            new_state = not share.show_result_after_submit
 
-    share.show_result_after_submit = new_state
-    share.save(update_fields=['show_result_after_submit', 'updated_at'])
-    if new_state:
-        messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
-    else:
-        messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
+        share.show_result_after_submit = new_state
+        if not new_state:
+            if share.effective_handler_code == 'quiz':
+                share.review_policy = 'never'
+        elif share.review_policy == 'never':
+            share.review_policy = 'score_only'
+        share.save(update_fields=['show_result_after_submit', 'review_policy', 'updated_at'])
+        if new_state:
+            messages.success(request, f'Đã CÔNG BỐ điểm cho phiên QR [{share.access_code}] ({share.display_title}).')
+        else:
+            messages.warning(request, f'Đã KHÓA CÔNG BỐ điểm cho phiên QR [{share.access_code}] (học sinh xem biên nhận tạm ẩn điểm).')
 
     nxt = (request.POST.get('next') or '').strip()
     if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):

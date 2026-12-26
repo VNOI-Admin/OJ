@@ -958,6 +958,117 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertContains(r_rec, 'document.exitFullscreen')
         self.assertContains(r_rec, 'lms-lockdown-scroll')
 
+    def test_option1_per_classroom_and_open_qr_4level_review_policy_isolation(self):
+        """Option 1: Per-Classroom & Per-QR 4-level review_policy override takes priority over root Quiz,
+        never modifies root Quiz, and stays completely isolated between Classroom A, Classroom B & QR."""
+        from lms.services.scoring import (
+            evaluate_open_share_review_visibility,
+            evaluate_review_visibility,
+            get_quiz_display_config,
+        )
+
+        # Root Quiz locked by default ('never')
+        self.quiz.review_policy = 'never'
+        self.quiz.save(update_fields=['review_policy'])
+
+        # Classroom B sharing the EXACT SAME Resource & Quiz
+        stu_b = User.objects.create_user('hs_q19_b', 'hs19b@test.local', 'pass1234', first_name='Lê', last_name='Bình')
+        prof_b = Profile.objects.create(user=stu_b)
+        course_b = Course.objects.create(title='Khóa Tin 11 B', owner=self.prof_gv, subject=self.subj, grade_level=11)
+        cls_b = Classroom.objects.create(name='11A2_TEST', course=course_b, created_by=self.prof_gv)
+        ClassEnrollment.objects.create(classroom=cls_b, profile=self.prof_gv, role='teacher', status='active')
+        ClassEnrollment.objects.create(classroom=cls_b, profile=prof_b, role='student', status='active')
+        mod_b = Module.objects.create(course=course_b, title='Kiểm tra', order=1)
+        ci_b = CourseItem.objects.create(
+            module=mod_b, resource=self.res, pinned_version=self.res.current_version, max_score=Decimal('10.00'),
+        )
+
+        # Both students complete an attempt in their respective classrooms
+        for ci_x, stu_x, prof_x in ((self.ci, self.stu, self.prof_stu), (ci_b, stu_b, prof_b)):
+            c_x = Client()
+            c_x.force_login(stu_x)
+            c_x.get(reverse('lms:course_item_play', args=[ci_x.id]) + '?start=1')
+            att_x = Attempt.objects.get(course_item=ci_x, profile=prof_x, status='in_progress')
+            c_x.post(reverse('lms:quiz_submit', args=[att_x.id]), {})
+
+        # Initially both classrooms inherit 'never' from root Quiz
+        self.assertEqual(self.ci.effective_review_policy(self.quiz), ('never', 'quiz'))
+        self.assertEqual(ci_b.effective_review_policy(self.quiz), ('never', 'quiz'))
+
+        # Teacher publishes BOTH score & answers for Classroom A ONLY via quick 4-level toggle
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        r_pub_a = c_gv.post(
+            reverse('lms:item_toggle_publish_scores', args=[self.ci.id]),
+            {'review_policy': 'after_submit'},
+        )
+        self.assertEqual(r_pub_a.status_code, 302)
+        self.ci.refresh_from_db()
+        ci_b.refresh_from_db()
+        self.quiz.refresh_from_db()
+
+        # Root Quiz untouched ('never'); Classroom A overridden ('after_submit'); Classroom B still locked ('never')!
+        self.assertEqual(self.quiz.review_policy, 'never')
+        self.assertEqual(self.ci.effective_review_policy(self.quiz), ('after_submit', 'item'))
+        self.assertEqual(ci_b.effective_review_policy(self.quiz), ('never', 'quiz'))
+        self.assertTrue(evaluate_review_visibility(self.ci, self.quiz)['show_answers'])
+        self.assertFalse(evaluate_review_visibility(ci_b, self.quiz)['show_score'])
+
+        # Student A sees score + "Xem" link; Student B still sees wait notice (zero leak!)
+        c_a = Client()
+        c_a.force_login(self.stu)
+        r_a = c_a.get(reverse('lms:course_item_play', args=[self.ci.id]))
+        self.assertContains(r_a, '?review=')
+        c_b = Client()
+        c_b.force_login(stu_b)
+        r_b = c_b.get(reverse('lms:course_item_play', args=[ci_b.id]))
+        self.assertNotContains(r_b, '?review=')
+        self.assertContains(r_b, 'Quay lại xem sau khi giáo viên công bố')
+
+        # Switch Classroom A to 'score_only' -> Student A sees score, NO "Xem" link, wait notice shown!
+        c_gv.post(reverse('lms:item_toggle_publish_scores', args=[self.ci.id]), {'review_policy': 'score_only'})
+        self.ci.refresh_from_db()
+        vis_a = evaluate_review_visibility(self.ci, self.quiz)
+        self.assertTrue(vis_a['show_score'])
+        self.assertFalse(vis_a['show_answers'])
+        r_a_so = c_a.get(reverse('lms:course_item_play', args=[self.ci.id]))
+        self.assertNotContains(r_a_so, '?review=')
+        self.assertContains(r_a_so, 'Quay lại xem sau khi giáo viên công bố')
+
+        # Per-Classroom pagination override in item_config_panel without touching root Quiz
+        self.ci.config['quiz_page_size'] = 5
+        self.ci.save(update_fields=['config'])
+        self.assertEqual(get_quiz_display_config(self.quiz, item_config=self.ci.config)['page_size'], 5)
+        self.assertEqual(get_quiz_display_config(self.quiz, item_config=self.ci.config)['mode'], 'group')
+        self.assertEqual(get_quiz_display_config(self.quiz)['mode'], 'all')
+
+        # Open QR share for the SAME root Quiz ('never') overrides independently!
+        share = OpenAccessShare.objects.create(
+            title='QR Option 1', owner=self.prof_gv, quiz=self.quiz, is_active=True,
+        )
+        # Initially inherits 'never' from root Quiz
+        self.assertFalse(evaluate_open_share_review_visibility(share, self.quiz)['show_score'])
+
+        # Switch QR share to 'after_submit' -> QR receipt shows score & review toggle, root Quiz stays 'never'!
+        r_qr_pub = c_gv.post(
+            reverse('lms:open_share_toggle_publish_scores', args=[share.id]),
+            {'review_policy': 'after_submit'},
+        )
+        self.assertEqual(r_qr_pub.status_code, 302)
+        share.refresh_from_db()
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.review_policy, 'never')
+        self.assertEqual(share.effective_review_policy(self.quiz), ('after_submit', 'share'))
+        self.assertTrue(evaluate_open_share_review_visibility(share, self.quiz)['show_answers'])
+
+        # Switch QR share to 'score_only' -> score visible, answers hidden
+        c_gv.post(reverse('lms:open_share_toggle_publish_scores', args=[share.id]), {'review_policy': 'score_only'})
+        share.refresh_from_db()
+        qvis = evaluate_open_share_review_visibility(share, self.quiz)
+        self.assertTrue(qvis['show_score'])
+        self.assertFalse(qvis['show_answers'])
+
+
 
 
 

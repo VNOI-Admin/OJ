@@ -358,16 +358,77 @@ class CourseItem(models.Model):
     @property
     def scores_published(self):
         """Per-CourseItem (classroom-scoped) score visibility flag. Never stored on root Resource."""
-        return bool((self.config or {}).get('scores_published', True))
+        cfg = self.config or {}
+        if cfg.get('review_policy') == 'never':
+            return False
+        return bool(cfg.get('scores_published', True))
 
     @property
     def scores_published_at(self):
         return (self.config or {}).get('scores_published_at', '')
 
+    def get_linked_quiz(self):
+        """Return the linked Quiz object if this CourseItem's resource is a Quiz, else None."""
+        if not self.resource_id or self.resource.handler_code != 'quiz':
+            return None
+        from lms.models.quiz import Quiz
+        ver = self.effective_version
+        qid = (
+            ((ver.payload or {}).get('quiz_id') if ver else None)
+            or (self.resource.config or {}).get('quiz_id')
+            or self.resource.object_id
+        )
+        return Quiz.objects.filter(pk=qid).first() if qid else None
+
+    def effective_review_policy(self, quiz=None):
+        """Return (policy_code, source) for this CourseItem ('never'|'score_only'|'after_due'|'after_submit', 'item'|'quiz'|'default')."""
+        cfg = self.config or {}
+        if not cfg.get('scores_published', True):
+            return 'never', 'item'
+        override = (cfg.get('review_policy') or '').strip()
+        if override in ('never', 'score_only', 'after_due', 'after_submit'):
+            return override, 'item'
+        q = quiz if quiz is not None else self.get_linked_quiz()
+        if q and getattr(q, 'review_policy', ''):
+            return q.review_policy, 'quiz'
+        return 'after_submit', 'default'
+
+    def set_review_policy(self, policy, by_user=None):
+        """Set per-CourseItem 4-level publication & review policy (completely isolated from root Quiz & other classes)."""
+        policy = (policy or '').strip()
+        cfg = dict(self.config or {})
+        if policy == '':
+            cfg.pop('review_policy', None)
+            cfg['scores_published'] = True
+        elif policy == 'never':
+            cfg['review_policy'] = 'never'
+            cfg['scores_published'] = False
+            cfg['scores_published_at'] = ''
+        elif policy in ('score_only', 'after_due', 'after_submit'):
+            cfg['review_policy'] = policy
+            cfg['scores_published'] = True
+            cfg['scores_published_at'] = timezone.now().isoformat()
+        else:
+            return
+        if by_user is not None:
+            cfg['scores_published_by'] = getattr(by_user, 'username', str(by_user))
+        self.config = cfg
+        self.save(update_fields=['config', 'updated_at'])
+
     def set_scores_published(self, published, by_user=None):
         cfg = dict(self.config or {})
-        cfg['scores_published'] = bool(published)
+        published = bool(published)
+        cfg['scores_published'] = published
         cfg['scores_published_at'] = timezone.now().isoformat() if published else ''
+        if not published:
+            if cfg.get('review_policy') in ('score_only', 'after_due', 'after_submit'):
+                cfg['_prev_review_policy'] = cfg['review_policy']
+            if self.resource_id and self.resource.handler_code == 'quiz':
+                cfg['review_policy'] = 'never'
+        else:
+            if cfg.get('review_policy') == 'never':
+                prev = cfg.get('_prev_review_policy')
+                cfg['review_policy'] = prev if prev in ('score_only', 'after_due', 'after_submit') else 'score_only'
         if by_user is not None:
             cfg['scores_published_by'] = getattr(by_user, 'username', str(by_user))
         self.config = cfg

@@ -152,6 +152,30 @@ class CourseItemConfigForm(forms.ModelForm):
     )
     allow_virtual = forms.BooleanField(required=False, label='Chấp nhận thi ảo (Virtual Contest)')
     scores_published = forms.BooleanField(required=False, initial=True, label='Công bố điểm bài này cho học sinh trong lớp')
+    review_policy = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('', 'Kế thừa mặc định từ Đề gốc'),
+            ('never', '🔒 Khóa điểm & đáp án (Chờ giáo viên công bố)'),
+            ('score_only', '🔢 Chỉ công bố điểm (Ẩn đáp án chi tiết)'),
+            ('after_due', '⏰ Công bố điểm ngay, mở đáp án sau hạn nộp (due_at)'),
+            ('after_submit', '✅ Công bố cả điểm & đáp án chi tiết'),
+        ],
+        label='Công bố điểm & đáp án (riêng lớp này)',
+    )
+    quiz_page_size = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('', 'Kế thừa phân trang từ Đề gốc'),
+            ('0', 'Hiển thị tất cả câu trên 1 trang'),
+            ('1', 'Từng câu một (1 câu / trang)'),
+            ('5', '5 câu / trang'),
+            ('10', '10 câu / trang'),
+            ('15', '15 câu / trang'),
+            ('20', '20 câu / trang'),
+        ],
+        label='Phân trang hiển thị đề online (ghi đè riêng lớp này)',
+    )
     is_group_task = forms.BooleanField(required=False, initial=False, label='Làm bài theo nhóm (1 đại diện nộp — GV hậu kiểm mới gán điểm)')
     group_submit_policy = forms.ChoiceField(
         required=False,
@@ -228,7 +252,23 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['min_pages_pct'].initial = cfg.get('min_pages_pct', 80)
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
         self.fields['allow_virtual'].initial = cfg.get('allow_virtual', False)
-        self.fields['scores_published'].initial = bool((self.instance.config or {}).get('scores_published', True)) if (self.instance and self.instance.pk) else True
+        self.fields['scores_published'].initial = bool(item_cfg.get('scores_published', True)) if (self.instance and self.instance.pk) else True
+        if self.instance and self.instance.pk and self.instance.resource.handler_code == 'quiz':
+            if not item_cfg.get('scores_published', True):
+                self.fields['review_policy'].initial = 'never'
+            else:
+                self.fields['review_policy'].initial = (item_cfg.get('review_policy') or '').strip()
+            raw_ps = item_cfg.get('quiz_page_size')
+            self.fields['quiz_page_size'].initial = '' if raw_ps in (None, '') else str(raw_ps)
+            linked_quiz = self.instance.get_linked_quiz()
+            if linked_quiz:
+                self.fields['review_policy'].choices = [
+                    ('', f'Kế thừa từ Đề gốc ({linked_quiz.get_review_policy_display()})'),
+                    ('never', '🔒 Khóa điểm & đáp án (Chờ giáo viên công bố)'),
+                    ('score_only', '🔢 Chỉ công bố điểm (Ẩn đáp án chi tiết)'),
+                    ('after_due', '⏰ Công bố điểm ngay, mở đáp án sau hạn nộp (due_at)'),
+                    ('after_submit', '✅ Công bố cả điểm & đáp án chi tiết'),
+                ]
         self.fields['is_group_task'].initial = bool((self.instance.config or {}).get('is_group_task', False)) if (self.instance and self.instance.pk) else False
         self.fields['group_submit_policy'].initial = (self.instance.config or {}).get('group_submit_policy', 'any_member') if (self.instance and self.instance.pk) else 'any_member'
         self.fields['group_allow_solo_fallback'].initial = bool((self.instance.config or {}).get('group_allow_solo_fallback', False)) if (self.instance and self.instance.pk) else False
@@ -283,7 +323,24 @@ class CourseItemConfigForm(forms.ModelForm):
             cfg['allow_virtual'] = bool(self.cleaned_data.get('allow_virtual'))
         if obj.resource.handler_code == 'html_ai':
             cfg['review_after_submit'] = self.cleaned_data.get('review_after_submit') or 'hide_strict'
-        cfg['scores_published'] = bool(self.cleaned_data.get('scores_published', True))
+        if obj.resource.handler_code == 'quiz':
+            rp = (self.cleaned_data.get('review_policy') or '').strip()
+            if rp == '':
+                cfg.pop('review_policy', None)
+                cfg['scores_published'] = True
+            elif rp == 'never':
+                cfg['review_policy'] = 'never'
+                cfg['scores_published'] = False
+            elif rp in ('score_only', 'after_due', 'after_submit'):
+                cfg['review_policy'] = rp
+                cfg['scores_published'] = True
+            qps = (self.cleaned_data.get('quiz_page_size') or '').strip()
+            if qps == '':
+                cfg.pop('quiz_page_size', None)
+            elif qps.isdigit():
+                cfg['quiz_page_size'] = int(qps)
+        else:
+            cfg['scores_published'] = bool(self.cleaned_data.get('scores_published', True))
         cfg['is_group_task'] = bool(self.cleaned_data.get('is_group_task', False))
         cfg['group_submit_policy'] = self.cleaned_data.get('group_submit_policy') or 'any_member'
         cfg['group_allow_solo_fallback'] = bool(self.cleaned_data.get('group_allow_solo_fallback', False))

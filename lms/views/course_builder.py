@@ -473,8 +473,33 @@ def item_config_panel(request, item_id):
     alias = ensure_judge_alias(item) if item.resource.handler_code in ('vnoj_problem', 'vnoj_contest') else None
 
     from lms.services.group_tasks import GROUP_TASK_SUPPORTED_HANDLERS, get_group_audit_summary
+    from lms.services.scoring import REVIEW_POLICY_META
     supports_group_task = item.resource.handler_code in GROUP_TASK_SUPPORTED_HANDLERS
     group_summary = get_group_audit_summary(item) if (classroom and supports_group_task) else None
+
+    # Build transparent Inheritance vs Classroom-Override summary badges
+    item_cfg = item.config or {}
+    res_cfg = item.resource.config or {}
+    if item_cfg.get('time_limit_unlimited'):
+        time_label, time_src = 'Không giới hạn', 'override'
+    elif int(item_cfg.get('time_limit_minutes') or 0) > 0:
+        time_label, time_src = f"{int(item_cfg['time_limit_minutes'])} phút", 'override'
+    elif int(res_cfg.get('time_limit_minutes') or res_cfg.get('suggested_minutes') or 0) > 0:
+        res_m = int(res_cfg.get('time_limit_minutes') or res_cfg.get('suggested_minutes') or 0)
+        time_label, time_src = f'{res_m} phút', 'inherited'
+    else:
+        time_label, time_src = 'Không giới hạn', 'inherited'
+
+    eff_rp, eff_rp_src = item.effective_review_policy()
+    rp_meta = REVIEW_POLICY_META.get(eff_rp, REVIEW_POLICY_META['after_submit'])
+    inheritance_summary = {
+        'time_label': time_label,
+        'time_src': time_src,
+        'review_code': eff_rp,
+        'review_label': rp_meta['short'],
+        'review_badge_class': rp_meta['badge_class'],
+        'review_src': 'override' if eff_rp_src == 'item' else 'inherited',
+    }
 
     return render(request, 'lms/partials/item_config_panel.html', {
         'item': item,
@@ -484,6 +509,7 @@ def item_config_panel(request, item_id):
         'form': form,
         'supports_group_task': supports_group_task,
         'group_summary': group_summary,
+        'inheritance_summary': inheritance_summary,
         'prereqs': item.prerequisites.select_related('required_item__resource'),
         'sibling_items': sibling_items,
     })

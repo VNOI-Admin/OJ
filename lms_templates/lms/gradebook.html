@@ -78,11 +78,24 @@
                             <form action="{{ url('lms:item_toggle_publish_scores', it.id) }}" method="post" style="margin-top:4px;">
                                 {% csrf_token %}
                                 <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                                <button type="submit" class="lms-btn lms-btn-sm {% if it.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
-                                        style="padding:1px 6px !important; font-size:0.74em !important;"
-                                        title="Bấm để {{ 'khóa công bố' if it.scores_published else 'công bố' }} cột điểm này trong lớp">
-                                    {% if it.scores_published %}<i class="fa fa-unlock"></i> Đã công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
-                                </button>
+                                {% if it.resource.handler_code == 'quiz' %}
+                                    {% set _gb_rp = it.effective_review_policy()[0] %}
+                                    <select name="review_policy" onchange="this.form.submit()"
+                                            class="lms-btn lms-btn-sm {% if _gb_rp == 'never' %}lms-btn-warning{% elif _gb_rp == 'after_submit' %}lms-btn-success{% else %}lms-btn-info{% endif %}"
+                                            style="padding:1px 5px !important; font-size:0.73em !important; max-width:136px; cursor:pointer;"
+                                            title="Đổi chế độ công bố điểm &amp; đáp án riêng cho cột bài này trong lớp">
+                                        <option value="never" {% if _gb_rp == 'never' %}selected{% endif %}>🔒 Khóa</option>
+                                        <option value="score_only" {% if _gb_rp == 'score_only' %}selected{% endif %}>🔢 Chỉ điểm</option>
+                                        <option value="after_due" {% if _gb_rp == 'after_due' %}selected{% endif %}>⏰ Sau hạn</option>
+                                        <option value="after_submit" {% if _gb_rp == 'after_submit' %}selected{% endif %}>✅ Điểm &amp; ĐA</option>
+                                    </select>
+                                {% else %}
+                                    <button type="submit" class="lms-btn lms-btn-sm {% if it.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                                            style="padding:1px 6px !important; font-size:0.74em !important;"
+                                            title="Bấm để {{ 'khóa công bố' if it.scores_published else 'công bố' }} cột điểm này trong lớp">
+                                        {% if it.scores_published %}<i class="fa fa-unlock"></i> Đã công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                                    </button>
+                                {% endif %}
                             </form>
                         </th>
                     {% endfor %}

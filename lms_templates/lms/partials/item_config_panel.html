@@ -62,7 +62,33 @@
             <p><label>Chế độ tính điểm:</label>{{ form.scoring_mode }}</p>
         </div>
         <p><label>{{ form.is_visible }} Hiển thị cho học sinh</label></p>
-        <p><label>{{ form.scores_published }} Công bố điểm bài này cho học sinh trong lớp</label></p>
+        {% if item.resource.handler_code == 'quiz' %}
+            <div style="padding:10px 12px; background:var(--lms-surface); border:1px solid var(--lms-border); border-left:4px solid var(--lms-primary); border-radius:6px; margin:8px 0 10px 0;">
+                <div style="font-weight:700; margin-bottom:6px;">
+                    <i class="fa fa-bullhorn" style="color:var(--lms-primary);"></i> Công bố điểm &amp; đáp án (độc lập cho riêng lớp này)
+                </div>
+                {% if inheritance_summary %}
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; font-size:0.84em;">
+                        <span class="lms-badge {{ inheritance_summary.review_badge_class }}">
+                            Hiệu lực: {{ inheritance_summary.review_label }}
+                        </span>
+                        <span class="lms-badge">
+                            {% if inheritance_summary.review_src == 'override' %}Đang ghi đè riêng lớp này{% else %}Đang kế thừa Đề gốc{% endif %}
+                        </span>
+                        <span class="lms-badge">
+                            Thời gian: {{ inheritance_summary.time_label }} ({% if inheritance_summary.time_src == 'override' %}Ghi đè lớp này{% else %}Kế thừa học liệu{% endif %})
+                        </span>
+                    </div>
+                {% endif %}
+                <p style="margin-bottom:6px;"><label>Chế độ công bố:</label>{{ form.review_policy }}</p>
+                <p style="margin-bottom:4px;"><label>Phân trang đề online (tùy chọn):</label>{{ form.quiz_page_size }}</p>
+                <div class="lms-muted" style="font-size:0.8em;">
+                    Thay đổi tại đây chỉ áp dụng cho lớp này, không làm ảnh hưởng Đề gốc hay các lớp khác thi cùng đề.
+                </div>
+            </div>
+        {% else %}
+            <p><label>{{ form.scores_published }} Công bố điểm bài này cho học sinh trong lớp</label></p>
+        {% endif %}
 
         {% if supports_group_task and classroom %}
             <hr>

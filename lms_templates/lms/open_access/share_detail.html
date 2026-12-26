@@ -12,19 +12,44 @@
                 Loại: <strong>{{ share.effective_handler_code }}</strong> ·
                 Trạng thái:
                 {% if share.is_active %}<span class="lms-badge lms-badge-success">Đang mở</span>{% else %}<span class="lms-badge lms-badge-danger">Tạm đóng</span>{% endif %}
-                · Điểm:
-                {% if share.scores_published %}<span class="lms-badge lms-badge-success"><i class="fa fa-unlock"></i> Đang công bố</span>{% else %}<span class="lms-badge lms-badge-warning"><i class="fa fa-lock"></i> Đang khóa công bố</span>{% endif %}
+                · Công bố:
+                {% if share.effective_handler_code == 'quiz' and share_review_policy_meta %}
+                    <span class="lms-badge {{ share_review_policy_meta.badge_class }}">
+                        <i class="fa {{ share_review_policy_meta.icon }}"></i> {{ share_review_policy_meta.short }}
+                    </span>
+                    {% if share_review_policy_source == 'share' %}<span class="lms-badge">Riêng phiên QR</span>{% endif %}
+                {% elif share.scores_published %}
+                    <span class="lms-badge lms-badge-success"><i class="fa fa-unlock"></i> Đang công bố</span>
+                {% else %}
+                    <span class="lms-badge lms-badge-warning"><i class="fa fa-lock"></i> Đang khóa công bố</span>
+                {% endif %}
             </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <form action="{{ url('lms:open_share_toggle_publish_scores', share.id) }}" method="post" style="display:inline;">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                <button type="submit" class="lms-btn {% if share.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
-                        title="Công bố hoặc khóa công bố điểm riêng cho phiên QR này (không ảnh hưởng học liệu gốc)">
-                    {% if share.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
-                </button>
-            </form>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if share.effective_handler_code == 'quiz' %}
+                <form action="{{ url('lms:open_share_toggle_publish_scores', share.id) }}" method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                    <select name="review_policy" onchange="this.form.submit()"
+                            class="lms-btn {{ share_review_policy_meta.btn_class }}"
+                            style="padding:6px 10px !important; font-weight:600; cursor:pointer;"
+                            title="Đổi chế độ công bố điểm &amp; đáp án riêng cho phiên QR này (không ảnh hưởng Đề gốc hay lớp học)">
+                        <option value="never" {% if share_review_policy_code == 'never' %}selected{% endif %}>🔒 Khóa điểm &amp; đáp án</option>
+                        <option value="score_only" {% if share_review_policy_code == 'score_only' %}selected{% endif %}>🔢 Chỉ công bố điểm</option>
+                        <option value="after_due" {% if share_review_policy_code == 'after_due' %}selected{% endif %}>⏰ Điểm ngay · Đáp án sau đóng phiên</option>
+                        <option value="after_submit" {% if share_review_policy_code == 'after_submit' %}selected{% endif %}>✅ Công bố điểm &amp; đáp án</option>
+                    </select>
+                </form>
+            {% else %}
+                <form action="{{ url('lms:open_share_toggle_publish_scores', share.id) }}" method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                    <button type="submit" class="lms-btn {% if share.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}"
+                            title="Công bố hoặc khóa công bố điểm riêng cho phiên QR này (không ảnh hưởng học liệu gốc)">
+                        {% if share.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm (Bấm để khóa){% else %}<i class="fa fa-lock"></i> Đang khóa điểm (Bấm để công bố){% endif %}
+                    </button>
+                </form>
+            {% endif %}
             <a href="{{ url('lms:open_share_projector', share.id) }}" class="lms-btn lms-btn-success" target="_blank">
                 <i class="fa fa-television"></i> Chiếu QR toàn màn hình
             </a>
@@ -119,8 +144,22 @@
                         <label><input type="checkbox" name="collect_cohort" value="1" {% if share.collect_cohort %}checked{% endif %}> Bắt chọn Đối tượng</label>
                         <label><input type="checkbox" name="require_fullscreen" value="1" {% if share.require_fullscreen %}checked{% endif %}> Toàn màn hình bắt buộc</label>
                         <label><input type="checkbox" name="lockdown_anti_inspect" value="1" {% if share.lockdown_anti_inspect %}checked{% endif %}> Chống xem mã nguồn</label>
-                        <label><input type="checkbox" name="show_result_after_submit" value="1" {% if share.show_result_after_submit %}checked{% endif %}> Hiện điểm sau khi nộp</label>
+                        {% if share.effective_handler_code != 'quiz' %}
+                            <label><input type="checkbox" name="show_result_after_submit" value="1" {% if share.show_result_after_submit %}checked{% endif %}> Hiện điểm sau khi nộp</label>
+                        {% endif %}
                     </div>
+                    {% if share.effective_handler_code == 'quiz' %}
+                        <div style="margin-top:10px; max-width:440px;">
+                            <label><strong>Công bố điểm &amp; đáp án (riêng phiên QR này):</strong></label>
+                            <select name="review_policy">
+                                <option value="" {% if not share.review_policy and share.show_result_after_submit %}selected{% endif %}>Kế thừa mặc định từ Đề gốc</option>
+                                <option value="never" {% if share.review_policy == 'never' or not share.show_result_after_submit %}selected{% endif %}>🔒 Khóa điểm &amp; đáp án (Chờ giáo viên công bố)</option>
+                                <option value="score_only" {% if share.review_policy == 'score_only' %}selected{% endif %}>🔢 Chỉ công bố điểm (Ẩn đáp án chi tiết)</option>
+                                <option value="after_due" {% if share.review_policy == 'after_due' %}selected{% endif %}>⏰ Công bố điểm ngay, mở đáp án sau khi đóng phiên</option>
+                                <option value="after_submit" {% if share.review_policy == 'after_submit' %}selected{% endif %}>✅ Công bố cả điểm &amp; đáp án chi tiết</option>
+                            </select>
+                        </div>
+                    {% endif %}
                     <div style="margin-top:12px;">
                         <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình (Tự đồng bộ đồng hồ HS đang thi)</button>
                     </div>

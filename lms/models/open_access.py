@@ -86,7 +86,22 @@ class OpenAccessShare(models.Model):
     require_fullscreen = models.BooleanField(default=False, verbose_name='Bắt buộc Toàn màn hình (Fullscreen Lockdown)')
     lockdown_anti_inspect = models.BooleanField(default=True, verbose_name='Chống xem mã nguồn (chặn chuột phải, F12, Ctrl+U)')
     max_tab_switches = models.PositiveIntegerField(default=0, verbose_name='Ngưỡng vi phạm tự khóa (0 = chỉ ghi log)')
+    OPEN_REVIEW_POLICY_CHOICES = [
+        ('', 'Kế thừa mặc định từ Đề gốc'),
+        ('never', 'Khóa điểm & đáp án (Chờ giáo viên công bố)'),
+        ('score_only', 'Chỉ công bố điểm (Ẩn đáp án chi tiết)'),
+        ('after_due', 'Công bố điểm ngay, mở đáp án sau khi đóng phiên'),
+        ('after_submit', 'Công bố cả điểm & đáp án chi tiết'),
+    ]
+
     show_result_after_submit = models.BooleanField(default=True, verbose_name='Hiện điểm & tóm tắt ngay sau khi nộp')
+    review_policy = models.CharField(
+        max_length=16,
+        blank=True,
+        default='',
+        choices=OPEN_REVIEW_POLICY_CHOICES,
+        verbose_name='Chính sách công bố điểm & đáp án (riêng phiên QR)',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -121,7 +136,36 @@ class OpenAccessShare(models.Model):
     @property
     def scores_published(self):
         """Per-QR-share score publication status (independent of root Resource & other QR shares)."""
+        if self.review_policy == 'never':
+            return False
         return bool(self.show_result_after_submit)
+
+    def effective_review_policy(self, quiz=None):
+        """Return (policy_code, source) for THIS OpenAccessShare ('never'|'score_only'|'after_due'|'after_submit', 'share'|'quiz'|'default')."""
+        if not self.show_result_after_submit or self.review_policy == 'never':
+            return 'never', 'share'
+        if self.review_policy in ('score_only', 'after_due', 'after_submit'):
+            return self.review_policy, 'share'
+        q = quiz if quiz is not None else self.effective_quiz
+        if q and getattr(q, 'review_policy', ''):
+            return q.review_policy, 'quiz'
+        return 'after_submit', 'default'
+
+    def set_review_policy(self, policy):
+        """Update per-QR-share 4-level publication policy without touching root Quiz/Resource."""
+        policy = (policy or '').strip()
+        if policy == '':
+            self.review_policy = ''
+            self.show_result_after_submit = True
+        elif policy == 'never':
+            self.review_policy = 'never'
+            self.show_result_after_submit = False
+        elif policy in ('score_only', 'after_due', 'after_submit'):
+            self.review_policy = policy
+            self.show_result_after_submit = True
+        else:
+            return
+        self.save(update_fields=['review_policy', 'show_result_after_submit', 'updated_at'])
 
     @property
     def effective_handler_code(self):

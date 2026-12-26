@@ -264,8 +264,9 @@ def get_quiz_tf_scoring_config(quiz):
     }
 
 
-def get_quiz_display_config(quiz):
-    """Read normalized student exam display configuration stored in `quiz.matrix_config['display_config']`.
+def get_quiz_display_config(quiz, item_config=None):
+    """Read normalized student exam display configuration stored in `quiz.matrix_config['display_config']`,
+    with optional per-CourseItem `quiz_page_size` override (0 = all, 1 = single, >=2 = group by count).
 
     Modes:
       - 'all': show all questions in a vertical scroll (default)
@@ -281,6 +282,23 @@ def get_quiz_display_config(quiz):
     except (ValueError, TypeError):
         page_size = 5
     allow_switch = bool(raw.get('allow_student_switch', True))
+
+    # Optional per-Classroom override (CourseItem.config['quiz_page_size'])
+    if isinstance(item_config, dict) and item_config.get('quiz_page_size') not in (None, ''):
+        try:
+            ov_ps = int(item_config['quiz_page_size'])
+            if ov_ps <= 0:
+                mode = 'all'
+            elif ov_ps == 1:
+                mode = 'single'
+                page_size = 1
+            else:
+                mode = 'group'
+                group_by = 'count'
+                page_size = max(2, min(100, ov_ps))
+        except (ValueError, TypeError):
+            pass
+
     return {
         'mode': mode,
         'group_by': group_by,
@@ -1101,21 +1119,96 @@ def regrade_course_item_quiz(course_item):
     return regraded
 
 
+REVIEW_POLICY_META = {
+    'never': {
+        'label': 'Khóa điểm & đáp án',
+        'short': 'Khóa điểm & đáp án',
+        'badge_class': 'lms-badge-warning',
+        'btn_class': 'lms-btn-warning',
+        'icon': 'fa-lock',
+    },
+    'score_only': {
+        'label': 'Chỉ công bố điểm (ẩn đáp án)',
+        'short': 'Chỉ xem điểm',
+        'badge_class': 'lms-badge-info',
+        'btn_class': 'lms-btn-info',
+        'icon': 'fa-eye',
+    },
+    'after_due': {
+        'label': 'Điểm ngay · Đáp án sau hạn nộp',
+        'short': 'Đáp án sau hạn',
+        'badge_class': 'lms-badge-primary',
+        'btn_class': 'lms-btn-outline-primary',
+        'icon': 'fa-clock-o',
+    },
+    'after_submit': {
+        'label': 'Công bố cả điểm & đáp án',
+        'short': 'Điểm & Đáp án',
+        'badge_class': 'lms-badge-success',
+        'btn_class': 'lms-btn-success',
+        'icon': 'fa-unlock',
+    },
+}
+
+
 def evaluate_review_visibility(course_item, quiz, *, is_staff=False):
-    """Determine what a student can see after submission based on CourseItem.scores_published & Quiz.review_policy."""
+    """Determine what a student can see after submission using CourseItem override > Quiz default.
+
+    Priority:
+      1. `is_staff=True` -> always full access.
+      2. `CourseItem.config['scores_published'] == False` -> locked ('never', source='item').
+      3. `CourseItem.config['review_policy']` (if set: 'never'|'score_only'|'after_due'|'after_submit')
+         -> classroom-scoped override (never requires editing root Quiz!).
+      4. Fallback to `Quiz.review_policy` (source='quiz') or `'after_submit'`.
+    """
     if is_staff:
-        return {'show_score': True, 'show_answers': True}
+        return {'show_score': True, 'show_answers': True, 'policy': 'after_submit', 'source': 'staff'}
     if course_item is not None and not course_item.scores_published:
-        return {'show_score': False, 'show_answers': False, 'locked_by_teacher': True}
-    policy = quiz.review_policy if quiz else 'after_submit'
+        return {'show_score': False, 'show_answers': False, 'locked_by_teacher': True, 'policy': 'never', 'source': 'item'}
+
+    item_cfg = (course_item.config or {}) if course_item is not None else {}
+    item_policy = (item_cfg.get('review_policy') or '').strip()
+    if item_policy in ('never', 'score_only', 'after_due', 'after_submit'):
+        policy = item_policy
+        source = 'item'
+    else:
+        policy = quiz.review_policy if quiz else 'after_submit'
+        source = 'quiz' if quiz else 'default'
+
     if policy == 'never':
-        return {'show_score': False, 'show_answers': False}
+        return {'show_score': False, 'show_answers': False, 'policy': 'never', 'source': source}
     if policy == 'score_only':
-        return {'show_score': True, 'show_answers': False}
+        return {'show_score': True, 'show_answers': False, 'policy': 'score_only', 'source': source}
     if policy == 'after_due':
-        due_passed = bool(course_item.due_at and timezone.now() >= course_item.due_at)
-        return {'show_score': True, 'show_answers': due_passed}
-    return {'show_score': True, 'show_answers': True}
+        due_passed = bool(course_item and course_item.due_at and timezone.now() >= course_item.due_at)
+        return {'show_score': True, 'show_answers': due_passed, 'policy': 'after_due', 'source': source}
+    return {'show_score': True, 'show_answers': True, 'policy': 'after_submit', 'source': source}
+
+
+def evaluate_open_share_review_visibility(share, quiz=None, *, is_staff=False):
+    """Determine what a student/guest can see on an Open QR receipt using OpenAccessShare override > Quiz default."""
+    if is_staff:
+        return {'show_score': True, 'show_answers': True, 'policy': 'after_submit', 'source': 'staff'}
+    if not share.show_result_after_submit or share.review_policy == 'never':
+        return {'show_score': False, 'show_answers': False, 'locked_by_teacher': True, 'policy': 'never', 'source': 'share'}
+
+    share_policy = (share.review_policy or '').strip()
+    if share_policy in ('score_only', 'after_due', 'after_submit'):
+        policy = share_policy
+        source = 'share'
+    else:
+        q = quiz if quiz is not None else share.effective_quiz
+        policy = q.review_policy if q else 'after_submit'
+        source = 'quiz' if q else 'default'
+
+    if policy == 'never':
+        return {'show_score': False, 'show_answers': False, 'policy': 'never', 'source': source}
+    if policy == 'score_only':
+        return {'show_score': True, 'show_answers': False, 'policy': 'score_only', 'source': source}
+    if policy == 'after_due':
+        close_passed = bool(share.close_at and timezone.now() >= share.close_at)
+        return {'show_score': True, 'show_answers': close_passed, 'policy': 'after_due', 'source': source}
+    return {'show_score': True, 'show_answers': True, 'policy': 'after_submit', 'source': source}
 
 
 @transaction.atomic
