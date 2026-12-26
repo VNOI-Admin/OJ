@@ -1374,8 +1374,19 @@ body[data-theme="dark"] .lms-alert-info    { background: #1e3a8a; color: #dbeafe
     flex-wrap: wrap;
     gap: 10px;
 }
-.lms-page-links {
-    display: inline-flex;
+.lms-page-links,
+nav.lms-page-links {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    width: auto !important;
+    height: auto !important;
+    z-index: auto !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    display: inline-flex !important;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;

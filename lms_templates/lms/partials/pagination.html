@@ -7,7 +7,7 @@
 
     <div class="lms-pagination-controls">
         {% if pagination['paginator'].num_pages > 1 %}
-            <nav class="lms-page-links" aria-label="Phân trang">
+            <div class="lms-page-links" role="navigation" aria-label="Phân trang">
                 {% set p_param = pagination['page_param'] %}
                 {% set b_qs = pagination['base_qs'] %}
                 {% if pagination['page_obj'].has_previous() %}
@@ -31,7 +31,7 @@
                 {% else %}
                     <span class="lms-page-btn disabled">&raquo;</span>
                 {% endif %}
-            </nav>
+            </div>
         {% endif %}
 
         <form method="get" class="lms-perpage-form">
