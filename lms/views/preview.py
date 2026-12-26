@@ -146,7 +146,7 @@ def preview_resource_html_asset(request, resource_id, asset_path):
 @require_GET
 @xframe_options_sameorigin
 def preview_resource_doc_file(request, resource_id, kind='pdf'):
-    """Serve PDF or original DOCX/PPTX/PDF during Resource Student Preview."""
+    """Serve Interactive SVG, PDF, or original DOCX/PPTX/PDF during Resource Student Preview."""
     resource = get_object_or_404(Resource.objects.select_related('current_version'), pk=resource_id)
     if not can_view_resource(request.user, resource):
         raise PermissionDenied('Không có quyền xem tài liệu này.')
@@ -159,13 +159,20 @@ def preview_resource_doc_file(request, resource_id, kind='pdf'):
         rel_path = version.file_path
         as_attachment = True
         filename = version.original_filename or os.path.basename(rel_path)
+        content_type = None
+    elif kind == 'svg':
+        rel_path = (version.payload or {}).get('svg_path') or ''
+        as_attachment = False
+        filename = os.path.basename(rel_path) or 'slides.svg'
+        content_type = 'image/svg+xml'
     else:
         rel_path = (version.payload or {}).get('pdf_path') or ''
         as_attachment = False
         filename = os.path.basename(rel_path) or 'document.pdf'
+        content_type = 'application/pdf'
 
     if not rel_path:
-        raise Http404('Tệp PDF chưa sẵn sàng.')
+        raise Http404('Tệp xem trước chưa sẵn sàng.')
     try:
         abs_path = safe_resolve_private_path(rel_path)
     except ValidationError:
@@ -173,9 +180,12 @@ def preview_resource_doc_file(request, resource_id, kind='pdf'):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại trên đĩa.')
 
-    content_type = 'application/pdf' if kind == 'pdf' else (mimetypes.guess_type(abs_path)[0] or 'application/octet-stream')
+    if content_type is None:
+        content_type = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_attachment, filename=filename, content_type=content_type)
     resp['X-Content-Type-Options'] = 'nosniff'
+    if kind == 'svg':
+        resp['Content-Security-Policy'] = 'sandbox allow-scripts;'
     return resp
 
 

@@ -4,27 +4,34 @@
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <span class="lms-badge lms-badge-primary">
-            Tiến độ đọc: <strong id="lms-reading-pct">{{ reading_log.completion_pct if reading_log else '0.00' }}%</strong>
+            Tiến độ xem: <strong id="lms-reading-pct">{{ reading_log.completion_pct if reading_log else '0.00' }}%</strong>
         </span>
         <span class="lms-badge">
-            Thời gian đọc thực: <strong id="lms-reading-time">
+            Thời gian học thực: <strong id="lms-reading-time">
                 {% if reading_log %}{{ (reading_log.active_seconds // 60) }}p {{ (reading_log.active_seconds % 60) }}s{% else %}0p 0s{% endif %}
             </strong>
         </span>
         {% if item_config.min_reading_minutes %}
-            <span class="lms-muted">(Yêu cầu ≥ {{ item_config.min_reading_minutes }} phút, ≥ {{ item_config.min_pages_pct or 0 }}% trang)</span>
+            <span class="lms-muted">(Yêu cầu ≥ {{ item_config.min_reading_minutes }} phút, ≥ {{ item_config.min_pages_pct or 0 }}% trang/slide)</span>
         {% endif %}
     </div>
-    <div style="display:flex; gap:6px;">
+    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
         {% if version %}
-            <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm">
-                <i class="fa fa-download"></i> Tải tệp gốc ({{ version.original_filename }})
-            </a>
-            {% if is_staff_view and course_item.id and version.conversion_status != 'ready' %}
+            {% if not student_allow_download %}
+                <span class="lms-badge lms-badge-info" title="Học sinh không được tải tệp gốc về máy">
+                    <i class="fa fa-lock"></i> {% if is_staff_view and not preview_mode %}HS bị chặn tải về{% else %}Chỉ xem trực tuyến (Không cho tải){% endif %}
+                </span>
+            {% endif %}
+            {% if can_download_original %}
+                <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-download"></i> Tải tệp gốc ({{ version.original_filename }})
+                </a>
+            {% endif %}
+            {% if is_staff_view and course_item.id and (version.conversion_status != 'ready' or (is_pptx_file and not has_interactive_svg)) %}
                 <form action="{{ url('lms:doc_retry_convert', course_item.id) }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">
-                        <i class="fa fa-refresh"></i> Thử chuyển đổi PDF lại
+                        <i class="fa fa-refresh"></i> {% if is_pptx_file %}Chuyển đổi trình chiếu hiệu ứng{% else %}Thử chuyển đổi PDF lại{% endif %}
                     </button>
                 </form>
             {% endif %}
@@ -36,13 +43,78 @@
     <div class="alert alert-warning">Chưa có tệp tài liệu.</div>
 {% elif version.conversion_status == 'pending' or version.conversion_status == 'processing' %}
     <div class="alert alert-info">
-        <i class="fa fa-spinner fa-spin"></i> Đang chuyển đổi tài liệu sang PDF bằng LibreOffice. Vui lòng tải lại trang sau vài giây hoặc tải tệp gốc ở trên.
+        <i class="fa fa-spinner fa-spin"></i> Đang xử lý tài liệu trên máy chủ bằng LibreOffice. Vui lòng tải lại trang sau vài giây.
     </div>
+{% elif has_interactive_svg %}
+    {# === PRIMARY PPTX VIEWER: INTERACTIVE VECTOR SVG SLIDESHOW (PRESERVES ANIMATIONS & MULTI-LAYER STEPPING) === #}
+    <div id="lms-svg-stage" style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#0f172a; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 12px; background:#1e293b; color:#f8fafc;">
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="lms-badge" style="background:#0284c7; color:#fff; border-color:#0284c7;">
+                    <i class="fa fa-magic"></i> Trình chiếu tương tác (giữ hiệu ứng)
+                </span>
+                <button type="button" id="svg-first" class="lms-btn lms-btn-sm" title="Về slide đầu" style="background:#334155; color:#fff; border-color:#475569;">
+                    <i class="fa fa-fast-backward"></i>
+                </button>
+                <button type="button" id="svg-prev" class="lms-btn lms-btn-sm" title="Lùi hiệu ứng / Slide trước (←)" style="background:#334155; color:#fff; border-color:#475569;">
+                    <i class="fa fa-chevron-left"></i> Lùi
+                </button>
+                <span style="font-size:0.9em; font-weight:700; padding:0 4px;">
+                    Slide <strong id="svg-cur-num">1</strong> / <strong id="svg-tot-num">{{ svg_slide_count or version.page_count or 1 }}</strong>
+                </span>
+                <select id="svg-jump" aria-label="Chọn slide" style="padding:3px 6px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:0.86em;">
+                    {% for i in range(1, (svg_slide_count or version.page_count or 1) + 1) %}
+                        <option value="{{ i - 1 }}">Slide {{ i }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" id="svg-next" class="lms-btn lms-btn-sm lms-btn-primary" title="Chạy hiệu ứng tiếp / Slide sau (→ hoặc click lên slide)">
+                    Tiếp <i class="fa fa-chevron-right"></i>
+                </button>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                {% if has_pdf %}
+                    <button type="button" id="lms-toggle-pdf-fallback" class="lms-btn lms-btn-sm" style="background:#334155; color:#fff; border-color:#475569;">
+                        <i class="fa fa-file-pdf-o"></i> Xem dạng PDF tĩnh
+                    </button>
+                {% endif %}
+                <button type="button" id="svg-fullscreen-btn" class="lms-btn lms-btn-sm lms-btn-primary">
+                    <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                </button>
+            </div>
+        </div>
+        <div style="position:relative; width:100%; flex:1; background:#0f172a; display:flex; align-items:center; justify-content:center; min-height:520px;"
+             {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
+            <iframe id="lms-svg-iframe"
+                    src="{{ svg_file_url }}"
+                    sandbox="allow-scripts"
+                    referrerpolicy="no-referrer"
+                    style="width:100%; height:580px; border:0; display:block; background:#0f172a;"></iframe>
+        </div>
+        <div style="padding:6px 12px; background:#1e293b; color:#cbd5e1; font-size:0.82em; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span><i class="fa fa-hand-pointer-o"></i> Mẹo: Bấm trực tiếp lên slide hoặc dùng nút <strong>Tiếp / Lùi</strong> (hoặc phím <code>←</code> / <code>→</code> / <code>Space</code>) để chạy lần lượt từng hiệu ứng và lớp đối tượng.</span>
+        </div>
+    </div>
+
+    {% if has_pdf %}
+        <div id="lms-pdf-fallback-wrap" style="display:none; margin-top:12px;">
+            <div style="display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px 6px 0 0;">
+                <button type="button" id="pdf-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> Trang trước</button>
+                <span>Trang <strong id="pdf-page-num">1</strong> / <strong id="pdf-page-count">?</strong></span>
+                <button type="button" id="pdf-next" class="lms-btn lms-btn-sm">Trang sau <i class="fa fa-chevron-right"></i></button>
+                <button type="button" id="pdf-zoom-out" class="lms-btn lms-btn-sm">-</button>
+                <button type="button" id="pdf-zoom-in" class="lms-btn lms-btn-sm">+</button>
+            </div>
+            <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:540px;"
+                 {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
+                <canvas id="lms-pdf-canvas" style="max-width:100%; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.3);"></canvas>
+            </div>
+        </div>
+    {% endif %}
 {% elif version.conversion_status == 'failed' and pptx_slides %}
     {% if is_staff_view or preview_mode %}
         <div class="alert alert-warning" style="margin-bottom:10px; font-size:0.9em;">
             <i class="fa fa-info-circle"></i>
-            <strong>Đang hiển thị ở chế độ Slide dự phòng ({{ pptx_slides|length }} slide)</strong> do máy chủ chưa cài module LibreOffice Impress (<code>sudo apt-get install -y libreoffice-impress-nogui</code>). Sau khi cài, bấm <strong>Thử chuyển đổi PDF lại</strong> để xem đúng 100% bố cục PowerPoint gốc.
+            <strong>Đang hiển thị ở chế độ Slide dự phòng ({{ pptx_slides|length }} slide)</strong>. Bấm <strong>Chuyển đổi trình chiếu hiệu ứng</strong> để tạo trình chiếu đầy đủ hiệu ứng.
         </div>
     {% endif %}
     <div style="display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px 8px 0 0;">
@@ -54,7 +126,8 @@
         </select>
         <button type="button" id="pptx-next" class="lms-btn lms-btn-sm">Slide sau <i class="fa fa-chevron-right"></i></button>
     </div>
-    <div id="pptx-stage" style="background:#1e293b; padding:18px; border-radius:0 0 8px 8px; min-height:460px; display:flex; align-items:center; justify-content:center;">
+    <div id="pptx-stage" style="background:#1e293b; padding:18px; border-radius:0 0 8px 8px; min-height:460px; display:flex; align-items:center; justify-content:center;"
+         {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
         {% for sl in pptx_slides %}
             <div class="lms-pptx-slide-card" data-slide-idx="{{ loop.index0 }}"
                  style="display:{% if loop.first %}block{% else %}none{% endif %}; width:100%; max-width:920px; min-height:420px; background:#ffffff; color:#0f172a; border-radius:10px; padding:26px 32px; box-shadow:0 10px 28px rgba(0,0,0,0.35); box-sizing:border-box;">
@@ -95,14 +168,14 @@
                     </div>
                 {% endif %}
                 {% if not sl.paragraphs and not sl.tables and not sl.images %}
-                    <p style="color:#64748b; font-style:italic;">(Slide trình bày bằng đồ họa/hình khối — tải tệp gốc hoặc cài LibreOffice Impress để xem đầy đủ).</p>
+                    <p style="color:#64748b; font-style:italic;">(Slide trình bày bằng đồ họa/hình khối).</p>
                 {% endif %}
             </div>
         {% endfor %}
     </div>
 {% elif version.conversion_status == 'failed' %}
     <div class="alert alert-danger">
-        <strong>Không thể chuyển đổi sang PDF:</strong> {{ version.conversion_error }}
+        <strong>Không thể chuyển đổi tài liệu:</strong> {{ version.conversion_error }}
     </div>
 {% else %}
     <div style="display:flex; gap:8px; align-items:center; justify-content:center; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px 6px 0 0;">
@@ -112,59 +185,199 @@
         <button type="button" id="pdf-zoom-out" class="lms-btn lms-btn-sm">-</button>
         <button type="button" id="pdf-zoom-in" class="lms-btn lms-btn-sm">+</button>
     </div>
-    <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:540px;">
+    <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:540px;"
+         {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
         <canvas id="lms-pdf-canvas" style="max-width:100%; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.3);"></canvas>
     </div>
+{% endif %}
+
+{% if not can_download_original %}
+<style>
+@media print { #lms-shell-root, #lms-svg-stage, #lms-pdf-canvas, #pptx-stage { display: none !important; } }
+</style>
 {% endif %}
 {% endblock %}
 
 {% block shell_extra_js %}
-{% if version and version.conversion_status == 'ready' %}
-<script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
+{% if not can_download_original %}
 <script>
 (function () {
-    if (!window.pdfjsLib) return;
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
-    var pdfUrl = "{{ pdf_file_url }}";
-    var canvas = document.getElementById('lms-pdf-canvas');
-    if (!canvas) return;
-    var ctx = canvas.getContext('2d');
-    var pdfDoc = null, pageNum = 1, scale = 1.25;
+    document.addEventListener('keydown', function (e) {
+        var k = (e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'p')) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+})();
+</script>
+{% endif %}
+{% if has_interactive_svg %}
+<script>
+(function () {
+    var ifr = document.getElementById('lms-svg-iframe');
+    var stage = document.getElementById('lms-svg-stage');
+    var curEl = document.getElementById('svg-cur-num');
+    var totEl = document.getElementById('svg-tot-num');
+    var jumpEl = document.getElementById('svg-jump');
+    var lockDownload = {{ 'true' if not can_download_original else 'false' }};
 
-    function renderPage(num) {
-        pdfDoc.getPage(num).then(function (page) {
-            var viewport = page.getViewport({ scale: scale });
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
-            page.render({ canvasContext: ctx, viewport: viewport });
-            document.getElementById('pdf-page-num').textContent = num;
-            if (window.lmsReadingState) {
-                window.lmsReadingState.currentPage = num;
-                window.lmsReadingState.totalPages = pdfDoc.numPages;
-            }
-            if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
+    function sendCmd(cmd, extra) {
+        if (!ifr || !ifr.contentWindow) return;
+        var msg = Object.assign({ type: 'LMS_SVG_CMD', cmd: cmd }, extra || {});
+        try { ifr.contentWindow.postMessage(msg, '*'); } catch (e) {}
+    }
+
+    if (ifr) {
+        ifr.addEventListener('load', function () {
+            if (lockDownload) sendCmd('lockDownload');
+            sendCmd('ping');
+            setTimeout(function () {
+                if (lockDownload) sendCmd('lockDownload');
+                sendCmd('ping');
+            }, 400);
         });
     }
 
-    pdfjsLib.getDocument(pdfUrl).promise.then(function (doc) {
-        pdfDoc = doc;
-        document.getElementById('pdf-page-count').textContent = doc.numPages;
-        if (window.lmsReadingState) window.lmsReadingState.totalPages = doc.numPages;
-        renderPage(pageNum);
+    window.addEventListener('message', function (ev) {
+        if (!ifr || ev.source !== ifr.contentWindow) return;
+        var d = ev.data;
+        if (!d || typeof d !== 'object' || d.type !== 'LMS_SVG_STATE') return;
+        var cur = parseInt(d.currentSlide, 10) || 1;
+        var tot = parseInt(d.totalSlides, 10) || 1;
+        if (curEl) curEl.textContent = String(cur);
+        if (totEl) totEl.textContent = String(tot);
+        if (jumpEl) {
+            if (jumpEl.options.length !== tot) {
+                jumpEl.innerHTML = '';
+                for (var i = 1; i <= tot; i++) {
+                    var o = document.createElement('option');
+                    o.value = String(i - 1);
+                    o.textContent = 'Slide ' + i;
+                    jumpEl.appendChild(o);
+                }
+            }
+            jumpEl.value = String(Math.max(0, cur - 1));
+        }
+        if (window.lmsReadingState) {
+            window.lmsReadingState.currentPage = cur;
+            window.lmsReadingState.totalPages = tot;
+        }
+        if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
     });
 
-    document.getElementById('pdf-prev').addEventListener('click', function () {
-        if (pdfDoc && pageNum > 1) { pageNum--; renderPage(pageNum); }
+    var bFirst = document.getElementById('svg-first');
+    var bPrev = document.getElementById('svg-prev');
+    var bNext = document.getElementById('svg-next');
+    var bFs = document.getElementById('svg-fullscreen-btn');
+    if (bFirst) bFirst.addEventListener('click', function () { sendCmd('first'); });
+    if (bPrev) bPrev.addEventListener('click', function () { sendCmd('prev'); });
+    if (bNext) bNext.addEventListener('click', function () { sendCmd('next'); });
+    if (jumpEl) jumpEl.addEventListener('change', function () { sendCmd('goto', { index: parseInt(jumpEl.value, 10) || 0 }); });
+    if (bFs && stage) {
+        bFs.addEventListener('click', function () {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            } else if (stage.requestFullscreen) {
+                stage.requestFullscreen().catch(function () {});
+            } else if (stage.webkitRequestFullscreen) {
+                try { stage.webkitRequestFullscreen(); } catch (e) {}
+            }
+        });
+        function syncFsHeight() {
+            var inFs = !!(document.fullscreenElement === stage || document.webkitFullscreenElement === stage);
+            if (ifr) ifr.style.height = inFs ? 'calc(100vh - 88px)' : '580px';
+            if (bFs) bFs.innerHTML = inFs ? '<i class="fa fa-compress"></i> Thoát toàn màn hình' : '<i class="fa fa-arrows-alt"></i> Toàn màn hình';
+        }
+        document.addEventListener('fullscreenchange', syncFsHeight);
+        document.addEventListener('webkitfullscreenchange', syncFsHeight);
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        if (stage && stage.style.display === 'none') return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            sendCmd('next');
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            sendCmd('prev');
+        }
     });
-    document.getElementById('pdf-next').addEventListener('click', function () {
-        if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(pageNum); }
-    });
-    document.getElementById('pdf-zoom-in').addEventListener('click', function () {
-        scale = Math.min(2.5, scale + 0.2); if (pdfDoc) renderPage(pageNum);
-    });
-    document.getElementById('pdf-zoom-out').addEventListener('click', function () {
-        scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum);
-    });
+
+    // Optional toggle to static PDF view when both SVG & PDF are available
+    var togBtn = document.getElementById('lms-toggle-pdf-fallback');
+    var pdfWrap = document.getElementById('lms-pdf-fallback-wrap');
+    if (togBtn && pdfWrap) {
+        var pdfLoaded = false;
+        togBtn.addEventListener('click', function () {
+            var showPdf = pdfWrap.style.display === 'none';
+            pdfWrap.style.display = showPdf ? 'block' : 'none';
+            togBtn.innerHTML = showPdf
+                ? '<i class="fa fa-magic"></i> Ẩn PDF tĩnh'
+                : '<i class="fa fa-file-pdf-o"></i> Xem dạng PDF tĩnh';
+            if (showPdf && !pdfLoaded && window.lmsBootPdfCanvas) {
+                pdfLoaded = true;
+                window.lmsBootPdfCanvas();
+            }
+        });
+    }
+})();
+</script>
+{% endif %}
+{% if version and has_pdf and (version.conversion_status == 'ready' or has_interactive_svg) %}
+<script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
+<script>
+(function () {
+    var booted = false;
+    function bootPdf() {
+        if (booted || !window.pdfjsLib) return;
+        var canvas = document.getElementById('lms-pdf-canvas');
+        if (!canvas) return;
+        booted = true;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
+        var pdfUrl = "{{ pdf_file_url }}";
+        var ctx = canvas.getContext('2d');
+        var pdfDoc = null, pageNum = 1, scale = 1.25;
+
+        function renderPage(num) {
+            pdfDoc.getPage(num).then(function (page) {
+                var viewport = page.getViewport({ scale: scale });
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+                page.render({ canvasContext: ctx, viewport: viewport });
+                var pEl = document.getElementById('pdf-page-num');
+                if (pEl) pEl.textContent = num;
+                if (window.lmsReadingState) {
+                    window.lmsReadingState.currentPage = num;
+                    window.lmsReadingState.totalPages = pdfDoc.numPages;
+                }
+                if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
+            });
+        }
+
+        pdfjsLib.getDocument(pdfUrl).promise.then(function (doc) {
+            pdfDoc = doc;
+            var cEl = document.getElementById('pdf-page-count');
+            if (cEl) cEl.textContent = doc.numPages;
+            if (window.lmsReadingState) window.lmsReadingState.totalPages = doc.numPages;
+            renderPage(pageNum);
+        });
+
+        var pPrev = document.getElementById('pdf-prev');
+        var pNext = document.getElementById('pdf-next');
+        var pIn = document.getElementById('pdf-zoom-in');
+        var pOut = document.getElementById('pdf-zoom-out');
+        if (pPrev) pPrev.addEventListener('click', function () { if (pdfDoc && pageNum > 1) { pageNum--; renderPage(pageNum); } });
+        if (pNext) pNext.addEventListener('click', function () { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(pageNum); } });
+        if (pIn) pIn.addEventListener('click', function () { scale = Math.min(2.5, scale + 0.2); if (pdfDoc) renderPage(pageNum); });
+        if (pOut) pOut.addEventListener('click', function () { scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum); });
+    }
+    window.lmsBootPdfCanvas = bootPdf;
+    {% if not has_interactive_svg %}
+    bootPdf();
+    {% endif %}
 })();
 </script>
 {% elif version and version.conversion_status == 'failed' and pptx_slides %}

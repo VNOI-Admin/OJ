@@ -388,6 +388,89 @@ class LmsPhase2TestCase(TestCase):
         self.assertContains(r_play, 'lms-pptx-slide-card')
         self.assertContains(r_play, 'enableReadingHeartbeat: true')
 
+    def test_doc_pdf_interactive_svg_and_download_policy_enforcement(self):
+        """PPTX Interactive SVG player renders sandboxed SVG slideshow with postMessage bridge,
+        and allow_download / per-Classroom / per-QR block policy enforces HTTP 403 on original download."""
+        import os
+        from lms.models import OpenAccessShare
+        from lms.resources.handlers.doc_pdf import is_doc_download_allowed
+        from lms.services.storage import safe_resolve_private_path
+        from lms.tasks import count_svg_slides, inject_svg_lms_bridge
+
+        fake_pdf = b'%PDF-1.4\n1 0 obj<< /Type /Page >>endobj\n%%EOF'
+        res = Resource.objects.create(title='Slide Bảo Mật', owner=self.teacher_profile, handler_code='doc_pdf')
+        ver = get_handler('doc_pdf').on_save(
+            res,
+            {
+                'document_file': SimpleUploadedFile('lesson.pdf', fake_pdf),
+                'min_reading_minutes': 2,
+                'min_pages_pct': 80,
+                'allow_download': False,
+            },
+            user=self.teacher_user,
+        )
+        # Simulate Interactive SVG slideshow exported alongside the presentation
+        svg_rel = os.path.join(os.path.dirname(ver.file_path), 'lesson.svg')
+        svg_abs = safe_resolve_private_path(svg_rel)
+        with open(svg_abs, 'w', encoding='utf-8') as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" ooo:number-of-slides="5"><g class="Slide"></g></svg>')
+        self.assertTrue(inject_svg_lms_bridge(svg_abs))
+        self.assertEqual(count_svg_slides(svg_abs), 5)
+        with open(svg_abs, 'r', encoding='utf-8') as f:
+            self.assertIn('CSOJ_LMS_SVG_BRIDGE_V1', f.read())
+
+        ver.payload = {**dict(ver.payload or {}), 'svg_path': svg_rel, 'svg_slide_count': 5}
+        ver.page_count = 5
+        ver.conversion_status = 'ready'
+        ver.save(update_fields=['payload', 'page_count', 'conversion_status'])
+
+        item = CourseItem.objects.create(module=self.module, resource=res, pinned_version=ver, max_score=Decimal('10.00'))
+
+        # 1. Student inherits allow_download=False -> player hides download link, shows SVG slideshow, /original/ returns 403!
+        self.assertFalse(is_doc_download_allowed(course_item=item, is_staff=False))
+        self.assertTrue(is_doc_download_allowed(course_item=item, is_staff=True))
+
+        s_client = Client()
+        s_client.force_login(self.student_user)
+        r_play = s_client.get(reverse('lms:course_item_play', args=[item.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'id="lms-svg-iframe"')
+        self.assertContains(r_play, 'Chỉ xem trực tuyến (Không cho tải)')
+        self.assertNotContains(r_play, 'Tải tệp gốc')
+
+        r_svg = s_client.get(reverse('lms:secure_doc_pdf_file', args=[item.id, 'svg']))
+        self.assertEqual(r_svg.status_code, 200)
+        self.assertIn('image/svg+xml', r_svg['Content-Type'])
+        self.assertEqual(r_svg['Content-Security-Policy'], 'sandbox allow-scripts;')
+
+        r_orig_blocked = s_client.get(reverse('lms:secure_doc_pdf_file', args=[item.id, 'original']))
+        self.assertEqual(r_orig_blocked.status_code, 403)
+
+        # 2. Teacher can ALWAYS download original even when blocked for students
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        self.assertEqual(t_client.get(reverse('lms:secure_doc_pdf_file', args=[item.id, 'original'])).status_code, 200)
+
+        # 3. Classroom override allow_download_policy='allow' lets students in THIS class download without changing root Resource
+        item.config = {**dict(item.config or {}), 'allow_download_policy': 'allow'}
+        item.save(update_fields=['config'])
+        self.assertEqual(s_client.get(reverse('lms:secure_doc_pdf_file', args=[item.id, 'original'])).status_code, 200)
+
+        # 4. Open QR share inherits Resource block (or explicit block) -> 403 on /original/, 200 on /svg/
+        share = OpenAccessShare.objects.create(
+            title='QR Slide Blocked', owner=self.teacher_profile, resource=res, pinned_version=ver,
+            allow_download_policy='block', is_active=True,
+        )
+        c_guest = Client()
+        r_ci = c_guest.post(reverse('lms:open_share_checkin', args=[share.access_code]), {'full_name': 'HS Khách', 'class_name': '10A1'})
+        self.assertEqual(r_ci.status_code, 302)
+        r_qplay = c_guest.get(r_ci['Location'])
+        self.assertEqual(r_qplay.status_code, 200)
+        self.assertContains(r_qplay, 'id="open-svg-iframe"')
+        self.assertContains(r_qplay, 'Chỉ xem trực tuyến (Không cho tải)')
+        self.assertEqual(c_guest.get(reverse('lms:open_doc_pdf_file', args=[share.access_code, 'svg'])).status_code, 200)
+        self.assertEqual(c_guest.get(reverse('lms:open_doc_pdf_file', args=[share.access_code, 'original'])).status_code, 403)
+
     def test_embed_url_normalization_and_youtube_iframe_attributes(self):
         """Share URLs (YouTube youtu.be/watch/shorts/live/playlist, Google Drive/Slides/Docs,
         Vimeo, Canva) auto-normalize to embed URLs and render with YouTube-compatible referrerpolicy."""

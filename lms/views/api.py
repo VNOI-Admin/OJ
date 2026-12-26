@@ -782,7 +782,9 @@ def secure_html_ai_media(request, resource_id, token, filename):
 @require_GET
 @xframe_options_sameorigin
 def secure_doc_pdf_file(request, item_id, kind='pdf'):
-    """Serve converted PDF or original DOCX/PPTX/PDF after strict RBAC check."""
+    """Serve converted Interactive SVG slideshow, PDF, or original DOCX/PPTX/PDF after strict RBAC & download-policy check."""
+    from lms.resources.handlers.doc_pdf import is_doc_download_allowed
+
     course_item = get_object_or_404(
         CourseItem.objects.select_related('module__course', 'resource', 'pinned_version'),
         pk=item_id,
@@ -796,16 +798,25 @@ def secure_doc_pdf_file(request, item_id, kind='pdf'):
         raise Http404('Không tìm thấy tài liệu.')
 
     if kind == 'original':
+        if not is_doc_download_allowed(course_item=course_item, is_staff=_staff):
+            raise PermissionDenied('Giáo viên đã chặn quyền tải xuống tệp gốc cho tài liệu này (chỉ cho xem trực tuyến).')
         rel_path = version.file_path
         as_attachment = True
         filename = version.original_filename or os.path.basename(rel_path)
+        content_type = None
+    elif kind == 'svg':
+        rel_path = (version.payload or {}).get('svg_path') or ''
+        as_attachment = False
+        filename = os.path.basename(rel_path) or 'slides.svg'
+        content_type = 'image/svg+xml'
     else:
         rel_path = (version.payload or {}).get('pdf_path') or ''
         as_attachment = False
         filename = os.path.basename(rel_path) or 'document.pdf'
+        content_type = 'application/pdf'
 
     if not rel_path:
-        raise Http404('Tệp PDF chưa sẵn sàng.')
+        raise Http404('Tệp xem trước chưa sẵn sàng.')
     try:
         abs_path = safe_resolve_private_path(rel_path)
     except ValidationError:
@@ -813,9 +824,12 @@ def secure_doc_pdf_file(request, item_id, kind='pdf'):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại trên đĩa.')
 
-    content_type = 'application/pdf' if kind == 'pdf' else (mimetypes.guess_type(abs_path)[0] or 'application/octet-stream')
+    if content_type is None:
+        content_type = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_attachment, filename=filename, content_type=content_type)
     resp['X-Content-Type-Options'] = 'nosniff'
+    if kind == 'svg':
+        resp['Content-Security-Policy'] = 'sandbox allow-scripts;'
     return apply_no_store_headers(resp)
 
 

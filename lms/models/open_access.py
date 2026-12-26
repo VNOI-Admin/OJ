@@ -94,6 +94,12 @@ class OpenAccessShare(models.Model):
         ('after_submit', 'Công bố cả điểm & đáp án chi tiết'),
     ]
 
+    OPEN_DOWNLOAD_POLICY_CHOICES = [
+        ('', 'Kế thừa từ Học liệu gốc'),
+        ('allow', 'Cho phép tải tệp gốc'),
+        ('block', 'Chặn tải tệp gốc (chỉ xem trực tuyến)'),
+    ]
+
     show_result_after_submit = models.BooleanField(default=True, verbose_name='Hiện điểm & tóm tắt ngay sau khi nộp')
     review_policy = models.CharField(
         max_length=16,
@@ -101,6 +107,13 @@ class OpenAccessShare(models.Model):
         default='',
         choices=OPEN_REVIEW_POLICY_CHOICES,
         verbose_name='Chính sách công bố điểm & đáp án (riêng phiên QR)',
+    )
+    allow_download_policy = models.CharField(
+        max_length=12,
+        blank=True,
+        default='',
+        choices=OPEN_DOWNLOAD_POLICY_CHOICES,
+        verbose_name='Quyền tải tệp gốc tài liệu (riêng phiên QR)',
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

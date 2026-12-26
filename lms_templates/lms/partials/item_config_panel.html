@@ -139,9 +139,12 @@
 
         {% if handler and handler.supports_reading_track %}
             <hr>
-            <strong>Theo dõi đọc tài liệu</strong>
+            <strong>Theo dõi đọc tài liệu &amp; Quyền tải xuống</strong>
             <p><label>Số phút đọc tối thiểu:</label>{{ form.min_reading_minutes }}</p>
-            <p><label>% trang cần đọc tối thiểu:</label>{{ form.min_pages_pct }}</p>
+            <p><label>% trang / slide cần xem tối thiểu:</label>{{ form.min_pages_pct }}</p>
+            {% if item.resource.handler_code == 'doc_pdf' %}
+                <p><label>Quyền tải tệp gốc (riêng lớp này):</label>{{ form.allow_download_policy }}</p>
+            {% endif %}
         {% endif %}
 
         {% if item.resource.handler_code == 'html_ai' %}

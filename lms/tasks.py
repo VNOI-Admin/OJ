@@ -35,8 +35,130 @@ def count_pdf_pages(pdf_abs_path):
         return 0
 
 
+_SVG_BRIDGE_MARKER = 'CSOJ_LMS_SVG_BRIDGE_V1'
+_SVG_BRIDGE_SCRIPT = r"""
+<script type="text/ecmascript"><![CDATA[
+/* CSOJ_LMS_SVG_BRIDGE_V1 */
+(function () {
+    var downloadLocked = false;
+    var lastCur = -1, lastTot = -1;
+    function getState() {
+        var cur = (typeof nCurSlide === 'number' && nCurSlide >= 0) ? (nCurSlide + 1) : 1;
+        var tot = (typeof theMetaDoc !== 'undefined' && theMetaDoc && typeof theMetaDoc.nNumberOfSlides === 'number')
+            ? theMetaDoc.nNumberOfSlides : 1;
+        return { currentSlide: cur, totalSlides: tot };
+    }
+    function reportState(force) {
+        try {
+            var st = getState();
+            if (force || st.currentSlide !== lastCur || st.totalSlides !== lastTot) {
+                lastCur = st.currentSlide;
+                lastTot = st.totalSlides;
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({
+                        type: 'LMS_SVG_STATE',
+                        currentSlide: st.currentSlide,
+                        totalSlides: st.totalSlides
+                    }, '*');
+                }
+            }
+        } catch (e) {}
+    }
+    function applyLockDownload() {
+        if (downloadLocked) return;
+        downloadLocked = true;
+        document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
+        document.addEventListener('keydown', function (e) {
+            var k = (e.key || '').toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'p' || k === 'u')) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
+        try {
+            var st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+            st.textContent = '@media print { svg { display: none !important; } }';
+            document.documentElement.appendChild(st);
+        } catch (e) {}
+    }
+    window.addEventListener('message', function (ev) {
+        var d = ev && ev.data;
+        if (!d || typeof d !== 'object' || d.type !== 'LMS_SVG_CMD') return;
+        try {
+            if (d.cmd === 'lockDownload') {
+                applyLockDownload();
+                return;
+            }
+            if (d.cmd === 'next' && typeof dispatchEffects === 'function') {
+                dispatchEffects(1);
+            } else if (d.cmd === 'prev' && typeof dispatchEffects === 'function') {
+                dispatchEffects(-1);
+            } else if (d.cmd === 'goto' && typeof aSlideShow !== 'undefined' && aSlideShow && typeof aSlideShow.displaySlide === 'function') {
+                var idx = Math.max(0, parseInt(d.index, 10) || 0);
+                aSlideShow.displaySlide(idx, true);
+            } else if (d.cmd === 'first' && typeof aSlideShow !== 'undefined' && aSlideShow) {
+                aSlideShow.displaySlide(0, true);
+            } else if (d.cmd === 'last' && typeof aSlideShow !== 'undefined' && aSlideShow && typeof theMetaDoc !== 'undefined' && theMetaDoc) {
+                aSlideShow.displaySlide(Math.max(0, theMetaDoc.nNumberOfSlides - 1), true);
+            } else if (d.cmd === 'ping') {
+                reportState(true);
+                return;
+            }
+            setTimeout(function () { reportState(true); }, 60);
+        } catch (e) {}
+    });
+    document.addEventListener('click', function () { setTimeout(function () { reportState(false); }, 80); }, true);
+    document.addEventListener('keydown', function () { setTimeout(function () { reportState(false); }, 80); }, true);
+    window.addEventListener('load', function () {
+        setTimeout(function () { reportState(true); }, 250);
+    });
+    setInterval(function () { reportState(false); }, 1200);
+})();
+]]></script>
+"""
+
+
+def count_svg_slides(svg_abs_path):
+    """Extract slide count from a LibreOffice impress_svg_Export file."""
+    try:
+        with open(svg_abs_path, 'r', encoding='utf-8', errors='ignore') as f:
+            head = f.read(65536)
+        m = re.search(r'number-of-slides="(\d+)"', head)
+        if m:
+            return max(1, int(m.group(1)))
+        with open(svg_abs_path, 'r', encoding='utf-8', errors='ignore') as f:
+            full = f.read()
+        cnt = len(re.findall(r'class="Slide"', full))
+        return max(1, cnt) if cnt else 0
+    except OSError:
+        return 0
+
+
+def inject_svg_lms_bridge(svg_abs_path):
+    """Idempotently inject postMessage slide navigation & reading-tracker bridge before </svg>."""
+    try:
+        with open(svg_abs_path, 'r', encoding='utf-8', errors='ignore') as f:
+            text = f.read()
+        if _SVG_BRIDGE_MARKER in text:
+            return True
+        idx = text.rfind('</svg>')
+        if idx == -1:
+            return False
+        patched = text[:idx] + _SVG_BRIDGE_SCRIPT + text[idx:]
+        with open(svg_abs_path, 'w', encoding='utf-8') as f:
+            f.write(patched)
+        return True
+    except OSError:
+        return False
+
+
 def convert_office_version_sync(version_id):
-    """Synchronously convert a DOCX/PPTX ResourceVersion to PDF using an isolated LibreOffice profile."""
+    """Synchronously convert a DOCX/PPTX ResourceVersion via an isolated LibreOffice profile.
+
+    - Presentations (.pptx/.ppt/.odp): exports BOTH Interactive SVG Slideshow (`impress_svg_Export`,
+      preserving animations, transitions & multi-layer stepping) AND static PDF fallback.
+    - Documents (.docx/.doc/.odt): exports static PDF.
+    """
     from lms.models import ResourceVersion
 
     version = ResourceVersion.objects.filter(pk=version_id).first()
@@ -62,26 +184,63 @@ def convert_office_version_sync(version_id):
     src_abs = safe_resolve_private_path(version.file_path)
     out_dir_abs = os.path.dirname(src_abs)
     ext_low = os.path.splitext(src_abs)[1].lower()
+    is_presentation = ext_low in ('.pptx', '.ppt', '.odp')
     lo_profile_dir = tempfile.mkdtemp(prefix=f'lo_lms_{uuid.uuid4().hex[:8]}_')
     tmp_out_dir = tempfile.mkdtemp(prefix=f'lo_out_{uuid.uuid4().hex[:8]}_')
 
     try:
-        if ext_low in ('.pptx', '.ppt', '.odp'):
+        if is_presentation:
             has_impress = (
                 os.path.exists('/usr/lib/libreoffice/program/libsdlo.so')
                 or os.path.exists('/usr/lib64/libreoffice/program/libsdlo.so')
             )
             if not has_impress:
                 raise RuntimeError(
-                    'Máy chủ chưa cài module LibreOffice Impress để chuyển đổi PowerPoint (.pptx/.ppt) sang PDF. '
+                    'Máy chủ chưa cài module LibreOffice Impress để chuyển đổi PowerPoint (.pptx/.ppt). '
                     'Quản trị viên vui lòng chạy: sudo apt-get update && sudo apt-get install -y libreoffice-impress-nogui '
                     'rồi chạy: python manage.py lms_reconvert_docs'
                 )
 
-        cmd = [
+        stem = os.path.splitext(os.path.basename(src_abs))[0]
+        lo_env = os.environ.copy()
+        lo_env['HOME'] = lo_profile_dir
+
+        # 1. For Presentations (.pptx/.ppt/.odp), export Interactive SVG Slideshow (keeps animations & layers!)
+        svg_rel = ''
+        svg_slides = 0
+        if is_presentation:
+            cmd_svg = [
+                soffice,
+                '--headless',
+                '--nologo',
+                '--nodefault',
+                '--nofirststartwizard',
+                f'-env:UserInstallation=file://{lo_profile_dir}',
+                '--convert-to',
+                'svg:impress_svg_Export',
+                '--outdir',
+                tmp_out_dir,
+                src_abs,
+            ]
+            proc_svg = subprocess.run(cmd_svg, capture_output=True, text=True, timeout=120, env=lo_env)
+            if proc_svg.returncode == 0:
+                gen_svg = os.path.join(tmp_out_dir, f'{stem}.svg')
+                if not os.path.isfile(gen_svg):
+                    svgs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.svg')]
+                    gen_svg = os.path.join(tmp_out_dir, svgs[0]) if svgs else ''
+                if gen_svg and os.path.isfile(gen_svg):
+                    svg_abs = os.path.join(out_dir_abs, f'{stem}.svg')
+                    shutil.copy2(gen_svg, svg_abs)
+                    inject_svg_lms_bridge(svg_abs)
+                    svg_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.svg')
+                    svg_slides = count_svg_slides(svg_abs)
+
+        # 2. Export PDF (primary for DOCX/ODT, and scroll/print fallback for PPTX)
+        cmd_pdf = [
             soffice,
             '--headless',
             '--nologo',
+            '--nodefault',
             '--nofirststartwizard',
             f'-env:UserInstallation=file://{lo_profile_dir}',
             '--convert-to',
@@ -90,35 +249,45 @@ def convert_office_version_sync(version_id):
             tmp_out_dir,
             src_abs,
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr or proc.stdout or f'LibreOffice exit code {proc.returncode}')
+        proc = subprocess.run(cmd_pdf, capture_output=True, text=True, timeout=120, env=lo_env)
 
-        stem = os.path.splitext(os.path.basename(src_abs))[0]
-        gen_pdf = os.path.join(tmp_out_dir, f'{stem}.pdf')
-        if not os.path.isfile(gen_pdf):
-            pdfs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.pdf')]
-            if not pdfs:
-                extra_err = (proc.stderr or proc.stdout or '').strip()[:260]
-                hint = f' ({extra_err})' if extra_err else ''
-                raise RuntimeError(f'LibreOffice chạy xong nhưng không tạo ra tệp PDF đích.{hint}')
-            gen_pdf = os.path.join(tmp_out_dir, pdfs[0])
+        pdf_rel = ''
+        page_count = 0
+        if proc.returncode == 0:
+            gen_pdf = os.path.join(tmp_out_dir, f'{stem}.pdf')
+            if not os.path.isfile(gen_pdf):
+                pdfs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.pdf')]
+                gen_pdf = os.path.join(tmp_out_dir, pdfs[0]) if pdfs else ''
+            if gen_pdf and os.path.isfile(gen_pdf):
+                pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
+                shutil.copy2(gen_pdf, pdf_abs)
+                pdf_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.pdf')
+                page_count = count_pdf_pages(pdf_abs)
 
-        pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
-        shutil.copy2(gen_pdf, pdf_abs)
-        pdf_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.pdf')
-        page_count = count_pdf_pages(pdf_abs)
+        if not pdf_rel and not svg_rel:
+            extra_err = (proc.stderr or proc.stdout or '').strip()[:260]
+            hint = f' ({extra_err})' if extra_err else ''
+            raise RuntimeError(f'LibreOffice chạy xong nhưng không tạo ra tệp trình chiếu/PDF đích.{hint}')
 
         payload = dict(version.payload or {})
-        payload['pdf_path'] = pdf_rel
+        if pdf_rel:
+            payload['pdf_path'] = pdf_rel
+        if svg_rel:
+            payload['svg_path'] = svg_rel
+            payload['svg_slide_count'] = svg_slides
         version.payload = payload
-        version.page_count = page_count
+        version.page_count = svg_slides or page_count
         version.conversion_status = 'ready'
         version.conversion_error = ''
         version.save(update_fields=['payload', 'page_count', 'conversion_status', 'conversion_error'])
-        return {'ok': True, 'pdf_path': pdf_rel, 'page_count': page_count}
+        return {
+            'ok': True,
+            'pdf_path': pdf_rel,
+            'svg_path': svg_rel,
+            'page_count': version.page_count,
+        }
     except Exception as exc:
-        logger.exception('Failed to convert ResourceVersion #%s to PDF', version_id)
+        logger.exception('Failed to convert ResourceVersion #%s', version_id)
         version.conversion_status = 'failed'
         version.conversion_error = str(exc)[:1000]
         version.save(update_fields=['conversion_status', 'conversion_error'])

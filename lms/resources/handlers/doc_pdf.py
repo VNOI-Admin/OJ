@@ -16,10 +16,45 @@ from lms.tasks import count_pdf_pages, enqueue_office_conversion
 from lms.services.storage import safe_resolve_private_path
 
 
+def is_doc_download_allowed(*, course_item=None, resource=None, share=None, is_staff=False):
+    """Resolve effective original-file download permission for PDF/Word/PPTX.
+
+    Priority:
+      1. Staff (teacher/TA/admin) -> always allowed.
+      2. OpenAccessShare.allow_download_policy ('allow' / 'block') if set.
+      3. CourseItem.config['allow_download_policy'] ('allow' / 'block') or bool `allow_download` if set.
+      4. Resource.config['allow_download'] (defaults to True for backward compatibility).
+    """
+    if is_staff:
+        return True
+    if share is not None:
+        sp = (getattr(share, 'allow_download_policy', '') or '').strip()
+        if sp == 'block':
+            return False
+        if sp == 'allow':
+            return True
+        if resource is None and getattr(share, 'resource_id', None):
+            resource = share.resource
+    if course_item is not None:
+        icfg = course_item.config or {}
+        ipol = (icfg.get('allow_download_policy') or '').strip()
+        if ipol == 'block':
+            return False
+        if ipol == 'allow':
+            return True
+        if 'allow_download' in icfg and icfg['allow_download'] is not None:
+            return bool(icfg['allow_download'])
+        if resource is None and getattr(course_item, 'resource_id', None):
+            resource = course_item.resource
+    if resource is not None:
+        return bool((resource.config or {}).get('allow_download', True))
+    return True
+
+
 class DocPdfResourceForm(forms.Form):
     document_file = forms.FileField(
         label='Tệp tài liệu (.pdf, .docx, .pptx)',
-        help_text='Tối đa 30MB. Tệp Word/PowerPoint sẽ tự chuyển đổi sang PDF qua LibreOffice để đọc trực tiếp trên trình duyệt.',
+        help_text='Tối đa 30MB. Tệp PowerPoint (.pptx) tự động chuyển sang trình chiếu Interactive SVG (giữ nguyên hiệu ứng, chuyển động & nội dung đa lớp) kèm PDF dự phòng; Word (.docx) chuyển sang PDF.',
     )
     min_reading_minutes = forms.IntegerField(
         min_value=0,
@@ -32,7 +67,13 @@ class DocPdfResourceForm(forms.Form):
         max_value=100,
         required=False,
         initial=80,
-        label='% số trang cần đọc tối thiểu',
+        label='% số trang / slide cần xem tối thiểu',
+    )
+    allow_download = forms.BooleanField(
+        required=False,
+        initial=True,
+        label='Cho phép học sinh tải tệp gốc (.pdf / .docx / .pptx) về máy',
+        help_text='Bỏ tích để chặn học sinh tải xuống (chỉ cho phép xem/trình chiếu trực tuyến). Có thể ghi đè riêng theo từng lớp hoặc phiên QR.',
     )
 
     def __init__(self, *args, is_edit=False, **kwargs):
@@ -65,6 +106,7 @@ class DocPdfHandler(BaseResourceHandler):
         return {
             'min_reading_minutes': int(cfg.get('min_reading_minutes', 2)),
             'min_pages_pct': int(cfg.get('min_pages_pct', 80)),
+            'allow_download': bool(cfg.get('allow_download', True)),
         }
 
     def on_save(self, resource, cleaned_data, uploaded_files=None, user=None):
@@ -75,6 +117,7 @@ class DocPdfHandler(BaseResourceHandler):
         cfg.update({
             'min_reading_minutes': int(cleaned_data.get('min_reading_minutes') or 0),
             'min_pages_pct': int(cleaned_data.get('min_pages_pct') or 80),
+            'allow_download': bool(cleaned_data.get('allow_download', True)),
         })
         resource.config = cfg
         resource.save(update_fields=['config', 'updated_at'])
@@ -147,13 +190,23 @@ class DocPdfHandler(BaseResourceHandler):
         )
         if getattr(course_item, 'pk', None):
             pdf_file_url = reverse('lms:secure_doc_pdf_file', args=[course_item.id, 'pdf'])
+            svg_file_url = reverse('lms:secure_doc_pdf_file', args=[course_item.id, 'svg'])
             original_file_url = reverse('lms:secure_doc_pdf_file', args=[course_item.id, 'original'])
         else:
             pdf_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'pdf'])
+            svg_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'svg'])
             original_file_url = reverse('lms:preview_resource_doc_file', args=[course_item.resource_id, 'original'])
 
+        v_payload = (version.payload or {}) if version else {}
+        has_interactive_svg = bool(version and v_payload.get('svg_path'))
+        has_pdf = bool(version and v_payload.get('pdf_path'))
+        svg_slide_count = int(v_payload.get('svg_slide_count') or (version.page_count if version else 0) or 0)
+        is_pptx_file = bool(
+            version and os.path.splitext(version.original_filename or version.file_path or '')[1].lower() in ('.pptx', '.ppt', '.odp')
+        )
+
         pptx_slides = []
-        if version and version.conversion_status != 'ready' and version.file_path:
+        if version and not has_interactive_svg and version.conversion_status != 'ready' and version.file_path:
             ext_low = os.path.splitext(version.original_filename or version.file_path)[1].lower()
             if ext_low == '.pptx':
                 try:
@@ -162,8 +215,15 @@ class DocPdfHandler(BaseResourceHandler):
                 except Exception:
                     pptx_slides = []
 
+        student_allow_download = is_doc_download_allowed(
+            course_item=course_item if getattr(course_item, 'pk', None) else None,
+            resource=course_item.resource,
+            is_staff=False,
+        )
+        can_download_original = True if (pstate['is_staff_view'] and not preview_mode) else student_allow_download
+
         can_track_reading = bool(
-            not preview_mode and version and (version.conversion_status == 'ready' or bool(pptx_slides))
+            not preview_mode and version and (has_interactive_svg or version.conversion_status == 'ready' or bool(pptx_slides))
         )
 
         ctx = {
@@ -173,7 +233,14 @@ class DocPdfHandler(BaseResourceHandler):
             'version': version,
             'reading_log': reading_log,
             'pdf_file_url': pdf_file_url,
+            'svg_file_url': svg_file_url,
             'original_file_url': original_file_url,
+            'has_interactive_svg': has_interactive_svg,
+            'has_pdf': has_pdf,
+            'svg_slide_count': svg_slide_count,
+            'is_pptx_file': is_pptx_file,
+            'student_allow_download': student_allow_download,
+            'can_download_original': can_download_original,
             'pptx_slides': pptx_slides,
             'item_config': cfg,
             'instructions_html': render_lms_shortcodes(course_item.instructions, request.user, course_item.classroom),

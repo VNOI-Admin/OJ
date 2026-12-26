@@ -141,6 +141,15 @@ class CourseItemConfigForm(forms.ModelForm):
     auto_submit_on_timeout = forms.BooleanField(required=False, label='Tự động thu bài khi đồng hồ máy chủ về 00:00')
     min_reading_minutes = forms.IntegerField(min_value=0, required=False, label='Thời gian đọc tối thiểu (phút)')
     min_pages_pct = forms.IntegerField(min_value=0, max_value=100, required=False, label='Tỷ lệ % trang cần đọc tối thiểu')
+    allow_download_policy = forms.ChoiceField(
+        required=False,
+        choices=[
+            ('', 'Kế thừa từ Học liệu gốc'),
+            ('allow', 'Cho phép học sinh tải tệp gốc về máy'),
+            ('block', 'Chặn học sinh tải tệp gốc (chỉ xem trực tuyến)'),
+        ],
+        label='Quyền tải tệp gốc (PDF / Word / PPTX) riêng lớp này',
+    )
     submission_window_mode = forms.ChoiceField(
         required=False,
         choices=[
@@ -250,6 +259,14 @@ class CourseItemConfigForm(forms.ModelForm):
         self.fields['auto_submit_on_timeout'].initial = cfg.get('auto_submit_on_timeout', True)
         self.fields['min_reading_minutes'].initial = cfg.get('min_reading_minutes', 0)
         self.fields['min_pages_pct'].initial = cfg.get('min_pages_pct', 80)
+        if self.instance and self.instance.pk and self.instance.resource.handler_code == 'doc_pdf':
+            self.fields['allow_download_policy'].initial = (item_cfg.get('allow_download_policy') or '').strip()
+            res_dl = bool((self.instance.resource.config or {}).get('allow_download', True))
+            self.fields['allow_download_policy'].choices = [
+                ('', f'Kế thừa từ Học liệu gốc ({"Đang cho phép tải" if res_dl else "Đang chặn tải"})'),
+                ('allow', 'Cho phép học sinh tải tệp gốc về máy'),
+                ('block', 'Chặn học sinh tải tệp gốc (chỉ xem trực tuyến)'),
+            ]
         self.fields['submission_window_mode'].initial = cfg.get('submission_window_mode', 'any_time')
         self.fields['allow_virtual'].initial = cfg.get('allow_virtual', False)
         self.fields['scores_published'].initial = bool(item_cfg.get('scores_published', True)) if (self.instance and self.instance.pk) else True
@@ -317,6 +334,12 @@ class CourseItemConfigForm(forms.ModelForm):
         if handler and handler.supports_reading_track:
             cfg['min_reading_minutes'] = self.cleaned_data.get('min_reading_minutes') or 0
             cfg['min_pages_pct'] = self.cleaned_data.get('min_pages_pct') or 0
+        if obj.resource.handler_code == 'doc_pdf':
+            dlp = (self.cleaned_data.get('allow_download_policy') or '').strip()
+            if dlp in ('allow', 'block'):
+                cfg['allow_download_policy'] = dlp
+            else:
+                cfg.pop('allow_download_policy', None)
         if obj.resource.handler_code == 'vnoj_problem':
             cfg['submission_window_mode'] = self.cleaned_data.get('submission_window_mode') or 'any_time'
         if obj.resource.handler_code == 'vnoj_contest':

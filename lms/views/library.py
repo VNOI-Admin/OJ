@@ -272,11 +272,14 @@ def library_edit(request, resource_id):
             edit_review['embed_height'] = int(handler_initial.get('iframe_height') or 480)
         elif handler.code == 'doc_pdf' and cur_ver:
             from django.urls import reverse
+            vp = cur_ver.payload or {}
             edit_review['doc_filename'] = cur_ver.original_filename or ''
             edit_review['doc_status'] = cur_ver.conversion_status
             edit_review['doc_status_display'] = cur_ver.get_conversion_status_display()
             edit_review['doc_page_count'] = cur_ver.page_count or 0
-            edit_review['doc_is_pdf_ready'] = bool(cur_ver.conversion_status == 'ready' and cur_ver.converted_pdf_path)
+            edit_review['doc_has_svg'] = bool(vp.get('svg_path'))
+            edit_review['doc_svg_url'] = reverse('lms:preview_resource_doc_file', args=[resource.id, 'svg']) if edit_review['doc_has_svg'] else ''
+            edit_review['doc_is_pdf_ready'] = bool(cur_ver.conversion_status == 'ready' and vp.get('pdf_path'))
             edit_review['doc_pdf_url'] = reverse('lms:preview_resource_doc_file', args=[resource.id, 'pdf']) if edit_review['doc_is_pdf_ready'] else ''
             edit_review['doc_orig_url'] = reverse('lms:preview_resource_doc_file', args=[resource.id, 'original']) if cur_ver.file_path else ''
         elif handler.code == 'web_project':

@@ -374,8 +374,15 @@ def open_share_play(request, code):
         ctx['client_snapshot'] = csnap
         ctx['saved_answers'] = sub.answers or {}
     elif handler_code == 'doc_pdf':
+        from lms.resources.handlers.doc_pdf import is_doc_download_allowed
+        vp = (ver.payload or {}) if ver else {}
         ctx['pdf_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'pdf'])
+        ctx['svg_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'svg'])
         ctx['original_file_url'] = reverse('lms:open_doc_pdf_file', args=[share.access_code, 'original'])
+        ctx['has_interactive_svg'] = bool(ver and vp.get('svg_path'))
+        ctx['has_pdf'] = bool(ver and vp.get('pdf_path'))
+        ctx['svg_slide_count'] = int(vp.get('svg_slide_count') or (ver.page_count if ver else 0) or 0)
+        ctx['can_download_original'] = is_doc_download_allowed(share=share, resource=share.resource, is_staff=False)
     elif handler_code == 'embed_url':
         from lms.resources.handlers.embed_url import normalize_embed_url
         raw_embed_url = (ver.payload or {}).get('embed_url') if ver else cfg.get('embed_url', '')
@@ -568,7 +575,9 @@ def open_html_ai_asset(request, code, asset_path):
 @require_GET
 @xframe_options_sameorigin
 def open_doc_pdf_file(request, code, kind='pdf'):
-    """Serve converted PDF or original file for an active OpenSubmission."""
+    """Serve converted Interactive SVG, PDF, or original file for an active OpenSubmission with download-policy enforcement."""
+    from lms.resources.handlers.doc_pdf import is_doc_download_allowed
+
     share = get_object_or_404(OpenAccessShare.objects.select_related('resource', 'pinned_version'), access_code__iexact=code.strip().upper())
     sub = _get_active_cookie_submission(request, share)
     if not sub:
@@ -580,21 +589,33 @@ def open_doc_pdf_file(request, code, kind='pdf'):
     if not ver:
         raise Http404('Không tìm thấy tài liệu.')
     if kind == 'original':
+        if not is_doc_download_allowed(share=share, resource=share.resource, is_staff=False):
+            raise PermissionDenied('Giáo viên đã chặn quyền tải xuống tệp gốc cho tài liệu này (chỉ cho xem trực tuyến).')
         rel_path = ver.file_path
         as_att = True
         filename = ver.original_filename or os.path.basename(rel_path)
+        ctype = None
+    elif kind == 'svg':
+        rel_path = (ver.payload or {}).get('svg_path') or ''
+        as_att = False
+        filename = os.path.basename(rel_path) or 'slides.svg'
+        ctype = 'image/svg+xml'
     else:
         rel_path = (ver.payload or {}).get('pdf_path') or ''
         as_att = False
         filename = os.path.basename(rel_path) or 'document.pdf'
+        ctype = 'application/pdf'
     if not rel_path:
-        raise Http404('PDF chưa sẵn sàng.')
+        raise Http404('Tệp xem trước chưa sẵn sàng.')
     abs_path = safe_resolve_private_path(rel_path)
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại.')
-    ctype = 'application/pdf' if kind == 'pdf' else (mimetypes.guess_type(abs_path)[0] or 'application/octet-stream')
+    if ctype is None:
+        ctype = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
     resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_att, filename=filename, content_type=ctype)
     resp['X-Content-Type-Options'] = 'nosniff'
+    if kind == 'svg':
+        resp['Content-Security-Policy'] = 'sandbox allow-scripts;'
     return apply_no_store_headers(resp)
 
 
@@ -1005,6 +1026,7 @@ def open_share_quick_create(request):
     defaults = normalize_open_share_defaults(resource=resource, quiz=quiz, course_item=course_item)
     init_review_policy = ''
     init_show_result = True
+    init_dl_policy = ''
     if course_item is not None:
         init_show_result = bool(course_item.scores_published)
         ci_rp = ((course_item.config or {}).get('review_policy') or '').strip()
@@ -1012,6 +1034,9 @@ def open_share_quick_create(request):
             init_review_policy = 'never'
         elif ci_rp in ('never', 'score_only', 'after_due', 'after_submit'):
             init_review_policy = ci_rp
+        ci_dl = ((course_item.config or {}).get('allow_download_policy') or '').strip()
+        if ci_dl in ('allow', 'block'):
+            init_dl_policy = ci_dl
     share = OpenAccessShare.objects.create(
         resource=resource,
         quiz=quiz,
@@ -1029,6 +1054,7 @@ def open_share_quick_create(request):
         max_tab_switches=defaults['max_tab_switches'],
         show_result_after_submit=init_show_result,
         review_policy=init_review_policy,
+        allow_download_policy=init_dl_policy,
     )
     messages.success(request, f'Đã bật Học liệu mở! Mã truy cập: {share.access_code}')
     if request.POST.get('open_projector') == '1':
@@ -1083,6 +1109,9 @@ def open_share_detail(request, share_id):
                 share.show_result_after_submit = True
         else:
             share.show_result_after_submit = request.POST.get('show_result_after_submit') in ('1', 'on', 'true')
+        if 'allow_download_policy' in request.POST:
+            dl_val = (request.POST.get('allow_download_policy') or '').strip()
+            share.allow_download_policy = dl_val if dl_val in ('', 'allow', 'block') else ''
         share.save()
         sync_note = ''
         if int(share.time_limit_minutes or 0) != old_time_limit:

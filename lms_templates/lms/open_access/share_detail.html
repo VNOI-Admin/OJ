@@ -159,6 +159,15 @@
                                 <option value="after_submit" {% if share.review_policy == 'after_submit' %}selected{% endif %}>✅ Công bố cả điểm &amp; đáp án chi tiết</option>
                             </select>
                         </div>
+                    {% elif share.effective_handler_code == 'doc_pdf' %}
+                        <div style="margin-top:10px; max-width:440px;">
+                            <label><strong>Quyền tải tệp gốc (PDF / Word / PPTX) riêng phiên QR này:</strong></label>
+                            <select name="allow_download_policy">
+                                <option value="" {% if not share.allow_download_policy %}selected{% endif %}>Kế thừa từ Học liệu gốc</option>
+                                <option value="allow" {% if share.allow_download_policy == 'allow' %}selected{% endif %}>Cho phép học sinh tải tệp gốc</option>
+                                <option value="block" {% if share.allow_download_policy == 'block' %}selected{% endif %}>🔒 Chặn tải tệp gốc (chỉ xem trực tuyến)</option>
+                            </select>
+                        </div>
                     {% endif %}
                     <div style="margin-top:12px;">
                         <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình (Tự đồng bộ đồng hồ HS đang thi)</button>

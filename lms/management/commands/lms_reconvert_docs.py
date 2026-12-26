@@ -18,22 +18,26 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         qs = ResourceVersion.objects.filter(resource__handler_code='doc_pdf').select_related('resource')
-        if not options['all']:
-            qs = qs.filter(conversion_status__in=('failed', 'pending', 'processing'))
+        versions = list(qs.order_by('id'))
 
         total = 0
         ok_cnt = 0
         fail_cnt = 0
-        for ver in qs.order_by('id'):
+        for ver in versions:
             if not ver.file_path or ver.file_path.lower().endswith('.pdf'):
+                continue
+            is_pptx = ver.file_path.lower().endswith(('.pptx', '.ppt', '.odp'))
+            missing_svg = is_pptx and not (ver.payload or {}).get('svg_path')
+            if not options['all'] and ver.conversion_status == 'ready' and not missing_svg:
                 continue
             total += 1
             res = convert_office_version_sync(ver.id)
             if res.get('ok'):
                 ok_cnt += 1
+                svg_note = ' + Interactive SVG' if res.get('svg_path') else ''
                 self.stdout.write(
                     self.style.SUCCESS(
-                        f'  [OK] v{ver.version_number} #{ver.id} ({ver.original_filename}) -> {res["page_count"]} trang'
+                        f'  [OK] v{ver.version_number} #{ver.id} ({ver.original_filename}) -> {res["page_count"]} trang/slide{svg_note}'
                     )
                 )
             else:
