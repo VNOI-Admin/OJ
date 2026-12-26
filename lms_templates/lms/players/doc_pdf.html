@@ -280,6 +280,7 @@
 {% endblock %}
 
 {% block shell_extra_js %}
+<script src="{{ static('lms/js/lms_deck_hud.js') }}?v=20261226a"></script>
 {% if not can_download_original %}
 <script>
 (function () {

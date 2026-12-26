@@ -597,7 +597,9 @@ document.addEventListener('DOMContentLoaded', function () {
     setInterval(save, 20000);
 });
 </script>
-{% elif handler_code == 'doc_pdf' and version and version.conversion_status == 'ready' and not has_interactive_svg %}
+{% elif handler_code == 'doc_pdf' %}
+<script src="{{ static('lms/js/lms_deck_hud.js') }}?v=20261226a"></script>
+{% if version and version.conversion_status == 'ready' and not has_interactive_svg %}
 <script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
 <script src="{{ static('lms/js/lms_pdf_deck.js') }}?v=20261226a"></script>
 <script>
@@ -612,6 +614,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 });
 </script>
+{% endif %}
 {% elif handler_code == 'english_speaking' and speaking_mode != 'external_upload' %}
 <script src="{{ static('lms/js/lms_audio_recorder.js') }}?v=20261222k"></script>
 <script type="application/json" id="open-speaking-cfg">{{ open_speaking_cfg_json|safe }}</script>
