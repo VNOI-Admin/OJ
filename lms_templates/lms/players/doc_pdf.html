@@ -78,7 +78,7 @@
                     <span id="svg-cur-num">1</span>
                     <span class="lms-deck-sep">/</span>
                     <span id="svg-tot-num">{{ svg_slide_count or version.page_count or 1 }}</span>
-                    <i class="fa fa-caret-up" style="font-size:11px; color:#94a3b8; margin-left:2px;"></i>
+                    <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
                 </button>
                 <button type="button" id="svg-next" class="lms-deck-btn is-primary" title="Chạy hiệu ứng tiếp / Slide sau (→ hoặc Space)">
                     <span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i>
@@ -91,6 +91,9 @@
 
             <div class="lms-deck-bar-group">
                 <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> Hiệu ứng</span>
+                <button type="button" id="svg-theme-toggle" class="lms-deck-btn is-icon" title="Đổi nền khung chiếu Sáng / Tối phù hợp màu slide">
+                    <i class="fa fa-adjust"></i>
+                </button>
                 {% if has_pdf %}
                     <button type="button" id="lms-toggle-pdf-fallback" class="lms-deck-btn" title="Chuyển xem thêm bản PDF tĩnh">
                         <i class="fa fa-file-pdf-o"></i> <span class="lms-deck-lbl-hide-sm">PDF</span>
@@ -113,16 +116,43 @@
 
     {% if has_pdf %}
         <div id="lms-pdf-fallback-wrap" style="display:none; margin-top:12px;">
-            <div style="display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px 6px 0 0;">
-                <button type="button" id="pdf-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> Trang trước</button>
-                <span>Trang <strong id="pdf-page-num">1</strong> / <strong id="pdf-page-count">?</strong></span>
-                <button type="button" id="pdf-next" class="lms-btn lms-btn-sm">Trang sau <i class="fa fa-chevron-right"></i></button>
-                <button type="button" id="pdf-zoom-out" class="lms-btn lms-btn-sm">-</button>
-                <button type="button" id="pdf-zoom-in" class="lms-btn lms-btn-sm">+</button>
-            </div>
-            <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:540px;"
-                 {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-                <canvas id="lms-pdf-canvas" style="max-width:100%; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.3);"></canvas>
+            <div id="lms-pdf-stage" class="lms-deck-stage">
+                <div class="lms-pdf-viewport js-pdf-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
+                    <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="Trang trước"><i class="fa fa-chevron-left"></i></button>
+                    <div class="lms-pdf-pages js-pdf-pages"></div>
+                    <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="Trang sau"><i class="fa fa-chevron-right"></i></button>
+                </div>
+                <div class="lms-deck-progress js-pdf-track" title="Bấm lên thanh tiến độ để chuyển nhanh trang">
+                    <div class="lms-deck-progress-fill js-pdf-fill"></div>
+                </div>
+                <div class="lms-deck-bar">
+                    <div class="lms-deck-bar-group">
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="Về trang đầu"><i class="fa fa-step-backward"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-prev" title="Trang trước"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
+                        <button type="button" class="lms-deck-counter js-pdf-counter" title="Bấm để chọn nhanh trang">
+                            <span class="js-pdf-cur">1</span><span class="lms-deck-sep">/</span><span class="js-pdf-tot">?</span>
+                            <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
+                        </button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="Trang sau"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                    </div>
+                    <div class="lms-deck-bar-group">
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="Thu nhỏ"><i class="fa fa-minus"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-zreset" title="Vừa chiều rộng (100%)"><span class="js-pdf-zoom-lbl">100%</span></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="Phóng to"><i class="fa fa-plus"></i></button>
+                    </div>
+                    <div class="lms-deck-bar-group">
+                        <button type="button" class="lms-deck-btn js-pdf-mode-btn"></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="Đổi nền khung đọc Sáng / Tối"><i class="fa fa-adjust"></i></button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="Toàn màn hình"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span></button>
+                    </div>
+                    <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="Chọn nhanh trang PDF">
+                        <div class="lms-deck-pop-head">
+                            <span><i class="fa fa-th"></i> Chọn nhanh Trang</span>
+                            <button type="button" class="lms-deck-btn is-icon js-pdf-pop-close" style="height:24px; width:24px; font-size:11px;">✕</button>
+                        </div>
+                        <div class="lms-deck-grid js-pdf-grid"></div>
+                    </div>
+                </div>
             </div>
         </div>
     {% endif %}
@@ -194,22 +224,57 @@
         <strong>Không thể chuyển đổi tài liệu:</strong> {{ version.conversion_error }}
     </div>
 {% else %}
-    <div style="display:flex; gap:8px; align-items:center; justify-content:center; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px 6px 0 0;">
-        <button type="button" id="pdf-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> Trang trước</button>
-        <span>Trang <strong id="pdf-page-num">1</strong> / <strong id="pdf-page-count">?</strong></span>
-        <button type="button" id="pdf-next" class="lms-btn lms-btn-sm">Trang sau <i class="fa fa-chevron-right"></i></button>
-        <button type="button" id="pdf-zoom-out" class="lms-btn lms-btn-sm">-</button>
-        <button type="button" id="pdf-zoom-in" class="lms-btn lms-btn-sm">+</button>
-    </div>
-    <div style="overflow:auto; text-align:center; background:#334155; padding:12px; border-radius:0 0 6px 6px; min-height:540px;"
-         {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-        <canvas id="lms-pdf-canvas" style="max-width:100%; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.3);"></canvas>
+    {# === UNIFIED CINEMA PDF READER (CONTINUOUS SCROLL + SINGLE PAGE + ZOOM + BOTTOM NAVIGATOR) === #}
+    <div id="lms-pdf-stage" class="lms-deck-stage">
+        <div class="lms-pdf-viewport js-pdf-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
+            <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="Trang trước"><i class="fa fa-chevron-left"></i></button>
+            <div class="lms-pdf-pages js-pdf-pages"></div>
+            <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="Trang sau"><i class="fa fa-chevron-right"></i></button>
+        </div>
+
+        <div class="lms-deck-progress js-pdf-track" title="Bấm lên thanh tiến độ để chuyển nhanh trang">
+            <div class="lms-deck-progress-fill js-pdf-fill"></div>
+        </div>
+
+        <div class="lms-deck-bar">
+            <div class="lms-deck-bar-group">
+                <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="Về trang đầu"><i class="fa fa-step-backward"></i></button>
+                <button type="button" class="lms-deck-btn js-pdf-prev" title="Trang trước"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
+                <button type="button" class="lms-deck-counter js-pdf-counter" title="Bấm để chọn nhanh trang">
+                    <span class="js-pdf-cur">1</span><span class="lms-deck-sep">/</span><span class="js-pdf-tot">?</span>
+                    <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
+                </button>
+                <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="Trang sau"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+            </div>
+
+            <div class="lms-deck-bar-group">
+                <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="Thu nhỏ"><i class="fa fa-minus"></i></button>
+                <button type="button" class="lms-deck-btn js-pdf-zreset" title="Vừa chiều rộng (100%)"><span class="js-pdf-zoom-lbl">100%</span></button>
+                <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="Phóng to"><i class="fa fa-plus"></i></button>
+            </div>
+
+            <div class="lms-deck-bar-group">
+                <button type="button" class="lms-deck-btn js-pdf-mode-btn"></button>
+                <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="Đổi nền khung đọc Sáng / Tối"><i class="fa fa-adjust"></i></button>
+                <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="Toàn màn hình">
+                    <i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span>
+                </button>
+            </div>
+
+            <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="Chọn nhanh trang PDF">
+                <div class="lms-deck-pop-head">
+                    <span><i class="fa fa-th"></i> Chọn nhanh Trang</span>
+                    <button type="button" class="lms-deck-btn is-icon js-pdf-pop-close" style="height:24px; width:24px; font-size:11px;">✕</button>
+                </div>
+                <div class="lms-deck-grid js-pdf-grid"></div>
+            </div>
+        </div>
     </div>
 {% endif %}
 
 {% if not can_download_original %}
 <style>
-@media print { #lms-shell-root, #lms-svg-stage, #lms-pdf-canvas, #pptx-stage { display: none !important; } }
+@media print { #lms-shell-root, #lms-svg-stage, #lms-pdf-stage, #pptx-stage { display: none !important; } }
 </style>
 {% endif %}
 {% endblock %}
@@ -387,6 +452,17 @@
         }
     });
 
+    var bTheme = document.getElementById('svg-theme-toggle');
+    if (bTheme && stage) {
+        bTheme.addEventListener('click', function () {
+            var siteDark = document.body && document.body.getAttribute('data-theme') === 'dark';
+            var currentlyDark = stage.classList.contains('is-deck-dark')
+                || (siteDark && !stage.classList.contains('is-deck-light'));
+            stage.classList.toggle('is-deck-dark', !currentlyDark);
+            stage.classList.toggle('is-deck-light', currentlyDark);
+        });
+    }
+
     // Optional toggle to static PDF view when both SVG & PDF are available
     var togBtn = document.getElementById('lms-toggle-pdf-fallback');
     var pdfWrap = document.getElementById('lms-pdf-fallback-wrap');
@@ -409,55 +485,22 @@
 {% endif %}
 {% if version and has_pdf and (version.conversion_status == 'ready' or has_interactive_svg) %}
 <script src="{{ static('lms/vendor/pdfjs/pdf.min.js') }}"></script>
+<script src="{{ static('lms/js/lms_pdf_deck.js') }}?v=20261226a"></script>
 <script>
 (function () {
-    var booted = false;
     function bootPdf() {
-        if (booted || !window.pdfjsLib) return;
-        var canvas = document.getElementById('lms-pdf-canvas');
-        if (!canvas) return;
-        booted = true;
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}";
-        var pdfUrl = "{{ pdf_file_url }}";
-        var ctx = canvas.getContext('2d');
-        var pdfDoc = null, pageNum = 1, scale = 1.25;
-
-        function renderPage(num) {
-            pdfDoc.getPage(num).then(function (page) {
-                var viewport = page.getViewport({ scale: scale });
-                canvas.height = viewport.height;
-                canvas.width = viewport.width;
-                page.render({ canvasContext: ctx, viewport: viewport });
-                var pEl = document.getElementById('pdf-page-num');
-                if (pEl) pEl.textContent = num;
-                if (window.lmsReadingState) {
-                    window.lmsReadingState.currentPage = num;
-                    window.lmsReadingState.totalPages = pdfDoc.numPages;
-                }
-                if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
-            });
-        }
-
-        pdfjsLib.getDocument(pdfUrl).promise.then(function (doc) {
-            pdfDoc = doc;
-            var cEl = document.getElementById('pdf-page-count');
-            if (cEl) cEl.textContent = doc.numPages;
-            if (window.lmsReadingState) window.lmsReadingState.totalPages = doc.numPages;
-            renderPage(pageNum);
+        if (!window.initLmsPdfDeck) return;
+        window.initLmsPdfDeck({
+            stageId: 'lms-pdf-stage',
+            pdfUrl: "{{ pdf_file_url }}",
+            workerSrc: "{{ static('lms/vendor/pdfjs/pdf.worker.min.js') }}",
+            initialMode: 'scroll'
         });
-
-        var pPrev = document.getElementById('pdf-prev');
-        var pNext = document.getElementById('pdf-next');
-        var pIn = document.getElementById('pdf-zoom-in');
-        var pOut = document.getElementById('pdf-zoom-out');
-        if (pPrev) pPrev.addEventListener('click', function () { if (pdfDoc && pageNum > 1) { pageNum--; renderPage(pageNum); } });
-        if (pNext) pNext.addEventListener('click', function () { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; renderPage(pageNum); } });
-        if (pIn) pIn.addEventListener('click', function () { scale = Math.min(2.5, scale + 0.2); if (pdfDoc) renderPage(pageNum); });
-        if (pOut) pOut.addEventListener('click', function () { scale = Math.max(0.6, scale - 0.2); if (pdfDoc) renderPage(pageNum); });
     }
     window.lmsBootPdfCanvas = bootPdf;
     {% if not has_interactive_svg %}
-    bootPdf();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootPdf);
+    else bootPdf();
     {% endif %}
 })();
 </script>
