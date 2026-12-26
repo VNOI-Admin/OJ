@@ -1,16 +1,18 @@
 """Secure private file storage, zip-slip protection, and HTML AI manifest extraction."""
 
 import json
+import mimetypes
 import os
 import posixpath
 import re
 import secrets
 import shutil
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 import zipfile
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.http import FileResponse, HttpResponse
 from django.urls import reverse
 
 
@@ -117,6 +119,56 @@ def safe_resolve_private_path(relative_path):
     if not (full == root or full.startswith(root + os.sep)):
         raise ValidationError('Đường dẫn tệp không hợp lệ.')
     return full
+
+
+def build_private_file_response(
+    abs_path,
+    *,
+    content_type=None,
+    as_attachment=False,
+    filename=None,
+    inline=False,
+):
+    """Serve a file under LMS_PRIVATE_STORAGE_ROOT via Nginx X-Accel-Redirect when enabled,
+    falling back transparently to Django FileResponse in dev/test or if outside private root.
+
+    Security invariant: callers MUST perform all RBAC, active-attempt, lease-token, and
+    download-policy checks BEFORE calling this helper, and attach CSP/Cache-Control headers
+    to the returned response (Nginx preserves all response headers on X-Accel-Redirect).
+    """
+    ctype = content_type or mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
+    if getattr(settings, 'LMS_USE_X_ACCEL_REDIRECT', False):
+        root = get_private_storage_root()
+        real_abs = os.path.abspath(abs_path)
+        if real_abs.startswith(root + os.sep):
+            rel = os.path.relpath(real_abs, root).replace(os.sep, '/')
+            prefix = str(getattr(settings, 'LMS_X_ACCEL_PREFIX', '/_lms_internal') or '/_lms_internal').rstrip('/')
+            encoded_rel = '/'.join(quote(seg, safe='') for seg in rel.split('/'))
+            resp = HttpResponse(b'', content_type=ctype)
+            resp['X-Accel-Redirect'] = f'{prefix}/{encoded_rel}'
+            resp['X-Content-Type-Options'] = 'nosniff'
+            if as_attachment:
+                fname = filename or os.path.basename(real_abs)
+                safe_ascii = _sanitize_filename(fname)
+                utf8_quoted = quote(fname, safe='')
+                resp['Content-Disposition'] = f'attachment; filename="{safe_ascii}"; filename*=UTF-8\'\'{utf8_quoted}'
+            elif inline:
+                resp['Content-Disposition'] = 'inline'
+            elif filename:
+                safe_ascii = _sanitize_filename(filename)
+                utf8_quoted = quote(filename, safe='')
+                resp['Content-Disposition'] = f'inline; filename="{safe_ascii}"; filename*=UTF-8\'\'{utf8_quoted}'
+            return resp
+
+    resp = FileResponse(
+        open(abs_path, 'rb'),
+        as_attachment=as_attachment,
+        filename=filename if (as_attachment or filename) else '',
+        content_type=ctype,
+    )
+    if inline and not as_attachment:
+        resp['Content-Disposition'] = 'inline'
+    return resp
 
 
 def _sanitize_filename(name):

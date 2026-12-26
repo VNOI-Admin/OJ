@@ -147,11 +147,50 @@ for _tpl in TEMPLATES:
 # để Nginx không bao giờ phục vụ trực tiếp tệp .html/.pdf chưa qua kiểm tra RBAC.
 LMS_PRIVATE_STORAGE_ROOT = os.path.join(os.path.dirname(MEDIA_ROOT), 'lms_private')
 LMS_TEACHER_DISPLAY_RANKS = ('teacher', 'staff', 'admin')
+
+# === Tối ưu hiệu năng & Chịu tải cao (Zero-Touch Core) ===
+# 1. Session đọc nhanh qua Redis, lưu bền vững xuống MariaDB
+SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
+# 2. Tái sử dụng kết nối MariaDB 60 giây (đảm bảo max_connections >= 150)
+if 'default' in DATABASES:
+    DATABASES['default']['CONN_MAX_AGE'] = 60
+# 3. Đẩy việc truyền tệp riêng tư (PDF/PPTX/MP3/ZIP) sang Nginx X-Accel-Redirect
+#    (chỉ bật True sau khi đã thêm block `location /_lms_internal/` vào Nginx)
+LMS_USE_X_ACCEL_REDIRECT = False
+LMS_X_ACCEL_PREFIX = '/_lms_internal'
+# 4. Tách hàng đợi Celery nặng/nhẹ (chỉ bật True khi đã chạy worker với `-Q celery,lms_fast,lms_heavy`)
+LMS_CELERY_DEDICATED_QUEUES = False
+if LMS_CELERY_DEDICATED_QUEUES:
+    CELERY_TASK_ROUTES = {
+        **globals().get('CELERY_TASK_ROUTES', {}),
+        'lms.convert_office_to_pdf': {'queue': 'lms_heavy'},
+        'lms.run_ide_code': {'queue': 'lms_fast'},
+        'lms.finalize_expired_quiz_attempts': {'queue': 'lms_fast'},
+    }
 ```
 
-> **Lưu ý Nginx**: Đảm bảo cấu hình Nginx phục vụ đúng `MEDIA_ROOT` cho ảnh tải lên (câu hỏi/học liệu) nhưng **tuyệt đối không** alias trực tiếp `LMS_PRIVATE_STORAGE_ROOT` ra public URL.
+> **Lưu ý Nginx (`X-Accel-Redirect`)**: Đảm bảo Nginx phục vụ `MEDIA_ROOT` cho ảnh tải lên nhưng **tuyệt đối không** alias trực tiếp `LMS_PRIVATE_STORAGE_ROOT` ra public URL. Để bật chế độ tăng tốc truyền tệp (`LMS_USE_X_ACCEL_REDIRECT = True`), thêm block `internal;` sau vào `server { ... }` của Nginx rồi chạy `sudo nginx -t && sudo systemctl reload nginx`:
+> ```nginx
+> location /_lms_internal/ {
+>     internal;
+>     alias /path/to/lms_private/;   # Phải khớp chính xác LMS_PRIVATE_STORAGE_ROOT (có dấu / cuối)
+> }
+> ```
+> Toàn bộ kiểm tra RBAC, Signed Playback Lease Token (bài Nghe), `Content-Security-Policy: sandbox` và `Cache-Control: no-store` vẫn do Django thực thi trước khi trả header `X-Accel-Redirect`; Nginx chỉ đảm nhiệm truyền byte/HTTP Range ở tầng C để giải phóng worker Python.
 
-### 4.2. Phụ thuộc hệ thống & Python
+### 4.2. Cơ chế giảm tải tích hợp sẵn trong mã nguồn LMS
+- **Dirty-Check Autosave**: Phòng thi Classroom và Open QR chỉ gửi `POST autosave` khi đáp án thực sự thay đổi (debounce 1.5s) hoặc tự thử lại sau lỗi mạng; chu kỳ dự phòng giãn lên 45–50s có độ trễ ngẫu nhiên.
+- **Adaptive Jittered Polling & Timeout Submit Jitter**: Đồng hồ đồng bộ máy chủ tự điều chỉnh chu kỳ (30–35s bình thường, 10–13s trong 90 giây cuối) kèm jitter chống sóng xung kích (thundering herd); khi hết giờ `00:00`, lệnh tự nộp bài được rải ngẫu nhiên trong 0–2.5s (nằm trong grace window server) để tránh nghẽn khóa DB.
+- **LRU Cache cho Markdown + LaTeX (`render_lms_markdown`)**: Bộ đệm nội dung theo chuỗi đầu vào (`maxsize=2048`) giảm ~99% CPU biên dịch Markdown/Pygments/Bleach khi hàng trăm học sinh mở cùng một đề thi.
+- **Tách hàng đợi Celery khuyến nghị (trên máy 8 GB RAM)**:
+  ```bash
+  # Worker nhanh cho CSOJ gốc + chạy thử LMS IDE + khóa đề hết giờ
+  celery -A dmoj_celery worker -Q celery,lms_fast -c 4 -n fast@%h
+  # Worker nặng riêng cho LibreOffice chuyển đổi PPTX/DOCX (giới hạn RAM)
+  celery -A dmoj_celery worker -Q lms_heavy -c 2 --max-tasks-per-child=20 -n heavy@%h
+  ```
+
+### 4.3. Phụ thuộc hệ thống & Python
 ```bash
 # Trong virtualenv CSOJ (ví dụ: /home/diepbinh/vnojsite)
 pip install openpyxl python-docx bleach lxml markdown pygments
@@ -161,7 +200,7 @@ sudo apt-get update
 sudo apt-get install -y libreoffice-writer libreoffice-impress poppler-utils
 ```
 
-### 4.3. Migrate, Khởi tạo & Đồng bộ Static
+### 4.4. Migrate, Khởi tạo & Đồng bộ Static
 > Luôn sao lưu cơ sở dữ liệu trước khi migrate trên production:
 > ```bash
 > mysqldump -u <db_user> -p --single-transaction <db_name> > ~/csoj_pre_lms_$(date +%Y%m%d_%H%M%S).sql
@@ -182,7 +221,7 @@ Lệnh `lms_setup` (idempotent) tự động:
 2. Thêm mục **"Khóa học"** (`/lms/`) vào `judge.NavigationBar` mà không sửa `base.html`;
 3. Tạo/đồng bộ nhóm quyền **`Giáo viên LMS`** với đúng 2 quyền `lms.create_course`, `lms.manage_library` (tách biệt với quyền quản trị bài tập của `Giáo viên CSOJ`).
 
-### 4.4. Chạy bộ kiểm thử tự động
+### 4.5. Chạy bộ kiểm thử tự động
 Tất cả 21 pha kiểm thử chạy trên SQLite in-memory, an toàn tuyệt đối với CSDL thật:
 
 ```bash

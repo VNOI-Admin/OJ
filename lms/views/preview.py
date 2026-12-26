@@ -130,12 +130,14 @@ def preview_resource_html_asset(request, resource_id, asset_path):
             raw_html = fh.read().decode('utf-8', errors='replace')
         origin = f'{request.scheme}://{request.get_host()}'
         processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        from lms.services.storage import build_private_file_response
         if processed != raw_html:
             response = HttpResponse(processed, content_type='text/html; charset=utf-8')
         else:
-            response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'text/html; charset=utf-8')
+            response = build_private_file_response(target_abs, content_type=content_type or 'text/html; charset=utf-8')
     else:
-        response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+        from lms.services.storage import build_private_file_response
+        response = build_private_file_response(target_abs, content_type=content_type or 'application/octet-stream')
     response['Content-Security-Policy'] = build_html_ai_csp(request)
     response['Access-Control-Allow-Origin'] = '*'
     response['X-Content-Type-Options'] = 'nosniff'
@@ -180,9 +182,10 @@ def preview_resource_doc_file(request, resource_id, kind='pdf'):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại trên đĩa.')
 
+    from lms.services.storage import build_private_file_response
     if content_type is None:
         content_type = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_attachment, filename=filename, content_type=content_type)
+    resp = build_private_file_response(abs_path, as_attachment=as_attachment, filename=filename, content_type=content_type)
     resp['X-Content-Type-Options'] = 'nosniff'
     if kind == 'svg':
         resp['Content-Security-Policy'] = 'sandbox allow-scripts;'

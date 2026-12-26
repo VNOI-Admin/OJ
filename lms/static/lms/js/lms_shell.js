@@ -445,7 +445,7 @@
             isSubmitting = true;
             strictFs = false;
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
-            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
             setStatus('Hết giờ — đang thu bài...', 'danger');
             if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && iframe && iframe.contentWindow) {
                 try {
@@ -514,7 +514,7 @@
             if (data.status === 'submitted' || data.status === 'graded') {
                 isLocked = true;
                 if (timerHandle) clearInterval(timerHandle);
-                if (clockPollHandle) clearInterval(clockPollHandle);
+                if (clockPollHandle) clearTimeout(clockPollHandle);
                 return false;
             }
 
@@ -606,16 +606,37 @@
             }
             if (left <= 0 && !timeoutFinalizing) {
                 timeoutFinalizing = true;
-                // Final-Second Authoritative Check: never auto-submit before confirming teacher didn't just add time!
-                syncClockFromServer().then(function (srvData) {
-                    if (isLocked) return;
-                    if (srvData && srvData.ok && (srvData.is_unlimited || (srvData.remaining_seconds !== null && srvData.remaining_seconds > 0))) {
-                        timeoutFinalizing = false;
-                        return;
-                    }
-                    executeTimeoutSubmission();
-                });
+                // Spread simultaneous timeout checks/submits across 0..2.5s (within server grace window)
+                // to prevent thundering-herd DB lock spikes when hundreds of students hit 00:00 together.
+                var jitterMs = Math.floor(Math.random() * 2500);
+                setTimeout(function () {
+                    // Final-Second Authoritative Check: never auto-submit before confirming teacher didn't just add time!
+                    syncClockFromServer().then(function (srvData) {
+                        if (isLocked) return;
+                        if (srvData && srvData.ok && (srvData.is_unlimited || (srvData.remaining_seconds !== null && srvData.remaining_seconds > 0))) {
+                            timeoutFinalizing = false;
+                            return;
+                        }
+                        executeTimeoutSubmission();
+                    });
+                }, jitterMs);
             }
+        }
+
+        function scheduleNextClockPoll() {
+            if (isLocked || !cfg.clockUrl) return;
+            if (clockPollHandle) clearTimeout(clockPollHandle);
+            var rem = (!timerIsUnlimited && currentRemaining !== null) ? getLocalRemainingSeconds() : null;
+            // Adaptive jittered polling: 30-35s normally, 10-13s during the final 90s
+            var baseMs = (rem !== null && rem <= 90) ? 10000 : 30000;
+            var jitterMs = Math.floor(Math.random() * ((rem !== null && rem <= 90) ? 3000 : 5000));
+            clockPollHandle = setTimeout(function () {
+                if (!isLocked && !timeoutFinalizing) {
+                    syncClockFromServer().finally(scheduleNextClockPoll);
+                } else {
+                    scheduleNextClockPoll();
+                }
+            }, baseMs + jitterMs);
         }
 
         if (!isLocked && !cfg.isStaffView && !cfg.previewMode) {
@@ -623,13 +644,16 @@
                 tick();
                 timerHandle = setInterval(tick, 1000);
             }
-            // Poll authoritative server clock every 15s (handles BOTH live extensions AND config changes without F5!)
+            // Adaptive jittered authoritative server-clock sync (handles live extensions & config changes without F5)
             if (cfg.clockUrl) {
-                clockPollHandle = setInterval(function () {
-                    if (!isLocked && !timeoutFinalizing) syncClockFromServer();
-                }, 15000);
+                scheduleNextClockPoll();
                 window.addEventListener('online', function () {
                     if (!isLocked) syncClockFromServer();
+                });
+                document.addEventListener('visibilitychange', function () {
+                    if (!isLocked && document.visibilityState === 'visible') {
+                        syncClockFromServer();
+                    }
                 });
             }
         }
@@ -678,7 +702,7 @@
             isSubmitting = true;
             strictFs = false;
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
-            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
             window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
             exitShellFullscreen(false);
         }
@@ -689,7 +713,7 @@
             strictFs = false;
             examSessionActive = false;
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
-            if (clockPollHandle) { clearInterval(clockPollHandle); clockPollHandle = null; }
+            if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
             window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
             exitShellFullscreen(false);
             if (fsBtn) fsBtn.style.display = 'none';
@@ -1060,7 +1084,7 @@
                 }).catch(function () {});
             }
 
-            setInterval(sendReadingPing, 20000);
+            setInterval(sendReadingPing, 25000 + Math.floor(Math.random() * 5000));
         }
     };
 })();

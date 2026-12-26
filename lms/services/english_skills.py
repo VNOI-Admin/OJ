@@ -401,9 +401,24 @@ def grade_listening_submission(parts, submitted_answers, *, target_max_score=Dec
 
 
 def stream_private_audio_response(request, abs_path, *, mime_override=''):
-    """Stream an audio file inline with HTTP Range support & strict anti-download headers."""
-    file_size = os.path.getsize(abs_path)
+    """Stream an audio file inline with HTTP Range support & strict anti-download headers.
+
+    When `LMS_USE_X_ACCEL_REDIRECT` is enabled, delegates byte-range streaming directly to Nginx
+    while keeping 100% of Django RBAC, active-attempt, lease-token, and anti-cache headers intact.
+    """
+    from django.conf import settings as dj_settings
+    from lms.services.storage import build_private_file_response
+
     ctype = mime_override or (mimetypes.guess_type(abs_path)[0] or 'audio/mpeg')
+    if getattr(dj_settings, 'LMS_USE_X_ACCEL_REDIRECT', False):
+        resp = build_private_file_response(abs_path, content_type=ctype, inline=True)
+        resp['Accept-Ranges'] = 'bytes'
+        resp['X-Content-Type-Options'] = 'nosniff'
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'
+        resp['Pragma'] = 'no-cache'
+        return resp
+
+    file_size = os.path.getsize(abs_path)
     range_header = request.META.get('HTTP_RANGE', '').strip()
 
     if range_header.startswith('bytes='):

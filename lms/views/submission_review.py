@@ -88,7 +88,8 @@ def attempt_preview_pdf(request, attempt_id):
     pdf_abs = resolve_attempt_pdf_path(attempt)
     if not pdf_abs or not os.path.isfile(pdf_abs):
         raise Http404('Tệp PDF xem trước chưa sẵn sàng.')
-    resp = FileResponse(open(pdf_abs, 'rb'), as_attachment=False, filename=f'preview_{attempt.id}.pdf', content_type='application/pdf')
+    from lms.services.storage import build_private_file_response
+    resp = build_private_file_response(pdf_abs, as_attachment=False, filename=f'preview_{attempt.id}.pdf', content_type='application/pdf')
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Cache-Control'] = 'private, max-age=300'
     return resp
@@ -110,8 +111,9 @@ def attempt_preview_inline(request, attempt_id):
     ext = os.path.splitext(abs_path)[1].lower()
     if ext not in IMAGE_EXTS or not os.path.isfile(abs_path):
         raise Http404('Tệp hình ảnh không hợp lệ.')
+    from lms.services.storage import build_private_file_response
     ctype, _ = mimetypes.guess_type(abs_path)
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=False, content_type=ctype or 'application/octet-stream')
+    resp = build_private_file_response(abs_path, as_attachment=False, content_type=ctype or 'application/octet-stream')
     resp['Content-Security-Policy'] = "default-src 'none'; img-src 'self' data:; sandbox;"
     resp['X-Content-Type-Options'] = 'nosniff'
     return resp
@@ -170,8 +172,9 @@ def attempt_preview_zip_asset(request, attempt_id, token, asset_path):
     if not target_abs.startswith(dest_dir + os.sep) or not os.path.isfile(target_abs):
         raise Http404('Không tìm thấy tệp trong gói ZIP.')
 
+    from lms.services.storage import build_private_file_response
     ctype, _ = mimetypes.guess_type(target_abs)
-    resp = FileResponse(open(target_abs, 'rb'), as_attachment=False, content_type=ctype or 'application/octet-stream')
+    resp = build_private_file_response(target_abs, as_attachment=False, content_type=ctype or 'application/octet-stream')
     if ext in HTML_EXTS:
         resp['Content-Security-Policy'] = build_html_ai_csp(request)
     elif ext == '.svg':

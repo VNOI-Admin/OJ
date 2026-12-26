@@ -167,8 +167,9 @@ def secure_web_project_asset(request, asset_id):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp tài nguyên không còn tồn tại.')
 
+    from lms.services.storage import build_private_file_response
     ctype = asset.mime_type or mimetypes.guess_type(asset.logical_name)[0] or 'application/octet-stream'
-    resp = FileResponse(open(abs_path, 'rb'), content_type=ctype)
+    resp = build_private_file_response(abs_path, content_type=ctype)
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Cache-Control'] = 'private, max-age=300'
     return resp

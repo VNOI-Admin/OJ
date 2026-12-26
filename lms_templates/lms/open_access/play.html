@@ -475,7 +475,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261225e"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20261226a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
@@ -572,19 +572,35 @@ document.addEventListener('DOMContentLoaded', function () {
         return out;
     }
     var hadNetErr = false;
-    function save() {
+    var lastSavedJson = JSON.stringify(collect());
+    var saveInFlight = false;
+    function save(force) {
+        if (saveInFlight) return;
+        var answers = collect();
+        var serialized = JSON.stringify(answers);
+        if (!force && !hadNetErr && serialized === lastSavedJson) {
+            return;
+        }
+        saveInFlight = true;
         if (statusEl) statusEl.textContent = 'Đang lưu...';
         fetch(progressUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-            body: JSON.stringify({ attemptToken: token, answers: collect() })
+            body: JSON.stringify({ attemptToken: token, answers: answers })
         }).then(function (r) { return r.json(); }).then(function (res) {
-            if (statusEl) statusEl.textContent = (res && res.ok) ? 'Đã lưu nháp ✓' : 'Hết phiên';
+            saveInFlight = false;
+            if (res && res.ok) {
+                lastSavedJson = serialized;
+                if (statusEl) statusEl.textContent = 'Đã lưu nháp ✓';
+            } else {
+                if (statusEl) statusEl.textContent = 'Hết phiên';
+            }
             if (hadNetErr && res && res.ok) {
                 hadNetErr = false;
                 if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(true);
             }
         }).catch(function () {
+            saveInFlight = false;
             hadNetErr = true;
             if (statusEl) statusEl.textContent = 'Lưu tạm trên máy';
             if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(false);
@@ -592,9 +608,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     window.scheduleOpenQuizAutosave = function () {
         if (timer) clearTimeout(timer);
-        timer = setTimeout(save, 1200);
+        timer = setTimeout(function () { save(false); }, 1500);
     };
-    setInterval(save, 20000);
+    setInterval(function () { save(false); }, 45000 + Math.floor(Math.random() * 5000));
 });
 </script>
 {% elif handler_code == 'doc_pdf' %}

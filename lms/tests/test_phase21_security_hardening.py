@@ -347,3 +347,80 @@ class AssessmentSecurityHardeningTest(TestCase):
                 else:
                     seen[node.name] = node.lineno
         self.assertEqual(dups, [], f'Duplicate functions found in open_access.py: {dups}')
+
+
+class HighConcurrencyXAccelTests(TestCase):
+    """Verify X-Accel-Redirect offload, safe FileResponse fallback, audio headers, and Markdown LRU cache."""
+
+    def test_build_private_file_response_fallback_and_x_accel(self):
+        import os
+        from django.http import FileResponse
+        from django.test import override_settings
+        from lms.services.storage import build_private_file_response, safe_resolve_private_path
+
+        rel = 'docs/test_xaccel_sample.pdf'
+        abs_p = safe_resolve_private_path(rel)
+        os.makedirs(os.path.dirname(abs_p), exist_ok=True)
+        with open(abs_p, 'wb') as fh:
+            fh.write(b'%PDF-1.4 sample')
+
+        try:
+            # Default: FileResponse fallback
+            with override_settings(LMS_USE_X_ACCEL_REDIRECT=False):
+                r_fb = build_private_file_response(abs_p, content_type='application/pdf', filename='đề thi.pdf')
+                self.assertIsInstance(r_fb, FileResponse)
+                self.assertNotIn('X-Accel-Redirect', r_fb)
+                r_fb.close()
+
+            # Enabled: Nginx X-Accel-Redirect offload with RFC 5987 filename & nosniff
+            with override_settings(LMS_USE_X_ACCEL_REDIRECT=True, LMS_X_ACCEL_PREFIX='/_lms_internal'):
+                r_xa = build_private_file_response(
+                    abs_p,
+                    content_type='application/pdf',
+                    as_attachment=True,
+                    filename='đề thi 2026.pdf',
+                )
+                self.assertEqual(r_xa['X-Accel-Redirect'], '/_lms_internal/docs/test_xaccel_sample.pdf')
+                self.assertEqual(r_xa['X-Content-Type-Options'], 'nosniff')
+                self.assertIn('attachment;', r_xa['Content-Disposition'])
+                self.assertIn("filename*=UTF-8''", r_xa['Content-Disposition'])
+                self.assertEqual(r_xa.content, b'')
+        finally:
+            if os.path.exists(abs_p):
+                os.remove(abs_p)
+
+    def test_stream_private_audio_x_accel_preserves_security_headers(self):
+        import os
+        from django.test import RequestFactory, override_settings
+        from lms.services.english_skills import stream_private_audio_response
+        from lms.services.storage import safe_resolve_private_path
+
+        rel = 'audio/test_xaccel_track.mp3'
+        abs_p = safe_resolve_private_path(rel)
+        os.makedirs(os.path.dirname(abs_p), exist_ok=True)
+        with open(abs_p, 'wb') as fh:
+            fh.write(b'ID3\x03\x00\x00\x00\x00\x00\x00test')
+
+        req = RequestFactory().get('/lms/secure/listening/1/part1/')
+        try:
+            with override_settings(LMS_USE_X_ACCEL_REDIRECT=True, LMS_X_ACCEL_PREFIX='/_lms_internal'):
+                resp = stream_private_audio_response(req, abs_p)
+                self.assertEqual(resp['X-Accel-Redirect'], '/_lms_internal/audio/test_xaccel_track.mp3')
+                self.assertEqual(resp['Accept-Ranges'], 'bytes')
+                self.assertEqual(resp['Content-Disposition'], 'inline')
+                self.assertIn('no-store', resp['Cache-Control'])
+                self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+        finally:
+            if os.path.exists(abs_p):
+                os.remove(abs_p)
+
+    def test_markdown_render_lru_cache_consistency(self):
+        from lms.services.markdown_render import _render_lms_markdown_cached, render_lms_markdown
+
+        sample = 'Tính $a^2 + b^2$ với `a = 3` và <script>alert(1)</script>'
+        _render_lms_markdown_cached.cache_clear()
+        out1 = str(render_lms_markdown(sample))
+        out2 = str(render_lms_markdown(sample))
+        self.assertEqual(out1, out2)
+        self.assertNotIn('<script>', out1)
+        self.assertGreaterEqual(_render_lms_markdown_cached.cache_info().hits, 1)

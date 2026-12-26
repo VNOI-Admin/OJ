@@ -578,7 +578,8 @@ def open_html_ai_asset(request, code, asset_path):
             processed = inject_html_anti_inspect_guard(processed)
         response = HttpResponse(processed, content_type='text/html; charset=utf-8')
     else:
-        response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+        from lms.services.storage import build_private_file_response
+        response = build_private_file_response(target_abs, content_type=content_type or 'application/octet-stream')
 
     response['Content-Security-Policy'] = build_html_ai_csp(request)
     response['Access-Control-Allow-Origin'] = '*'
@@ -624,9 +625,10 @@ def open_doc_pdf_file(request, code, kind='pdf'):
     abs_path = safe_resolve_private_path(rel_path)
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại.')
+    from lms.services.storage import build_private_file_response
     if ctype is None:
         ctype = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_att, filename=filename, content_type=ctype)
+    resp = build_private_file_response(abs_path, as_attachment=as_att, filename=filename, content_type=ctype)
     resp['X-Content-Type-Options'] = 'nosniff'
     if kind == 'svg':
         resp['Content-Security-Policy'] = 'sandbox allow-scripts;'

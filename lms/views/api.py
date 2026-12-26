@@ -739,6 +739,7 @@ def secure_html_ai_asset(request, item_id, asset_path):
     lockdown_anti_inspect = bool(cfg.get('lockdown_anti_inspect', True))
     is_staff = bool(course_item.classroom and is_class_staff(request.user, course_item.classroom))
 
+    from lms.services.storage import build_private_file_response
     if ext in ('.html', '.htm'):
         from lms.services.math_export import inject_html_ai_local_mathjax
         with open(target_abs, 'rb') as fh:
@@ -749,7 +750,7 @@ def secure_html_ai_asset(request, item_id, asset_path):
             processed = inject_html_anti_inspect_guard(processed)
         response = HttpResponse(processed, content_type='text/html; charset=utf-8')
     else:
-        response = FileResponse(open(target_abs, 'rb'), content_type=content_type or 'application/octet-stream')
+        response = build_private_file_response(target_abs, content_type=content_type or 'application/octet-stream')
 
     # Critical security defense-in-depth: strict origin-locked sandbox CSP (blocks external scripts & data exfiltration)
     response['Content-Security-Policy'] = build_html_ai_csp(request)
@@ -786,8 +787,9 @@ def secure_html_ai_media(request, resource_id, token, filename):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp ảnh không tồn tại.')
 
+    from lms.services.storage import build_private_file_response
     content_type, _ = mimetypes.guess_type(abs_path)
-    resp = FileResponse(open(abs_path, 'rb'), content_type=content_type or 'application/octet-stream')
+    resp = build_private_file_response(abs_path, content_type=content_type or 'application/octet-stream')
     # Hardened headers: neutralize any embedded JS inside SVG images if opened directly
     resp['Content-Security-Policy'] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox;"
     resp['X-Content-Type-Options'] = 'nosniff'
@@ -842,9 +844,10 @@ def secure_doc_pdf_file(request, item_id, kind='pdf'):
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại trên đĩa.')
 
+    from lms.services.storage import build_private_file_response
     if content_type is None:
         content_type = mimetypes.guess_type(abs_path)[0] or 'application/octet-stream'
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=as_attachment, filename=filename, content_type=content_type)
+    resp = build_private_file_response(abs_path, as_attachment=as_attachment, filename=filename, content_type=content_type)
     resp['X-Content-Type-Options'] = 'nosniff'
     if kind == 'svg':
         resp['Content-Security-Policy'] = 'sandbox allow-scripts;'
@@ -899,7 +902,8 @@ def secure_assignment_file(request, attempt_id):
     abs_path = safe_resolve_private_path(rel_path)
     if not os.path.isfile(abs_path):
         raise Http404('Tệp đính kèm không tồn tại.')
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=True, filename=orig_name)
+    from lms.services.storage import build_private_file_response
+    resp = build_private_file_response(abs_path, as_attachment=True, filename=orig_name)
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Content-Security-Policy'] = 'sandbox;'
     return resp

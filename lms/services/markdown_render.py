@@ -17,6 +17,7 @@ Security guarantees:
   - Length & count caps prevent client/server DoS on pathological inputs.
 """
 
+from functools import lru_cache
 import re
 
 import bleach
@@ -416,12 +417,9 @@ def has_math_syntax(raw_text):
     return False
 
 
-def render_lms_markdown(raw_text, *, inline=False):
-    """Render Markdown + multi-syntax LaTeX ($, $$, \\(\\), \\[\\], VNOJ ~...~, \\begin{...}) into safe HTML."""
-    text = str(raw_text or '')
-    if not text.strip():
-        return mark_safe('')
-
+@lru_cache(maxsize=2048)
+def _render_lms_markdown_cached(text, inline):
+    """Pure cached Markdown + LaTeX renderer (content-addressed, thread-safe, cuts repeated exam-load CPU by ~99%)."""
     segments = extract_math_segments(text)
     math_tokens = {}
     assembled = []
@@ -488,7 +486,15 @@ def render_lms_markdown(raw_text, *, inline=False):
         if m and '<p>' not in m.group(1):
             cleaned = m.group(1)
 
-    return mark_safe(cleaned.strip())
+    return cleaned.strip()
+
+
+def render_lms_markdown(raw_text, *, inline=False):
+    """Render Markdown + multi-syntax LaTeX ($, $$, \\(\\), \\[\\], VNOJ ~...~, \\begin{...}) into safe HTML."""
+    text = str(raw_text or '')
+    if not text.strip():
+        return mark_safe('')
+    return mark_safe(_render_lms_markdown_cached(text, bool(inline)))
 
 
 def truncate_markdown_preserving_math(raw_text, max_chars=160):

@@ -1194,7 +1194,8 @@ def secure_essay_attachment(request, attachment_id):
     abs_path = safe_resolve_private_path(att_file.file_path)
     if not os.path.isfile(abs_path):
         raise Http404('Tệp không tồn tại.')
-    resp = FileResponse(open(abs_path, 'rb'), as_attachment=True, filename=att_file.original_filename)
+    from lms.services.storage import build_private_file_response
+    resp = build_private_file_response(abs_path, as_attachment=True, filename=att_file.original_filename)
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Content-Security-Policy'] = 'sandbox;'
     return resp
