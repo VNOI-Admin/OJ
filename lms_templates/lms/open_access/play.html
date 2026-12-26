@@ -97,38 +97,77 @@
             {% endif %}
         </div>
         {% if has_interactive_svg %}
-            <div id="open-svg-stage" style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#0f172a;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 12px; background:#1e293b; color:#f8fafc;">
-                    <div style="display:flex; gap:6px; align-items:center;">
-                        <button type="button" id="open-svg-prev" class="lms-btn lms-btn-sm" style="background:#334155; color:#fff; border-color:#475569;"><i class="fa fa-chevron-left"></i> Lùi</button>
-                        <span style="font-size:0.9em; font-weight:700;">Slide <strong id="open-svg-cur">1</strong> / <strong id="open-svg-tot">{{ svg_slide_count or version.page_count or 1 }}</strong></span>
-                        <button type="button" id="open-svg-next" class="lms-btn lms-btn-sm lms-btn-primary">Tiếp <i class="fa fa-chevron-right"></i></button>
-                    </div>
-                    <button type="button" id="open-svg-fs" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-arrows-alt"></i> Toàn màn hình</button>
+            <div id="open-svg-stage" class="lms-deck-stage">
+                <div class="lms-deck-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
+                    <button type="button" id="open-svg-sprev" class="lms-deck-side-nav is-prev" title="Lùi slide"><i class="fa fa-chevron-left"></i></button>
+                    <iframe id="open-svg-iframe" class="lms-deck-iframe" src="{{ svg_file_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+                    <button type="button" id="open-svg-snext" class="lms-deck-side-nav is-next" title="Slide tiếp"><i class="fa fa-chevron-right"></i></button>
                 </div>
-                <iframe id="open-svg-iframe" src="{{ svg_file_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer"
-                        style="width:100%; height:560px; border:0; display:block; background:#0f172a;"></iframe>
+                <div id="open-svg-track" class="lms-deck-progress"><div id="open-svg-fill" class="lms-deck-progress-fill"></div></div>
+                <div class="lms-deck-bar">
+                    <div class="lms-deck-bar-group">
+                        <button type="button" id="open-svg-first" class="lms-deck-btn is-icon" title="Về slide đầu"><i class="fa fa-step-backward"></i></button>
+                        <button type="button" id="open-svg-prev" class="lms-deck-btn"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
+                        <button type="button" id="open-svg-cnt" class="lms-deck-counter" title="Chọn nhanh slide">
+                            <span id="open-svg-cur">1</span><span class="lms-deck-sep">/</span><span id="open-svg-tot">{{ svg_slide_count or version.page_count or 1 }}</span>
+                            <i class="fa fa-caret-up" style="font-size:11px; color:#94a3b8; margin-left:2px;"></i>
+                        </button>
+                        <button type="button" id="open-svg-next" class="lms-deck-btn is-primary"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                    </div>
+                    <div class="lms-deck-hint"><i class="fa fa-hand-pointer-o"></i> Click slide hoặc <code>←</code> <code>→</code> để chạy hiệu ứng</div>
+                    <div class="lms-deck-bar-group">
+                        <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> Hiệu ứng</span>
+                        <button type="button" id="open-svg-fs" class="lms-deck-btn is-primary"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span></button>
+                    </div>
+                    <div id="open-svg-pop" class="lms-deck-popover">
+                        <div class="lms-deck-pop-head"><span><i class="fa fa-th"></i> Chọn nhanh Slide</span></div>
+                        <div id="open-svg-grid" class="lms-deck-grid"></div>
+                    </div>
+                </div>
             </div>
             <script>
             (function () {
-                var ifr = document.getElementById('open-svg-iframe');
-                var stg = document.getElementById('open-svg-stage');
-                var lockDl = {{ 'true' if not can_download_original else 'false' }};
+                var ifr = document.getElementById('open-svg-iframe'), stg = document.getElementById('open-svg-stage');
+                var fill = document.getElementById('open-svg-fill'), track = document.getElementById('open-svg-track');
+                var pop = document.getElementById('open-svg-pop'), grid = document.getElementById('open-svg-grid'), cnt = document.getElementById('open-svg-cnt');
+                var lockDl = {{ 'true' if not can_download_original else 'false' }}, curS = 1, totS = {{ svg_slide_count or version.page_count or 1 }};
                 function cmd(c, x) { if (ifr && ifr.contentWindow) try { ifr.contentWindow.postMessage(Object.assign({type:'LMS_SVG_CMD', cmd:c}, x||{}), '*'); } catch(e){} }
+                function upd(c, t) {
+                    curS = Math.max(1, c || 1); totS = Math.max(1, t || 1);
+                    var ce = document.getElementById('open-svg-cur'), te = document.getElementById('open-svg-tot');
+                    if (ce) ce.textContent = String(curS); if (te) te.textContent = String(totS);
+                    if (fill) fill.style.width = Math.min(100, (curS / totS) * 100).toFixed(2) + '%';
+                    if (grid) {
+                        if (grid.childElementCount !== totS) {
+                            grid.innerHTML = '';
+                            for (var i = 1; i <= totS; i++) { (function (n) {
+                                var b = document.createElement('button'); b.type = 'button'; b.textContent = String(n);
+                                b.className = 'lms-deck-grid-item' + (n === curS ? ' is-active' : '');
+                                b.onclick = function () { cmd('goto', {index: n - 1}); if (pop) pop.classList.remove('is-open'); };
+                                grid.appendChild(b);
+                            })(i); }
+                        } else {
+                            Array.prototype.forEach.call(grid.children, function (b, idx) { b.classList.toggle('is-active', idx + 1 === curS); });
+                        }
+                    }
+                }
+                upd(1, totS);
                 if (ifr) ifr.addEventListener('load', function () { if (lockDl) cmd('lockDownload'); cmd('ping'); });
                 window.addEventListener('message', function (ev) {
                     if (!ifr || ev.source !== ifr.contentWindow) return;
                     var d = ev.data;
                     if (!d || d.type !== 'LMS_SVG_STATE') return;
-                    var ce = document.getElementById('open-svg-cur'), te = document.getElementById('open-svg-tot');
-                    if (ce) ce.textContent = String(d.currentSlide || 1);
-                    if (te) te.textContent = String(d.totalSlides || 1);
-                    if (window.lmsReadingState) { window.lmsReadingState.currentPage = d.currentSlide || 1; window.lmsReadingState.totalPages = d.totalSlides || 1; }
+                    upd(d.currentSlide, d.totalSlides);
+                    if (window.lmsReadingState) { window.lmsReadingState.currentPage = curS; window.lmsReadingState.totalPages = totS; }
                     if (window.lmsMarkReadingInteraction) window.lmsMarkReadingInteraction();
                 });
-                var bp = document.getElementById('open-svg-prev'), bn = document.getElementById('open-svg-next'), bf = document.getElementById('open-svg-fs');
-                if (bp) bp.onclick = function () { cmd('prev'); };
-                if (bn) bn.onclick = function () { cmd('next'); };
+                ['open-svg-prev','open-svg-sprev'].forEach(function (id) { var el = document.getElementById(id); if (el) el.onclick = function () { cmd('prev'); }; });
+                ['open-svg-next','open-svg-snext'].forEach(function (id) { var el = document.getElementById(id); if (el) el.onclick = function () { cmd('next'); }; });
+                var bf0 = document.getElementById('open-svg-first'); if (bf0) bf0.onclick = function () { cmd('first'); };
+                if (cnt && pop) cnt.onclick = function (e) { e.stopPropagation(); pop.classList.toggle('is-open'); };
+                document.addEventListener('click', function (e) { if (pop && pop.classList.contains('is-open') && !pop.contains(e.target) && e.target !== cnt) pop.classList.remove('is-open'); });
+                if (track) track.onclick = function (e) { var r = track.getBoundingClientRect(); if (r.width > 0) cmd('goto', {index: Math.min(totS - 1, Math.floor(((e.clientX - r.left) / r.width) * totS))}); };
+                var bf = document.getElementById('open-svg-fs');
                 if (bf && stg) bf.onclick = function () {
                     if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
                     else if (stg.requestFullscreen) stg.requestFullscreen().catch(function(){});
