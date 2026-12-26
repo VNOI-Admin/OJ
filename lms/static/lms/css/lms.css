@@ -3256,27 +3256,161 @@ body[data-theme="dark"] .lms-md-textarea:focus {
     color: var(--lms-muted);
     border-radius: 0 6px 6px 0;
 }
-.lms-md-body pre {
-    padding: 10px 12px;
-    border-radius: 6px;
-    background: #0f172a;
-    color: #e2e8f0;
-    overflow-x: auto;
-    font-size: 0.9em;
-    line-height: 1.45;
-}
-.lms-md-body pre code {
-    background: transparent;
-    color: inherit;
+.lms-md-body .codehilite,
+.lms-md-body .highlight {
+    background: transparent !important;
+    border: none !important;
+    margin: 0.75em 0;
     padding: 0;
 }
+.lms-md-body pre {
+    padding: 12px 16px;
+    margin: 0.7em 0;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
+    font-size: 0.92em;
+    line-height: 1.6;
+    tab-size: 4;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.lms-md-body pre code {
+    background: transparent !important;
+    border: none !important;
+    color: inherit !important;
+    padding: 0 !important;
+    font-family: inherit;
+    font-size: inherit;
+}
+
+/* Light-theme Pygments syntax tokens (override CSOJ global styles for crisp readability) */
+.lms-md-body pre .k,
+.lms-md-body pre .kd,
+.lms-md-body pre .kn,
+.lms-md-body pre .kp,
+.lms-md-body pre .kr,
+.lms-md-body pre .kt,
+.lms-md-body pre .kc,
+.lms-md-body pre .ow { color: #7c3aed !important; font-weight: 600; }
+.lms-md-body pre .nb,
+.lms-md-body pre .nf,
+.lms-md-body pre .fm,
+.lms-md-body pre .bp { color: #0369a1 !important; font-weight: 500; }
+.lms-md-body pre .s,
+.lms-md-body pre .s1,
+.lms-md-body pre .s2,
+.lms-md-body pre .sa,
+.lms-md-body pre .sb,
+.lms-md-body pre .sc,
+.lms-md-body pre .sd,
+.lms-md-body pre .se,
+.lms-md-body pre .sh,
+.lms-md-body pre .si,
+.lms-md-body pre .sx,
+.lms-md-body pre .sr,
+.lms-md-body pre .ss { color: #047857 !important; }
+.lms-md-body pre .m,
+.lms-md-body pre .mi,
+.lms-md-body pre .mf,
+.lms-md-body pre .mh,
+.lms-md-body pre .mo,
+.lms-md-body pre .mb,
+.lms-md-body pre .il { color: #c2410c !important; }
+.lms-md-body pre .o { color: #1e293b !important; font-weight: 600; }
+.lms-md-body pre .p { color: #475569 !important; }
+.lms-md-body pre .n,
+.lms-md-body pre .nv,
+.lms-md-body pre .vi,
+.lms-md-body pre .vg,
+.lms-md-body pre .vc,
+.lms-md-body pre .na { color: #0f172a !important; }
+.lms-md-body pre .nc,
+.lms-md-body pre .nd,
+.lms-md-body pre .nn { color: #b45309 !important; font-weight: 600; }
+.lms-md-body pre .c,
+.lms-md-body pre .c1,
+.lms-md-body pre .cm,
+.lms-md-body pre .ch,
+.lms-md-body pre .cp,
+.lms-md-body pre .cs { color: #64748b !important; font-style: italic; }
+
+/* Dark-theme code blocks & high-contrast One-Dark / Tokyo-Night Pygments tokens */
+body[data-theme="dark"] .lms-md-body pre {
+    background: #0f172a !important;
+    color: #f1f5f9 !important;
+    border-color: #334155;
+    border-left-color: #38bdf8;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+body[data-theme="dark"] .lms-md-body pre .k,
+body[data-theme="dark"] .lms-md-body pre .kd,
+body[data-theme="dark"] .lms-md-body pre .kn,
+body[data-theme="dark"] .lms-md-body pre .kp,
+body[data-theme="dark"] .lms-md-body pre .kr,
+body[data-theme="dark"] .lms-md-body pre .kt,
+body[data-theme="dark"] .lms-md-body pre .kc,
+body[data-theme="dark"] .lms-md-body pre .ow { color: #c084fc !important; font-weight: 600; }
+body[data-theme="dark"] .lms-md-body pre .nb,
+body[data-theme="dark"] .lms-md-body pre .nf,
+body[data-theme="dark"] .lms-md-body pre .fm,
+body[data-theme="dark"] .lms-md-body pre .bp { color: #38bdf8 !important; }
+body[data-theme="dark"] .lms-md-body pre .s,
+body[data-theme="dark"] .lms-md-body pre .s1,
+body[data-theme="dark"] .lms-md-body pre .s2,
+body[data-theme="dark"] .lms-md-body pre .sa,
+body[data-theme="dark"] .lms-md-body pre .sb,
+body[data-theme="dark"] .lms-md-body pre .sc,
+body[data-theme="dark"] .lms-md-body pre .sd,
+body[data-theme="dark"] .lms-md-body pre .se,
+body[data-theme="dark"] .lms-md-body pre .sh,
+body[data-theme="dark"] .lms-md-body pre .si,
+body[data-theme="dark"] .lms-md-body pre .sx,
+body[data-theme="dark"] .lms-md-body pre .sr,
+body[data-theme="dark"] .lms-md-body pre .ss { color: #4ade80 !important; }
+body[data-theme="dark"] .lms-md-body pre .m,
+body[data-theme="dark"] .lms-md-body pre .mi,
+body[data-theme="dark"] .lms-md-body pre .mf,
+body[data-theme="dark"] .lms-md-body pre .mh,
+body[data-theme="dark"] .lms-md-body pre .mo,
+body[data-theme="dark"] .lms-md-body pre .mb,
+body[data-theme="dark"] .lms-md-body pre .il { color: #fb923c !important; }
+body[data-theme="dark"] .lms-md-body pre .o { color: #f8fafc !important; font-weight: 600; }
+body[data-theme="dark"] .lms-md-body pre .p { color: #cbd5e1 !important; }
+body[data-theme="dark"] .lms-md-body pre .n,
+body[data-theme="dark"] .lms-md-body pre .nv,
+body[data-theme="dark"] .lms-md-body pre .vi,
+body[data-theme="dark"] .lms-md-body pre .vg,
+body[data-theme="dark"] .lms-md-body pre .vc,
+body[data-theme="dark"] .lms-md-body pre .na { color: #f1f5f9 !important; }
+body[data-theme="dark"] .lms-md-body pre .nc,
+body[data-theme="dark"] .lms-md-body pre .nd,
+body[data-theme="dark"] .lms-md-body pre .nn { color: #fbbf24 !important; font-weight: 600; }
+body[data-theme="dark"] .lms-md-body pre .c,
+body[data-theme="dark"] .lms-md-body pre .c1,
+body[data-theme="dark"] .lms-md-body pre .cm,
+body[data-theme="dark"] .lms-md-body pre .ch,
+body[data-theme="dark"] .lms-md-body pre .cp,
+body[data-theme="dark"] .lms-md-body pre .cs { color: #94a3b8 !important; font-style: italic; }
+
 .lms-md-body code,
 .lms-md-inline code {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: rgba(100, 116, 139, 0.14);
-    font-family: 'JetBrains Mono', Menlo, Consolas, monospace;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    font-family: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
     font-size: 0.9em;
+}
+body[data-theme="dark"] .lms-md-body code,
+body[data-theme="dark"] .lms-md-inline code {
+    background: rgba(148, 163, 184, 0.16);
+    color: #f1f5f9;
+    border-color: rgba(148, 163, 184, 0.28);
 }
 .lms-md-body table {
     border-collapse: collapse;
