@@ -222,7 +222,7 @@
                                             </div>
                                         {% elif sq.question_type == 'true_false' %}
                                             <div class="lms-table-wrap">
-                                                <table class="lms-table">
+                                                <table class="lms-table js-tf-table">
                                                     <thead><tr><th>Phát biểu</th><th style="width:70px; text-align:center;">Đúng</th><th style="width:70px; text-align:center;">Sai</th></tr></thead>
                                                     <tbody>
                                                         {% for st in sq.statements %}
@@ -266,7 +266,7 @@
 
                         {% elif q.question_type == 'true_false' %}
                             <div class="lms-table-wrap">
-                                <table class="lms-table">
+                                <table class="lms-table js-tf-table">
                                     <thead><tr><th>Phát biểu</th><th style="width:76px; text-align:center;">Đúng</th><th style="width:76px; text-align:center;">Sai</th></tr></thead>
                                     <tbody>
                                         {% for st in q.statements %}
@@ -676,7 +676,7 @@
         var st = sb.getAttribute('data-sqtype') || 'mcq';
         if (st === 'mcq') return !!sb.querySelector('input[type="radio"]:checked');
         if (st === 'true_false') {
-            var rws = sb.querySelectorAll('tbody tr'), d2 = 0;
+            var rws = sb.querySelectorAll('table.js-tf-table tbody tr'), d2 = 0;
             rws.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) d2++; });
             return d2 >= (rws.length || 4);
         }
@@ -695,7 +695,7 @@
         var qt = card.getAttribute('data-qtype') || 'mcq';
         if (qt === 'mcq') return card.querySelector('input[type="radio"]:checked') ? 'answered' : 'unanswered';
         if (qt === 'true_false') {
-            var rows = card.querySelectorAll('tbody tr'), total = rows.length || 4, done = 0;
+            var rows = card.querySelectorAll('table.js-tf-table tbody tr'), total = rows.length || 4, done = 0;
             rows.forEach(function (tr) { if (tr.querySelector('input[type="radio"]:checked')) done++; });
             if (done === 0) return 'unanswered';
             return done >= total ? 'answered' : 'partial';
