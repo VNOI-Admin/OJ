@@ -125,6 +125,14 @@ class DocPdfHandler(BaseResourceHandler):
 
         if not uploaded:
             if cur_ver and cur_ver.file_path:
+                ext_old = os.path.splitext(cur_ver.original_filename or cur_ver.file_path)[1].lower()
+                needs_conv = (
+                    ext_old != '.pdf'
+                    and (
+                        cur_ver.conversion_status != 'ready'
+                        or (ext_old in ('.pptx', '.ppt', '.odp') and not (cur_ver.payload or {}).get('svg_path'))
+                    )
+                )
                 version = resource.create_new_version(
                     file_path=cur_ver.file_path,
                     original_filename=cur_ver.original_filename,
@@ -132,12 +140,14 @@ class DocPdfHandler(BaseResourceHandler):
                     payload=dict(cur_ver.payload or {}),
                     config_snapshot=cfg,
                     changelog=f'Cập nhật cấu hình đọc tài liệu: {cur_ver.original_filename}',
-                    conversion_status=cur_ver.conversion_status,
+                    conversion_status='pending' if needs_conv else cur_ver.conversion_status,
                     created_by=profile,
                 )
                 if cur_ver.page_count:
                     version.page_count = cur_ver.page_count
                     version.save(update_fields=['page_count'])
+                if needs_conv:
+                    enqueue_office_conversion(version)
                 return version
             raise forms.ValidationError('Vui lòng chọn tệp PDF, DOCX hoặc PPTX.')
 
@@ -183,6 +193,9 @@ class DocPdfHandler(BaseResourceHandler):
         pstate = resolve_player_preview_state(request, course_item)
         preview_mode = pstate['preview_mode']
         version = course_item.effective_version
+        if version and version.conversion_status == 'pending' and version.file_path and not version.file_path.lower().endswith('.pdf'):
+            enqueue_office_conversion(version)
+            version.refresh_from_db()
         cfg = effective_item_config(course_item)
         reading_log = (
             ReadingLog.objects.filter(course_item=course_item, profile=profile).first()

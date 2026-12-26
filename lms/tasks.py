@@ -10,7 +10,7 @@ import uuid
 
 from celery import shared_task
 
-from lms.services.storage import safe_resolve_private_path
+from lms.services.storage import get_private_storage_root, safe_resolve_private_path
 
 logger = logging.getLogger(__name__)
 
@@ -152,12 +152,15 @@ def inject_svg_lms_bridge(svg_abs_path):
         return False
 
 
-def convert_office_version_sync(version_id):
+def convert_office_version_sync(version_id, *, include_pdf_for_pptx=False):
     """Synchronously convert a DOCX/PPTX ResourceVersion via an isolated LibreOffice profile.
 
-    - Presentations (.pptx/.ppt/.odp): exports BOTH Interactive SVG Slideshow (`impress_svg_Export`,
-      preserving animations, transitions & multi-layer stepping) AND static PDF fallback.
+    - Presentations (.pptx/.ppt/.odp): exports Interactive SVG Slideshow (`impress_svg_Export`,
+      preserving animations, transitions & multi-layer stepping) in ~2-3s. Falls back to PDF
+      only if SVG export fails or `include_pdf_for_pptx=True`.
     - Documents (.docx/.doc/.odt): exports static PDF.
+    - Handles mixed uWSGI/Celery UIDs cleanly by falling back to `doc_converted/v_<id>/` when
+      the source upload folder is not writable by the current OS user.
     """
     from lms.models import ResourceVersion
 
@@ -183,6 +186,14 @@ def convert_office_version_sync(version_id):
 
     src_abs = safe_resolve_private_path(version.file_path)
     out_dir_abs = os.path.dirname(src_abs)
+    out_rel_dir = os.path.dirname(version.file_path)
+    if not os.access(out_dir_abs, os.W_OK):
+        # Fallback to a writable converted-output directory inside LMS_PRIVATE_STORAGE_ROOT
+        # (avoids PermissionError when uWSGI and Celery/CLI run under different OS users)
+        out_rel_dir = os.path.join('doc_converted', f'v_{version.id}')
+        out_dir_abs = os.path.join(get_private_storage_root(), out_rel_dir)
+        os.makedirs(out_dir_abs, mode=0o755, exist_ok=True)
+
     ext_low = os.path.splitext(src_abs)[1].lower()
     is_presentation = ext_low in ('.pptx', '.ppt', '.odp')
     lo_profile_dir = tempfile.mkdtemp(prefix=f'lo_lms_{uuid.uuid4().hex[:8]}_')
@@ -205,9 +216,10 @@ def convert_office_version_sync(version_id):
         lo_env = os.environ.copy()
         lo_env['HOME'] = lo_profile_dir
 
-        # 1. For Presentations (.pptx/.ppt/.odp), export Interactive SVG Slideshow (keeps animations & layers!)
+        # 1. For Presentations (.pptx/.ppt/.odp), export fast Interactive SVG Slideshow (~2-3s, keeps animations & layers!)
         svg_rel = ''
         svg_slides = 0
+        proc_svg = None
         if is_presentation:
             cmd_svg = [
                 soffice,
@@ -231,41 +243,52 @@ def convert_office_version_sync(version_id):
                 if gen_svg and os.path.isfile(gen_svg):
                     svg_abs = os.path.join(out_dir_abs, f'{stem}.svg')
                     shutil.copy2(gen_svg, svg_abs)
+                    try:
+                        os.chmod(svg_abs, 0o644)
+                    except OSError:
+                        pass
                     inject_svg_lms_bridge(svg_abs)
-                    svg_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.svg')
+                    svg_rel = os.path.join(out_rel_dir, f'{stem}.svg')
                     svg_slides = count_svg_slides(svg_abs)
 
-        # 2. Export PDF (primary for DOCX/ODT, and scroll/print fallback for PPTX)
-        cmd_pdf = [
-            soffice,
-            '--headless',
-            '--nologo',
-            '--nodefault',
-            '--nofirststartwizard',
-            f'-env:UserInstallation=file://{lo_profile_dir}',
-            '--convert-to',
-            'pdf',
-            '--outdir',
-            tmp_out_dir,
-            src_abs,
-        ]
-        proc = subprocess.run(cmd_pdf, capture_output=True, text=True, timeout=120, env=lo_env)
-
+        # 2. Export PDF for DOCX/ODT, OR as fallback if SVG failed, OR when explicitly requested
         pdf_rel = ''
         page_count = 0
-        if proc.returncode == 0:
-            gen_pdf = os.path.join(tmp_out_dir, f'{stem}.pdf')
-            if not os.path.isfile(gen_pdf):
-                pdfs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.pdf')]
-                gen_pdf = os.path.join(tmp_out_dir, pdfs[0]) if pdfs else ''
-            if gen_pdf and os.path.isfile(gen_pdf):
-                pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
-                shutil.copy2(gen_pdf, pdf_abs)
-                pdf_rel = os.path.join(os.path.dirname(version.file_path), f'{stem}.pdf')
-                page_count = count_pdf_pages(pdf_abs)
+        proc_pdf = None
+        need_pdf = (not is_presentation) or (not svg_rel) or include_pdf_for_pptx
+        if need_pdf:
+            cmd_pdf = [
+                soffice,
+                '--headless',
+                '--nologo',
+                '--nodefault',
+                '--nofirststartwizard',
+                f'-env:UserInstallation=file://{lo_profile_dir}',
+                '--convert-to',
+                'pdf',
+                '--outdir',
+                tmp_out_dir,
+                src_abs,
+            ]
+            proc_pdf = subprocess.run(cmd_pdf, capture_output=True, text=True, timeout=120, env=lo_env)
+            if proc_pdf.returncode == 0:
+                gen_pdf = os.path.join(tmp_out_dir, f'{stem}.pdf')
+                if not os.path.isfile(gen_pdf):
+                    pdfs = [f for f in os.listdir(tmp_out_dir) if f.lower().endswith('.pdf')]
+                    gen_pdf = os.path.join(tmp_out_dir, pdfs[0]) if pdfs else ''
+                if gen_pdf and os.path.isfile(gen_pdf):
+                    pdf_abs = os.path.join(out_dir_abs, f'{stem}.pdf')
+                    shutil.copy2(gen_pdf, pdf_abs)
+                    try:
+                        os.chmod(pdf_abs, 0o644)
+                    except OSError:
+                        pass
+                    pdf_rel = os.path.join(out_rel_dir, f'{stem}.pdf')
+                    page_count = count_pdf_pages(pdf_abs)
 
         if not pdf_rel and not svg_rel:
-            extra_err = (proc.stderr or proc.stdout or '').strip()[:260]
+            last_proc = proc_pdf or proc_svg
+            extra_err = ((last_proc.stderr or last_proc.stdout or '').strip()[:260]) if last_proc else ''
             hint = f' ({extra_err})' if extra_err else ''
             raise RuntimeError(f'LibreOffice chạy xong nhưng không tạo ra tệp trình chiếu/PDF đích.{hint}')
 
@@ -303,14 +326,10 @@ def convert_office_to_pdf_task(self, version_id):
 
 
 def enqueue_office_conversion(version):
-    """Queue Celery conversion task, falling back gracefully if Celery broker is unreachable."""
-    try:
-        convert_office_to_pdf_task.delay(version.id)
-        return True
-    except Exception:
-        logger.warning('Celery broker unavailable; running LibreOffice conversion inline for version #%s', version.id)
-        convert_office_version_sync(version.id)
-        return False
+    """Run LibreOffice conversion reliably inline (2-3s for PPTX -> Interactive SVG) so it NEVER
+    gets stuck in 'pending' due to @transaction.atomic races, stale Celery workers, or UID mismatches."""
+    res = convert_office_version_sync(version.id)
+    return bool(res.get('ok'))
 
 
 IDE_JOB_CACHE_PREFIX = 'lms_ide_job_'
