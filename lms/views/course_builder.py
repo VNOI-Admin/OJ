@@ -121,9 +121,11 @@ def module_edit(request, module_id):
     title = (request.POST.get('title') or '').strip()
     if title:
         mod.title = title
+    if 'description' in request.POST:
+        mod.description = (request.POST.get('description') or '').strip()
     if 'is_visible' in request.POST:
         mod.is_visible = request.POST.get('is_visible') in ('1', 'on', 'true')
-    mod.save(update_fields=['title', 'is_visible'])
+    mod.save(update_fields=['title', 'description', 'is_visible'])
     messages.success(request, f'Đã cập nhật chương "{mod.title}".')
     return redirect('lms:course_builder', course_id=mod.course_id)
 

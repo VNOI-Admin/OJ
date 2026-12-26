@@ -249,8 +249,55 @@ def library_edit(request, resource_id):
         )
 
     linked_quiz_id = None
-    if handler and handler.code == 'quiz':
-        linked_quiz_id = handler_initial.get('quiz')
+    edit_review = {}
+    cur_ver = resource.current_version
+    if handler:
+        if handler.code == 'quiz':
+            linked_quiz_id = handler_initial.get('quiz')
+            if linked_quiz_id:
+                from lms.models import Quiz
+                lq = Quiz.objects.filter(pk=linked_quiz_id).first()
+                if lq:
+                    from decimal import Decimal as _Dec
+                    q_cnt = lq.quiz_questions.count()
+                    q_pts = sum((qq.points for qq in lq.quiz_questions.all()), _Dec('0.00'))
+                    edit_review['linked_quiz'] = lq
+                    edit_review['quiz_question_count'] = q_cnt
+                    edit_review['quiz_total_points'] = q_pts
+        elif handler.code == 'embed_url':
+            from lms.resources.handlers.embed_url import normalize_embed_url
+            raw_u = handler_initial.get('embed_url') or ''
+            edit_review['embed_raw_url'] = raw_u
+            edit_review['embed_preview_url'] = normalize_embed_url(raw_u)
+            edit_review['embed_height'] = int(handler_initial.get('iframe_height') or 480)
+        elif handler.code == 'doc_pdf' and cur_ver:
+            from django.urls import reverse
+            edit_review['doc_filename'] = cur_ver.original_filename or ''
+            edit_review['doc_status'] = cur_ver.conversion_status
+            edit_review['doc_status_display'] = cur_ver.get_conversion_status_display()
+            edit_review['doc_page_count'] = cur_ver.page_count or 0
+            edit_review['doc_is_pdf_ready'] = bool(cur_ver.conversion_status == 'ready' and cur_ver.converted_pdf_path)
+            edit_review['doc_pdf_url'] = reverse('lms:preview_resource_doc_file', args=[resource.id, 'pdf']) if edit_review['doc_is_pdf_ready'] else ''
+            edit_review['doc_orig_url'] = reverse('lms:preview_resource_doc_file', args=[resource.id, 'original']) if cur_ver.file_path else ''
+        elif handler.code == 'web_project':
+            from django.urls import reverse
+            from lms.models import WebProjectAsset
+            ref_list = []
+            shared_list = []
+            for ast in WebProjectAsset.objects.filter(resource=resource, owner_scope__in=('teacher_ref', 'teacher_shared')).order_by('owner_scope', 'id'):
+                row = {
+                    'id': ast.id,
+                    'filename': ast.filename,
+                    'media_kind': ast.media_kind,
+                    'size_kb': max(1, round((ast.size_bytes or 0) / 1024)),
+                    'url': reverse('lms:web_project_asset', args=[ast.id]),
+                }
+                if ast.owner_scope == 'teacher_ref':
+                    ref_list.append(row)
+                else:
+                    shared_list.append(row)
+            edit_review['web_ref_assets'] = ref_list
+            edit_review['web_shared_assets'] = shared_list
 
     return render(request, 'lms/library_form.html', {
         'title': f'Sửa học liệu: {resource.title}',
@@ -261,6 +308,7 @@ def library_edit(request, resource_id):
         'handler_form': handler_form,
         'subjects': Subject.objects.filter(is_active=True),
         'linked_quiz_id': linked_quiz_id,
+        'edit_review': edit_review,
         'is_edit': True,
     })
 

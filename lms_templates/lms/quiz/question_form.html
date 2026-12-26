@@ -1,5 +1,9 @@
 {% extends "lms/base_lms.html" %}
 
+{% block lms_media %}
+    {% include "lms/partials/mathjax_load.html" %}
+{% endblock %}
+
 {% block lms_body %}
 <div class="lms-card" style="max-width:860px;">
     <div class="lms-card-header">
@@ -78,13 +82,25 @@
             </p>
             <p>
                 <label>Phạm vi chia sẻ:</label>
-                <select name="share_scope">
+                <select name="share_scope" id="q-share-scope-select" onchange="toggleQShareDepts()">
                     {% for val, label in share_choices %}
                         <option value="{{ val }}" {% if question and question.share_scope == val %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
             </p>
         </div>
+
+        {% if departments %}
+            {% set _q_dept_ids = (question.shared_departments.values_list('id', flat=True)|list) if question else [] %}
+            <div id="q-shared-depts-box" style="margin-bottom:12px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);{% if not (question and question.share_scope == 'department') %} display:none;{% endif %}">
+                <label for="q-shared-depts-select"><strong>Tổ chuyên môn được chia sẻ:</strong></label>
+                <select name="shared_departments" id="q-shared-depts-select" multiple data-lms-select="1" data-placeholder="Chọn các tổ chuyên môn được sử dụng câu hỏi này...">
+                    {% for d in departments %}
+                        <option value="{{ d.id }}" {% if d.id in _q_dept_ids %}selected{% endif %}>{{ d.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% endif %}
 
         <p>
             <label id="stem-label">Nội dung câu hỏi (hỗ trợ đầy đủ Markdown, LaTeX <code>$...$</code>, bảng, mã nguồn &amp; tải ảnh):</label>
@@ -256,8 +272,25 @@
             <input type="text" id="q-tags-input" name="tags_text" value="{% if question %}{{ question.tags.all()|join(', ') }}{% endif %}">
         </p>
 
-        <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu câu hỏi</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu câu hỏi</button>
+            <button type="button" id="qf-btn-live-preview" class="lms-btn lms-btn-outline-primary" onclick="qfRenderLivePreview()">
+                <i class="fa fa-eye"></i> Xem trước câu hỏi hoàn chỉnh (Markdown + LaTeX)
+            </button>
+        </div>
     </form>
+
+    {# Full Student-View Question Review Panel #}
+    <div id="qf-live-preview-box" class="lms-card" style="display:none; margin-top:16px; border-left:4px solid var(--lms-primary); background:var(--lms-surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="color:var(--lms-primary);"><i class="fa fa-eye"></i> Xem trước hiển thị câu hỏi (Kiểm tra Markdown, LaTeX, Đáp án &amp; Lời giải)</strong>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="lms-btn lms-btn-sm" onclick="qfRenderLivePreview()"><i class="fa fa-refresh"></i> Cập nhật</button>
+                <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('qf-live-preview-box').style.display='none';"><i class="fa fa-times"></i> Đóng</button>
+            </div>
+        </div>
+        <div id="qf-live-preview-body" style="background:var(--lms-bg); border:1px solid var(--lms-border); border-radius:8px; padding:14px;"></div>
+    </div>
 </div>
 {% endblock %}
 
@@ -520,9 +553,96 @@ function toggleQTypePanels() {
     }
 }
 
+function toggleQShareDepts() {
+    var sel = document.getElementById('q-share-scope-select');
+    var box = document.getElementById('q-shared-depts-box');
+    if (sel && box) box.style.display = (sel.value === 'department') ? 'block' : 'none';
+}
+
+function qfRenderLivePreview() {
+    var box = document.getElementById('qf-live-preview-box');
+    var body = document.getElementById('qf-live-preview-body');
+    var form = document.querySelector('form.lms-form');
+    if (!box || !body || !form) return;
+    box.style.display = 'block';
+    body.innerHTML = '<div class="lms-muted"><i class="fa fa-spinner fa-spin"></i> Đang kết xuất xem trước Markdown &amp; LaTeX...</div>';
+
+    var qtype = (document.getElementById('qtype-select') || {}).value || 'mcq';
+    var stem = (form.querySelector('textarea[name="stem"]') || {}).value || '';
+    var explanation = (form.querySelector('textarea[name="explanation"]') || {}).value || '';
+    var pts = (form.querySelector('input[name="default_points"]') || {}).value || '1.00';
+
+    var mdParts = [];
+    mdParts.push('**Nội dung câu hỏi (' + pts + 'đ):**\n\n' + stem);
+    if (qtype === 'mcq') {
+        var cor = ((form.querySelector('select[name="mcq_correct"]') || {}).value || 'A').toUpperCase();
+        ['A', 'B', 'C', 'D'].forEach(function (k) {
+            var t = (form.querySelector('textarea[name="opt_' + k + '"]') || {}).value || '';
+            var mark = (k === cor) ? ' ✅ *(Đáp án đúng)*' : '';
+            mdParts.push('**' + k + '.** ' + t + mark);
+        });
+    } else if (qtype === 'true_false') {
+        ['a', 'b', 'c', 'd'].forEach(function (k) {
+            var t = (form.querySelector('textarea[name="tf_text_' + k + '"]') || {}).value || '';
+            var ans = ((form.querySelector('select[name="tf_ans_' + k + '"]') || {}).value === 'true') ? 'Đúng' : 'Sai';
+            var pt = (form.querySelector('input[name="tf_pts_' + k + '"]') || {}).value || '';
+            mdParts.push('- **' + k + ')** ' + t + ' → **[' + ans + (pt ? (' · ' + pt + 'đ') : '') + ']**');
+        });
+    } else if (qtype === 'short_answer') {
+        var acc = (form.querySelector('textarea[name="accepted_answers"]') || {}).value || '';
+        mdParts.push('**Đáp án chấp nhận:** `' + acc + '`');
+    } else if (qtype === 'essay') {
+        var ma = (form.querySelector('textarea[name="model_answer"]') || {}).value || '';
+        if (ma.trim()) mdParts.push('**Đáp án mẫu:**\n\n' + ma);
+    } else if (qtype === 'reading_passage' || qtype === 'cluster') {
+        readCompositeFromDom();
+        var pTitle = (document.getElementById('composite-passage-title') || {}).value || '';
+        if (pTitle.trim()) mdParts.unshift('### ' + pTitle.trim());
+        (compositeState.sub_questions || []).forEach(function (sq, idx) {
+            mdParts.push('---\n**Câu con ' + (idx + 1) + ' (' + (sq.points || '0.25') + 'đ):** ' + (sq.stem || ''));
+            if (sq.question_type === 'mcq') {
+                (sq.choices || []).forEach(function (ch) {
+                    var mk = (ch.key === sq.correct) ? ' ✅' : '';
+                    mdParts.push('- **' + ch.key + '.** ' + (ch.text || '') + mk);
+                });
+            } else if (sq.question_type === 'true_false') {
+                (sq.statements || []).forEach(function (st) {
+                    mdParts.push('- **' + st.key + ')** ' + (st.text || '') + ' → **[' + (st.is_true ? 'Đúng' : 'Sai') + ']**');
+                });
+            } else if (sq.question_type === 'short_answer') {
+                mdParts.push('**Đáp án:** `' + (sq.accepted_answers || []).join(' | ') + '`');
+            }
+        });
+    }
+    if (explanation.trim()) {
+        mdParts.push('---\n**Lời giải chi tiết:**\n\n' + explanation);
+    }
+
+    var csrf = (form.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+    fetch('/lms/api/markdown/preview/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ text: mdParts.join('\n\n') })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok) {
+            body.innerHTML = '<div class="lms-md-body">' + d.html + '</div>';
+            if (window.LmsMarkdown && window.LmsMarkdown.typesetMath) {
+                window.LmsMarkdown.typesetMath(body);
+            } else if (window.MathJax && window.MathJax.typesetPromise) {
+                window.MathJax.typesetPromise([body]).catch(function () {});
+            }
+        } else {
+            body.innerHTML = '<div class="alert alert-warning">Không thể tải bản xem trước.</div>';
+        }
+    }).catch(function () {
+        body.innerHTML = '<div class="alert alert-warning">Lỗi kết nối khi tải bản xem trước.</div>';
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     renderCompositeSubQuestions();
     toggleQTypePanels();
+    toggleQShareDepts();
     var form = document.querySelector('form.lms-form');
     if (form) {
         form.addEventListener('submit', function () {

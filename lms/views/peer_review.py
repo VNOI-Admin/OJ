@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 from judge.models import Profile
 from lms.models import (
     CourseItem,
+    Department,
     GradeEntry,
     PeerReviewAssignment,
     PeerReviewConfig,
@@ -79,6 +80,7 @@ def rubric_list(request):
         'rubrics': pagination['items'],
         'pagination': pagination,
         'subjects': Subject.objects.filter(is_active=True),
+        'departments': Department.objects.filter(is_active=True),
         'filters': {'q': q, 'subject': subject_id, 'scope': scope},
     })
 
@@ -100,6 +102,12 @@ def rubric_create(request):
         subject_id=int(subj_id) if (subj_id and subj_id.isdigit()) else None,
         share_scope=request.POST.get('share_scope', 'private'),
     )
+    dept_ids = [int(d) for d in request.POST.getlist('shared_departments') if str(d).isdigit()]
+    if dept_ids:
+        if not request.user.is_superuser:
+            allowed_d = set(get_user_department_ids(request.user))
+            dept_ids = [d for d in dept_ids if d in allowed_d]
+        rubric.shared_departments.set(dept_ids)
     messages.success(request, f'Đã tạo Rubric "{rubric.title}". Hãy thêm các tiêu chí đánh giá.')
     return redirect('lms:rubric_detail', rubric_id=rubric.id)
 
@@ -166,6 +174,12 @@ def rubric_detail(request, rubric_id):
                 rubric.subject_id = int(subj_id) if (subj_id and subj_id.isdigit()) else None
                 rubric.share_scope = request.POST.get('share_scope', rubric.share_scope)
                 rubric.save()
+                if 'shared_departments_present' in request.POST:
+                    dept_ids = [int(d) for d in request.POST.getlist('shared_departments') if str(d).isdigit()]
+                    if not request.user.is_superuser:
+                        allowed_d = set(get_user_department_ids(request.user))
+                        dept_ids = [d for d in dept_ids if d in allowed_d]
+                    rubric.shared_departments.set(dept_ids)
                 messages.success(request, f'Đã cập nhật Rubric "{rubric.title}".')
         elif action == 'edit_criterion':
             cid = request.POST.get('criterion_id')
@@ -267,6 +281,7 @@ def rubric_detail(request, rubric_id):
         'level_presets': level_presets,
         'total_max': rubric.total_max_points(),
         'subjects': Subject.objects.filter(is_active=True),
+        'departments': Department.objects.filter(is_active=True),
         'can_edit': can_edit,
     })
 

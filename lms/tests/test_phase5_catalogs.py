@@ -295,3 +295,76 @@ class LmsCatalogCrudAndQuickAddTestCase(TestCase):
         s_client.force_login(self.student_user)
         for name in ('lms:lookup_topics', 'lms:lookup_problems', 'lms:lookup_contests', 'lms:lookup_users', 'lms:lookup_questions'):
             self.assertEqual(s_client.get(reverse(name)).status_code, 403)
+
+    def test_edit_views_parity_and_live_review_sections(self):
+        """Verify create/edit field parity and embedded live review panels across Library, Question, Module, and Rubric."""
+        from lms.models import Course, Module, Rubric
+
+        c = Client()
+        c.force_login(self.admin_user)
+
+        # 1. Embed URL edit renders normalized YouTube live preview + Preview as Student button
+        res_yt = Resource.objects.create(title='Video Edit Test', owner=self.admin_profile, handler_code='embed_url')
+        get_handler('embed_url').on_save(
+            res_yt, {'embed_url': 'https://youtu.be/tQPBNt5zdeg', 'iframe_height': 500, 'allow_self_complete': True},
+            user=self.admin_user,
+        )
+        r_emb = c.get(reverse('lms:library_edit', args=[res_yt.id]))
+        self.assertEqual(r_emb.status_code, 200)
+        self.assertContains(r_emb, 'Xem trước như học sinh')
+        self.assertContains(r_emb, 'https://www.youtube.com/embed/tQPBNt5zdeg?rel=0')
+        self.assertContains(r_emb, 'id="lms-edit-embed-iframe"')
+
+        # 2. Interactive Lesson edit renders Live HTML Preview + Fullscreen controls
+        res_il = Resource.objects.create(title='Slide Demo Edit', owner=self.admin_profile, handler_code='interactive_lesson')
+        get_handler('interactive_lesson').on_save(
+            res_il, {'lesson_mode': 'html_demo', 'html_source': '<h1>Demo</h1>', 'markdown_body': 'Note'},
+            user=self.admin_user,
+        )
+        r_il = c.get(reverse('lms:library_edit', args=[res_il.id]))
+        self.assertEqual(r_il.status_code, 200)
+        self.assertContains(r_il, 'id="lms-il-preview-iframe"')
+        self.assertContains(r_il, 'Xem trước trực tiếp Slide / Demo HTML')
+
+        # 3. Question edit renders shared_departments & Live Student-View Question Preview
+        q = Question.objects.create(
+            owner=self.admin_profile, subject=self.subject, question_type='mcq',
+            stem='Câu hỏi $x^2 = 4$', share_scope='department',
+            payload={'choices': [{'key': 'A', 'text': '2'}], 'correct': 'A'},
+        )
+        q.shared_departments.set([self.dept])
+        r_qe = c.get(reverse('lms:question_edit', args=[q.id]))
+        self.assertEqual(r_qe.status_code, 200)
+        self.assertContains(r_qe, 'name="shared_departments"')
+        self.assertContains(r_qe, 'id="qf-live-preview-box"')
+        self.assertContains(r_qe, 'Xem trước câu hỏi hoàn chỉnh')
+
+        # 4. Module edit persists description alongside title & is_visible
+        course = Course.objects.create(title='Khóa Module Edit', owner=self.admin_profile, subject=self.subject)
+        mod = Module.objects.create(course=course, title='Chương cũ', description='Mô tả cũ', is_visible=True)
+        r_me = c.post(
+            reverse('lms:module_edit', args=[mod.id]),
+            {'title': 'Chương mới', 'description': 'Mô tả **mới**', 'is_visible': '1'},
+        )
+        self.assertEqual(r_me.status_code, 302)
+        mod.refresh_from_db()
+        self.assertEqual(mod.title, 'Chương mới')
+        self.assertEqual(mod.description, 'Mô tả **mới**')
+
+        # 5. Rubric edit persists shared_departments
+        rb = Rubric.objects.create(title='Rubric Edit Test', owner=self.admin_profile, share_scope='private')
+        r_rbe = c.post(
+            reverse('lms:rubric_detail', args=[rb.id]),
+            {
+                'action': 'edit_rubric',
+                'title': 'Rubric Tổ Tin',
+                'description': 'Mô tả',
+                'share_scope': 'department',
+                'shared_departments_present': '1',
+                'shared_departments': [str(self.dept.id)],
+            },
+        )
+        self.assertEqual(r_rbe.status_code, 302)
+        rb.refresh_from_db()
+        self.assertEqual(rb.share_scope, 'department')
+        self.assertEqual(list(rb.shared_departments.values_list('id', flat=True)), [self.dept.id])

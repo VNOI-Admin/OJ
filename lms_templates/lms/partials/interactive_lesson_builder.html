@@ -80,6 +80,51 @@
         {{ handler_form.html_source }}
         {{ handler_form.html_source.errors }}
     </p>
+    {# Live HTML Slide/Demo Preview right below Monaco Editor #}
+    <div style="margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <strong style="font-size:0.88em; color:#0369a1;"><i class="fa fa-eye"></i> Xem trước trực tiếp Slide / Demo HTML</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="lms-ws-btn" id="lms-il-toggle-rv"><i class="fa fa-eye"></i> Hiện / Ẩn xem trước</button>
+                <button type="button" class="lms-ws-btn" id="lms-il-refresh-rv" style="display:none;"><i class="fa fa-refresh"></i> Cập nhật</button>
+                <button type="button" class="lms-ws-btn lms-ws-btn-primary" id="lms-il-fs-rv"><i class="fa fa-arrows-alt"></i> Toàn màn hình</button>
+            </div>
+        </div>
+        <div id="lms-il-preview-pane" class="lms-ws-preview-pane" style="display:none; height:480px; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#fff;">
+            <iframe id="lms-il-preview-iframe" class="lms-ws-iframe" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer" style="width:100%; height:100%; border:0;"></iframe>
+        </div>
+    </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var ta = document.getElementById('id_html_source');
+        var pane = document.getElementById('lms-il-preview-pane');
+        var ifr = document.getElementById('lms-il-preview-iframe');
+        var bTog = document.getElementById('lms-il-toggle-rv');
+        var bRef = document.getElementById('lms-il-refresh-rv');
+        var bFs = document.getElementById('lms-il-fs-rv');
+        if (!ta || !pane || !ifr) return;
+        function syncIlPreview() {
+            var ctrl = window.LmsMonaco ? window.LmsMonaco.get(ta) : null;
+            ifr.srcdoc = ctrl ? ctrl.getValue() : (ta.value || '');
+        }
+        if (bTog) bTog.addEventListener('click', function () {
+            var open = pane.style.display === 'none';
+            pane.style.display = open ? 'block' : 'none';
+            if (bRef) bRef.style.display = open ? 'inline-flex' : 'none';
+            if (open) syncIlPreview();
+        });
+        if (bRef) bRef.addEventListener('click', syncIlPreview);
+        if (bFs) bFs.addEventListener('click', function () {
+            if (pane.style.display === 'none') {
+                pane.style.display = 'block';
+                if (bRef) bRef.style.display = 'inline-flex';
+            }
+            syncIlPreview();
+            if (window.LmsWebStudio) window.LmsWebStudio.openFullscreen(pane);
+            else if (pane.requestFullscreen) pane.requestFullscreen().catch(function () {});
+        });
+    });
+    </script>
     <div style="padding:10px; border:2px dashed #7dd3fc; border-radius:8px; background:#fff;">
         <label for="{{ handler_form.package_file.id_for_label }}" style="font-weight:600; color:#0369a1;">
             <i class="fa fa-upload"></i> Hoặc tải lên tệp <code>.html</code> / gói <code>.zip</code> Slide/Demo:

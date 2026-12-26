@@ -151,7 +151,7 @@
                           class="lms-form" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
                         {% csrf_token %}
                         <p><label>Tiêu đề:</label><input type="text" name="title" value="{{ ann.title }}" required></p>
-                        <p><label>Nội dung (hỗ trợ Markdown &amp; LaTeX):</label><textarea name="content" rows="3" required>{{ ann.content }}</textarea></p>
+                        <p><label>Nội dung (hỗ trợ Markdown &amp; LaTeX):</label><textarea name="content" rows="3" data-lms-md="compact" required>{{ ann.content }}</textarea></p>
                         <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="is_pinned" value="1" {% if ann.is_pinned %}checked{% endif %}> Ghim thông báo lên đầu</label></p>
                         <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thông báo</button>
                     </form>

@@ -244,6 +244,8 @@ def question_create_or_edit(request, question_id=None):
                     allowed_depts = get_user_department_ids(request.user)
                     dept_ids = [d for d in dept_ids if str(d).isdigit() and int(d) in allowed_depts]
                 question.shared_departments.set(dept_ids)
+            elif question.share_scope != 'department':
+                question.shared_departments.clear()
             tags_raw = (request.POST.get('tags_text') or '').strip()
             tag_objs = [ResourceTag.objects.get_or_create(name=t.strip()[:64])[0] for t in tags_raw.split(',') if t.strip()]
             question.tags.set(tag_objs)

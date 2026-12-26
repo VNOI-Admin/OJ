@@ -42,6 +42,42 @@
         </div>
     </div>
 
+    {% if is_edit and edit_review and (edit_review.get('web_ref_assets') or edit_review.get('web_shared_assets')) %}
+        <div style="padding:12px; background:#fff; border:1px solid #fed7aa; border-radius:8px; margin-bottom:12px;">
+            <strong style="color:#9a3412; font-size:0.9em;"><i class="fa fa-eye"></i> Tài nguyên &amp; Hình mẫu hiện có của đề bài (đang hiển thị cho học sinh):</strong>
+            {% if edit_review.get('web_ref_assets') %}
+                <div style="margin-top:8px;">
+                    <div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;"><strong>Hình mẫu (Mockup — {{ edit_review.get('web_ref_assets')|length }} ảnh):</strong></div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        {% for ast in edit_review.get('web_ref_assets') %}
+                            <a href="{{ ast.url }}" target="_blank" style="display:block; border:1px solid var(--lms-border); border-radius:6px; padding:4px; background:var(--lms-surface); text-decoration:none; width:132px;">
+                                <img src="{{ ast.url }}" alt="{{ ast.filename }}" style="width:100%; height:78px; object-fit:cover; border-radius:4px; display:block;">
+                                <div style="font-size:0.75em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:3px; color:var(--lms-text);">{{ ast.filename }}</div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+            {% if edit_review.get('web_shared_assets') %}
+                <div style="margin-top:10px;">
+                    <div class="lms-muted" style="font-size:0.82em; margin-bottom:4px;"><strong>Nguồn Ảnh / Âm thanh cung cấp sẵn (<code>shared/...</code> — {{ edit_review.get('web_shared_assets')|length }} tệp):</strong></div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        {% for ast in edit_review.get('web_shared_assets') %}
+                            <div style="border:1px solid var(--lms-border); border-radius:6px; padding:6px; background:var(--lms-surface); width:180px;">
+                                {% if ast.media_kind == 'audio' %}
+                                    <audio controls preload="none" src="{{ ast.url }}" style="width:100%; height:32px;"></audio>
+                                {% else %}
+                                    <a href="{{ ast.url }}" target="_blank"><img src="{{ ast.url }}" alt="{{ ast.filename }}" style="width:100%; height:72px; object-fit:cover; border-radius:4px; display:block;"></a>
+                                {% endif %}
+                                <div style="font-size:0.76em; margin-top:4px; word-break:break-all;"><code>shared/{{ ast.filename }}</code> ({{ ast.size_kb }} KB)</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom:10px;">
         <div>
             <label for="{{ handler_form.max_asset_mb.id_for_label }}">Giới hạn mỗi tệp HS tải lên (MB):</label>
@@ -96,9 +132,31 @@
             <div id="wp-st-pane-html">{{ handler_form.starter_html }}{{ handler_form.starter_html.errors }}</div>
             <div id="wp-st-pane-css" style="display:none;">{{ handler_form.starter_css }}{{ handler_form.starter_css.errors }}</div>
             <div id="wp-st-pane-js" style="display:none;">{{ handler_form.starter_js }}{{ handler_form.starter_js.errors }}</div>
+            <div style="margin-top:10px;">
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" onclick="lmsToggleWpStarterPreview()">
+                    <i class="fa fa-eye"></i> Xem trước kết quả Code mẫu (Live Preview)
+                </button>
+                <iframe id="wp-starter-preview-iframe" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"
+                        style="display:none; width:100%; height:340px; border:1px solid var(--lms-border); border-radius:8px; background:#fff; margin-top:8px;"></iframe>
+            </div>
         </div>
     </div>
     <script>
+    function lmsToggleWpStarterPreview() {
+        var ifr = document.getElementById('wp-starter-preview-iframe');
+        if (!ifr) return;
+        if (ifr.style.display !== 'none') { ifr.style.display = 'none'; return; }
+        function valOf(id) {
+            var el = document.getElementById(id);
+            if (!el) return '';
+            var ctrl = window.LmsMonaco ? window.LmsMonaco.get(el) : null;
+            return ctrl ? ctrl.getValue() : (el.value || '');
+        }
+        var h = valOf('id_starter_html'), c = valOf('id_starter_css'), j = valOf('id_starter_js');
+        var doc = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + c + '</style></head><body>' + h + (j ? ('<script>' + j + '<\/script>') : '') + '</body></html>';
+        ifr.srcdoc = doc;
+        ifr.style.display = 'block';
+    }
     function lmsToggleWpStarterBox() {
         var chk = document.getElementById('id_enable_starter_code');
         var box = document.getElementById('wp-starter-code-box');

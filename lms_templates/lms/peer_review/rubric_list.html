@@ -60,6 +60,14 @@
                     <option value="public_teachers">Cộng đồng giáo viên CSOJ</option>
                 </select>
             </p>
+            {% if departments %}
+                <p>
+                    <label>Tổ chuyên môn được chia sẻ (khi chọn Tổ chuyên môn):</label>
+                    <select name="shared_departments" multiple data-lms-select="1" data-placeholder="Chọn các tổ chuyên môn...">
+                        {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                    </select>
+                </p>
+            {% endif %}
             <button type="submit" class="lms-btn lms-btn-primary">Tạo Rubric</button>
         </form>
     </div>

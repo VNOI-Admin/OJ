@@ -7,7 +7,15 @@
             <i class="fa {{ handler.icon if handler else 'fa-file-o' }}" style="color:{{ handler.color if handler else '#2563eb' }};"></i>
             {% if is_edit %}Sửa học liệu: {{ resource.title }}{% else %}Tạo học liệu: {{ handler.label }}{% endif %}
         </h3>
-        <a href="{{ url('lms:library_detail', resource.id) if is_edit else url('lms:library_list') }}" class="lms-btn">Quay lại</a>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            {% if is_edit and resource %}
+                <a href="{{ url('lms:preview_resource', resource.id) }}" target="_blank" class="lms-btn lms-btn-warning"
+                   title="Mở bản xem trước đầy đủ đúng như học sinh nhìn thấy">
+                    <i class="fa fa-eye"></i> Xem trước như học sinh
+                </a>
+            {% endif %}
+            <a href="{{ url('lms:library_detail', resource.id) if is_edit else url('lms:library_list') }}" class="lms-btn">Quay lại</a>
+        </div>
     </div>
 
     <form method="post" enctype="multipart/form-data" class="lms-form">
@@ -304,11 +312,132 @@
                         {% endif %}
                     </div>
                     {% if is_edit and handler and handler.code == 'doc_pdf' and resource and resource.current_version and resource.current_version.original_filename %}
-                        <div style="font-size:0.88em; color:#059669; font-weight:600; margin-bottom:10px;">
-                            <i class="fa fa-file-pdf-o"></i> Đang dùng tài liệu: <code>{{ resource.current_version.original_filename }}</code> (để trống ô tải file nếu chỉ muốn cập nhật thời gian / % trang đọc).
+                        <div style="padding:10px 12px; border:1px solid #a7f3d0; border-radius:8px; background:#ecfdf5; margin-bottom:12px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                <div style="font-size:0.9em; color:#065f46; font-weight:600;">
+                                    <i class="fa fa-file-pdf-o"></i> Tài liệu hiện tại: <code>{{ resource.current_version.original_filename }}</code>
+                                    {% if edit_review and edit_review.get('doc_status_display') %}
+                                        <span class="lms-badge lms-badge-info" style="margin-left:4px;">{{ edit_review.get('doc_status_display') }}</span>
+                                    {% endif %}
+                                    {% if edit_review and edit_review.get('doc_page_count') %}
+                                        <span class="lms-badge">{{ edit_review.get('doc_page_count') }} trang</span>
+                                    {% endif %}
+                                </div>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    {% if edit_review and edit_review.get('doc_orig_url') %}
+                                        <a href="{{ edit_review.get('doc_orig_url') }}" class="lms-btn lms-btn-sm"><i class="fa fa-download"></i> Tải tệp gốc</a>
+                                    {% endif %}
+                                    <a href="{{ url('lms:preview_resource', resource.id) }}" target="_blank" class="lms-btn lms-btn-sm lms-btn-primary">
+                                        <i class="fa fa-eye"></i> Xem tài liệu / Slide
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="lms-muted" style="font-size:0.82em; margin-top:4px;">Để trống ô tải tệp bên dưới nếu giữ nguyên tài liệu hiện tại và chỉ muốn sửa thời gian / % trang đọc.</div>
+                            {% if edit_review and edit_review.get('doc_is_pdf_ready') and edit_review.get('doc_pdf_url') %}
+                                <details style="margin-top:8px;">
+                                    <summary style="cursor:pointer; font-weight:600; font-size:0.88em; color:#047857;">
+                                        <i class="fa fa-search"></i> Mở khung xem trước PDF ngay tại đây
+                                    </summary>
+                                    <iframe src="{{ edit_review.get('doc_pdf_url') }}"
+                                            style="width:100%; height:480px; border:1px solid var(--lms-border); border-radius:6px; background:#fff; margin-top:8px;"></iframe>
+                                </details>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                    {% if is_edit and handler and handler.code == 'quiz' and edit_review and edit_review.get('linked_quiz') %}
+                        {% set _lq = edit_review.get('linked_quiz') %}
+                        <div style="padding:10px 12px; border:1px solid #fed7aa; border-radius:8px; background:#fff7ed; margin-bottom:12px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                <div>
+                                    <strong style="color:#9a3412;"><i class="fa fa-check-square-o"></i> Đề kiểm tra đang liên kết: {{ _lq.title }}</strong>
+                                    <div class="lms-muted" style="font-size:0.85em; margin-top:2px;">
+                                        <strong>{{ edit_review.get('quiz_question_count', 0) }}</strong> câu hỏi · Tổng <strong>{{ edit_review.get('quiz_total_points', 0) }}đ</strong> ·
+                                        Dạng 2: <strong>{{ _lq.get_tf_scoring_mode_display() }}</strong> ·
+                                        Xem lại mặc định: <strong>{{ _lq.get_review_policy_display() }}</strong>
+                                    </div>
+                                </div>
+                                <a href="{{ url('lms:preview_quiz', _lq.id) }}" target="_blank" class="lms-btn lms-btn-sm lms-btn-warning">
+                                    <i class="fa fa-eye"></i> Xem thử đề
+                                </a>
+                            </div>
                         </div>
                     {% endif %}
                     {{ handler_form.as_p() }}
+                    {% if handler and handler.code == 'embed_url' %}
+                        <div style="margin-top:12px; padding:12px; border:1px solid #bae6fd; border-radius:8px; background:#f0f9ff;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                                <strong style="color:#0369a1; font-size:0.92em;"><i class="fa fa-play-circle"></i> Xem trước liên kết nhúng (Video YouTube / Drive / GeoGebra / Canva)</strong>
+                                <button type="button" id="lms-edit-embed-refresh" class="lms-btn lms-btn-sm lms-btn-primary">
+                                    <i class="fa fa-refresh"></i> Kiểm tra / Tải xem trước
+                                </button>
+                            </div>
+                            <iframe id="lms-edit-embed-iframe"
+                                    src="{{ edit_review.get('embed_preview_url') if (edit_review and edit_review.get('embed_preview_url')) else 'about:blank' }}"
+                                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                                    referrerpolicy="strict-origin-when-cross-origin" allowfullscreen
+                                    style="width:100%; height:400px; border:1px solid var(--lms-border); border-radius:8px; background:#fff;{% if not (edit_review and edit_review.get('embed_preview_url')) %} display:none;{% endif %}"></iframe>
+                            <div id="lms-edit-embed-hint" class="lms-muted" style="font-size:0.82em; margin-top:6px;">
+                                Bấm <strong>Kiểm tra / Tải xem trước</strong> sau khi dán hoặc sửa đường dẫn để xác nhận video/ứng dụng hiển thị bình thường.
+                            </div>
+                        </div>
+                        <script>
+                        (function () {
+                            function normalizeClientEmbed(raw) {
+                                var u = (raw || '').trim();
+                                if (!u || !/^https?:\/\//i.test(u)) return '';
+                                try {
+                                    var p = new URL(u);
+                                    var h = p.hostname.toLowerCase();
+                                    if (h === 'youtu.be' || h.endsWith('.youtu.be')) {
+                                        var vid = p.pathname.replace(/^\/+/, '').split('/')[0];
+                                        if (/^[A-Za-z0-9_-]{11}$/.test(vid)) {
+                                            var qs = new URLSearchParams();
+                                            if (p.searchParams.get('list')) qs.set('list', p.searchParams.get('list'));
+                                            qs.set('rel', '0');
+                                            return 'https://www.youtube.com/embed/' + vid + '?' + qs.toString();
+                                        }
+                                    }
+                                    if (h.indexOf('youtube.com') !== -1 && p.pathname.indexOf('/embed/') !== 0) {
+                                        var v2 = p.searchParams.get('v') || '';
+                                        if (!v2 && /^\/(shorts|live)\/([A-Za-z0-9_-]{11})/.test(p.pathname)) {
+                                            v2 = p.pathname.split('/')[2];
+                                        }
+                                        if (/^[A-Za-z0-9_-]{11}$/.test(v2)) {
+                                            var qs2 = new URLSearchParams();
+                                            if (p.searchParams.get('list')) qs2.set('list', p.searchParams.get('list'));
+                                            qs2.set('rel', '0');
+                                            return 'https://www.youtube.com/embed/' + v2 + '?' + qs2.toString();
+                                        }
+                                    }
+                                    if (h === 'drive.google.com') {
+                                        var m = p.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)/);
+                                        if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+                                    }
+                                    if (h === 'docs.google.com') {
+                                        var mp = p.pathname.match(/^\/presentation\/d\/([A-Za-z0-9_-]+)\/(edit|view|present)/);
+                                        if (mp) return 'https://docs.google.com/presentation/d/' + mp[1] + '/embed';
+                                        var md = p.pathname.match(/^\/document\/d\/([A-Za-z0-9_-]+)\/(edit|view)/);
+                                        if (md) return 'https://docs.google.com/document/d/' + md[1] + '/preview';
+                                    }
+                                } catch (e) {}
+                                return u;
+                            }
+                            document.addEventListener('DOMContentLoaded', function () {
+                                var btn = document.getElementById('lms-edit-embed-refresh');
+                                var ifr = document.getElementById('lms-edit-embed-iframe');
+                                var inp = document.getElementById('id_embed_url');
+                                if (!btn || !ifr || !inp) return;
+                                btn.addEventListener('click', function () {
+                                    var norm = normalizeClientEmbed(inp.value);
+                                    if (!norm) { alert('Vui lòng nhập đường dẫn http:// hoặc https:// hợp lệ.'); return; }
+                                    ifr.style.display = 'block';
+                                    ifr.src = norm;
+                                });
+                            });
+                        })();
+                        </script>
+                    {% endif %}
                 </div>
             {% endif %}
 

@@ -41,6 +41,18 @@
                             </select>
                         </p>
                     </div>
+                    {% if departments %}
+                        {% set _rb_dept_ids = rubric.shared_departments.values_list('id', flat=True)|list %}
+                        <input type="hidden" name="shared_departments_present" value="1">
+                        <p>
+                            <label>Tổ chuyên môn được chia sẻ (khi chọn Tổ chuyên môn):</label>
+                            <select name="shared_departments" multiple data-lms-select="1" data-placeholder="Chọn các tổ chuyên môn...">
+                                {% for d in departments %}
+                                    <option value="{{ d.id }}" {% if d.id in _rb_dept_ids %}selected{% endif %}>{{ d.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                    {% endif %}
                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Lưu thông tin Rubric</button>
                 </form>
             </details>
