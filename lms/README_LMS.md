@@ -221,11 +221,21 @@ Lệnh `lms_setup` (idempotent) tự động:
 2. Thêm mục **"Khóa học"** (`/lms/`) vào `judge.NavigationBar` mà không sửa `base.html`;
 3. Tạo/đồng bộ nhóm quyền **`Giáo viên LMS`** với đúng 2 quyền `lms.create_course`, `lms.manage_library` (tách biệt với quyền quản trị bài tập của `Giáo viên CSOJ`).
 
-### 4.5. Chạy bộ kiểm thử tự động
+### 4.5. Chạy bộ kiểm thử tự động & Kiểm thử chịu tải (Load Test)
 Tất cả 21 pha kiểm thử chạy trên SQLite in-memory, an toàn tuyệt đối với CSDL thật:
 
 ```bash
 python manage.py test lms --settings=lms.tests.settings_test -v 2
+```
+
+Để đánh giá khả năng chịu tải thực tế khi nhiều học sinh mở đề, autosave, đồng bộ giờ và **nộp bài đồng loạt (`--burst-submit`)** (tự động tạo dữ liệu ảo và **tự xóa sạch** sau khi đo xong):
+
+```bash
+# Kiểm thử thực tế xuyên qua Nginx + uWSGI + MariaDB + Redis (100 học sinh, 40 luồng đồng thời)
+python manage.py lms_loadtest --base-url https://csoj.edu.vn --scenario classroom_quiz --users 100 --concurrency 40 --burst-submit
+
+# Kiểm thử kịch bản QR Mở (150 học sinh, 50 luồng đồng thời)
+python manage.py lms_loadtest --base-url https://csoj.edu.vn --scenario open_quiz --users 150 --concurrency 50 --burst-submit
 ```
 
 ---
