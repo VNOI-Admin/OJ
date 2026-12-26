@@ -90,7 +90,7 @@ body[data-theme="dark"] {
 }
 
 .lms-nav-ctrl {
-    display: inline-flex !important;
+    display: inline-flex;
     align-items: center;
     gap: 5px;
     padding: 5px 9px !important;
