@@ -279,8 +279,16 @@ class QuizExamRoomAndShufflingTest(TestCase):
             follow=True,
         )
         self.assertEqual(r_sub.status_code, 200)
-        rev_html = r_sub.content.decode('utf-8')
-        # Student Review shows 2-column review room, all 4 MCQ options, correct/wrong badges, and TF table
+        list_html = r_sub.content.decode('utf-8')
+        # Immediately after submit, show ONLY the attempt list with the "Xem" button (do NOT auto-expand all questions!)
+        self.assertNotIn('id="lms-quiz-review-room"', list_html)
+        self.assertIn('Lịch sử các lần làm bài', list_html)
+        self.assertIn(f'?review={att.id}', list_html)
+
+        # Clicking "Xem" opens the 2-column Student Review with all 4 MCQ options, badges, TF table & explanation
+        r_rev = c_stu.get(play_url + f'?review={att.id}')
+        self.assertEqual(r_rev.status_code, 200)
+        rev_html = r_rev.content.decode('utf-8')
         self.assertIn('id="lms-quiz-review-room"', rev_html)
         self.assertIn('is-rev-correct', rev_html)
         self.assertIn('is-rev-wrong', rev_html)
@@ -289,9 +297,15 @@ class QuizExamRoomAndShufflingTest(TestCase):
         self.assertIn('1 Byte gồm 8 bit', rev_html)
         self.assertIn('Hà Nội là thủ đô của nước CHXHCN Việt Nam.', rev_html)
 
-        # When teacher locks scores_published=False, student review MUST hide answers & score!
+        # When teacher locks scores_published=False, attempt list replaces "Xem" with wait notice & direct ?review hides answers!
         self.ci.config['scores_published'] = False
         self.ci.save(update_fields=['config'])
+        r_list_locked = c_stu.get(play_url)
+        self.assertEqual(r_list_locked.status_code, 200)
+        list_locked_html = r_list_locked.content.decode('utf-8')
+        self.assertNotIn(f'?review={att.id}', list_locked_html)
+        self.assertIn('Quay lại xem sau khi giáo viên công bố', list_locked_html)
+
         r_locked = c_stu.get(play_url + f'?review={att.id}')
         self.assertEqual(r_locked.status_code, 200)
         locked_html = r_locked.content.decode('utf-8')

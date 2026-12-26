@@ -117,28 +117,71 @@
         </div>
     {% endif %}
 
-    {% if review_attempt %}
-        <hr>
-        {% include "lms/partials/quiz_student_review.html" %}
-    {% endif %}
-
     {% if past_attempts %}
         <hr>
-        <h4>Lịch sử các lần làm bài</h4>
-        <table class="lms-table">
-            <thead><tr><th>Lần</th><th>Trạng thái</th><th>Điểm</th><th>Nộp lúc</th><th>Xem lại</th></tr></thead>
-            <tbody>
-                {% for pa in past_attempts %}
-                    <tr>
-                        <td>#{{ pa.attempt_number }}</td>
-                        <td><span class="lms-badge">{{ pa.get_status_display() }}</span></td>
-                        <td>{% if review_policy.show_score and pa.score is not none %}{{ pa.score }} / {{ pa.max_score }}{% else %}-{% endif %}</td>
-                        <td>{{ pa.submitted_at|lms_dt('%d/%m/%Y %H:%M') if pa.submitted_at else '-' }}</td>
-                        <td><a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ pa.id }}" class="lms-btn lms-btn-sm">Xem</a></td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h4 style="margin:0;"><i class="fa fa-history"></i> Lịch sử các lần làm bài ({{ past_attempts|length }})</h4>
+            {% if not review_policy.show_answers and not is_staff_view %}
+                <span class="lms-badge lms-badge-info">
+                    <i class="fa fa-lock"></i> Giáo viên chưa công bố đáp án chi tiết
+                </span>
+            {% endif %}
+        </div>
+        <div class="lms-table-wrap">
+            <table class="lms-table">
+                <thead><tr><th>Lần</th><th>Trạng thái</th><th>Điểm</th><th>Nộp lúc</th><th>Xem lại</th></tr></thead>
+                <tbody>
+                    {% for pa in past_attempts %}
+                        <tr>
+                            <td><strong>#{{ pa.attempt_number }}</strong></td>
+                            <td>
+                                <span class="lms-badge{% if pa.status in ('graded', 'submitted') %} lms-badge-success{% elif pa.status in ('locked', 'expired') %} lms-badge-danger{% endif %}">
+                                    {{ pa.get_status_display() }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if review_policy.show_score and pa.score is not none %}
+                                    <strong>{{ pa.score }} / {{ pa.max_score }}</strong>
+                                {% elif not review_policy.show_score %}
+                                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố</span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>{{ pa.submitted_at|lms_dt('%d/%m/%Y %H:%M') if pa.submitted_at else '-' }}</td>
+                            <td>
+                                {% if is_staff_view or review_policy.show_answers %}
+                                    {% if review_attempt and review_attempt.id == pa.id %}
+                                        <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                            <i class="fa fa-eye-slash"></i> Ẩn bài làm
+                                        </a>
+                                    {% else %}
+                                        <a href="{{ url('lms:course_item_play', course_item.id) }}?review={{ pa.id }}#lms-review-section" class="lms-btn lms-btn-sm">
+                                            <i class="fa fa-eye"></i> Xem
+                                        </a>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="lms-muted" style="font-size:0.86em;">
+                                        <i class="fa fa-lock"></i> Quay lại xem sau khi giáo viên công bố
+                                    </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if review_attempt %}
+        <div id="lms-review-section" style="margin-top:16px;">
+            <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+                <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
+                    <i class="fa fa-times"></i> Đóng xem lại
+                </a>
+            </div>
+            {% include "lms/partials/quiz_student_review.html" %}
+        </div>
     {% endif %}
 
     {% if is_staff_view and student_attempts %}

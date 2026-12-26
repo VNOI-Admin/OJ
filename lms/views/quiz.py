@@ -860,7 +860,7 @@ def quiz_submit_view(request, attempt_id):
         )
     else:
         messages.success(request, 'Đã nộp bài kiểm tra thành công!')
-    return redirect(f"{redirect('lms:course_item_play', item_id=attempt.course_item_id).url}?review={attempt.id}")
+    return redirect('lms:course_item_play', item_id=attempt.course_item_id)
 
 
 @login_required

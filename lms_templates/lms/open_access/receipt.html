@@ -92,19 +92,30 @@
         </div>
     {% endif %}
 
-    {% if is_open_quiz_receipt and open_quiz_review_policy and open_quiz_review_policy.show_answers %}
-        <div style="margin-top:16px; text-align:left;">
-            {% set review_snapshot = sub.attempt_snapshot %}
-            {% set review_answers = sub.answers %}
-            {% set review_breakdown = (sub.result_detail or {}).get('breakdown', {}) %}
-            {% set review_score = sub.score %}
-            {% set review_max_score = sub.max_score %}
-            {% set review_attempt_number = sub.attempt_number %}
-            {% set review_submitted_at = sub.submitted_at %}
-            {% set review_elapsed_seconds = sub.elapsed_seconds %}
-            {% set review_needs_manual = sub.needs_manual_grading %}
-            {% include "lms/partials/quiz_student_review.html" %}
-        </div>
+    {% if is_open_quiz_receipt %}
+        {% if open_quiz_review_policy and open_quiz_review_policy.show_answers %}
+            <details style="margin-top:16px; text-align:left;">
+                <summary class="lms-btn lms-btn-primary" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; list-style:none;">
+                    <i class="fa fa-eye"></i> Xem lại chi tiết bài làm
+                </summary>
+                <div style="margin-top:12px;">
+                    {% set review_snapshot = sub.attempt_snapshot %}
+                    {% set review_answers = sub.answers %}
+                    {% set review_breakdown = (sub.result_detail or {}).get('breakdown', {}) %}
+                    {% set review_score = sub.score %}
+                    {% set review_max_score = sub.max_score %}
+                    {% set review_attempt_number = sub.attempt_number %}
+                    {% set review_submitted_at = sub.submitted_at %}
+                    {% set review_elapsed_seconds = sub.elapsed_seconds %}
+                    {% set review_needs_manual = sub.needs_manual_grading %}
+                    {% include "lms/partials/quiz_student_review.html" %}
+                </div>
+            </details>
+        {% else %}
+            <div class="lms-muted" style="margin-top:14px; font-size:0.92em;">
+                <i class="fa fa-lock"></i> Quay lại xem sau khi giáo viên công bố
+            </div>
+        {% endif %}
     {% endif %}
 
     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
