@@ -5,7 +5,12 @@
     <div class="lms-card">
         <div class="lms-page-header">
             <h3><i class="fa fa-check-square-o"></i> Danh sách Đề kiểm tra ({{ pagination['total_count'] }})</h3>
-            {% set ex_slug = 'quizzes' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <a href="{{ url('lms:quiz_ai_direct_import') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Tạo đề trực tiếp từ file Word / PDF / Ảnh qua Prompt AI (không cần qua ma trận)">
+                    <i class="fa fa-magic"></i> Tạo đề từ Word/PDF/Ảnh (AI)
+                </a>
+                {% set ex_slug = 'quizzes' %}{% set ex_can_import = true %}{% include "lms/partials/exchange_toolbar.html" %}
+            </div>
         </div>
 
         <form method="get" class="lms-filter-bar">

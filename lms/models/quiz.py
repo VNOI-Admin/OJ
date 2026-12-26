@@ -104,6 +104,11 @@ class Question(models.Model):
     tags = models.ManyToManyField(ResourceTag, blank=True, related_name='questions')
 
     content_hash = models.CharField(max_length=64, db_index=True, blank=True)
+    in_question_bank = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name='Lưu trong Ngân hàng câu hỏi',
+    )
     is_archived = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

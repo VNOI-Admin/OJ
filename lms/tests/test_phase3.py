@@ -428,3 +428,162 @@ class LmsPhase3TestCase(TestCase):
         self.assertEqual(s_client.get(reverse('lms:question_bank_list')).status_code, 403)
         self.assertEqual(s_client.get(reverse('lms:question_ai_import')).status_code, 403)
         self.assertEqual(s_client.get(reverse('lms:quiz_list')).status_code, 403)
+        self.assertEqual(s_client.get(reverse('lms:quiz_ai_direct_import')).status_code, 403)
+
+    def test_direct_ai_quiz_import_bank_isolation_promote_and_cleanup(self):
+        from lms.permissions import visible_questions_queryset
+        from lms.services.ai_question_import import (
+            build_direct_quiz_ai_prompt,
+            commit_direct_quiz_from_ai,
+            promote_quiz_questions_to_bank,
+        )
+
+        # 1. Existing Question Bank item to test duplicate detection & reuse
+        existing_q = Question.objects.create(
+            owner=self.teacher_profile,
+            subject=self.subject,
+            topic=self.topic_algo,
+            grade_level=10,
+            question_type='mcq',
+            cognitive_level='NB',
+            stem='Câu có sẵn trong Ngân hàng: 1 + 1 bằng mấy?',
+            payload={
+                'choices': [{'key': 'A', 'text': '1'}, {'key': 'B', 'text': '2'}, {'key': 'C', 'text': '3'}, {'key': 'D', 'text': '4'}],
+                'correct': 'B',
+            },
+            in_question_bank=True,
+        )
+
+        # 2. Direct prompt generation includes exam schema & DB topic code
+        prompt_text = build_direct_quiz_ai_prompt(
+            subject=self.subject,
+            grade_level=10,
+            topics=[self.topic_algo],
+            default_quiz_title='Đề Giữa kì 1',
+        )
+        self.assertIn('csoj_exam_v1', prompt_text)
+        self.assertIn('TIN10_ALGO', prompt_text)
+
+        # 3. Parse csoj_exam_v1 JSON with 3 questions: 1 exam_only, 1 bank, 1 matching existing bank question
+        raw_json = """```json
+{
+  "schema_version": "csoj_exam_v1",
+  "quiz_title": "Đề Giữa kì 1 Tin 10 (Trực tiếp AI)",
+  "description": "Số hóa từ file PDF đề gốc",
+  "duration_minutes": 45,
+  "tf_scoring_mode": "progressive",
+  "questions": [
+    {
+      "question_type": "mcq",
+      "cognitive_level": "NB",
+      "points": 0.25,
+      "stem": "Câu chỉ giữ riêng cho đề này: 3 * 4 = ?",
+      "choices": [{"key":"A","text":"10"},{"key":"B","text":"12"},{"key":"C","text":"14"},{"key":"D","text":"16"}],
+      "correct": "B"
+    },
+    {
+      "question_type": "short_answer",
+      "cognitive_level": "VD",
+      "topic_code": "TIN10_ALGO",
+      "points": 0.5,
+      "stem": "Câu đẩy vào Ngân hàng ngay: 2^8 = ?",
+      "accepted_answers": ["256"]
+    },
+    {
+      "question_type": "mcq",
+      "cognitive_level": "NB",
+      "points": 0.25,
+      "stem": "Câu có sẵn trong Ngân hàng: 1 + 1 bằng mấy?",
+      "choices": [{"key":"A","text":"1"},{"key":"B","text":"2"},{"key":"C","text":"3"},{"key":"D","text":"4"}],
+      "correct": "B"
+    }
+  ]
+}
+```"""
+        parsed = parse_and_validate_ai_json(
+            raw_json, default_subject=self.subject, default_grade=10, user=self.teacher_user,
+        )
+        self.assertEqual(parsed['exam_meta']['quiz_title'], 'Đề Giữa kì 1 Tin 10 (Trực tiếp AI)')
+        self.assertEqual(len(parsed['valid']), 3)
+        self.assertIsNone(parsed['valid'][0]['existing_bank_id'])
+        self.assertEqual(parsed['valid'][2]['existing_bank_id'], existing_q.id)
+
+        # 4. Commit with mixed per-question decisions: #1 exam_only, #2 bank, #3 reuse
+        res = commit_direct_quiz_from_ai(
+            parsed['valid'],
+            owner=self.teacher_profile,
+            user=self.teacher_user,
+            quiz_title=parsed['exam_meta']['quiz_title'],
+            description=parsed['exam_meta']['description'],
+            subject=self.subject,
+            default_grade=10,
+            bank_decisions={
+                '1': {'mode': 'exam_only', 'topic_id': ''},
+                '2': {'mode': 'bank', 'topic_id': str(self.topic_algo.id)},
+                '3': {'mode': 'reuse', 'topic_id': ''},
+            },
+            publish_to_library=True,
+        )
+        quiz = res['quiz']
+        self.assertEqual(res['stats']['total'], 3)
+        self.assertEqual(res['stats']['exam_only'], 1)
+        self.assertEqual(res['stats']['in_bank'], 1)
+        self.assertEqual(res['stats']['reused'], 1)
+        self.assertIsNotNone(res['resource'])
+
+        qqs = list(quiz.quiz_questions.select_related('question').order_by('order'))
+        q_exam_only, q_bank, q_reused = qqs[0].question, qqs[1].question, qqs[2].question
+        self.assertFalse(q_exam_only.in_question_bank)
+        self.assertTrue(q_bank.in_question_bank)
+        self.assertEqual(q_reused.id, existing_q.id)
+
+        # 5. Isolation invariant: exam-only question NEVER leaks into visible Question Bank!
+        bank_ids = set(visible_questions_queryset(self.teacher_user).values_list('id', flat=True))
+        self.assertNotIn(q_exam_only.id, bank_ids)
+        self.assertIn(q_bank.id, bank_ids)
+        self.assertIn(existing_q.id, bank_ids)
+
+        # 6. UI views render cleanly and show promote-to-bank panel in Quiz Builder
+        t_client = Client()
+        t_client.force_login(self.teacher_user)
+        self.assertEqual(t_client.get(reverse('lms:quiz_ai_direct_import')).status_code, 200)
+        b_resp = t_client.get(reverse('lms:quiz_builder', args=[quiz.id]))
+        self.assertEqual(b_resp.status_code, 200)
+        self.assertIn('Riêng đề này', b_resp.content.decode('utf-8'))
+
+        # 7. Promote exam-only question to Question Bank later in-place (preserves question_id!)
+        orig_id = q_exam_only.id
+        promo = promote_quiz_questions_to_bank(
+            quiz,
+            [orig_id],
+            owner=self.teacher_profile,
+            user=self.teacher_user,
+            subject=self.subject,
+            topic_id=self.topic_algo.id,
+            grade_level=10,
+            share_scope='private',
+        )
+        self.assertEqual(promo['promoted'], 1)
+        q_exam_only.refresh_from_db()
+        self.assertTrue(q_exam_only.in_question_bank)
+        self.assertEqual(q_exam_only.topic_id, self.topic_algo.id)
+        self.assertIn(orig_id, set(visible_questions_queryset(self.teacher_user).values_list('id', flat=True)))
+
+        # 8. Orphan cleanup when deleting a draft quiz with exam-only questions (bank questions survive!)
+        draft_res = commit_direct_quiz_from_ai(
+            [parsed['valid'][0]],
+            owner=self.teacher_profile,
+            user=self.teacher_user,
+            quiz_title='Đề nháp xóa thử',
+            subject=self.subject,
+            default_grade=10,
+            bank_decisions={'1': {'mode': 'exam_only', 'topic_id': ''}},
+            publish_to_library=False,
+        )
+        draft_quiz = draft_res['quiz']
+        orphan_qid = draft_quiz.quiz_questions.first().question_id
+        self.assertFalse(Question.objects.get(pk=orphan_qid).in_question_bank)
+        t_client.post(reverse('lms:quiz_delete', args=[draft_quiz.id]))
+        self.assertFalse(Quiz.objects.filter(pk=draft_quiz.id).exists())
+        self.assertFalse(Question.objects.filter(pk=orphan_qid).exists())
+        self.assertTrue(Question.objects.filter(pk=existing_q.id).exists())

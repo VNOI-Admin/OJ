@@ -127,6 +127,99 @@
 
     {# === RIGHT COLUMN: Các câu hỏi trong đề === #}
     <div>
+        {% if exam_only_count > 0 %}
+            <details class="lms-card" style="border-left:4px solid #2563eb; margin-bottom:14px;">
+                <summary style="cursor:pointer; font-weight:700; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <span>
+                        <i class="fa fa-database" style="color:#2563eb;"></i>
+                        Đưa câu hỏi của đề này vào Ngân hàng câu hỏi ({{ exam_only_count }} câu đang giữ riêng cho đề)
+                    </span>
+                    <span class="lms-badge lms-badge-info">Bấm để mở chọn mục</span>
+                </summary>
+                <form method="post" class="lms-form" style="margin-top:12px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="promote_to_bank">
+                    <div class="lms-muted" style="font-size:0.86em; margin-bottom:10px;">
+                        Chọn mục (Môn / Khối / Chủ đề) và tích chọn các câu hỏi bạn muốn lưu lâu dài vào Ngân hàng câu hỏi để tái sử dụng cho các đề &amp; ma trận khác. Các câu trùng nội dung sẽ tự động được bỏ qua an toàn.
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:8px;">
+                        <p>
+                            <label>Môn học:</label>
+                            <select name="promote_subject_id" id="qb-promote-subject" data-lms-select="1" data-placeholder="-- Chọn môn --">
+                                <option value="">-- Giữ theo đề --</option>
+                                {% for s in subjects %}
+                                    <option value="{{ s.id }}" {% if quiz.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                        <p>
+                            <label>Khối lớp:</label>
+                            <select name="promote_grade_level">
+                                {% for val, label in grade_choices %}
+                                    <option value="{{ val }}" {% if quiz.grade_level == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                        <p>
+                            <label>Phạm vi chia sẻ:</label>
+                            <select name="promote_share_scope" onchange="var d=document.getElementById('qb-promote-dept-wrap'); if(d) d.style.display=(this.value==='department')?'block':'none';">
+                                {% for val, label in share_choices %}
+                                    <option value="{{ val }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+                        <div style="flex:1; min-width:220px;">
+                            <select name="promote_topic_id" id="qb-promote-topic"
+                                    data-lms-select="1"
+                                    data-placeholder="-- Chọn Mục / Chủ đề đưa vào Ngân hàng --"
+                                    data-remote-url="/lms/api/lookup/topics/"
+                                    data-depends-on="#qb-promote-subject">
+                                <option value="">-- Không đổi / Chưa gắn chủ đề --</option>
+                                {% for t in topics %}
+                                    <option value="{{ t.id }}">{{ t }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                onclick="lmsQuickAddTopic({targetSelect:'#qb-promote-topic', subjectSelector:'#qb-promote-subject', defaultSubjectId:{{ quiz.subject_id if quiz.subject_id else 'null' }}, defaultGrade:{{ quiz.grade_level or 0 }}})">
+                            <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
+                        </button>
+                    </div>
+                    <div id="qb-promote-dept-wrap" style="display:none; margin-bottom:8px;">
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            {% for dept in departments %}
+                                <label style="display:inline-flex; align-items:center; gap:5px;">
+                                    <input type="checkbox" name="promote_shared_departments" value="{{ dept.id }}"> {{ dept.name }}
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div style="max-height:220px; overflow-y:auto; border:1px solid var(--lms-border); border-radius:8px; padding:8px; margin-bottom:10px; background:var(--lms-surface);">
+                        <div style="display:flex; gap:8px; margin-bottom:6px;">
+                            <button type="button" class="lms-btn lms-btn-sm" onclick="document.querySelectorAll('.js-promote-chk').forEach(function(c){c.checked=true;});">Chọn tất cả ({{ exam_only_count }})</button>
+                            <button type="button" class="lms-btn lms-btn-sm" onclick="document.querySelectorAll('.js-promote-chk').forEach(function(c){c.checked=false;});">Bỏ chọn</button>
+                        </div>
+                        {% for qq in exam_only_qqs %}
+                            <label style="display:flex; align-items:flex-start; gap:7px; padding:4px 0; border-top:1px dashed var(--lms-border); font-size:0.88em;">
+                                <input type="checkbox" class="js-promote-chk" name="promote_question_ids" value="{{ qq.question_id }}" checked>
+                                <span>
+                                    <span class="lms-badge">{{ qq.question.question_type }}/{{ qq.question.cognitive_level }}</span>
+                                    {{ qq.question.stem|lms_md_excerpt(120) }}
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </div>
+
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">
+                        <i class="fa fa-cloud-upload"></i> Đưa các câu đã chọn vào Ngân hàng câu hỏi
+                    </button>
+                </form>
+            </details>
+        {% endif %}
+
         <div class="lms-card">
             <h4 style="margin-top:0;"><i class="fa fa-list-ol"></i> Các câu hỏi trong đề ({{ quiz_questions|length }})</h4>
             {% set _q_sp_map = tf_scoring_cfg.question_statement_points if tf_scoring_cfg is defined else {} %}
@@ -137,6 +230,11 @@
                         <span class="lms-badge lms-badge-primary">{{ qq.question.question_type }}</span>
                         <span class="lms-badge">{{ qq.question.cognitive_level }}</span>
                         <span class="lms-badge">{{ qq.points }}đ</span>
+                        {% if qq.question.in_question_bank %}
+                            <span class="lms-badge lms-badge-success" title="Câu hỏi đang được lưu trong Ngân hàng câu hỏi"><i class="fa fa-database"></i> Ngân hàng</span>
+                        {% else %}
+                            <span class="lms-badge lms-badge-warning" title="Câu hỏi hiện chỉ dùng riêng trong đề này (chưa đưa vào Ngân hàng)"><i class="fa fa-lock"></i> Riêng đề này</span>
+                        {% endif %}
                         {% if qq.question.question_type == 'true_false' and _row_sp %}
                             <span class="lms-badge lms-badge-info" title="Điểm riêng từng ý theo ma trận">
                                 {% for k in ['a','b','c','d'] %}{% if _row_sp.get(k) %}{{ k }}:{{ _row_sp.get(k) }}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}

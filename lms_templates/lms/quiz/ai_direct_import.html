@@ -1,0 +1,378 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_media %}
+    {% include "lms/partials/mathjax_load.html" %}
+{% endblock %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-magic" style="color:#ea580c;"></i> Tạo đề kiểm tra trực tiếp bằng Prompt AI (Word / PDF / Ảnh)</h3>
+            <div class="lms-muted">
+                Không cần qua ma trận đề và không làm rác Ngân hàng câu hỏi: sao chép Prompt chuẩn đưa lên ChatGPT / Gemini / Claude kèm file <strong>Word, PDF hoặc Ảnh chụp đề thi</strong>, rồi dán JSON vào đây để tạo thẳng đề hoàn chỉnh.
+                Bạn có thể chọn <strong>từng câu</strong> để đưa vào Ngân hàng ngay hoặc để <strong>giữ riêng cho đề này rồi đẩy vào Ngân hàng sau</strong>.
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="{{ url('lms:quiz_list') }}" class="lms-btn lms-btn-sm">Danh sách đề</a>
+            <a href="{{ url('lms:question_ai_import') }}" class="lms-btn lms-btn-sm" title="Chuyển sang luồng nhập câu hỏi vào Ngân hàng">
+                <i class="fa fa-database"></i> Nhập thẳng Ngân hàng
+            </a>
+        </div>
+    </div>
+
+    {# Quick 3-step guide banner #}
+    <div class="lms-alert lms-alert-info" style="margin-bottom:14px; font-size:0.9em;">
+        <strong>Quy trình 3 bước nhanh (2 phút/đề):</strong>
+        <strong>①</strong> Chọn Môn/Khối và bấm <strong>Sao chép Prompt</strong> →
+        <strong>②</strong> Mở ChatGPT / Gemini / Claude, <strong>đính kèm file Word / PDF / Ảnh đề thi</strong> rồi dán Prompt và gửi →
+        <strong>③</strong> Dán khối JSON AI trả về vào ô Bước 2 để xem trước MathJax, chọn mục đưa vào Ngân hàng (hoặc để sau) và tạo đề ngay.
+    </div>
+
+    {# === STEP 1: CONFIGURE & COPY DIRECT EXAM PROMPT === #}
+    <form method="post" class="lms-form" style="margin-bottom:14px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="refresh_prompt">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
+            <p>
+                <label>Môn học:</label>
+                <select name="subject_id" id="direct-subject-select" data-lms-select="1" data-placeholder="-- Chọn môn học --">
+                    <option value="">-- Tất cả / Chung --</option>
+                    {% for s in subjects %}
+                        <option value="{{ s.id }}" {% if selected_subject and selected_subject.id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label>Khối lớp:</label>
+                <select name="grade_level">
+                    {% for gval, glabel in grade_choices %}
+                        <option value="{{ gval }}" {% if selected_grade == gval %}selected{% endif %}>{{ glabel }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label>Tên đề gợi ý (tùy chọn):</label>
+                <input type="text" name="default_quiz_title" value="{{ default_quiz_title }}" placeholder="VD: Đề kiểm tra Giữa kì 1 Tin 10">
+            </p>
+            <p>
+                <label>Cách chấm Dạng 2 (Đúng/Sai):</label>
+                <select name="default_tf_mode">
+                    {% for val, label in tf_choices %}
+                        <option value="{{ val }}" {% if default_tf_mode == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+        </div>
+        <p>
+            <label>Ghi chú thêm cho AI (tùy chọn):</label>
+            <input type="text" name="extra_instructions" value="{{ extra_instructions }}" placeholder="VD: Đề có 24 câu MCQ (0.25đ) + 4 câu Đúng/Sai (1đ), nếu chưa có đáp án hãy tự giải và ghi chú...">
+        </p>
+        <button type="submit" class="lms-btn lms-btn-sm"><i class="fa fa-refresh"></i> Cập nhật Prompt theo Môn/Chủ đề</button>
+    </form>
+
+    <div class="lms-card lms-card-subtle" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <strong>Bước 1: Sao chép Prompt chuyên số hóa Word / PDF / Ảnh (đã nhúng sẵn mã chủ đề từ DB)</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if request.user.is_superuser %}
+                    <a href="{{ url('lms:ai_prompt_edit', 'quiz_direct_from_file') }}"
+                       class="lms-btn lms-btn-sm" title="Chỉnh sửa mẫu Prompt AI này (chỉ Super Admin)">
+                        <i class="fa fa-pencil"></i> Sửa mẫu Prompt
+                    </a>
+                {% endif %}
+                <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="copyDirectExamPrompt()">
+                    <i class="fa fa-copy"></i> Sao chép Prompt
+                </button>
+            </div>
+        </div>
+        <textarea id="lms-direct-prompt-box" rows="10" readonly style="width:100%; font-family:monospace; font-size:0.85em;">{{ generated_prompt }}</textarea>
+    </div>
+
+    {# === STEP 2: PASTE AI JSON & PREVIEW === #}
+    <form method="post" class="lms-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="preview_json">
+        <input type="hidden" name="subject_id" value="{{ selected_subject.id if selected_subject else '' }}">
+        <input type="hidden" name="grade_level" value="{{ selected_grade }}">
+        <input type="hidden" name="default_quiz_title" value="{{ default_quiz_title }}">
+        <input type="hidden" name="default_tf_mode" value="{{ default_tf_mode }}">
+        <p>
+            <label><strong>Bước 2: Dán kết quả JSON trả về từ AI (hỗ trợ cả <code>csoj_exam_v1</code> và <code>csoj_qbank_v1</code>)</strong></label>
+            <textarea name="raw_json" rows="9" placeholder='{"schema_version": "csoj_exam_v1", "quiz_title": "Đề kiểm tra...", "questions": [...]}' style="font-family:monospace;">{{ raw_json }}</textarea>
+        </p>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div style="flex:1; min-width:240px; max-width:360px;">
+                <select name="default_topic_id" id="direct-default-topic"
+                        data-lms-select="1"
+                        data-placeholder="-- Chủ đề gợi ý mặc định (tùy chọn) --"
+                        data-remote-url="/lms/api/lookup/topics/"
+                        data-depends-on="#direct-subject-select">
+                    <option value="">Chủ đề mặc định (tùy chọn)</option>
+                    {% for t in topics %}
+                        <option value="{{ t.id }}">{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                    onclick="lmsQuickAddTopic({targetSelect:'#direct-default-topic', subjectSelector:'#direct-subject-select', defaultSubjectId:{{ selected_subject.id if selected_subject else 'null' }}, defaultGrade:{{ selected_grade }}})">
+                <i class="fa fa-plus"></i> Thêm nhanh Chủ đề
+            </button>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-eye"></i> Kiểm tra &amp; Xem trước Đề (MathJax)</button>
+        </div>
+    </form>
+</div>
+
+{# === STEP 3: CONFIGURE EXAM + OPTIONAL QUESTION BANK SELECTION + COMMIT === #}
+{% if preview_result %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-check-circle" style="color:#059669;"></i> Bước 3: Xác nhận cấu hình Đề &amp; Tùy chọn lưu Ngân hàng ({{ preview_result.valid|length }}/{{ preview_result.total_parsed }} câu hợp lệ)</h3>
+            <div class="lms-muted">Kiểm tra lại công thức toán, đáp án, điểm từng câu và quyết định câu nào chỉ dùng cho đề này, câu nào đưa vào Ngân hàng câu hỏi.</div>
+        </div>
+    </div>
+
+    {% if preview_result.errors %}
+        <div class="alert alert-danger">
+            <strong>Phát hiện lỗi định dạng trong JSON AI:</strong>
+            <ul style="margin:6px 0 0 18px;">
+                {% for err in preview_result.errors %}<li>{{ err }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    {% if preview_result.valid %}
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="commit_direct_quiz">
+            <input type="hidden" name="subject_id" value="{{ selected_subject.id if selected_subject else '' }}">
+            <input type="hidden" name="grade_level" value="{{ selected_grade }}">
+            <input type="hidden" name="validated_payload_json" value="{{ validated_json_str }}">
+
+            {# Section A: Exam Settings #}
+            <div class="lms-card lms-card-subtle" style="margin-bottom:14px;">
+                <h4 style="margin:0 0 10px 0;"><i class="fa fa-file-text-o"></i> A. Thông tin &amp; Cấu hình Đề kiểm tra</h4>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+                    <p>
+                        <label>Tên đề kiểm tra (*):</label>
+                        <input type="text" name="quiz_title" required value="{{ suggested_title }}" placeholder="VD: Đề kiểm tra Giữa kì 1 Tin học 10">
+                    </p>
+                    <p>
+                        <label>Thang điểm Dạng 2 (Đúng/Sai):</label>
+                        <select name="tf_scoring_mode">
+                            {% for val, label in tf_choices %}
+                                <option value="{{ val }}" {% if suggested_tf == val %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label>Chính sách xem lại mặc định:</label>
+                        <select name="review_policy">
+                            {% for val, label in review_choices %}
+                                <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label>Phân trang online (0 = tất cả, 1 = từng câu, 5/10 = N câu/trang):</label>
+                        <input type="number" name="questions_per_page" min="0" max="100" value="0">
+                    </p>
+                </div>
+                <p>
+                    <label>Mô tả / Hướng dẫn làm bài (tùy chọn):</label>
+                    <textarea name="description" rows="2">{{ suggested_desc }}</textarea>
+                </p>
+                <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:6px;">
+                    <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_questions" checked> Trộn thứ tự câu hỏi</label>
+                    <label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="shuffle_choices" checked> Trộn phương án A–D</label>
+                    <label style="display:inline-flex; align-items:center; gap:6px; font-weight:600; color:var(--lms-primary);">
+                        <input type="checkbox" name="publish_to_library" checked> Tự động đưa Đề vào Kho học liệu gốc (sẵn sàng giao lớp / mở QR)
+                    </label>
+                </div>
+            </div>
+
+            {# Section B: Question Bank Option (Immediate vs Later) #}
+            <div class="lms-card lms-card-subtle" style="margin-bottom:14px; border-left:4px solid #2563eb;">
+                <h4 style="margin:0 0 8px 0;"><i class="fa fa-database" style="color:#2563eb;"></i> B. Tùy chọn đưa câu hỏi vào Ngân hàng câu hỏi (làm ngay hoặc để sau)</h4>
+                <div class="lms-muted" style="font-size:0.88em; margin-bottom:10px;">
+                    Mặc định hệ thống giữ câu hỏi <strong>riêng cho đề này</strong> để không làm lẫn/rác Ngân hàng câu hỏi; bạn vẫn có thể vào <strong>Soạn đề (Quiz Builder)</strong> để chọn lọc và đẩy vào Ngân hàng bất cứ lúc nào.
+                    Hoặc bấm nút chọn nhanh bên dưới để phân loại ngay bây giờ:
+                </div>
+
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-warning" onclick="applyBulkBankMode('exam_only')">
+                        <i class="fa fa-lock"></i> Tất cả: Chỉ dùng cho đề này (để sau)
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="applyBulkBankMode('bank')">
+                        <i class="fa fa-database"></i> Tất cả: Đưa vào Ngân hàng ngay
+                    </button>
+                    <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="applyBulkBankMode('smart')">
+                        <i class="fa fa-magic"></i> Thông minh: Tái sử dụng câu trùng + Đưa câu mới vào Ngân hàng
+                    </button>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+                    <p>
+                        <label>Mục / Chủ đề mặc định khi đưa vào Ngân hàng:</label>
+                        <select name="default_bank_topic_id" id="direct-bank-topic" data-lms-select="1" data-placeholder="-- Chọn chủ đề lưu Ngân hàng --">
+                            <option value="">-- Giữ theo AI / Chưa gắn chủ đề --</option>
+                            {% for t in topics %}
+                                <option value="{{ t.id }}">{{ t }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label>Phạm vi chia sẻ (chỉ áp dụng cho câu đưa vào Ngân hàng):</label>
+                        <select name="bank_share_scope" id="direct-bank-scope" onchange="var d=document.getElementById('direct-dept-wrap'); if(d) d.style.display=(this.value==='department')?'block':'none';">
+                            {% for val, label in share_choices %}
+                                <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                </div>
+                <div id="direct-dept-wrap" style="display:none; margin-top:6px;">
+                    <label style="font-weight:600;">Chọn Tổ chuyên môn được chia sẻ:</label>
+                    <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:4px;">
+                        {% for dept in departments %}
+                            <label style="display:inline-flex; align-items:center; gap:5px;">
+                                <input type="checkbox" name="bank_shared_departments" value="{{ dept.id }}"> {{ dept.name }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            {# Section C: Per-question Preview & Granular Bank Controls #}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h4 style="margin:0;"><i class="fa fa-list-ol"></i> C. Rà soát từng câu hỏi ({{ preview_result.valid|length }} câu)</h4>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="document.querySelectorAll('.js-sel-q').forEach(function(c){c.checked=true;});">Chọn tất cả câu</button>
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="document.querySelectorAll('.js-sel-q').forEach(function(c){c.checked=false;});">Bỏ chọn tất cả</button>
+                </div>
+            </div>
+
+            {% for item in preview_result.valid %}
+                <div class="lms-card lms-card-compact" style="margin-bottom:10px; border:1px solid var(--lms-border);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                        <label style="display:inline-flex; align-items:center; gap:7px; margin:0;">
+                            <input type="checkbox" class="js-sel-q" name="selected_idx" value="{{ item.index }}" checked>
+                            <strong>Câu #{{ item.index }}</strong>
+                            <span class="lms-badge lms-badge-primary">{{ item.question_type }}</span>
+                            <span class="lms-badge">{{ item.cognitive_level }}</span>
+                            {% if item.existing_bank_id %}
+                                <span class="lms-badge lms-badge-warning" title="Câu hỏi có nội dung tương tự đã tồn tại trong Ngân hàng (#{{ item.existing_bank_id }})">
+                                    <i class="fa fa-clone"></i> Đã có trong Ngân hàng (#{{ item.existing_bank_id }})
+                                </span>
+                            {% elif item.is_batch_duplicate %}
+                                <span class="lms-badge lms-badge-danger">Trùng câu khác trong cùng đề</span>
+                            {% endif %}
+                        </label>
+
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.86em;">
+                                Điểm:
+                                <input type="number" step="0.05" min="0.05" name="points_{{ item.index }}" value="{{ item.points }}" style="width:68px; padding:3px 6px;">
+                            </label>
+                            <select name="bank_mode_{{ item.index }}"
+                                    class="js-bank-mode-sel"
+                                    data-has-bank-dup="{{ '1' if item.existing_bank_id else '0' }}"
+                                    style="padding:4px 8px; font-size:0.86em; max-width:250px;">
+                                <option value="exam_only" selected>🔒 Chỉ dùng cho đề này (để sau)</option>
+                                <option value="bank">💾 Đưa vào Ngân hàng ngay</option>
+                                {% if item.existing_bank_id %}
+                                    <option value="reuse">♻️ Tái sử dụng câu #{{ item.existing_bank_id }} từ Ngân hàng</option>
+                                {% endif %}
+                            </select>
+                            <select name="topic_id_{{ item.index }}" style="padding:4px 8px; font-size:0.86em; max-width:200px;" title="Chủ đề riêng cho câu này (nếu đưa vào Ngân hàng)">
+                                <option value="">-- Chủ đề mặc định --</option>
+                                {% for t in topics %}
+                                    <option value="{{ t.id }}" {% if item.topic_id and item.topic_id == t.id %}selected{% endif %}>{{ t.code }}: {{ t.name[:32] }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="lms-md-body" style="margin:6px 0;">{{ item.stem|lms_md }}</div>
+
+                    {% if item.question_type == 'mcq' %}
+                        <ul style="margin:4px 0 4px 20px;">
+                            {% for ch in item.payload.choices %}
+                                <li><strong>{{ ch.key }}.</strong> {{ ch.text|lms_md_inline }} {% if ch.key == item.payload.correct %}<span class="lms-badge lms-badge-success">Đúng</span>{% endif %}</li>
+                            {% endfor %}
+                        </ul>
+                    {% elif item.question_type == 'true_false' %}
+                        <ul style="margin:4px 0 4px 20px;">
+                            {% for st in item.payload.statements %}
+                                <li><strong>{{ st.key }})</strong> {{ st.text|lms_md_inline }} → <span class="lms-badge {% if st.is_true %}lms-badge-success{% else %}lms-badge-danger{% endif %}">{{ 'Đúng' if st.is_true else 'Sai' }}</span></li>
+                            {% endfor %}
+                        </ul>
+                    {% elif item.question_type == 'short_answer' %}
+                        <div class="lms-muted">Đáp án chấp nhận: <code>{{ item.payload.accepted_answers|join(' | ') }}</code></div>
+                    {% elif item.question_type == 'essay' %}
+                        {% if item.payload.model_answer %}
+                            <div class="lms-muted" style="font-size:0.9em;"><strong>Đáp án mẫu:</strong> {{ item.payload.model_answer|lms_md_excerpt(180) }}</div>
+                        {% endif %}
+                    {% elif item.question_type in ['reading_passage', 'cluster'] %}
+                        <div style="margin:6px 0; font-size:0.9em;">
+                            <span class="lms-badge lms-badge-info">{{ (item.payload.sub_questions or [])|length }} câu con</span>
+                            <span class="lms-badge">{{ 'Hoán đổi câu con' if item.payload.shuffle_sub_questions else 'Giữ đúng trật tự câu con' }}</span>
+                        </div>
+                        <ol style="margin:4px 0 4px 20px;">
+                            {% for sq in (item.payload.sub_questions or []) %}
+                                <li style="margin-bottom:4px;">
+                                    <span class="lms-badge">{{ sq.question_type }}</span>
+                                    <strong>({{ sq.points }}đ)</strong> {{ sq.stem|lms_md_inline }}
+                                    {% if sq.question_type == 'mcq' %} → <span class="lms-badge lms-badge-success">{{ sq.correct }}</span>
+                                    {% elif sq.question_type == 'short_answer' %} → <code>{{ sq.accepted_answers|join(' | ') }}</code>{% endif %}
+                                </li>
+                            {% endfor %}
+                        </ol>
+                    {% endif %}
+
+                    {% if item.explanation %}
+                        <div class="lms-muted" style="margin-top:6px; font-size:0.86em; border-top:1px dashed var(--lms-border); padding-top:5px;">
+                            <i class="fa fa-lightbulb-o"></i> <strong>Giải thích:</strong> {{ item.explanation|lms_md_inline }}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px;">
+                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-check"></i> Tạo đề kiểm tra ngay</button>
+                <span class="lms-muted" style="font-size:0.86em;">Sau khi tạo, hệ thống sẽ mở ngay trang Soạn đề để bạn xuất Word/PDF, mở QR, hoặc đẩy câu hỏi vào Ngân hàng bất cứ lúc nào.</span>
+            </div>
+        </form>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block lms_js %}
+<script>
+function copyDirectExamPrompt() {
+    var box = document.getElementById('lms-direct-prompt-box');
+    if (!box) return;
+    box.select();
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(box.value).then(function () {
+            alert('Đã sao chép Prompt! Hãy dán vào ChatGPT / Gemini / Claude kèm file Word, PDF hoặc Ảnh chụp đề thi.');
+        });
+    } else {
+        document.execCommand('copy');
+        alert('Đã sao chép Prompt!');
+    }
+}
+function applyBulkBankMode(mode) {
+    document.querySelectorAll('.js-bank-mode-sel').forEach(function (sel) {
+        var hasDup = sel.getAttribute('data-has-bank-dup') === '1';
+        if (mode === 'smart') {
+            sel.value = hasDup ? 'reuse' : 'bank';
+        } else {
+            sel.value = mode;
+        }
+    });
+}
+</script>
+{% endblock %}

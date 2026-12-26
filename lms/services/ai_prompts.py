@@ -235,6 +235,33 @@ DEFAULT_QBANK_GENERATE_TEMPLATE = (
     + _QBANK_COMMON_RULES
 )
 
+DEFAULT_QUIZ_DIRECT_FROM_FILE_TEMPLATE = (
+    "Bạn là chuyên gia số hóa đề thi chuẩn Chương trình GDPT 2018 và kỹ sư dữ liệu JSON cho hệ thống CSOJ LMS.\n\n"
+    "NHIỆM VỤ: Tôi sẽ đính kèm một **Tệp Word (.docx), tệp PDF, hoặc Ảnh chụp đề thi** ngay sau prompt này.\n"
+    "Hãy đọc kỹ toàn bộ đề thi đính kèm (OCR chính xác cả chữ, bảng biểu, đoạn mã nguồn và công thức Toán/Lý/Hóa/Tin) "
+    "và chuyển đổi thành **1 đề kiểm tra hoàn chỉnh** theo đúng định dạng JSON `csoj_exam_v1` dưới đây để nhập thẳng vào hệ thống mà không cần qua ma trận:\n\n"
+    "HƯỚNG DẪN ĐẶC BIỆT KHI ĐỌC FILE WORD / PDF / ẢNH CHỤP:\n"
+    "- Giữ **đúng thứ tự câu hỏi** như đề gốc (từ Phần I, Phần II, Phần III, Tự luận, Bài đọc hiểu, Câu hỏi chùm...).\n"
+    "- Tự trích xuất tiêu đề đề (`quiz_title`), mô tả ngắn (`description`), thời lượng làm bài (`duration_minutes`, số nguyên phút nếu đề có ghi).\n"
+    "- Tự tính `points` hợp lý cho từng câu dựa vào hướng dẫn trong đề gốc (mặc định chuẩn CT 2018: Dạng 1 `0.25`, Dạng 2 `1.0`, Dạng 3 `0.5`, Tự luận theo thang điểm đề).\n"
+    "- Nếu đề gốc **có bảng đáp án / gạch chân / tô đậm đáp án đúng**: lấy chính xác tuyệt đối theo đề gốc.\n"
+    "- Nếu đề gốc **CHƯA có đáp án**: hãy tự giải chính xác để điền `correct` / `is_true` / `accepted_answers` / `model_answer` và ghi rõ trong `explanation` (bắt đầu bằng `[AI gợi ý đáp án] ...`) để giáo viên kiểm tra nhanh trước khi lưu.\n"
+    "- Nếu câu hỏi trong ảnh/PDF/Word có **hình vẽ, đồ thị, sơ đồ** không chuyển sang text/bảng Markdown được: chèn ghi chú rõ `*(Xem hình minh họa trong đề gốc — mô tả ngắn gọn hình)*` ở cuối `stem` để giáo viên dễ tải ảnh bổ sung.\n"
+    "- KHÔNG bỏ sót câu nào, KHÔNG tự ý đổi số liệu đề gốc, KHÔNG ghép nhiều câu riêng lẻ thành 1 câu (trừ dạng Bài đọc hiểu `reading_passage` hoặc Câu hỏi chùm `cluster` dùng chung 1 ngữ liệu).\n\n"
+    "CẤU TRÚC KHỐI JSON ĐẦU RA (`csoj_exam_v1` — thêm thông tin đề ở ngoài mảng `questions`):\n"
+    "```json\n"
+    "{\n"
+    "  \"schema_version\": \"csoj_exam_v1\",\n"
+    "  \"quiz_title\": \"{{default_quiz_title}}\",\n"
+    "  \"description\": \"Mô tả ngắn gọn nội dung đề kiểm tra (nếu có)\",\n"
+    "  \"duration_minutes\": 45,\n"
+    "  \"tf_scoring_mode\": \"{{default_tf_mode}}\",\n"
+    "  \"questions\": [ ... danh sách đầy đủ các câu hỏi theo cấu trúc chuẩn bên dưới ... ]\n"
+    "}\n"
+    "```\n\n"
+    + _QBANK_COMMON_RULES
+)
+
 DEFAULT_DATA_EXCHANGE_MASTER_TEMPLATE = """Bạn là chuyên gia dữ liệu giáo dục cho hệ thống CSOJ LMS (Chương trình GDPT 2018).
 Hãy tạo chính xác {{count}} bản ghi cho danh mục: "{{spec_label}}".
 {{user_note_line}}
@@ -501,6 +528,38 @@ CORE_SYSTEM_PROMPTS = [
             'topic_lines': '  - "A1": Biểu diễn dữ liệu\n  - "F1": Lập trình Python cơ bản',
             'extra_instructions_line': '',
             'schema_version': 'csoj_qbank_v1',
+            'sample_topic_code': 'A1',
+        },
+    },
+    {
+        'code': 'quiz_direct_from_file',
+        'title': 'Prompt tạo Đề kiểm tra trực tiếp từ File Word / PDF / Ảnh (Không qua Ma trận)',
+        'category': 'question_bank',
+        'description': (
+            'Hiển thị ở chức năng Tạo đề trực tiếp bằng Prompt AI. Giáo viên sao chép Prompt này kèm File Word/PDF/Ảnh đề thi '
+            'đưa lên ChatGPT / Gemini / Claude để chuyển thành JSON nạp thẳng thành Đề kiểm tra (có tùy chọn đẩy câu hỏi vào Ngân hàng ngay hoặc sau).'
+        ),
+        'template_body': DEFAULT_QUIZ_DIRECT_FROM_FILE_TEMPLATE,
+        'variables_help': [
+            {'key': 'default_quiz_title', 'desc': 'Tên đề kiểm tra gợi ý (nếu giáo viên đã nhập sẵn)'},
+            {'key': 'default_tf_mode', 'desc': 'Chế độ chấm Dạng 2 Đúng/Sai mặc định (progressive/equal/custom_count/per_statement)'},
+            {'key': 'subject_label', 'desc': 'Tên & mã môn học'},
+            {'key': 'grade_label', 'desc': 'Khối lớp'},
+            {'key': 'allowed_types', 'desc': 'Các dạng câu hỏi được phép'},
+            {'key': 'topic_lines', 'desc': 'Danh sách mã chủ đề hợp lệ trong DB'},
+            {'key': 'extra_instructions_line', 'desc': 'Ghi chú bổ sung của giáo viên'},
+            {'key': 'schema_version', 'desc': 'Phiên bản schema JSON'},
+            {'key': 'sample_topic_code', 'desc': 'Mã chủ đề ví dụ trong JSON mẫu'},
+        ],
+        'sample_context': {
+            'default_quiz_title': 'Đề kiểm tra giữa kì 1 Tin học 10',
+            'default_tf_mode': 'progressive',
+            'subject_label': 'Tin học (TIN)',
+            'grade_label': 'Khối 10',
+            'allowed_types': 'mcq, true_false, short_answer, essay, reading_passage, cluster',
+            'topic_lines': '  - "A1": Biểu diễn dữ liệu\n  - "F1": Lập trình Python cơ bản',
+            'extra_instructions_line': '',
+            'schema_version': 'csoj_exam_v1',
             'sample_topic_code': 'A1',
         },
     },

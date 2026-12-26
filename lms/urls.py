@@ -182,6 +182,7 @@ urlpatterns = [
     path('questions/file-import/', quiz.question_file_import, name='question_file_import'),
     path('questions/excel-template/', quiz.download_excel_template, name='download_excel_template'),
     path('quizzes/', quiz.quiz_list, name='quiz_list'),
+    path('quizzes/ai-direct/', quiz.quiz_ai_direct_import, name='quiz_ai_direct_import'),
     path('quizzes/create/', quiz.quiz_create, name='quiz_create'),
     path('quizzes/<int:quiz_id>/delete/', quiz.quiz_delete, name='quiz_delete'),
     path('quizzes/<int:quiz_id>/builder/', quiz.quiz_builder, name='quiz_builder'),

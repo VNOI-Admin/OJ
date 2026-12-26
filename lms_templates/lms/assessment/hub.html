@@ -48,6 +48,9 @@
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <a href="{{ url('lms:quiz_list') }}" class="lms-btn lms-btn-sm lms-btn-primary">Quản lý đề</a>
+                <a href="{{ url('lms:quiz_ai_direct_import') }}" class="lms-btn lms-btn-sm lms-btn-success" title="Tạo đề trực tiếp từ file Word / PDF / Ảnh bằng Prompt AI (không cần qua ma trận)">
+                    <i class="fa fa-magic"></i> Tạo đề từ AI
+                </a>
                 <a href="{{ url('lms:matrix_list_create') }}" class="lms-btn lms-btn-sm"><i class="fa fa-th"></i> Ma trận đề ({{ kpis['matrices'] }})</a>
             </div>
         </div>

@@ -12,6 +12,45 @@ from lms.models import Question, Quiz, QuizQuestion, Resource, ResourceTag, Topi
 from lms.models.quiz import compute_question_hash
 
 SCHEMA_VERSION = 'csoj_qbank_v1'
+EXAM_SCHEMA_VERSION = 'csoj_exam_v1'
+
+
+def build_direct_quiz_ai_prompt(
+    *,
+    subject=None,
+    grade_level=0,
+    topics=None,
+    allowed_types=None,
+    default_quiz_title='',
+    default_tf_mode='progressive',
+    extra_instructions='',
+):
+    """Generate a copy-ready prompt for Word/PDF/Image -> Direct Quiz JSON (`csoj_exam_v1`)."""
+    topics = list(topics or [])
+    allowed_types = allowed_types or ['mcq', 'true_false', 'short_answer', 'essay', 'reading_passage', 'cluster']
+    subject_label = f'{subject.name} ({subject.code})' if subject else 'Chung'
+    grade_label = f'Khối {grade_level}' if grade_level else 'Chung / Đội tuyển'
+    topic_lines = (
+        '\n'.join(f'  - "{t.code}": {t.name}' for t in topics)
+        if topics
+        else '  - "" (để trống nếu chưa phân chủ đề)'
+    )
+    from lms.services.ai_prompts import render_ai_prompt
+
+    return render_ai_prompt(
+        'quiz_direct_from_file',
+        {
+            'default_quiz_title': (default_quiz_title or '').strip() or 'Tên đề kiểm tra trích từ đề gốc',
+            'default_tf_mode': default_tf_mode or 'progressive',
+            'subject_label': subject_label,
+            'grade_label': grade_label,
+            'allowed_types': ', '.join(allowed_types),
+            'topic_lines': topic_lines,
+            'extra_instructions_line': f'- Ghi chú bổ sung của giáo viên: {extra_instructions}' if extra_instructions else '',
+            'schema_version': EXAM_SCHEMA_VERSION,
+            'sample_topic_code': topics[0].code if topics else '',
+        },
+    )
 
 
 def build_ai_question_prompt(
@@ -288,11 +327,11 @@ def _validate_single_question(raw_q, index, *, topic_by_code, default_topic, def
     }, []
 
 
-def parse_and_validate_ai_json(raw_text, *, default_subject=None, default_topic=None, default_grade=0):
-    """Parse AI JSON output, validate all 4 CT 2018 types, and flag duplicates against existing DB."""
+def parse_and_validate_ai_json(raw_text, *, default_subject=None, default_topic=None, default_grade=0, user=None):
+    """Parse AI JSON output (`csoj_qbank_v1` or `csoj_exam_v1`), validate all CT 2018 types, and flag duplicates against Question Bank."""
     cleaned = _extract_json_text(raw_text)
     if not cleaned:
-        return {'valid': [], 'errors': ['Chưa có dữ liệu JSON đầu vào.'], 'total_parsed': 0}
+        return {'valid': [], 'errors': ['Chưa có dữ liệu JSON đầu vào.'], 'total_parsed': 0, 'exam_meta': {}}
 
     try:
         parsed = json.loads(cleaned)
@@ -301,16 +340,34 @@ def parse_and_validate_ai_json(raw_text, *, default_subject=None, default_topic=
             'valid': [],
             'errors': [f'JSON không hợp lệ ({exc}). Mẹo: đảm bảo dấu \\ trong công thức LaTeX được escape thành \\\\.'],
             'total_parsed': 0,
+            'exam_meta': {},
         }
 
+    exam_meta = {}
     if isinstance(parsed, dict):
         raw_list = parsed.get('questions')
         if not isinstance(raw_list, list):
-            return {'valid': [], 'errors': ['Đối tượng JSON phải có mảng "questions": [...].'], 'total_parsed': 0}
+            return {'valid': [], 'errors': ['Đối tượng JSON phải có mảng "questions": [...].'], 'total_parsed': 0, 'exam_meta': {}}
+        tf_mode = str(parsed.get('tf_scoring_mode') or '').strip()
+        if tf_mode not in ('progressive', 'equal', 'custom_count', 'per_statement'):
+            tf_mode = ''
+        dur = parsed.get('duration_minutes')
+        try:
+            dur = int(dur) if dur not in (None, '') else None
+            if dur is not None and (dur < 1 or dur > 600):
+                dur = None
+        except (TypeError, ValueError):
+            dur = None
+        exam_meta = {
+            'quiz_title': str(parsed.get('quiz_title') or parsed.get('title') or '').strip()[:255],
+            'description': str(parsed.get('description') or '').strip(),
+            'duration_minutes': dur,
+            'tf_scoring_mode': tf_mode,
+        }
     elif isinstance(parsed, list):
         raw_list = parsed
     else:
-        return {'valid': [], 'errors': ['Dữ liệu JSON phải là một object chứa "questions" hoặc mảng các câu hỏi.'], 'total_parsed': 0}
+        return {'valid': [], 'errors': ['Dữ liệu JSON phải là một object chứa "questions" hoặc mảng các câu hỏi.'], 'total_parsed': 0, 'exam_meta': {}}
 
     topics_qs = Topic.objects.filter(subject=default_subject) if default_subject else Topic.objects.all()
     topic_by_code = {t.code.upper(): t for t in topics_qs}
@@ -326,15 +383,289 @@ def parse_and_validate_ai_json(raw_text, *, default_subject=None, default_topic=
         elif norm:
             valid.append(norm)
 
-    # Duplicate check against existing Questions
+    # Duplicate check ONLY against active Question Bank entries (never against private exam-only drafts)
     hashes = {v['content_hash'] for v in valid}
-    existing_hashes = set(Question.objects.filter(content_hash__in=hashes, is_archived=False).values_list('content_hash', flat=True))
+    if user is not None:
+        from lms.permissions import visible_questions_queryset
+        dup_qs = visible_questions_queryset(user).filter(content_hash__in=hashes, is_archived=False)
+    else:
+        dup_qs = Question.objects.filter(content_hash__in=hashes, in_question_bank=True, is_archived=False)
+
+    existing_by_hash = {}
+    for qid, qh in dup_qs.order_by('id').values_list('id', 'content_hash'):
+        existing_by_hash.setdefault(qh, qid)
+
     seen_in_batch = set()
     for v in valid:
-        v['is_duplicate'] = (v['content_hash'] in existing_hashes) or (v['content_hash'] in seen_in_batch)
+        bank_id = existing_by_hash.get(v['content_hash'])
+        v['existing_bank_id'] = bank_id
+        v['is_duplicate'] = bool(bank_id) or (v['content_hash'] in seen_in_batch)
+        v['is_batch_duplicate'] = (v['content_hash'] in seen_in_batch)
         seen_in_batch.add(v['content_hash'])
 
-    return {'valid': valid, 'errors': errors, 'total_parsed': len(raw_list)}
+    return {'valid': valid, 'errors': errors, 'total_parsed': len(raw_list), 'exam_meta': exam_meta}
+
+
+@transaction.atomic
+def commit_direct_quiz_from_ai(
+    validated_items,
+    *,
+    owner,
+    user,
+    quiz_title,
+    description='',
+    subject=None,
+    default_grade=0,
+    tf_scoring_mode='progressive',
+    shuffle_questions=True,
+    shuffle_choices=True,
+    review_policy='after_submit',
+    questions_per_page=0,
+    bank_decisions=None,
+    default_bank_topic_id=None,
+    bank_share_scope='private',
+    bank_shared_departments=None,
+    publish_to_library=True,
+):
+    """Create a Quiz directly from AI-parsed questions without a matrix.
+
+    Each item in `validated_items` can independently choose its bank lifecycle via `bank_decisions[index]`:
+      - `mode == 'exam_only'`: create Question with `in_question_bank=False, share_scope='private'` (can be promoted later).
+      - `mode == 'bank'`: create Question with `in_question_bank=True` under chosen topic/share_scope.
+      - `mode == 'reuse'`: reuse existing visible Question Bank entry (`existing_bank_id`) without duplicating.
+    """
+    from lms.permissions import visible_questions_queryset, visible_topics_queryset
+
+    bank_decisions = bank_decisions or {}
+    allowed_topic_ids = set(visible_topics_queryset(user).values_list('id', flat=True))
+    allowed_bank_qs = visible_questions_queryset(user).filter(is_archived=False)
+
+    safe_default_topic_id = (
+        int(default_bank_topic_id)
+        if (default_bank_topic_id and str(default_bank_topic_id).isdigit() and int(default_bank_topic_id) in allowed_topic_ids)
+        else None
+    )
+
+    mc = {'source': 'ai_direct_import'}
+    try:
+        qpp = max(0, min(100, int(questions_per_page or 0)))
+    except (TypeError, ValueError):
+        qpp = 0
+    if qpp > 0:
+        mc['display_mode'] = 'paginated'
+        mc['questions_per_page'] = qpp
+
+    quiz = Quiz.objects.create(
+        title=(quiz_title or 'Đề kiểm tra nhập từ AI').strip()[:255],
+        description=(description or '').strip(),
+        owner=owner,
+        subject=subject,
+        grade_level=int(default_grade or 0),
+        tf_scoring_mode=tf_scoring_mode if tf_scoring_mode in dict(Quiz.TF_SCORING_CHOICES) else 'progressive',
+        shuffle_questions=bool(shuffle_questions),
+        shuffle_choices=bool(shuffle_choices),
+        review_policy=review_policy if review_policy in dict(Quiz.REVIEW_POLICY_CHOICES) else 'after_submit',
+        matrix_config=mc,
+    )
+
+    stats = {'total': 0, 'in_bank': 0, 'exam_only': 0, 'reused': 0, 'skipped_bank_dups': 0}
+    seen_qids = set()
+    # Prevent duplicate bank inserts within the same commit batch
+    existing_bank_hashes = set(
+        allowed_bank_qs.filter(owner=owner).values_list('content_hash', flat=True)
+    )
+
+    order_idx = 0
+    for item in validated_items:
+        idx_key = str(item.get('index'))
+        dec = bank_decisions.get(idx_key) or {}
+        mode = dec.get('mode') or 'exam_only'
+        pts = Decimal(str(item.get('points', '1.00'))).quantize(Decimal('0.01'))
+        if pts <= 0:
+            pts = Decimal('1.00')
+
+        # Resolve per-question topic override (falling back to AI matched topic -> default bank topic)
+        raw_tid = dec.get('topic_id')
+        if raw_tid and str(raw_tid).isdigit() and int(raw_tid) in allowed_topic_ids:
+            chosen_topic_id = int(raw_tid)
+        elif item.get('topic_id') and int(item['topic_id']) in allowed_topic_ids:
+            chosen_topic_id = int(item['topic_id'])
+        else:
+            chosen_topic_id = safe_default_topic_id
+
+        q_obj = None
+        if mode == 'reuse' and item.get('existing_bank_id'):
+            q_obj = allowed_bank_qs.filter(pk=item['existing_bank_id']).first()
+            if q_obj and q_obj.id not in seen_qids:
+                stats['reused'] += 1
+            else:
+                q_obj = None
+
+        if q_obj is None:
+            put_in_bank = (mode == 'bank')
+            q_hash = item.get('content_hash') or compute_question_hash(item['question_type'], item['stem'])
+            if put_in_bank and q_hash in existing_bank_hashes:
+                # Avoid creating duplicate in Question Bank: keep this copy exam_only and report cleanly
+                put_in_bank = False
+                stats['skipped_bank_dups'] += 1
+
+            q_obj = Question.objects.create(
+                owner=owner,
+                subject=subject,
+                topic_id=chosen_topic_id,
+                grade_level=int(item.get('grade_level') or default_grade or 0),
+                cognitive_level=item.get('cognitive_level', 'NB'),
+                question_type=item['question_type'],
+                stem=item['stem'],
+                payload=item['payload'],
+                explanation=item.get('explanation', ''),
+                default_points=pts,
+                share_scope=bank_share_scope if put_in_bank else 'private',
+                in_question_bank=put_in_bank,
+            )
+            if put_in_bank:
+                existing_bank_hashes.add(q_hash)
+                if bank_shared_departments:
+                    q_obj.shared_departments.set(bank_shared_departments)
+                stats['in_bank'] += 1
+            else:
+                stats['exam_only'] += 1
+
+            for tag_name in (item.get('tags') or [])[:8]:
+                t_obj, _ = ResourceTag.objects.get_or_create(name=tag_name)
+                q_obj.tags.add(t_obj)
+
+        if q_obj.id in seen_qids:
+            continue
+        seen_qids.add(q_obj.id)
+        QuizQuestion.objects.create(quiz=quiz, question=q_obj, order=order_idx, points=pts)
+        order_idx += 1
+        stats['total'] += 1
+
+    created_resource = None
+    if publish_to_library and stats['total'] > 0:
+        ct = ContentType.objects.get_for_model(Quiz)
+        created_resource = Resource.objects.create(
+            title=quiz.title,
+            description=quiz.description,
+            owner=owner,
+            subject=subject,
+            grade_level=int(default_grade or 0),
+            share_scope=bank_share_scope if stats['in_bank'] > 0 else 'private',
+            handler_code='quiz',
+            content_type=ct,
+            object_id=quiz.id,
+            config={'quiz_id': quiz.id},
+        )
+        if stats['in_bank'] > 0 and bank_shared_departments:
+            created_resource.shared_departments.set(bank_shared_departments)
+        created_resource.create_new_version(
+            payload={'quiz_id': quiz.id, 'question_count': stats['total']},
+            changelog=f'Tạo đề trực tiếp từ Prompt AI ({stats["total"]} câu)',
+            created_by=owner,
+        )
+
+    return {
+        'quiz': quiz,
+        'resource': created_resource,
+        'stats': stats,
+    }
+
+
+@transaction.atomic
+def promote_quiz_questions_to_bank(
+    quiz,
+    question_ids,
+    *,
+    owner,
+    user,
+    subject=None,
+    topic_id=None,
+    grade_level=None,
+    share_scope='private',
+    shared_departments=None,
+):
+    """Promote exam-only (`in_question_bank=False`) questions inside a Quiz into the Question Bank in-place.
+
+    Preserves `question_id` so existing `QuizQuestion`, `PaperExamBatch`, and historical `Attempt` snapshots never break.
+    """
+    from lms.permissions import visible_topics_queryset
+
+    allowed_topic_ids = set(visible_topics_queryset(user).values_list('id', flat=True))
+    safe_topic_id = (
+        int(topic_id)
+        if (topic_id and str(topic_id).isdigit() and int(topic_id) in allowed_topic_ids)
+        else None
+    )
+
+    qids = [int(x) for x in (question_ids or []) if str(x).isdigit()]
+    if not qids:
+        return {'promoted': 0, 'skipped_duplicates': 0, 'already_in_bank': 0}
+
+    linked_qids = set(quiz.quiz_questions.filter(question_id__in=qids).values_list('question_id', flat=True))
+    qs = Question.objects.filter(id__in=linked_qids, is_archived=False)
+    if not user.is_superuser:
+        qs = qs.filter(owner=owner)
+
+    existing_bank_hashes = set(
+        Question.objects.filter(owner=owner, in_question_bank=True, is_archived=False)
+        .values_list('content_hash', flat=True)
+    )
+
+    promoted = 0
+    skipped_duplicates = 0
+    already_in_bank = 0
+
+    for q in qs.order_by('id'):
+        if q.in_question_bank:
+            already_in_bank += 1
+            continue
+        qhash = q.content_hash or compute_question_hash(q.question_type, q.stem)
+        if qhash in existing_bank_hashes:
+            skipped_duplicates += 1
+            continue
+
+        q.in_question_bank = True
+        if subject is not None:
+            q.subject = subject
+        elif q.subject_id is None and quiz.subject_id:
+            q.subject_id = quiz.subject_id
+        if safe_topic_id is not None:
+            q.topic_id = safe_topic_id
+        if grade_level is not None and str(grade_level).isdigit():
+            q.grade_level = int(grade_level)
+        elif not q.grade_level and quiz.grade_level:
+            q.grade_level = quiz.grade_level
+        q.share_scope = share_scope or 'private'
+        q.save(update_fields=['in_question_bank', 'subject', 'topic', 'grade_level', 'share_scope', 'updated_at'])
+        if shared_departments and q.share_scope == 'department':
+            q.shared_departments.set(shared_departments)
+        existing_bank_hashes.add(qhash)
+        promoted += 1
+
+    return {
+        'promoted': promoted,
+        'skipped_duplicates': skipped_duplicates,
+        'already_in_bank': already_in_bank,
+    }
+
+
+def cleanup_orphan_exam_only_questions(question_ids):
+    """Safely delete `in_question_bank=False` questions no longer referenced by any Quiz."""
+    from django.db.models.deletion import ProtectedError
+
+    qids = [int(x) for x in (question_ids or []) if str(x).isdigit()]
+    if not qids:
+        return 0
+    deleted = 0
+    for q in Question.objects.filter(id__in=qids, in_question_bank=False):
+        if not q.in_quizzes.exists():
+            try:
+                q.delete()
+                deleted += 1
+            except ProtectedError:
+                pass
+    return deleted
 
 
 @transaction.atomic

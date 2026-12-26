@@ -212,13 +212,19 @@ def can_manage_official_catalog(user):
     return DepartmentMembership.objects.filter(profile=profile, role='head').exists()
 
 
-def visible_questions_queryset(user):
-    """Return Question Bank items visible to a teacher/staff user (never exposed to students)."""
+def visible_questions_queryset(user, *, include_exam_only=False):
+    """Return Question Bank items visible to a teacher/staff user (never exposed to students).
+
+    By default only returns questions stored in the Question Bank (`in_question_bank=True`),
+    so exam-only questions imported directly into a single Quiz never pollute the Question Bank
+    or random CT 2018 matrix draws until the teacher explicitly promotes them.
+    """
     from lms.models import Question
     if not is_lms_teacher(user):
         return Question.objects.none()
+    base = Question.objects.all() if include_exam_only else Question.objects.filter(in_question_bank=True)
     if user.is_superuser:
-        return Question.objects.all()
+        return base
     profile = get_profile(user)
     if not profile:
         return Question.objects.none()
@@ -226,7 +232,7 @@ def visible_questions_queryset(user):
     q = Q(owner=profile) | Q(share_scope='public_teachers')
     if dept_ids:
         q |= Q(share_scope='department', shared_departments__id__in=dept_ids)
-    return Question.objects.filter(q).distinct()
+    return base.filter(q).distinct()
 
 
 def visible_quizzes_queryset(user):

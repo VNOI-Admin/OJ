@@ -48,11 +48,15 @@ from lms.services.catalogs import grouped_topics_for_user
 from lms.services.pagination import paginate_queryset
 from lms.services.ai_question_import import (
     build_ai_question_prompt,
+    build_direct_quiz_ai_prompt,
+    cleanup_orphan_exam_only_questions,
+    commit_direct_quiz_from_ai,
     commit_imported_questions,
     generate_excel_template_bytes,
     parse_and_validate_ai_json,
     parse_docx_questions,
     parse_excel_questions,
+    promote_quiz_questions_to_bank,
 )
 from lms.services.scoring import (
     extract_quiz_answers_from_post,
@@ -347,6 +351,7 @@ def question_ai_import(request):
             default_subject=selected_subject,
             default_topic=default_topic,
             default_grade=selected_grade,
+            user=request.user,
         )
 
     # Always generate up-to-date copy-ready prompt for the selected subject/grade/topics
@@ -393,6 +398,178 @@ def question_ai_import(request):
         'generated_prompt': generated_prompt,
         'raw_json': raw_json,
         'preview_result': preview_result,
+        'validated_json_str': json.dumps(preview_result['valid'], ensure_ascii=False) if preview_result else '[]',
+    })
+
+
+@login_required
+def quiz_ai_direct_import(request):
+    """Create a complete Quiz directly from Word/PDF/Image via AI Prompt -> JSON without needing a matrix.
+
+    Teachers can choose per-question (or globally) whether to keep questions exam-only (`in_question_bank=False`,
+    promotable later inside Quiz Builder), save immediately to a chosen Question Bank topic, or reuse an existing
+    matching Question Bank entry.
+    """
+    _require_teacher(request.user)
+    profile = get_profile(request.user)
+    subjects = Subject.objects.filter(is_active=True)
+    topics = visible_topics_queryset(request.user)
+    departments = Department.objects.filter(is_active=True)
+
+    selected_subject = None
+    selected_grade = int(request.POST.get('grade_level') or request.GET.get('grade_level') or 0)
+    subj_id = request.POST.get('subject_id') or request.GET.get('subject_id')
+    if subj_id and str(subj_id).isdigit():
+        selected_subject = Subject.objects.filter(pk=int(subj_id)).first()
+
+    default_quiz_title = (request.POST.get('default_quiz_title') or request.GET.get('title') or '').strip()
+    default_tf_mode = (request.POST.get('default_tf_mode') or 'progressive').strip()
+    if default_tf_mode not in dict(Quiz.TF_SCORING_CHOICES):
+        default_tf_mode = 'progressive'
+    extra_instructions = request.POST.get('extra_instructions', '')
+    raw_json = request.POST.get('raw_json', '')
+    preview_result = None
+
+    filtered_topics = topics.filter(subject=selected_subject) if selected_subject else topics
+    if selected_grade:
+        filtered_topics = filtered_topics.filter(Q(grade_level=selected_grade) | Q(grade_level=0))
+
+    action = request.POST.get('action', '')
+    if request.method == 'POST' and action == 'commit_direct_quiz':
+        payload_json = request.POST.get('validated_payload_json', '[]')
+        selected_indices = set(request.POST.getlist('selected_idx'))
+        try:
+            all_valid = json.loads(payload_json)
+        except ValueError:
+            all_valid = []
+
+        chosen = []
+        bank_decisions = {}
+        for item in all_valid:
+            idx_str = str(item.get('index'))
+            if idx_str not in selected_indices:
+                continue
+            # Allow teacher to tweak points directly in preview
+            raw_pts = (request.POST.get(f'points_{idx_str}') or '').strip().replace(',', '.')
+            if raw_pts:
+                try:
+                    p_val = Decimal(raw_pts).quantize(Decimal('0.01'))
+                    if p_val > 0:
+                        item['points'] = str(p_val)
+                except Exception:
+                    pass
+            b_mode = (request.POST.get(f'bank_mode_{idx_str}') or 'exam_only').strip()
+            if b_mode not in ('exam_only', 'bank', 'reuse'):
+                b_mode = 'exam_only'
+            bank_decisions[idx_str] = {
+                'mode': b_mode,
+                'topic_id': (request.POST.get(f'topic_id_{idx_str}') or '').strip(),
+            }
+            chosen.append(item)
+
+        quiz_title = (request.POST.get('quiz_title') or default_quiz_title or '').strip()
+        if not chosen:
+            messages.error(request, 'Vui lòng chọn ít nhất 1 câu hỏi để đưa vào đề kiểm tra.')
+        elif not quiz_title:
+            messages.error(request, 'Vui lòng nhập Tên đề kiểm tra.')
+        else:
+            bank_share_scope = request.POST.get('bank_share_scope', 'private')
+            dept_ids = request.POST.getlist('bank_shared_departments')
+            if dept_ids and not is_lms_admin(request.user):
+                allowed_depts = get_user_department_ids(request.user)
+                dept_ids = [d for d in dept_ids if str(d).isdigit() and int(d) in allowed_depts]
+
+            res = commit_direct_quiz_from_ai(
+                chosen,
+                owner=profile,
+                user=request.user,
+                quiz_title=quiz_title,
+                description=request.POST.get('description', ''),
+                subject=selected_subject,
+                default_grade=selected_grade,
+                tf_scoring_mode=request.POST.get('tf_scoring_mode', default_tf_mode),
+                shuffle_questions=request.POST.get('shuffle_questions') == 'on',
+                shuffle_choices=request.POST.get('shuffle_choices') == 'on',
+                review_policy=request.POST.get('review_policy', 'after_submit'),
+                questions_per_page=request.POST.get('questions_per_page', 0),
+                bank_decisions=bank_decisions,
+                default_bank_topic_id=request.POST.get('default_bank_topic_id'),
+                bank_share_scope=bank_share_scope,
+                bank_shared_departments=dept_ids,
+                publish_to_library=request.POST.get('publish_to_library') == 'on',
+            )
+            st = res['stats']
+            parts_msg = [f'Đã tạo đề "{res["quiz"].title}" gồm {st["total"]} câu hỏi']
+            details = []
+            if st['in_bank']:
+                details.append(f'{st["in_bank"]} câu đã đưa vào Ngân hàng')
+            if st['exam_only']:
+                details.append(f'{st["exam_only"]} câu giữ riêng cho đề (có thể đẩy vào Ngân hàng sau)')
+            if st['reused']:
+                details.append(f'{st["reused"]} câu tái sử dụng từ Ngân hàng')
+            if st['skipped_bank_dups']:
+                details.append(f'{st["skipped_bank_dups"]} câu trùng trong Ngân hàng được giữ riêng cho đề để tránh trùng lặp')
+            if details:
+                parts_msg.append(' (' + '; '.join(details) + ')')
+            if res['resource']:
+                parts_msg.append(' và đã đưa vào Kho học liệu gốc.')
+            else:
+                parts_msg.append('.')
+            messages.success(request, ''.join(parts_msg))
+            return redirect('lms:quiz_builder', quiz_id=res['quiz'].id)
+
+    elif request.method == 'POST' and action == 'preview_json':
+        default_topic_id = request.POST.get('default_topic_id')
+        default_topic = (
+            visible_topics_queryset(request.user).filter(pk=int(default_topic_id)).first()
+            if (default_topic_id and default_topic_id.isdigit())
+            else None
+        )
+        preview_result = parse_and_validate_ai_json(
+            raw_json,
+            default_subject=selected_subject,
+            default_topic=default_topic,
+            default_grade=selected_grade,
+            user=request.user,
+        )
+
+    generated_prompt = build_direct_quiz_ai_prompt(
+        subject=selected_subject,
+        grade_level=selected_grade,
+        topics=filtered_topics[:25],
+        default_quiz_title=default_quiz_title,
+        default_tf_mode=default_tf_mode,
+        extra_instructions=extra_instructions,
+    )
+
+    exam_meta = (preview_result or {}).get('exam_meta') or {}
+    suggested_title = exam_meta.get('quiz_title') or default_quiz_title
+    suggested_desc = exam_meta.get('description') or ''
+    suggested_tf = exam_meta.get('tf_scoring_mode') or default_tf_mode
+
+    return render(request, 'lms/quiz/ai_direct_import.html', {
+        'title': 'Tạo đề kiểm tra trực tiếp bằng Prompt AI (Word / PDF / Ảnh)',
+        'nav_tab': ['lms'],
+        'subjects': subjects,
+        'topics': filtered_topics,
+        'all_topics': topics,
+        'departments': departments,
+        'grade_choices': GRADE_LEVEL_CHOICES,
+        'share_choices': SHARE_SCOPE_CHOICES,
+        'tf_choices': Quiz.TF_SCORING_CHOICES,
+        'review_choices': Quiz.REVIEW_POLICY_CHOICES,
+        'selected_subject': selected_subject,
+        'selected_grade': selected_grade,
+        'default_quiz_title': default_quiz_title,
+        'default_tf_mode': default_tf_mode,
+        'extra_instructions': extra_instructions,
+        'generated_prompt': generated_prompt,
+        'raw_json': raw_json,
+        'preview_result': preview_result,
+        'suggested_title': suggested_title,
+        'suggested_desc': suggested_desc,
+        'suggested_tf': suggested_tf,
+        'exam_meta': exam_meta,
         'validated_json_str': json.dumps(preview_result['valid'], ensure_ascii=False) if preview_result else '[]',
     })
 
@@ -682,8 +859,40 @@ def quiz_builder(request, quiz_id):
                 messages.success(request, f'Đã thêm câu #{q.id} vào đề.')
         elif action == 'remove_question':
             qq_id = request.POST.get('qq_id')
-            QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).delete()
+            qq_obj = QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).first()
+            if qq_obj:
+                removed_qid = qq_obj.question_id
+                qq_obj.delete()
+                cleanup_orphan_exam_only_questions([removed_qid])
             messages.info(request, 'Đã gỡ câu hỏi khỏi đề.')
+        elif action == 'promote_to_bank':
+            qids = request.POST.getlist('promote_question_ids')
+            subj_id = request.POST.get('promote_subject_id')
+            p_subj = Subject.objects.filter(pk=int(subj_id)).first() if (subj_id and subj_id.isdigit()) else quiz.subject
+            p_grade = request.POST.get('promote_grade_level')
+            p_scope = request.POST.get('promote_share_scope', 'private')
+            p_depts = request.POST.getlist('promote_shared_departments')
+            if p_depts and not is_lms_admin(request.user):
+                allowed_depts = get_user_department_ids(request.user)
+                p_depts = [d for d in p_depts if str(d).isdigit() and int(d) in allowed_depts]
+            res = promote_quiz_questions_to_bank(
+                quiz,
+                qids,
+                owner=profile,
+                user=request.user,
+                subject=p_subj,
+                topic_id=request.POST.get('promote_topic_id'),
+                grade_level=p_grade if (p_grade is not None and str(p_grade).isdigit()) else quiz.grade_level,
+                share_scope=p_scope,
+                shared_departments=p_depts,
+            )
+            if res['promoted'] > 0:
+                extra = f' ({res["skipped_duplicates"]} câu bị bỏ qua vì đã trùng nội dung trong Ngân hàng)' if res['skipped_duplicates'] else ''
+                messages.success(request, f'Đã đưa {res["promoted"]} câu hỏi vào Ngân hàng câu hỏi{extra}.')
+            elif res['skipped_duplicates'] > 0:
+                messages.warning(request, f'Không thể đẩy {res["skipped_duplicates"]} câu vì nội dung đã tồn tại trong Ngân hàng câu hỏi của bạn.')
+            else:
+                messages.info(request, 'Vui lòng chọn ít nhất 1 câu hỏi chưa có trong Ngân hàng để đẩy vào.')
         elif action == 'update_question_points':
             qq_id = request.POST.get('qq_id')
             qq_obj = QuizQuestion.objects.filter(pk=qq_id, quiz=quiz).first()
@@ -745,19 +954,27 @@ def quiz_builder(request, quiz_id):
             messages.success(request, msg)
         return redirect('lms:quiz_builder', quiz_id=quiz.id)
 
-    qqs = quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id')
-    existing_ids = set(qqs.values_list('question_id', flat=True))
+    qqs = list(quiz.quiz_questions.select_related('question', 'question__topic').order_by('order', 'id'))
+    existing_ids = {qq.question_id for qq in qqs}
+    exam_only_qqs = [qq for qq in qqs if not qq.question.in_question_bank]
     available_questions = bank_qs.exclude(id__in=existing_ids)[:50]
     topics = visible_topics_queryset(request.user, subject=quiz.subject if quiz.subject_id else None)
+    all_topics = visible_topics_queryset(request.user)
+    departments = Department.objects.filter(is_active=True)
 
     return render(request, 'lms/quiz/quiz_builder.html', {
         'title': f'Soạn đề: {quiz.title}',
         'nav_tab': ['lms'],
         'quiz': quiz,
         'quiz_questions': qqs,
+        'exam_only_qqs': exam_only_qqs,
+        'exam_only_count': len(exam_only_qqs),
         'total_points': quiz.total_points(),
         'available_questions': available_questions,
         'topics': topics,
+        'all_topics': all_topics,
+        'departments': departments,
+        'share_choices': SHARE_SCOPE_CHOICES,
         'subjects': Subject.objects.filter(is_active=True),
         'grade_choices': GRADE_LEVEL_CHOICES,
         'level_choices': COGNITIVE_LEVEL_CHOICES,
@@ -969,6 +1186,10 @@ def quiz_delete(request, quiz_id):
         messages.error(request, 'Đề này đang được gắn vào lớp học nên không thể xóa cứng.')
         return redirect('lms:quiz_list')
     title = quiz.title
+    exam_only_qids = list(
+        quiz.quiz_questions.filter(question__in_question_bank=False).values_list('question_id', flat=True)
+    )
     quiz.delete()
+    cleanup_orphan_exam_only_questions(exam_only_qids)
     messages.info(request, f'Đã xóa đề kiểm tra "{title}".')
     return redirect('lms:quiz_list')
