@@ -105,14 +105,27 @@ def build_ai_question_prompt(
 
 
 def _extract_json_text(raw_text):
-    text = (raw_text or '').strip()
+    text = (raw_text or '').lstrip('\ufeff').strip()
     if not text:
         return ''
-    # Normalize curly/smart quotes if copied from rich editors
-    text = text.replace('\u201c', '"').replace('\u201d', '"').replace('\u2018', "'").replace('\u2019', "'")
-    fence = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', text, re.IGNORECASE)
-    if fence:
-        text = fence.group(1).strip()
+    # Strip ONLY an outer markdown code fence (never match ```python``` fences embedded inside JSON strings!)
+    m_open = re.match(r'^```(?:json)?\s*\r?\n', text, re.IGNORECASE)
+    if m_open:
+        inner = text[m_open.end():]
+        last_fence = inner.rfind('```')
+        if last_fence != -1:
+            inner = inner[:last_fence]
+        text = inner.strip()
+    elif not text.startswith(('{', '[')):
+        # AI may have added prose before/after the JSON payload
+        first_brace = text.find('{')
+        first_bracket = text.find('[')
+        starts = [p for p in (first_brace, first_bracket) if p != -1]
+        if starts:
+            start = min(starts)
+            end = text.rfind('}' if text[start] == '{' else ']')
+            if end > start:
+                text = text[start:end + 1].strip()
     # Strip trailing commas before ] or }
     text = re.sub(r',\s*([}\]])', r'\1', text)
     return text
@@ -336,12 +349,23 @@ def parse_and_validate_ai_json(raw_text, *, default_subject=None, default_topic=
     try:
         parsed = json.loads(cleaned)
     except ValueError as exc:
-        return {
-            'valid': [],
-            'errors': [f'JSON không hợp lệ ({exc}). Mẹo: đảm bảo dấu \\ trong công thức LaTeX được escape thành \\\\.'],
-            'total_parsed': 0,
-            'exam_meta': {},
-        }
+        # Fallback: normalize smart/curly quotes only when raw JSON failed to parse
+        # (preserves valid Vietnamese “...” inside JSON strings when the JSON itself is valid)
+        norm_quotes = (
+            cleaned.replace('\u201c', '"')
+            .replace('\u201d', '"')
+            .replace('\u2018', "'")
+            .replace('\u2019', "'")
+        )
+        try:
+            parsed = json.loads(norm_quotes)
+        except ValueError:
+            return {
+                'valid': [],
+                'errors': [f'JSON không hợp lệ ({exc}). Mẹo: đảm bảo dấu \\ trong công thức LaTeX được escape thành \\\\.'],
+                'total_parsed': 0,
+                'exam_meta': {},
+            }
 
     exam_meta = {}
     if isinstance(parsed, dict):

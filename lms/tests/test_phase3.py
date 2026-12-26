@@ -587,3 +587,63 @@ class LmsPhase3TestCase(TestCase):
         self.assertFalse(Quiz.objects.filter(pk=draft_quiz.id).exists())
         self.assertFalse(Question.objects.filter(pk=orphan_qid).exists())
         self.assertTrue(Question.objects.filter(pk=existing_q.id).exists())
+
+    def test_parse_ai_json_with_embedded_code_fences_and_vietnamese_curly_quotes(self):
+        """Regression test: valid JSON with embedded ```python``` blocks and “...” quotes must parse cleanly."""
+        raw_payload = json.dumps({
+            'schema_version': 'csoj_exam_v1',
+            'quiz_title': 'Đề kiểm tra cuối kì I – Tin học 10',
+            'duration_minutes': 45,
+            'tf_scoring_mode': 'equal',
+            'questions': [
+                {
+                    'question_type': 'mcq',
+                    'cognitive_level': 'TH',
+                    'points': 0.25,
+                    'stem': 'Cho đoạn chương trình Python sau:\n\n```python\ns=0\nfor i in range(1,6):\n    s=s+i\nprint(s)\n```\n\nKết quả in ra là bao nhiêu?',
+                    'choices': [
+                        {'key': 'A', 'text': '`6`'},
+                        {'key': 'B', 'text': '`15`'},
+                        {'key': 'C', 'text': '`21`'},
+                        {'key': 'D', 'text': '`5`'},
+                    ],
+                    'correct': 'B',
+                },
+                {
+                    'question_type': 'mcq',
+                    'cognitive_level': 'TH',
+                    'points': 0.25,
+                    'stem': 'Khi quan sát bảng điện tử hiển thị `38.5°C`, “con số `38.5°C`” và “kết luận bạn học sinh này đang bị sốt” tương ứng với khái niệm nào?',
+                    'choices': [
+                        {'key': 'A', 'text': '“thông tin” và “dữ liệu”'},
+                        {'key': 'B', 'text': '“tri thức” và “vật mang tin”'},
+                        {'key': 'C', 'text': '“dữ liệu” và “thông tin”'},
+                        {'key': 'D', 'text': '“vật mang tin” và “dữ liệu”'},
+                    ],
+                    'correct': 'C',
+                },
+                {
+                    'question_type': 'essay',
+                    'cognitive_level': 'VD',
+                    'points': 1.0,
+                    'stem': 'Viết chương trình Python tính tổng $S = 1 + 2^2 + \\dots + n^2$.',
+                    'model_answer': '```python\nn = int(input())\nprint(sum(i*i for i in range(1, n+1)))\n```',
+                    'grading_guide': 'Chấm theo biểu điểm.',
+                    'allow_attachment': True,
+                },
+            ],
+        }, ensure_ascii=False, indent=2)
+
+        # 1. Raw JSON (no outer fence)
+        res_raw = parse_and_validate_ai_json(raw_payload, default_subject=self.subject, default_grade=10)
+        self.assertEqual(res_raw['errors'], [])
+        self.assertEqual(len(res_raw['valid']), 3)
+        self.assertIn('```python', res_raw['valid'][0]['stem'])
+        self.assertIn('“con số `38.5°C`”', res_raw['valid'][1]['stem'])
+        self.assertIn('```python', res_raw['valid'][2]['payload']['model_answer'])
+
+        # 2. Wrapped in outer ```json ... ``` fence
+        fenced_payload = f'```json\n{raw_payload}\n```'
+        res_fenced = parse_and_validate_ai_json(fenced_payload, default_subject=self.subject, default_grade=10)
+        self.assertEqual(res_fenced['errors'], [])
+        self.assertEqual(len(res_fenced['valid']), 3)

@@ -41,13 +41,25 @@ def _q2(val):
 
 
 def _strip_json_fences(raw_text):
-    text = (raw_text or '').strip()
+    text = (raw_text or '').lstrip('\ufeff').strip()
     if not text:
         return ''
-    text = text.replace('\u201c', '"').replace('\u201d', '"').replace('\u2018', "'").replace('\u2019', "'")
-    fence = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', text, re.IGNORECASE)
-    if fence:
-        text = fence.group(1).strip()
+    m_open = re.match(r'^```(?:json)?\s*\r?\n', text, re.IGNORECASE)
+    if m_open:
+        inner = text[m_open.end():]
+        last_fence = inner.rfind('```')
+        if last_fence != -1:
+            inner = inner[:last_fence]
+        text = inner.strip()
+    elif not text.startswith(('{', '[')):
+        first_brace = text.find('{')
+        first_bracket = text.find('[')
+        starts = [p for p in (first_brace, first_bracket) if p != -1]
+        if starts:
+            start = min(starts)
+            end = text.rfind('}' if text[start] == '{' else ']')
+            if end > start:
+                text = text[start:end + 1].strip()
     text = re.sub(r',\s*([}\]])', r'\1', text)
     return text
 
