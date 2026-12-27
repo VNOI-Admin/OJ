@@ -64,7 +64,25 @@
                 </div>
 
                 {% if prompts %}
-                    {% if prompts|length > 1 %}
+                    {% if prompts|length > 8 %}
+                        <div style="margin-bottom:12px;">
+                            <label for="ext-topic-select" style="font-weight:700; display:block; margin-bottom:6px;">
+                                Chọn Mã đề / Chủ đề bạn thực hiện <span class="lms-badge lms-badge-info">{{ prompts|length }} đề</span>:
+                            </label>
+                            <div class="lms-spk-ext-select-wrap">
+                                <div class="lms-spk-picker-search" style="max-width:240px;">
+                                    <i class="fa fa-search"></i>
+                                    <input type="text" id="ext-topic-filter" placeholder="Lọc mã đề / chủ đề...">
+                                </div>
+                                <select id="ext-topic-select" onchange="lmsSelectExtTopic(this.value, this.options[this.selectedIndex].getAttribute('data-code'), null)">
+                                    {% for p in prompts %}
+                                        {% set pcode = p.get('code') or ('DE%02d'|format(loop.index)) %}
+                                        <option value="{{ loop.index0 }}" data-code="{{ pcode|e }}">[{{ pcode }}] {{ p.title }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    {% elif prompts|length > 1 %}
                         <div style="margin-bottom:12px;">
                             <label style="font-weight:700; display:block; margin-bottom:6px;">Chọn Mã đề / Chủ đề bạn thực hiện:</label>
                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
@@ -124,6 +142,32 @@
                             c.style.display = (String(c.getAttribute('data-idx')) === String(idx)) ? 'block' : 'none';
                         });
                     };
+                    var tf = document.getElementById('ext-topic-filter');
+                    var ts = document.getElementById('ext-topic-select');
+                    if (tf && ts) {
+                        var origOpts = Array.prototype.map.call(ts.options, function (o) {
+                            return { value: o.value, code: o.getAttribute('data-code') || '', text: o.textContent || '' };
+                        });
+                        tf.addEventListener('input', function () {
+                            var q = (tf.value || '').trim().toLowerCase();
+                            var curVal = ts.value;
+                            ts.innerHTML = '';
+                            var matched = origOpts.filter(function (o) { return !q || o.text.toLowerCase().indexOf(q) !== -1; });
+                            matched.forEach(function (o) {
+                                var opt = document.createElement('option');
+                                opt.value = o.value;
+                                opt.setAttribute('data-code', o.code);
+                                opt.textContent = o.text;
+                                ts.appendChild(opt);
+                            });
+                            if (matched.length) {
+                                var keep = matched.some(function (o) { return o.value === curVal; });
+                                ts.value = keep ? curVal : matched[0].value;
+                                var selOpt = ts.options[ts.selectedIndex];
+                                if (selOpt) window.lmsSelectExtTopic(selOpt.value, selOpt.getAttribute('data-code'), null);
+                            }
+                        });
+                    }
                     var fi = document.getElementById('ext-audio-file');
                     var wrap = document.getElementById('ext-audio-preview-wrap');
                     var au = document.getElementById('ext-audio-preview');
@@ -251,24 +295,39 @@
                     </button>
                 </div>
 
-                {# STEP 2B: CHOOSE EXAM CODE (SEALED CODE CARDS — Fullscreen starts when clicking Confirm!) #}
-                <div id="spk-step-choose" style="display:none; text-align:center; padding:20px 10px;">
+                {# STEP 2B: CHOOSE EXAM CODE (SEALED CODE CARDS — Compact & Searchable for up to 40+ codes!) #}
+                <div id="spk-step-choose" style="display:none; text-align:center; padding:16px 8px;">
                     <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Bước 2: Chọn Mã đề thi Nói</span>
-                    <h2 style="font-size:clamp(1.35rem, 2.8vw, 1.9rem); margin:8px 0 6px 0;">Hãy chọn đúng Mã đề của bạn rồi bấm Xác nhận</h2>
-                    <p class="lms-muted" style="margin-bottom:16px;">Lưu ý: Khi bấm Xác nhận mở mã đề, hệ thống sẽ chuyển Toàn màn hình, chốt cố định mã đề này và bắt đầu đếm ngược chuẩn bị.</p>
-                    <div id="spk-code-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:12px; max-width:740px; margin:0 auto 18px auto;">
-                        {% for ac in available_codes %}
-                            <button type="button" class="lms-btn js-spk-code-card" data-code="{{ ac['code'] }}"
-                                    style="padding:18px 12px !important; font-size:1.15em; font-weight:800; border:2px solid #94a3b8; background:#1e293b; color:#f8fafc; border-radius:10px;">
-                                <i class="fa fa-envelope-o" style="display:block; font-size:1.4em; margin-bottom:6px; color:#38bdf8;"></i>
-                                {{ ac['code'] }}
+                    <h2 style="font-size:clamp(1.25rem, 2.6vw, 1.75rem); margin:8px 0 6px 0;">Hãy chọn đúng Mã đề của bạn rồi bấm Xác nhận</h2>
+                    <p class="lms-muted" style="margin-bottom:14px; font-size:0.92em;">Lưu ý: Khi bấm Xác nhận mở mã đề, hệ thống sẽ chuyển Toàn màn hình, chốt cố định mã đề này và bắt đầu đếm ngược chuẩn bị.</p>
+                    <div class="lms-spk-picker-wrap">
+                        {% if available_codes|length > 8 %}
+                            <div class="lms-spk-picker-toolbar">
+                                <div class="lms-spk-picker-search">
+                                    <i class="fa fa-search"></i>
+                                    <input type="text" id="spk-code-search" placeholder="Tìm nhanh mã đề (VD: DE15 hoặc 15)..." autocomplete="off">
+                                </div>
+                                <span id="spk-code-count-badge" class="lms-badge lms-badge-info">Hiển thị {{ available_codes|length }} / {{ available_codes|length }} mã đề</span>
+                            </div>
+                        {% endif %}
+                        <div id="spk-code-grid" class="lms-spk-code-grid{% if available_codes|length > 12 %} is-many{% endif %}">
+                            {% for ac in available_codes %}
+                                <button type="button" class="lms-btn lms-spk-code-tile js-spk-code-card" data-code="{{ ac['code'] }}">
+                                    <i class="fa fa-envelope-o lms-spk-tile-ico"></i>
+                                    <span>{{ ac['code'] }}</span>
+                                </button>
+                            {% endfor %}
+                            <div id="spk-code-empty" class="lms-spk-picker-empty" style="display:none;">Không tìm thấy mã đề nào khớp với từ khóa.</div>
+                        </div>
+                        <div class="lms-spk-picker-footer">
+                            <div id="spk-choose-msg" style="font-weight:700; color:var(--lms-muted, #64748b); font-size:0.96em;">
+                                <i class="fa fa-hand-pointer-o"></i> Chưa chọn mã đề nào
+                            </div>
+                            <button type="button" id="spk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.06em; padding:11px 26px !important;">
+                                <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
                             </button>
-                        {% endfor %}
+                        </div>
                     </div>
-                    <div id="spk-choose-msg" style="min-height:24px; color:#d97706; font-weight:700; margin-bottom:12px;"></div>
-                    <button type="button" id="spk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.18em; padding:13px 32px !important;">
-                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
-                    </button>
                 </div>
 
                 {# STEP 3 & 4: PREP COUNTDOWN + OUTLINE -> RECORDING COUNTDOWN #}
@@ -686,22 +745,50 @@
                 }, 750);
             });
 
-            // Step 2B: Choose exam code cards
+            // Step 2B: Choose exam code cards (with live search & compact tile selection)
             var confirmCodeBtn = document.getElementById('spk-btn-confirm-code');
             var chooseMsg = document.getElementById('spk-choose-msg');
-            document.querySelectorAll('.js-spk-code-card').forEach(function (card) {
-                card.addEventListener('click', function () {
-                    document.querySelectorAll('.js-spk-code-card').forEach(function (o) {
-                        o.style.borderColor = '#94a3b8';
-                        o.style.background = '#1e293b';
-                    });
-                    card.style.borderColor = '#38bdf8';
-                    card.style.background = '#0369a1';
-                    selectedExamCode = card.getAttribute('data-code') || '';
-                    if (chooseMsg) chooseMsg.textContent = 'Đã chọn Mã đề: ' + selectedExamCode + ' — Bấm Xác nhận để vào Toàn màn hình & mở đề!';
-                    if (confirmCodeBtn) confirmCodeBtn.disabled = false;
-                });
+            var codeCards = Array.prototype.slice.call(document.querySelectorAll('.js-spk-code-card'));
+            function selectCodeCard(card) {
+                codeCards.forEach(function (o) { o.classList.remove('is-selected'); });
+                card.classList.add('is-selected');
+                selectedExamCode = card.getAttribute('data-code') || '';
+                if (chooseMsg) {
+                    chooseMsg.style.color = '#0284c7';
+                    chooseMsg.innerHTML = '<i class="fa fa-check-circle"></i> Đã chọn Mã đề: <strong style="font-size:1.08em;">' + selectedExamCode + '</strong>';
+                }
+                if (confirmCodeBtn) confirmCodeBtn.disabled = false;
+            }
+            codeCards.forEach(function (card) {
+                card.addEventListener('click', function () { selectCodeCard(card); });
             });
+            var codeSearchInp = document.getElementById('spk-code-search');
+            var codeCountBadge = document.getElementById('spk-code-count-badge');
+            var codeEmptyEl = document.getElementById('spk-code-empty');
+            if (codeSearchInp) {
+                codeSearchInp.addEventListener('input', function () {
+                    var q = (codeSearchInp.value || '').trim().toUpperCase();
+                    var visible = 0;
+                    codeCards.forEach(function (c) {
+                        var code = (c.getAttribute('data-code') || '').toUpperCase();
+                        var show = !q || code.indexOf(q) !== -1;
+                        c.style.display = show ? '' : 'none';
+                        if (show) visible++;
+                    });
+                    if (codeCountBadge) codeCountBadge.textContent = 'Hiển thị ' + visible + ' / ' + codeCards.length + ' mã đề';
+                    if (codeEmptyEl) codeEmptyEl.style.display = (visible === 0) ? 'block' : 'none';
+                });
+                codeSearchInp.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        var q = (codeSearchInp.value || '').trim().toUpperCase();
+                        var vis = codeCards.filter(function (c) { return c.style.display !== 'none'; });
+                        var exact = vis.find(function (c) { return (c.getAttribute('data-code') || '').toUpperCase() === q; });
+                        if (exact) selectCodeCard(exact);
+                        else if (vis.length === 1) selectCodeCard(vis[0]);
+                    }
+                });
+            }
             if (confirmCodeBtn) {
                 confirmCodeBtn.addEventListener('click', function () {
                     if (!selectedExamCode) return;

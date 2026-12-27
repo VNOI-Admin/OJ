@@ -88,14 +88,14 @@
                 </button>
             </div>
         </div>
-        <div style="display:grid; grid-template-columns:150px 1fr; gap:8px; margin-bottom:8px;">
+        <div style="display:grid; grid-template-columns:165px 1fr; gap:8px; margin-bottom:8px;">
             <div>
-                <label style="font-size:0.84em; font-weight:600;">Số phiếu / mã đề:</label>
-                <input type="number" class="js-spk-ai-count" value="6" min="1" max="30">
+                <label style="font-size:0.84em; font-weight:600;">Số phiếu / mã đề (1–40):</label>
+                <input type="number" class="js-spk-ai-count" value="6" min="1" max="40">
             </div>
             <div>
                 <label style="font-size:0.84em; font-weight:600;">Yêu cầu bổ sung cho AI (trình độ A2/B1/IELTS, chủ điểm...):</label>
-                <input type="text" class="js-spk-ai-extra" placeholder="VD: 6 mã đề chủ đề Global Warming & Future Cities, trình độ B1 THPT">
+                <input type="text" class="js-spk-ai-extra" placeholder="VD: 20 mã đề chủ đề Global Warming & Future Cities, trình độ B1 THPT">
             </div>
         </div>
         <textarea class="js-spk-ai-out" rows="7" readonly style="width:100%; font-family:monospace; font-size:12px; background:#fff; border:1px solid #fda4af; border-radius:6px; padding:8px; box-sizing:border-box;"></textarea>
@@ -164,10 +164,34 @@
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function parsePromptsClient(rawText) {
-        var txt = String(rawText || '').trim();
+        var txt = String(rawText || '').replace(/^\uFEFF/, '').trim();
         if (!txt) return [];
-        var cleaned = txt.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+        var cleaned = txt;
+        var mOpen = cleaned.match(/^```(?:json)?\s*\r?\n/i);
+        if (mOpen) {
+            cleaned = cleaned.slice(mOpen[0].length);
+            var lastFence = cleaned.lastIndexOf('```');
+            if (lastFence !== -1) cleaned = cleaned.slice(0, lastFence);
+            cleaned = cleaned.trim();
+        } else if (!cleaned.startsWith('{') && !cleaned.startsWith('[')) {
+            var fb = cleaned.indexOf('{'), fk = cleaned.indexOf('[');
+            var starts = [fb, fk].filter(function (v) { return v !== -1; });
+            if (starts.length) {
+                var st = Math.min.apply(null, starts);
+                var en = cleaned.lastIndexOf(cleaned[st] === '{' ? '}' : ']');
+                if (en > st) cleaned = cleaned.slice(st, en + 1).trim();
+            }
+        }
+        cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
         var out = [];
+        var usedCodes = {};
+        function uniqueCode(rawCode, idx) {
+            var base = String(rawCode || '').trim().replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, 24) || ('DE' + String(idx + 1).padStart(2, '0'));
+            var cand = base, suf = 2;
+            while (usedCodes[cand]) { cand = base.slice(0, 20) + '_' + suf; suf++; }
+            usedCodes[cand] = true;
+            return cand;
+        }
         if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
             try {
                 var parsed = JSON.parse(cleaned);
@@ -175,7 +199,7 @@
                 if (Array.isArray(arr)) {
                     arr.forEach(function (item, idx) {
                         if (!item || typeof item !== 'object') return;
-                        var code = String(item.code || ('DE' + String(idx + 1).padStart(2, '0'))).trim().toUpperCase();
+                        var code = uniqueCode(item.code, idx);
                         out.push({
                             id: String(item.id || ('p' + (idx + 1))),
                             code: code,
@@ -196,9 +220,10 @@
             var lines = blk.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
             if (!lines.length) return;
             var first = lines[0];
-            var code = 'DE' + String(idx + 1).padStart(2, '0');
-            var m = first.match(/^\[([A-Za-z0-9_-]{1,20})\]\s*(.*)$/);
-            if (m) { code = m[1].toUpperCase(); first = m[2] || ('Topic ' + (idx + 1)); }
+            var rawC = '';
+            var m = first.match(/^\[([A-Za-z0-9_-]{1,24})\]\s*(.*)$/);
+            if (m) { rawC = m[1]; first = m[2] || ('Topic ' + (idx + 1)); }
+            var code = uniqueCode(rawC, idx);
             var bodyLines = [], cues = [];
             lines.slice(1).forEach(function (ln) {
                 if (ln.startsWith('- ') || ln.startsWith('* ') || ln.startsWith('• ')) cues.push(ln.slice(2).trim());
@@ -421,8 +446,11 @@
             var desc = (descInp && descInp.value.trim()) || '';
             var extra = (extInp && extInp.value.trim()) || '';
             if (out) {
+                var rawCnt = parseInt((cntInp && cntInp.value) || '6', 10);
+                if (isNaN(rawCnt) || rawCnt < 1) rawCnt = 6;
+                if (rawCnt > 40) rawCnt = 40;
                 out.value = renderTpl(baseTpl, {
-                    count: (cntInp && cntInp.value) || '6',
+                    count: String(rawCnt),
                     grade: grade,
                     title: title,
                     desc_line: desc ? ('- Mô tả: ' + desc) : '',

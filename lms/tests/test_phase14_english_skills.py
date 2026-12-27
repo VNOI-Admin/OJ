@@ -2494,3 +2494,103 @@ class LmsEnglishSkillsTestCase(TestCase):
 
         self.assertEqual(c_gv.post(reverse('lms:api_roster_delete', args=[roster_id])).status_code, 200)
         self.assertFalse(SavedStudentRoster.objects.filter(pk=roster_id).exists())
+
+
+class Speaking40PromptsAndCompactPickerTests(TestCase):
+    """Verify 40-prompt AI speaking import, code deduplication, and compact/searchable student picker UI."""
+
+    def setUp(self):
+        self.teacher = User.objects.create_user(username='gv_spk40', password='pw')
+        self.prof_gv = Profile.objects.create(user=self.teacher)
+        perms = Permission.objects.filter(content_type__app_label='lms', codename__in=['create_course', 'manage_library'])
+        self.teacher.user_permissions.add(*perms)
+
+        self.stu = User.objects.create_user(username='hs_spk40', password='pw')
+        self.prof_s = Profile.objects.create(user=self.stu)
+
+        self.subj = Subject.objects.create(code='ANH40', name='Tiếng Anh')
+        self.course = Course.objects.create(title='Anh 12', owner=self.prof_gv, subject=self.subj, grade_level=12)
+        self.cls = Classroom.objects.create(name='12A1', course=self.course, created_by=self.prof_gv, academic_year='2026-2027')
+        ClassEnrollment.objects.create(classroom=self.cls, profile=self.prof_gv, role='teacher', status='active')
+        ClassEnrollment.objects.create(classroom=self.cls, profile=self.prof_s, role='student', status='active')
+        self.mod = Module.objects.create(course=self.course, title='Speaking Bank')
+
+    def test_40_speaking_prompts_builder_limit_parse_and_compact_student_picker(self):
+        from lms.models import OpenAccessShare, OpenSubmission
+        from lms.services.english_skills import parse_speaking_prompts
+        from lms.views.open_access import _session_cookie_name
+
+        # 1. Builder UI allows up to 40 prompts via AI Prompt
+        c_gv = Client()
+        c_gv.force_login(self.teacher)
+        r_new = c_gv.get(reverse('lms:library_create_handler', args=['english_speaking']))
+        self.assertEqual(r_new.status_code, 200)
+        self.assertContains(r_new, 'max="40"')
+
+        # 2. Parse 40 prompts from AI JSON (including duplicate code auto-dedupe)
+        prompts_list = [
+            {
+                'code': 'DE01' if i == 2 else f'DE{i:02d}',
+                'title': f'Topic {i}: Speaking Card {i}',
+                'body': f'Discuss topic #{i} in detail.',
+                'cue_points': ['Point A', 'Point B'],
+            }
+            for i in range(1, 41)
+        ]
+        parsed = parse_speaking_prompts('```json\n' + json.dumps({'prompts': prompts_list}, ensure_ascii=False) + '\n```')
+        self.assertEqual(len(parsed), 40)
+        codes = [p['code'] for p in parsed]
+        self.assertEqual(len(set(codes)), 40)
+        self.assertIn('DE01_2', codes)
+        self.assertIn('DE40', codes)
+
+        # 3. Classroom choose_code player with 40 codes renders compact scrollable grid + live search
+        res = Resource.objects.create(title='40 Speaking Codes', owner=self.prof_gv, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {
+                'speaking_mode': 'choose_code',
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': json.dumps({'prompts': prompts_list}, ensure_ascii=False),
+            },
+            user=self.teacher,
+        )
+        ci = CourseItem.objects.create(
+            module=self.mod, resource=res, pinned_version=res.current_version,
+            max_score=Decimal('10.00'), config={'speaking_mode': 'choose_code'},
+        )
+        c_stu = Client()
+        c_stu.force_login(self.stu)
+        r_play = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
+        self.assertEqual(r_play.status_code, 200)
+        self.assertContains(r_play, 'id="spk-code-search"')
+        self.assertContains(r_play, 'lms-spk-code-grid is-many')
+        self.assertContains(r_play, 'data-code="DE40"')
+
+        # 4. Open Access QR choose_code player with 40 codes also renders compact grid + search
+        share = OpenAccessShare.objects.create(
+            title='QR 40 Speaking Codes', resource=res, pinned_version=res.current_version,
+            owner=self.prof_gv, is_active=True, require_login=False,
+        )
+        sub = OpenSubmission.objects.create(
+            share=share, resource_version=res.current_version,
+            full_name='Nguyen Van A', class_name='12A1', status='in_progress',
+        )
+        c_open = Client()
+        c_open.cookies[_session_cookie_name(share)] = sub.session_token
+        r_open = c_open.get(reverse('lms:open_share_play', args=[share.access_code]))
+        self.assertEqual(r_open.status_code, 200)
+        self.assertContains(r_open, 'id="ospk-code-search"')
+        self.assertContains(r_open, 'lms-spk-code-grid is-many')
+        self.assertContains(r_open, 'data-code="DE40"')
+
+        # 5. External upload mode with 40 prompts renders compact <select> dropdown instead of 40 buttons
+        ci_ext = CourseItem.objects.create(
+            module=self.mod, resource=res, pinned_version=res.current_version,
+            max_score=Decimal('10.00'), config={'speaking_mode': 'external_upload'},
+        )
+        r_ext = c_stu.get(reverse('lms:course_item_play', args=[ci_ext.id]))
+        self.assertEqual(r_ext.status_code, 200)
+        self.assertContains(r_ext, 'id="ext-topic-select"')
+        self.assertContains(r_ext, 'id="ext-topic-filter"')
+        self.assertContains(r_ext, '[DE40] Topic 40: Speaking Card 40')

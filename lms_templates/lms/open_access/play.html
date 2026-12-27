@@ -268,7 +268,21 @@
             <div class="lms-card">
                 <h4 style="margin-top:0;"><i class="fa fa-upload" style="color:#e11d48;"></i> Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)</h4>
                 {% if prompts %}
-                    {% if prompts|length > 1 %}
+                    {% if prompts|length > 8 %}
+                        <div style="margin-bottom:10px;">
+                            <label for="oext-topic-select" style="font-weight:700; display:block; margin-bottom:6px;">
+                                Chọn Mã đề / Chủ đề <span class="lms-badge lms-badge-info">{{ prompts|length }} đề</span>:
+                            </label>
+                            <div class="lms-spk-ext-select-wrap">
+                                <select id="oext-topic-select" onchange="var opt=this.options[this.selectedIndex]; var h=document.getElementById('oext-code'); if(h && opt) h.value=opt.getAttribute('data-code')||''; document.querySelectorAll('.js-oext-card').forEach(function(c){c.style.display=(c.getAttribute('data-idx')===String(this.value))?'block':'none';}, this);">
+                                    {% for p in prompts %}
+                                        {% set pcode = p.get('code') or ('DE%02d'|format(loop.index)) %}
+                                        <option value="{{ loop.index0 }}" data-code="{{ pcode|e }}">[{{ pcode }}] {{ p.title }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    {% elif prompts|length > 1 %}
                         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
                             {% for p in prompts %}
                                 {% set pcode = p.get('code') or ('DE%02d'|format(loop.index)) %}
@@ -355,20 +369,36 @@
                     </button>
                 </div>
 
-                <div id="spk-step-choose" style="display:none; text-align:center; padding:20px 10px;">
+                <div id="spk-step-choose" style="display:none; text-align:center; padding:16px 8px;">
                     <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Bước 2: Chọn Mã đề thi Nói</span>
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; max-width:720px; margin:14px auto;">
-                        {% for ac in available_codes %}
-                            <button type="button" class="lms-btn js-ospk-code-card" data-code="{{ ac['code'] }}"
-                                    style="padding:16px 10px !important; font-size:1.1em; font-weight:800; border:2px solid #94a3b8; background:#1e293b; color:#f8fafc; border-radius:10px;">
-                                {{ ac['code'] }}
+                    <div class="lms-spk-picker-wrap" style="margin-top:12px;">
+                        {% if available_codes|length > 8 %}
+                            <div class="lms-spk-picker-toolbar">
+                                <div class="lms-spk-picker-search">
+                                    <i class="fa fa-search"></i>
+                                    <input type="text" id="ospk-code-search" placeholder="Tìm nhanh mã đề (VD: DE15 hoặc 15)..." autocomplete="off">
+                                </div>
+                                <span id="ospk-code-count-badge" class="lms-badge lms-badge-info">Hiển thị {{ available_codes|length }} / {{ available_codes|length }} mã đề</span>
+                            </div>
+                        {% endif %}
+                        <div id="ospk-code-grid" class="lms-spk-code-grid{% if available_codes|length > 12 %} is-many{% endif %}">
+                            {% for ac in available_codes %}
+                                <button type="button" class="lms-btn lms-spk-code-tile js-ospk-code-card" data-code="{{ ac['code'] }}">
+                                    <i class="fa fa-envelope-o lms-spk-tile-ico"></i>
+                                    <span>{{ ac['code'] }}</span>
+                                </button>
+                            {% endfor %}
+                            <div id="ospk-code-empty" class="lms-spk-picker-empty" style="display:none;">Không tìm thấy mã đề nào khớp với từ khóa.</div>
+                        </div>
+                        <div class="lms-spk-picker-footer">
+                            <div id="ospk-choose-msg" style="font-weight:700; color:var(--lms-muted, #64748b); font-size:0.95em;">
+                                <i class="fa fa-hand-pointer-o"></i> Chưa chọn mã đề nào
+                            </div>
+                            <button type="button" id="ospk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.04em; padding:10px 24px !important;">
+                                <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
                             </button>
-                        {% endfor %}
+                        </div>
                     </div>
-                    <div id="ospk-choose-msg" style="min-height:22px; color:#d97706; font-weight:700; margin-bottom:10px;"></div>
-                    <button type="button" id="ospk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.12em; padding:12px 28px !important;">
-                        <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
-                    </button>
                 </div>
 
                 <div id="spk-step-active" style="display:none; text-align:center;">
@@ -735,15 +765,44 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('spk-btn-draw').addEventListener('click', function () { enterOpenFs(); engine.resumeAudioContext(); this.disabled = true; callOpenDraw(''); });
     var cfBtn = document.getElementById('ospk-btn-confirm-code'), cmEl = document.getElementById('ospk-choose-msg');
-    document.querySelectorAll('.js-ospk-code-card').forEach(function (c) {
-        c.addEventListener('click', function () {
-            document.querySelectorAll('.js-ospk-code-card').forEach(function (o) { o.style.borderColor = '#94a3b8'; o.style.background = '#1e293b'; });
-            c.style.borderColor = '#38bdf8'; c.style.background = '#0369a1';
-            selCode = c.getAttribute('data-code') || '';
-            if (cmEl) cmEl.textContent = 'Đã chọn Mã đề: ' + selCode;
-            if (cfBtn) cfBtn.disabled = false;
+    var oCards = Array.prototype.slice.call(document.querySelectorAll('.js-ospk-code-card'));
+    function selectOpenCard(c) {
+        oCards.forEach(function (o) { o.classList.remove('is-selected'); });
+        c.classList.add('is-selected');
+        selCode = c.getAttribute('data-code') || '';
+        if (cmEl) {
+            cmEl.style.color = '#0284c7';
+            cmEl.innerHTML = '<i class="fa fa-check-circle"></i> Đã chọn Mã đề: <strong>' + selCode + '</strong>';
+        }
+        if (cfBtn) cfBtn.disabled = false;
+    }
+    oCards.forEach(function (c) { c.addEventListener('click', function () { selectOpenCard(c); }); });
+    var oSearch = document.getElementById('ospk-code-search');
+    var oBadge = document.getElementById('ospk-code-count-badge');
+    var oEmpty = document.getElementById('ospk-code-empty');
+    if (oSearch) {
+        oSearch.addEventListener('input', function () {
+            var q = (oSearch.value || '').trim().toUpperCase();
+            var vis = 0;
+            oCards.forEach(function (c) {
+                var show = !q || (c.getAttribute('data-code') || '').toUpperCase().indexOf(q) !== -1;
+                c.style.display = show ? '' : 'none';
+                if (show) vis++;
+            });
+            if (oBadge) oBadge.textContent = 'Hiển thị ' + vis + ' / ' + oCards.length + ' mã đề';
+            if (oEmpty) oEmpty.style.display = (vis === 0) ? 'block' : 'none';
         });
-    });
+        oSearch.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                var q = (oSearch.value || '').trim().toUpperCase();
+                var vis = oCards.filter(function (c) { return c.style.display !== 'none'; });
+                var exact = vis.find(function (c) { return (c.getAttribute('data-code') || '').toUpperCase() === q; });
+                if (exact) selectOpenCard(exact);
+                else if (vis.length === 1) selectOpenCard(vis[0]);
+            }
+        });
+    }
     if (cfBtn) cfBtn.addEventListener('click', function () { if (selCode) { enterOpenFs(); engine.resumeAudioContext(); this.disabled = true; callOpenDraw(selCode); } });
 
     function runCd(sec, warn, done) {

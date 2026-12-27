@@ -74,9 +74,16 @@ def parse_speaking_prompts(raw_text):
     if not cleaned:
         return []
 
-    def _clean_code(raw_code, idx):
+    def _clean_code(raw_code, idx, used_codes):
         c = re.sub(r'[^A-Za-z0-9_-]', '', str(raw_code or '').strip()).upper()
-        return c[:24] if c else f'DE{idx:02d}'
+        base = c[:24] if c else f'DE{idx:02d}'
+        cand = base
+        suffix = 2
+        while cand in used_codes:
+            cand = f'{base[:20]}_{suffix}'
+            suffix += 1
+        used_codes.add(cand)
+        return cand
 
     # 1. Try JSON first
     if cleaned.startswith('{') or cleaned.startswith('['):
@@ -85,11 +92,13 @@ def parse_speaking_prompts(raw_text):
             raw_list = data.get('prompts', []) if isinstance(data, dict) else data
             if isinstance(raw_list, list):
                 out = []
+                used_codes = set()
                 for idx, item in enumerate(raw_list, start=1):
                     if isinstance(item, str) and item.strip():
+                        code = _clean_code('', idx, used_codes)
                         out.append({
                             'id': f'p{idx}',
-                            'code': f'DE{idx:02d}',
+                            'code': code,
                             'title': f'Phiếu số {idx}',
                             'body': item.strip(),
                             'cue_points': [],
@@ -100,7 +109,7 @@ def parse_speaking_prompts(raw_text):
                         title = str(item.get('title') or f'Phiếu số {idx}').strip()
                         if not body and not title:
                             continue
-                        code = _clean_code(item.get('code'), idx)
+                        code = _clean_code(item.get('code'), idx, used_codes)
                         cues = [str(c).strip() for c in (item.get('cue_points') or item.get('cues') or []) if str(c).strip()]
                         vocab = [str(v).strip() for v in (item.get('sample_vocab') or item.get('vocab') or []) if str(v).strip()]
                         out.append({
@@ -119,6 +128,7 @@ def parse_speaking_prompts(raw_text):
     # 2. Fallback: human-friendly `---`-separated prompt blocks (optional `[DE01] Title` on line 1, `- ...` = cue points)
     blocks = [b.strip() for b in re.split(r'\n\s*---+\s*\n', raw_text.strip()) if b.strip()]
     prompts = []
+    used_codes = set()
     for idx, blk in enumerate(blocks, start=1):
         lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
         if not lines:
@@ -126,10 +136,10 @@ def parse_speaking_prompts(raw_text):
         first = lines[0]
         m_code = re.match(r'^\[([A-Za-z0-9_-]{1,24})\]\s*(.*)$', first)
         if m_code:
-            code = _clean_code(m_code.group(1), idx)
+            code = _clean_code(m_code.group(1), idx, used_codes)
             title = m_code.group(2).strip() or f'Đề {code}'
         else:
-            code = f'DE{idx:02d}'
+            code = _clean_code('', idx, used_codes)
             title = first
         body_lines = []
         cues = []
