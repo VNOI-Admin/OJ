@@ -100,6 +100,11 @@ class AiGatewaySetting(models.Model):
         default=500,
         verbose_name='Hạn mức gọi API toàn hệ thống / ngày (0 = không giới hạn)',
     )
+    task_prompts_json = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Mẫu Prompt mặc định toàn hệ thống cho từng tác vụ AI',
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -151,6 +156,7 @@ class AiGatewaySetting(models.Model):
                 'timeout_seconds': int(obj.timeout_seconds or 90),
                 'rate_limit_per_min': int(obj.rate_limit_per_min or 15),
                 'max_daily_calls': int(obj.max_daily_calls or 0),
+                'task_prompts': dict(obj.task_prompts_json or {}),
             }
             cache.set(AI_GATEWAY_SETTING_CACHE_KEY, data, timeout=AI_GATEWAY_SETTING_CACHE_TTL)
             return data
@@ -165,6 +171,7 @@ class AiGatewaySetting(models.Model):
                 'timeout_seconds': 90,
                 'rate_limit_per_min': 15,
                 'max_daily_calls': 500,
+                'task_prompts': {},
             }
 
 
@@ -224,6 +231,9 @@ class UserAiApiKey(models.Model):
     # Live model catalog refreshed from Google AI Studio via `client.models.list()`
     cached_models_json = models.JSONField(default=list, blank=True)
     models_refreshed_at = models.DateTimeField(null=True, blank=True)
+
+    # Per-task custom prompt overrides (blank/absent = inherit site default -> built-in default)
+    task_prompts_json = models.JSONField(default=dict, blank=True, verbose_name='Cấu hình Prompt cá nhân theo tác vụ')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -204,6 +204,72 @@
     </div>
 </div>
 
+{# 2B. Per-Task Prompt Configuration #}
+<div class="lms-card" style="margin-top:14px;">
+    <details>
+        <summary style="cursor:pointer; font-weight:700; color:#0f766e;">
+            <i class="fa fa-pencil-square-o"></i> Cấu hình Prompt cho các tác vụ AI (OCR, Đánh giá Nói, STT, Gemini TTS, Văn bản)
+        </summary>
+        <p class="lms-muted" style="font-size:0.86em; margin:8px 0 12px 0;">
+            Tùy chỉnh chỉ dẫn gửi tới Gemini cho từng tác vụ theo phong cách chấm/trích xuất riêng của bạn. Lược đồ JSON đầu ra vẫn được hệ thống giữ nguyên tự động để không làm hỏng tính năng.
+        </p>
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_task_prompts">
+            {% for tp in task_prompt_items %}
+                <div style="margin-bottom:12px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                        <label for="prompt-{{ tp.task_type }}" style="margin:0;">
+                            <strong>{{ tp.label }}</strong> <code>{{ tp.task_type }}</code>
+                        </label>
+                        <div>
+                            {% if tp.source_tag == 'personal' %}
+                                <span class="lms-badge lms-badge-primary">Tùy chỉnh cá nhân</span>
+                            {% elif tp.source_tag == 'site' %}
+                                <span class="lms-badge lms-badge-info">Mặc định toàn site</span>
+                            {% else %}
+                                <span class="lms-badge">Mặc định chuẩn</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="lms-muted" style="font-size:0.82em; margin-bottom:6px;">
+                        {{ tp.help }}
+                        {% if tp.placeholders %}
+                            · Biến hỗ trợ: {% for ph in tp.placeholders %}<code>{{ ph }}</code> {% endfor %}
+                        {% endif %}
+                    </div>
+                    <textarea id="prompt-{{ tp.task_type }}" name="prompt_{{ tp.task_type }}" rows="{% if tp.task_type in ('ocr_image', 'evaluate_speaking') %}6{% else %}2{% endif %}" style="font-family:monospace; font-size:0.88em;">{{ tp.value }}</textarea>
+                </div>
+            {% endfor %}
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-save"></i> Lưu cấu hình Prompt</button>
+                {% if is_admin %}
+                    <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.9em;">
+                        <input type="checkbox" name="save_as_site_default" value="1">
+                        <strong>Lưu làm mặc định cho toàn hệ thống</strong>
+                    </label>
+                {% endif %}
+            </div>
+        </form>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+            <form method="post" onsubmit="return confirm('Khôi phục toàn bộ Prompt cá nhân về mặc định?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reset_task_prompts">
+                <input type="hidden" name="scope" value="personal">
+                <button type="submit" class="lms-btn lms-btn-sm"><i class="fa fa-undo"></i> Khôi phục mặc định cá nhân</button>
+            </form>
+            {% if is_admin %}
+                <form method="post" onsubmit="return confirm('Khôi phục toàn bộ Prompt mặc định toàn hệ thống về chuẩn gốc?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset_task_prompts">
+                    <input type="hidden" name="scope" value="site">
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning"><i class="fa fa-undo"></i> Khôi phục mặc định toàn site</button>
+                </form>
+            {% endif %}
+        </div>
+    </details>
+</div>
+
 {# Admin-only Site-Wide Governance Controls #}
 {% if is_admin %}
 <div class="lms-card" style="margin-top:14px;">

@@ -373,3 +373,53 @@ class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
 
         # Cleanup OCR temp file
         c_a.post(reverse('lms:api_ai_gateway_log_delete', args=[log_ocr.id]))
+
+    @patch('lms.services.ai_gateway.client.AiExecutionContext.get_client')
+    def test_per_task_prompt_configuration_priority_and_reset(self, mock_get_client):
+        """Verify personal prompt > site default prompt > built-in prompt, and reset restores defaults."""
+        set_user_gemini_api_key(self.teacher_a, 'AIzaSyPromptConfigKey_11223344')
+        fake_client = MagicMock()
+        mock_get_client.return_value = fake_client
+        fake_client.interactions.create.return_value = _make_fake_interaction(
+            text=json.dumps({'text_markdown': 'OK', 'plain_text': 'OK', 'detected_language': 'vi', 'has_math': False})
+        )
+
+        # 1. Admin sets site-wide default OCR prompt
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+        r_site = c_adm.post(reverse('lms:ai_gateway_settings'), {
+            'action': 'save_task_prompts',
+            'save_as_site_default': '1',
+            'prompt_ocr_image': 'SITE_OCR_CUSTOM {{language_hint}}',
+            'prompt_text_to_speech': 'warm academic lecturer',
+        })
+        self.assertEqual(r_site.status_code, 302)
+
+        ai_ocr_image(data_bytes=b'\x89PNG\r\n\x1a\n123', mime_type='image/png', filename='x.png', language_hint='Tiếng Việt', user=self.teacher_a)
+        sent_parts = fake_client.interactions.create.call_args.kwargs['input']
+        self.assertIn('SITE_OCR_CUSTOM Tiếng Việt', sent_parts[-1]['text'])
+
+        # 2. Teacher A overrides with personal OCR prompt -> takes priority over site default!
+        c_a = Client()
+        c_a.force_login(self.teacher_a)
+        r_pers = c_a.post(reverse('lms:ai_gateway_settings'), {
+            'action': 'save_task_prompts',
+            'prompt_ocr_image': 'PERSONAL_OCR_PROMPT {{language_hint}}',
+            'prompt_text_to_speech': 'cheerful story teller',
+        })
+        self.assertEqual(r_pers.status_code, 302)
+
+        ai_ocr_image(data_bytes=b'\x89PNG\r\n\x1a\n123', mime_type='image/png', filename='x.png', language_hint='English', user=self.teacher_a)
+        sent_parts2 = fake_client.interactions.create.call_args.kwargs['input']
+        self.assertIn('PERSONAL_OCR_PROMPT English', sent_parts2[-1]['text'])
+
+        # 3. TTS uses personal default style when no per-call style is passed
+        fake_client.interactions.create.return_value = _make_fake_interaction(audio_bytes=b'RIFF1234WAVEfmt ', audio_mime='audio/wav')
+        r_tts = ai_text_to_speech('Hello world', user=self.teacher_a)
+        self.assertTrue(r_tts.ok)
+        self.assertEqual(r_tts.data['style'], 'cheerful story teller')
+
+        # 4. Reset personal prompts falls back to site default
+        self.assertEqual(c_a.post(reverse('lms:ai_gateway_settings'), {'action': 'reset_task_prompts', 'scope': 'personal'}).status_code, 302)
+        uk = UserAiApiKey.objects.get(owner=self.teacher_a)
+        self.assertEqual(uk.task_prompts_json, {})

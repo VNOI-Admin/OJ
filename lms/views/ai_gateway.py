@@ -44,8 +44,9 @@ from lms.services.ai_gateway import (
 )
 
 
-User = get_user_model()
+from lms.services.ai_gateway.tasks import AI_TASK_PROMPT_META, DEFAULT_AI_TASK_PROMPTS
 
+User = get_user_model()
 ALLOWED_IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.webp', '.gif'}
 ALLOWED_AUDIO_EXTS = {'.mp3', '.wav', '.m4a', '.ogg', '.webm', '.aac', '.flac', '.mp4'}
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -206,6 +207,37 @@ def ai_gateway_settings(request):
             messages.success(request, 'Đã lưu cấu hình Model-Force cá nhân cho các tác vụ AI.')
             return redirect('lms:ai_gateway_settings')
 
+        if action == 'save_task_prompts':
+            valid_codes = {m['task_type'] for m in AI_TASK_PROMPT_META}
+            new_prompts = {}
+            for code in valid_codes:
+                val = (request.POST.get(f'prompt_{code}') or '').strip()
+                if val and val != DEFAULT_AI_TASK_PROMPTS.get(code, '').strip():
+                    new_prompts[code] = val[:12000]
+            if is_admin and request.POST.get('save_as_site_default') in ('1', 'on', 'true'):
+                setting.task_prompts_json = new_prompts
+                setting.updated_by = request.user
+                setting.save()
+                messages.success(request, 'Đã lưu cấu hình Prompt làm mặc định toàn hệ thống cho các tác vụ AI.')
+            else:
+                user_key.task_prompts_json = new_prompts
+                user_key.save(update_fields=['task_prompts_json', 'updated_at'])
+                messages.success(request, 'Đã lưu cấu hình Prompt cá nhân cho các tác vụ AI.')
+            return redirect('lms:ai_gateway_settings')
+
+        if action == 'reset_task_prompts':
+            scope = (request.POST.get('scope') or 'personal').strip()
+            if scope == 'site' and is_admin:
+                setting.task_prompts_json = {}
+                setting.updated_by = request.user
+                setting.save()
+                messages.info(request, 'Đã khôi phục toàn bộ Prompt mặc định toàn hệ thống về chuẩn gốc.')
+            else:
+                user_key.task_prompts_json = {}
+                user_key.save(update_fields=['task_prompts_json', 'updated_at'])
+                messages.info(request, 'Đã khôi phục toàn bộ Prompt cá nhân về mặc định.')
+            return redirect('lms:ai_gateway_settings')
+
         if action == 'save_site_settings':
             if not is_admin:
                 return HttpResponseForbidden('Chỉ Quản trị viên mới được sửa cấu hình AI toàn hệ thống.')
@@ -294,6 +326,27 @@ def ai_gateway_settings(request):
     shared_group_ids = set(user_key.shared_groups.values_list('id', flat=True))
     shared_classroom_ids = set(user_key.shared_classrooms.values_list('id', flat=True))
 
+    user_prompts_map = dict(user_key.task_prompts_json or {})
+    site_prompts_map = dict(setting.task_prompts_json or {})
+    task_prompt_items = []
+    for meta in AI_TASK_PROMPT_META:
+        tcode = meta['task_type']
+        if user_prompts_map.get(tcode):
+            val = user_prompts_map[tcode]
+            source_tag = 'personal'
+        elif site_prompts_map.get(tcode):
+            val = site_prompts_map[tcode]
+            source_tag = 'site'
+        else:
+            val = DEFAULT_AI_TASK_PROMPTS.get(tcode, '')
+            source_tag = 'builtin'
+        task_prompt_items.append({
+            **meta,
+            'value': val,
+            'default_value': DEFAULT_AI_TASK_PROMPTS.get(tcode, ''),
+            'source_tag': source_tag,
+        })
+
     return render(request, 'lms/ai_gateway/settings.html', {
         'title': 'AI Studio Gateway — Khóa API cá nhân, Chia sẻ & Model-Force',
         'is_admin': is_admin,
@@ -323,6 +376,7 @@ def ai_gateway_settings(request):
         'log_task': log_task,
         'log_status': log_status,
         'log_q': log_q,
+        'task_prompt_items': task_prompt_items,
     })
 
 

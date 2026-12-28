@@ -26,6 +26,97 @@ from lms.services.ai_gateway.protocol import (
 )
 
 
+DEFAULT_AI_TASK_PROMPTS: Dict[str, str] = {
+    'ocr_image': (
+        'Bạn là chuyên gia nhận dạng văn bản (OCR) học thuật cho hệ thống CSOJ LMS.\n'
+        '- Ngôn ngữ ưu tiên: {{language_hint}}.\n'
+        '- Giữ nguyên cấu trúc đoạn văn, danh sách, bảng biểu (dạng bảng Markdown `|...|`).\n'
+        '{{math_rule}}'
+        '- Không bịa thêm nội dung không có trong ảnh; nếu chữ mờ hãy ghi chú vào `confidence_note`.\n'
+        '- Trả về JSON đúng lược đồ yêu cầu.\n'
+        '{{extra_note}}'
+    ),
+    'evaluate_speaking': (
+        'Bạn là giám khảo chấm thi Nói (Speaking) chuyên nghiệp theo Chương trình GDPT 2018 & khung CEFR.\n'
+        '- Trình độ mục tiêu: {{target_level}}.\n'
+        '{{topic_prompt}}'
+        '{{rubric_summary}}'
+        '{{transcript_block}}'
+        '\nNHIỆM VỤ BẮT BUỘC:\n'
+        '1. Chép lại chính xác lời nói nguyên văn vào trường `transcript` (nếu đầu vào là âm thanh).\n'
+        '2. Đánh giá định lượng & chất lượng từ vựng (`lexical_assessment`: cụm từ tốt, từ lặp, từ đệm như um/uh/like).\n'
+        '3. Liệt kê chi tiết các lỗi cú pháp, ngữ pháp, thì động từ, dùng từ sai (`grammar_errors` gồm câu gốc, câu sửa, loại lỗi và giải thích ngắn bằng tiếng Việt).\n'
+        '4. Đánh giá độ trôi chảy/phát âm (`fluency_and_pronunciation_vi`), mức độ bám đề (`task_achievement_vi`), điểm mạnh, hướng cải thiện và gợi ý điểm thang 10 (`suggested_score_10`).\n'
+        '5. Trả về JSON đúng lược đồ yêu cầu.'
+    ),
+    'transcribe_audio': (
+        'Transcribe this audio accurately verbatim without adding commentary. '
+        'Preserve natural punctuation and speaker turns if multiple speakers are present.'
+    ),
+    'text_to_speech': 'clear, natural, well-paced educational narrator',
+    'generate_text': (
+        'Bạn là trợ lý học thuật chuyên nghiệp cho hệ thống CSOJ LMS (Chương trình GDPT 2018). '
+        'Trả lời chính xác, rõ ràng, chuẩn Markdown và LaTeX ($...$ / $$...$$).'
+    ),
+}
+
+AI_TASK_PROMPT_META: List[Dict[str, Any]] = [
+    {
+        'task_type': 'ocr_image',
+        'label': 'OCR Hình ảnh → Văn bản / LaTeX',
+        'placeholders': ['{{language_hint}}', '{{math_rule}}', '{{extra_note}}'],
+        'help': 'Prompt hướng dẫn Gemini nhận dạng chữ in, chữ viết tay, công thức Toán và bảng biểu từ ảnh.',
+    },
+    {
+        'task_type': 'evaluate_speaking',
+        'label': 'Đánh giá bài Nói (Từ vựng, Cú pháp, Lỗi)',
+        'placeholders': ['{{target_level}}', '{{topic_prompt}}', '{{rubric_summary}}', '{{transcript_block}}'],
+        'help': 'Prompt chấm gợi ý, định lượng từ ngữ và liệt kê lỗi ngữ pháp/cú pháp cho bài thi Nói.',
+    },
+    {
+        'task_type': 'transcribe_audio',
+        'label': 'Chuyển Âm thanh → Văn bản (STT)',
+        'placeholders': [],
+        'help': 'Prompt áp dụng khi dùng model đa phương thức (như gemini-helium) làm STT dự phòng.',
+    },
+    {
+        'task_type': 'text_to_speech',
+        'label': 'Phong cách đọc mặc định (Gemini TTS Style)',
+        'placeholders': [],
+        'help': 'Mô tả sắc thái/tốc độ giọng đọc mặc định (speech_metadata.style) khi không nhập phong cách riêng.',
+    },
+    {
+        'task_type': 'generate_text',
+        'label': 'System Instruction mặc định (Văn bản / Đa năng)',
+        'placeholders': [],
+        'help': 'Chỉ dẫn hệ thống mặc định cho các tác vụ sinh văn bản/JSON mở rộng sau này.',
+    },
+]
+
+
+def render_prompt_template(template_text: str, variables: Dict[str, str]) -> str:
+    """Safely substitute `{{var}}` placeholders without choking on `{}` inside LaTeX or JSON."""
+    text = str(template_text or '')
+    for k, v in (variables or {}).items():
+        text = text.replace('{{' + k + '}}', str(v or ''))
+    return text.strip()
+
+
+def resolve_task_prompt_template(task_type: str, ctx: AiExecutionContext) -> str:
+    """Resolution priority: caller personal prompt -> site-wide admin default -> built-in default."""
+    rec = getattr(ctx, 'user_key_record', None)
+    if rec is not None and isinstance(getattr(rec, 'task_prompts_json', None), dict):
+        custom = str(rec.task_prompts_json.get(task_type) or '').strip()
+        if custom:
+            return custom
+    site_prompts = (ctx.gateway_cfg or {}).get('task_prompts') or {}
+    if isinstance(site_prompts, dict):
+        site_custom = str(site_prompts.get(task_type) or '').strip()
+        if site_custom:
+            return site_custom
+    return DEFAULT_AI_TASK_PROMPTS.get(task_type, '')
+
+
 def _count_lexical_stats(text: str) -> Dict[str, Any]:
     """Deterministic Python quantitative word metrics complementing AI evaluation."""
     words = re.findall(r"[A-Za-zÀ-ỹ0-9]+(?:['’-][A-Za-zÀ-ỹ0-9]+)*", text or '')
@@ -98,8 +189,9 @@ class GenerateTextTaskHandler(BaseAiTaskHandler):
                 'input': content_parts if req.attachments else req.prompt,
                 'store': False,
             }
-            if (req.system_instruction or '').strip():
-                kwargs['system_instruction'] = req.system_instruction
+            sys_inst = (req.system_instruction or '').strip() or resolve_task_prompt_template('generate_text', ctx)
+            if sys_inst:
+                kwargs['system_instruction'] = sys_inst
             gen_cfg: Dict[str, Any] = {}
             if 'temperature' in req.options:
                 gen_cfg['temperature'] = float(req.options['temperature'])
@@ -158,19 +250,17 @@ class OcrImageTaskHandler(BaseAiTaskHandler):
         preserve_math = bool(req.options.get('preserve_math', True))
         extra_note = (req.prompt or '').strip()
 
-        instruction = (
-            'Bạn là chuyên gia nhận dạng văn bản (OCR) học thuật cho hệ thống CSOJ LMS.\n'
-            f'- Ngôn ngữ ưu tiên: {language_hint}.\n'
-            '- Giữ nguyên cấu trúc đoạn văn, danh sách, bảng biểu (dạng bảng Markdown `|...|`).\n'
-            + (
-                '- Mọi công thức Toán/Lý/Hóa viết chuẩn LaTeX bằng `$...$` (inline) hoặc `$$...$$` (display).\n'
-                if preserve_math else ''
-            )
-            + '- Không bịa thêm nội dung không có trong ảnh; nếu chữ mờ hãy ghi chú vào `confidence_note`.\n'
-            '- Trả về JSON đúng lược đồ yêu cầu.'
+        math_rule = (
+            '- Mọi công thức Toán/Lý/Hóa viết chuẩn LaTeX bằng `$...$` (inline) hoặc `$$...$$` (display).\n'
+            if preserve_math else ''
         )
-        if extra_note:
-            instruction += f'\n- Yêu cầu bổ sung: {extra_note}'
+        extra_block = f'- Yêu cầu bổ sung: {extra_note}\n' if extra_note else ''
+        tpl = resolve_task_prompt_template('ocr_image', ctx)
+        instruction = render_prompt_template(tpl, {
+            'language_hint': language_hint,
+            'math_rule': math_rule,
+            'extra_note': extra_block,
+        })
 
         client = ctx.get_client(api_version='v1')
         uploaded_names: List[str] = []
@@ -268,11 +358,12 @@ class TranscribeAudioTaskHandler(BaseAiTaskHandler):
                     t_cfg['custom_vocabulary'] = list(custom_vocab)[:1000]
                 kwargs['generation_config'] = {'transcription_config': t_cfg}
             else:
+                stt_prompt = resolve_task_prompt_template('transcribe_audio', ctx)
                 kwargs['input'] = [
                     blk,
                     {
                         'type': 'text',
-                        'text': 'Transcribe this audio accurately verbatim without adding commentary.',
+                        'text': stt_prompt or 'Transcribe this audio accurately verbatim without adding commentary.',
                     },
                 ]
 
@@ -364,24 +455,19 @@ class EvaluateSpeakingTaskHandler(BaseAiTaskHandler):
         target_level = str(req.options.get('target_level') or 'THPT (A2–B2)').strip()
         rubric_summary = str(req.options.get('rubric_summary') or '').strip()
 
-        eval_prompt = (
-            'Bạn là giám khảo chấm thi Nói (Speaking) chuyên nghiệp theo Chương trình GDPT 2018 & khung CEFR.\n'
-            f'- Trình độ mục tiêu: {target_level}.\n'
+        topic_block = f'- Đề bài nói học sinh được giao:\n{topic_prompt}\n' if topic_prompt else ''
+        rubric_block = f'- Tiêu chí Rubric tham khảo:\n{rubric_summary}\n' if rubric_summary else ''
+        transcript_block = (
+            f'- Bản ghi lời nói của học sinh:\n"""\n{provided_transcript}\n"""\n'
+            if (provided_transcript and not audios) else ''
         )
-        if topic_prompt:
-            eval_prompt += f'- Đề bài nói học sinh được giao:\n{topic_prompt}\n'
-        if rubric_summary:
-            eval_prompt += f'- Tiêu chí Rubric tham khảo:\n{rubric_summary}\n'
-        if provided_transcript and not audios:
-            eval_prompt += f'- Bản ghi lời nói của học sinh:\n"""\n{provided_transcript}\n"""\n'
-        eval_prompt += (
-            '\nNHIỆM VỤ BẮT BUỘC:\n'
-            '1. Chép lại chính xác lời nói nguyên văn vào trường `transcript` (nếu đầu vào là âm thanh).\n'
-            '2. Đánh giá định lượng & chất lượng từ vựng (`lexical_assessment`: cụm từ tốt, từ lặp, từ đệm như um/uh/like).\n'
-            '3. Liệt kê chi tiết các lỗi cú pháp, ngữ pháp, thì động từ, dùng từ sai (`grammar_errors` gồm câu gốc, câu sửa, loại lỗi và giải thích ngắn bằng tiếng Việt).\n'
-            '4. Đánh giá độ trôi chảy/phát âm (`fluency_and_pronunciation_vi`), mức độ bám đề (`task_achievement_vi`), điểm mạnh, hướng cải thiện và gợi ý điểm thang 10 (`suggested_score_10`).\n'
-            '5. Trả về JSON đúng lược đồ yêu cầu.'
-        )
+        tpl = resolve_task_prompt_template('evaluate_speaking', ctx)
+        eval_prompt = render_prompt_template(tpl, {
+            'target_level': target_level,
+            'topic_prompt': topic_block,
+            'rubric_summary': rubric_block,
+            'transcript_block': transcript_block,
+        })
 
         client = ctx.get_client(api_version='v1')
         uploaded_names: List[str] = []
@@ -438,7 +524,7 @@ class TextToSpeechTaskHandler(BaseAiTaskHandler):
             raise ValueError('Văn bản TTS vượt quá giới hạn 12.000 ký tự mỗi lượt.')
 
         voice = str(req.options.get('voice') or ctx.gateway_cfg.get('default_tts_voice') or 'Kore').strip()
-        style = str(req.options.get('style') or '').strip()
+        style = str(req.options.get('style') or '').strip() or resolve_task_prompt_template('text_to_speech', ctx)
         speakers = req.options.get('speakers')  # Optional list of {'speaker': 'A', 'voice': 'Kore'}
 
         content_item: Dict[str, Any] = {'type': 'text', 'text': text}
