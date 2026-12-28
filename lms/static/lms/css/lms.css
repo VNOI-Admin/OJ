@@ -72,13 +72,17 @@ body[data-theme="dark"] {
     transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.lms-nav-group-btn {
-    border: none;
-    background: transparent;
-    background-image: none;
+.lms-subnav .lms-nav-group-btn {
+    border: none !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--lms-text) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
     cursor: pointer;
     font-family: inherit;
-    line-height: 1.35;
+    line-height: 1.35 !important;
+    padding: 6px 10px !important;
 }
 
 .lms-nav-caret {
@@ -98,7 +102,7 @@ body[data-theme="dark"] {
 }
 .lms-subnav.is-compact .lms-nav-items a,
 .lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn {
-    padding: 7px 10px;
+    padding: 7px 10px !important;
     font-size: 1em;
 }
 .lms-subnav.is-compact .lms-nav-items a.active .lms-nav-lbl,
@@ -109,11 +113,11 @@ body[data-theme="dark"] {
 
 .lms-subnav a:hover,
 .lms-subnav a.active,
-.lms-nav-group-btn:hover,
-.lms-nav-group-btn.active,
-.lms-nav-group.open > .lms-nav-group-btn {
-    background: var(--lms-primary);
-    color: #fff;
+.lms-subnav .lms-nav-group-btn:hover,
+.lms-subnav .lms-nav-group-btn.active,
+.lms-subnav .lms-nav-group.open > .lms-nav-group-btn {
+    background: var(--lms-primary) !important;
+    color: #fff !important;
 }
 
 .lms-nav-group {
