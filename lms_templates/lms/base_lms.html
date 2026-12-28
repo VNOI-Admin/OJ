@@ -42,6 +42,9 @@
                     <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
                 </a>
                 {% if lms_is_teacher(request.user) %}
+                    <a href="{{ url('lms:lab_history_global') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/history') %}active{% endif %}">
+                        <i class="fa fa-desktop"></i> <span class="lms-nav-lbl">Nhật ký Phòng máy</span>
+                    </a>
                     <a href="{{ url('lms:assessment_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/assessment/') or _p.startswith('/lms/questions/') or _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') or _p.startswith('/lms/rubrics/') %}active{% endif %}">
                         <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">Kiểm tra &amp; Đánh giá</span>
                     </a>
@@ -64,12 +67,19 @@
                         <a href="{{ url('lms:ide_runner_settings') }}" class="lms-nav-item {% if _p.startswith('/lms/ide/') %}active{% endif %}">
                             <i class="fa fa-sliders"></i> <span class="lms-nav-lbl">Cấu hình IDE</span>
                         </a>
+                        <a href="{{ url('lms:ai_gateway_settings') }}" class="lms-nav-item {% if _p.startswith('/lms/ai-gateway/') %}active{% endif %}">
+                            <i class="fa fa-microchip"></i> <span class="lms-nav-lbl">AI Studio</span>
+                        </a>
                     {% endif %}
                     {% if request.user.is_superuser %}
                         <a href="{{ url('lms:ai_prompt_list') }}" class="lms-nav-item {% if _p.startswith('/lms/ai-prompts/') %}active{% endif %}">
                             <i class="fa fa-magic"></i> <span class="lms-nav-lbl">Prompt AI</span>
                         </a>
                     {% endif %}
+                {% else %}
+                    <a href="{{ url('lms:student_lab_history') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/my-history') %}active{% endif %}">
+                        <i class="fa fa-history"></i> <span class="lms-nav-lbl">Lịch sử Thực hành</span>
+                    </a>
                 {% endif %}
             {% else %}
                 <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">

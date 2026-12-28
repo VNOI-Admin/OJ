@@ -1,0 +1,372 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_breadcrumb %}
+    / <a href="{{ url('lms:dashboard') }}">LMS</a> / <strong>AI Studio Gateway</strong>
+{% endblock %}
+
+{% block lms_body %}
+<div class="lms-page-head">
+    <div>
+        <h2 style="margin:0;"><i class="fa fa-microchip" style="color:#0284c7;"></i> Google AI Studio Gateway (Giao thức <code>{{ protocol_version }}</code>)</h2>
+        <p class="lms-muted" style="margin:4px 0 0 0;">Lưu trữ khóa API mã hóa bí mật trên máy chủ, định tuyến model Gemini chuẩn hóa và bàn thử nghiệm các tác vụ nền tảng (OCR, STT, Đánh giá Nói, TTS).</p>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <span class="lms-badge {% if key_status.configured %}lms-badge-success{% else %}lms-badge-danger{% endif %}">
+            <i class="fa fa-key"></i> {% if key_status.configured %}Đã cấu hình API Key{% else %}Chưa có API Key{% endif %}
+        </span>
+        <span class="lms-badge {% if setting.enabled %}lms-badge-primary{% else %}lms-badge-warning{% endif %}">
+            {% if setting.enabled %}Gateway: ĐANG BẬT{% else %}Gateway: ĐANG TẮT{% endif %}
+        </span>
+        <span class="lms-badge lms-badge-info">
+            Hôm nay: <strong>{{ today_calls }}</strong>{% if setting.max_daily_calls %} / {{ setting.max_daily_calls }}{% endif %} lượt
+        </span>
+    </div>
+</div>
+
+<div class="lms-grid-2" style="align-items:start;">
+    {# 1. Secret API Key Vault #}
+    <div class="lms-card">
+        <h3 style="margin-top:0;"><i class="fa fa-lock" style="color:#059669;"></i> 1. Khóa bí mật Google AI Studio API Key</h3>
+        <div class="lms-alert {% if key_status.configured %}lms-alert-info{% else %}lms-alert-warning{% endif %}" style="margin-bottom:12px;">
+            <div><strong>Trạng thái:</strong> {{ key_status.source_label }}</div>
+            {% if key_status.masked_key %}
+                <div style="margin-top:4px;">Khóa đang dùng: <code style="font-size:1.05em;">{{ key_status.masked_key }}</code></div>
+            {% endif %}
+            <div class="lms-muted" style="font-size:0.84em; margin-top:4px;">
+                Khóa được mã hóa <strong>Fernet (AES-128 + HMAC)</strong> và lưu ngoài <code>MEDIA_ROOT</code> với quyền tệp <code>0600</code>. Hệ thống không bao giờ trả khóa gốc về trình duyệt hay nhật ký.
+            </div>
+        </div>
+
+        <form method="post" class="lms-form" style="margin-bottom:10px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_key">
+            <p>
+                <label for="ai-gw-key-input"><strong>Nhập / Thay thế Google AI Studio API Key:</strong></label>
+                <input type="password" id="ai-gw-key-input" name="api_key" placeholder="AIzaSy..." autocomplete="off" required>
+            </p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-save"></i> Mã hóa &amp; Lưu bí mật</button>
+                <button type="button" id="btn-ai-ping" class="lms-btn lms-btn-primary" {% if not key_status.configured %}disabled{% endif %}>
+                    <i class="fa fa-plug"></i> Kiểm tra kết nối (Ping)
+                </button>
+            </div>
+        </form>
+
+        {% if key_status.has_local_file %}
+            <form method="post" onsubmit="return confirm('Xóa tệp API Key bí mật khỏi máy chủ?');" style="margin-top:8px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_key">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa khóa cục bộ</button>
+            </form>
+        {% endif %}
+        <div id="ai-ping-result" style="margin-top:10px; font-size:0.9em; font-weight:600;"></div>
+    </div>
+
+    {# 2. Model & Quota Configuration #}
+    <div class="lms-card">
+        <h3 style="margin-top:0;"><i class="fa fa-sliders" style="color:#7c3aed;"></i> 2. Cấu hình Model &amp; An toàn</h3>
+        <form method="post" class="lms-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_settings">
+            <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                    <input type="checkbox" name="enabled" value="1" {% if setting.enabled %}checked{% endif %}>
+                    <strong>Bật AI Gateway toàn hệ thống</strong>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                    <input type="checkbox" name="allow_teachers" value="1" {% if setting.allow_teachers %}checked{% endif %}>
+                    <strong>Cho phép Giáo viên sử dụng</strong>
+                </label>
+            </div>
+            <p>
+                <label>Model mặc định (OCR ảnh, Phân tích Nói, Văn bản):</label>
+                <select name="default_text_model">
+                    {% for val, lbl in text_model_choices %}
+                        <option value="{{ val }}" {% if setting.default_text_model == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label>Model Chuyển âm thanh thành văn bản (STT):</label>
+                <select name="default_stt_model">
+                    {% for val, lbl in stt_model_choices %}
+                        <option value="{{ val }}" {% if setting.default_stt_model == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <p style="margin:0;">
+                    <label>Model Gemini TTS:</label>
+                    <select name="default_tts_model">
+                        {% for val, lbl in tts_model_choices %}
+                            <option value="{{ val }}" {% if setting.default_tts_model == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p style="margin:0;">
+                    <label>Giọng đọc TTS mặc định:</label>
+                    <select name="default_tts_voice">
+                        {% for val, lbl in tts_voice_choices %}
+                            <option value="{{ val }}" {% if setting.default_tts_voice == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px;">
+                <p style="margin:0;">
+                    <label>Timeout (giây):</label>
+                    <input type="number" name="timeout_seconds" min="15" max="300" value="{{ setting.timeout_seconds }}">
+                </p>
+                <p style="margin:0;">
+                    <label>Lượt / phút / user:</label>
+                    <input type="number" name="rate_limit_per_min" min="1" max="120" value="{{ setting.rate_limit_per_min }}">
+                </p>
+                <p style="margin:0;">
+                    <label>Hạn mức / ngày (0=∞):</label>
+                    <input type="number" name="max_daily_calls" min="0" max="100000" value="{{ setting.max_daily_calls }}">
+                </p>
+            </div>
+            <div style="margin-top:12px;">
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-check"></i> Lưu cấu hình</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# 3. Live Sandbox Testbench for the 4 Built-in Capabilities #}
+<div class="lms-card" style="margin-top:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <h3 style="margin:0;"><i class="fa fa-flask" style="color:#d97706;"></i> 3. Bàn thử nghiệm Giao thức (4 tác vụ nền tảng)</h3>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-gw-tab" data-tab="ocr"><i class="fa fa-file-image-o"></i> OCR Hình ảnh</button>
+            <button type="button" class="lms-btn lms-btn-sm js-gw-tab" data-tab="stt"><i class="fa fa-file-audio-o"></i> Âm thanh → Văn bản</button>
+            <button type="button" class="lms-btn lms-btn-sm js-gw-tab" data-tab="eval"><i class="fa fa-microphone"></i> Đánh giá Bài Nói</button>
+            <button type="button" class="lms-btn lms-btn-sm js-gw-tab" data-tab="tts"><i class="fa fa-volume-up"></i> Gemini TTS</button>
+        </div>
+    </div>
+
+    {# Tab 1: OCR #}
+    <div class="js-gw-pane" data-pane="ocr">
+        <form id="form-gw-ocr" class="lms-form" enctype="multipart/form-data">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <p style="margin:0;"><label>Chọn hình ảnh (.png, .jpg, .webp):</label><input type="file" name="image" accept="image/*" required></p>
+                <p style="margin:0;"><label>Ngôn ngữ ưu tiên:</label><input type="text" name="language_hint" value="Tiếng Việt / Tiếng Anh"></p>
+            </div>
+            <p style="margin-top:8px;"><label>Ghi chú thêm (tùy chọn):</label><input type="text" name="extra_prompt" placeholder="VD: Giữ nguyên công thức Toán LaTeX và bảng biểu..."></p>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Chạy nhận dạng OCR</button>
+        </form>
+        <pre id="out-gw-ocr" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:360px; overflow:auto;"></pre>
+    </div>
+
+    {# Tab 2: STT #}
+    <div class="js-gw-pane" data-pane="stt" style="display:none;">
+        <form id="form-gw-stt" class="lms-form" enctype="multipart/form-data">
+            <div style="display:grid; grid-template-columns:1fr 180px 180px; gap:10px;">
+                <p style="margin:0;"><label>Chọn file âm thanh (.mp3, .wav, .m4a, .webm, .ogg):</label><input type="file" name="audio" accept="audio/*" required></p>
+                <p style="margin:0;"><label>Chế độ:</label><select name="mode"><option value="verbatim">Nguyên văn (Verbatim)</option><option value="smart">Thông minh (Smart)</option></select></p>
+                <p style="margin:0;"><label>Mã ngôn ngữ (tùy chọn):</label><input type="text" name="language_codes" placeholder="en-US, vi-VN"></p>
+            </div>
+            <div style="margin-top:8px;">
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Chuyển thành văn bản (STT)</button>
+            </div>
+        </form>
+        <pre id="out-gw-stt" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:360px; overflow:auto;"></pre>
+    </div>
+
+    {# Tab 3: Speaking Evaluation #}
+    <div class="js-gw-pane" data-pane="eval" style="display:none;">
+        <form id="form-gw-eval" class="lms-form" enctype="multipart/form-data">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <p style="margin:0;"><label>File ghi âm bài nói (tùy chọn nếu đã nhập text):</label><input type="file" name="audio" accept="audio/*"></p>
+                <p style="margin:0;"><label>Trình độ mục tiêu:</label><input type="text" name="target_level" value="THPT (A2–B2)"></p>
+            </div>
+            <p style="margin-top:8px;"><label>Đề bài nói (tùy chọn):</label><input type="text" name="topic_prompt" placeholder="VD: Talk about an environmental problem in your hometown..."></p>
+            <p><label>Hoặc dán bản văn bản bài nói (nếu không upload file nghe):</label><textarea name="transcript" rows="3" placeholder="Dán lời nói học sinh ở đây..."></textarea></p>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Phân tích từ vựng, cú pháp &amp; lỗi</button>
+        </form>
+        <pre id="out-gw-eval" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:420px; overflow:auto;"></pre>
+    </div>
+
+    {# Tab 4: Gemini TTS #}
+    <div class="js-gw-pane" data-pane="tts" style="display:none;">
+        <form id="form-gw-tts" class="lms-form">
+            <p><label>Văn bản cần chuyển thành âm thanh:</label><textarea name="text" rows="3" placeholder="Hello everyone! Welcome to today's English listening test." required></textarea></p>
+            <div style="display:grid; grid-template-columns:240px 1fr; gap:10px;">
+                <p style="margin:0;">
+                    <label>Giọng đọc:</label>
+                    <select name="voice">
+                        {% for val, lbl in tts_voice_choices %}
+                            <option value="{{ val }}" {% if setting.default_tts_voice == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p style="margin:0;"><label>Phong cách đọc (style — tùy chọn):</label><input type="text" name="style" placeholder="VD: clear, calm, natural exam narrator"></p>
+            </div>
+            <div style="margin-top:10px;">
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-volume-up"></i> Tạo âm thanh (Gemini TTS)</button>
+            </div>
+        </form>
+        <div id="out-gw-tts-wrap" style="display:none; margin-top:12px;">
+            <audio id="out-gw-tts-audio" controls style="width:100%; max-width:520px;"></audio>
+            <div id="out-gw-tts-meta" class="lms-muted" style="font-size:0.86em; margin-top:4px;"></div>
+        </div>
+    </div>
+</div>
+
+{# 4. Registered Protocol Tasks & Audit Logs #}
+<div class="lms-grid-2" style="margin-top:14px; align-items:start;">
+    <div class="lms-card">
+        <h3 style="margin-top:0;"><i class="fa fa-cubes" style="color:#0891b2;"></i> 4. Các tác vụ đã đăng ký trong Giao thức</h3>
+        <div class="lms-table-wrap">
+            <table class="lms-table">
+                <thead><tr><th>Mã tác vụ</th><th>API</th><th>Mô tả</th></tr></thead>
+                <tbody>
+                    {% for t in registered_tasks %}
+                        <tr>
+                            <td><code>{{ t.task_type }}</code></td>
+                            <td><span class="lms-badge">{{ t.api_version }}</span></td>
+                            <td><strong>{{ t.label }}</strong><div class="lms-muted" style="font-size:0.84em;">{{ t.description }}</div></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="lms-muted" style="font-size:0.84em; margin-top:8px;">
+            Mọi tính năng AI mới chỉ cần gọi <code>from lms.services.ai_gateway import dispatch_ai_request, AIRequest</code> hoặc đăng ký thêm <code>@register_ai_task</code>.
+        </div>
+    </div>
+
+    <div class="lms-card">
+        <h3 style="margin-top:0;"><i class="fa fa-history" style="color:#475569;"></i> 5. Nhật ký gọi AI gần đây</h3>
+        {% if recent_logs %}
+            <div class="lms-table-wrap">
+                <table class="lms-table">
+                    <thead><tr><th>Thời gian</th><th>Tác vụ</th><th>Model</th><th>Token</th><th>Trạng thái</th></tr></thead>
+                    <tbody>
+                        {% for lg in recent_logs %}
+                            <tr>
+                                <td style="white-space:nowrap; font-size:0.84em;">{{ lg.created_at|date('d/m H:i:s') }}</td>
+                                <td><code>{{ lg.task_type }}</code>{% if lg.user %}<div class="lms-muted" style="font-size:0.8em;">{{ lg.user.username }}</div>{% endif %}</td>
+                                <td style="font-size:0.84em;">{{ lg.model_name or '—' }}<div class="lms-muted">{{ lg.latency_ms }} ms</div></td>
+                                <td style="font-size:0.84em;">{{ lg.total_tokens }}</td>
+                                <td>
+                                    <span class="lms-badge {% if lg.status == 'ok' %}lms-badge-success{% elif lg.status == 'rate_limited' %}lms-badge-warning{% else %}lms-badge-danger{% endif %}">{{ lg.get_status_display() }}</span>
+                                    {% if lg.error_code %}<div class="lms-muted" style="font-size:0.78em;">{{ lg.error_code }}</div>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="lms-muted">Chưa có lượt gọi AI nào được ghi nhận.</p>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+
+    // Tab switcher
+    document.querySelectorAll('.js-gw-tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var target = btn.getAttribute('data-tab');
+            document.querySelectorAll('.js-gw-tab').forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+            btn.classList.add('lms-btn-primary');
+            document.querySelectorAll('.js-gw-pane').forEach(function (p) {
+                p.style.display = (p.getAttribute('data-pane') === target) ? 'block' : 'none';
+            });
+        });
+    });
+
+    // Ping button
+    var pingBtn = document.getElementById('btn-ai-ping');
+    var pingOut = document.getElementById('ai-ping-result');
+    if (pingBtn) {
+        pingBtn.addEventListener('click', function () {
+            pingBtn.disabled = true;
+            pingOut.style.color = '#0284c7';
+            pingOut.textContent = 'Đang kiểm tra kết nối tới Google AI Studio...';
+            fetch("{{ url('lms:api_ai_gateway_ping') }}", {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf }
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                pingBtn.disabled = false;
+                if (d.ok) {
+                    pingOut.style.color = '#059669';
+                    pingOut.textContent = '✓ Kết nối thành công! Model: ' + d.model + ' · Phản hồi: "' + d.text + '" (' + d.latency_ms + ' ms)';
+                } else {
+                    pingOut.style.color = '#dc2626';
+                    pingOut.textContent = '✗ ' + (d.error_message || d.error_code || 'Lỗi kết nối');
+                }
+            }).catch(function () {
+                pingBtn.disabled = false;
+                pingOut.style.color = '#dc2626';
+                pingOut.textContent = '✗ Không thể kết nối tới máy chủ LMS.';
+            });
+        });
+    }
+
+    function bindFormJson(formId, url, outId) {
+        var f = document.getElementById(formId);
+        var out = document.getElementById(outId);
+        if (!f || !out) return;
+        f.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var btn = f.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = true;
+            out.style.display = 'block';
+            out.textContent = 'Đang gửi yêu cầu qua AI Gateway...';
+            fetch(url, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf },
+                body: new FormData(f)
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                if (btn) btn.disabled = false;
+                out.textContent = JSON.stringify(d, null, 2);
+            }).catch(function () {
+                if (btn) btn.disabled = false;
+                out.textContent = 'Lỗi kết nối máy chủ.';
+            });
+        });
+    }
+
+    bindFormJson('form-gw-ocr', "{{ url('lms:api_ai_gateway_ocr') }}", 'out-gw-ocr');
+    bindFormJson('form-gw-stt', "{{ url('lms:api_ai_gateway_transcribe') }}", 'out-gw-stt');
+    bindFormJson('form-gw-eval', "{{ url('lms:api_ai_gateway_evaluate_speaking') }}", 'out-gw-eval');
+
+    var ttsForm = document.getElementById('form-gw-tts');
+    if (ttsForm) {
+        ttsForm.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var btn = ttsForm.querySelector('button[type="submit"]');
+            var wrap = document.getElementById('out-gw-tts-wrap');
+            var audioEl = document.getElementById('out-gw-tts-audio');
+            var metaEl = document.getElementById('out-gw-tts-meta');
+            if (btn) btn.disabled = true;
+            wrap.style.display = 'block';
+            metaEl.textContent = 'Đang tạo âm thanh bằng Gemini TTS...';
+            var fd = new FormData(ttsForm);
+            fd.append('format', 'json');
+            fetch("{{ url('lms:api_ai_gateway_tts') }}", {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf },
+                body: fd
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                if (btn) btn.disabled = false;
+                if (d.ok && d.audio_base64) {
+                    audioEl.src = 'data:' + (d.audio_mime || 'audio/wav') + ';base64,' + d.audio_base64;
+                    metaEl.textContent = '✓ Thành công (' + d.model + ' · ' + d.latency_ms + ' ms · ' + Math.round((d.audio_size_bytes || 0) / 1024) + ' KB)';
+                } else {
+                    metaEl.textContent = '✗ ' + (d.error_message || d.error_code || 'Lỗi tạo âm thanh');
+                }
+            }).catch(function () {
+                if (btn) btn.disabled = false;
+                metaEl.textContent = '✗ Lỗi kết nối máy chủ.';
+            });
+        });
+    }
+})();
+</script>
+{% endblock %}

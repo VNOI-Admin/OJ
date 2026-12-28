@@ -71,6 +71,7 @@ Kho học liệu hỗ trợ tìm kiếm, lọc theo Loại/Môn/Khối/Chủ đ�
 - **Rubric & Chấm chéo ẩn danh**: Bộ tiêu chí Rubric tái sử dụng, phân công chấm chéo ẩn danh giữa học sinh với thống kê độ lệch điểm.
 - **Sổ điểm (`Gradebook`) & Trung tâm Nhập/Xuất dữ liệu**: Tổng hợp điểm theo lớp, xuất Excel an toàn (chống Excel Formula Injection), sao lưu/khôi phục danh mục & học liệu qua JSON/Excel.
 - **Quản lý Prompt AI (`/lms/ai-prompts/`)**: 9 bộ Prompt chuẩn tích hợp sẵn (`html_ai_resource`, `qbank_convert_json`, `qbank_generate_matrix`, `quiz_direct_from_file`, `data_exchange_master`, `english_speaking_prompts`, `english_listening_json`, `web_project_create`, `interactive_lesson_create`) cùng gợi ý theo từng bảng dữ liệu, cho phép giáo viên chỉnh sửa và khôi phục mặc định.
+- **Google AI Studio Gateway (`/lms/ai-gateway/`, giao thức `csoj_ai_v1`)**: Nền tảng kết nối trực tiếp Gemini API (`google-genai >= 3.8.0`) dùng khóa API lưu mã hóa bí mật trên máy (`Fernet 0600` ngoài `MEDIA_ROOT`), kiểm soát hạn mức + nhật ký (`AiRequestLog`), và thư viện giao thức mở rộng động (`@register_ai_task`, `dispatch_ai_request(AIRequest(...))`) tích hợp sẵn 4 tác vụ nền: **OCR Hình ảnh** (`ocr_image` → Markdown+LaTeX), **Chuyển âm thanh thành văn bản** (`transcribe_audio` qua `gemini-transcribe-1`), **Đánh giá bài Nói** (`evaluate_speaking` định lượng từ vựng + lỗi cú pháp/ngữ pháp + gợi ý điểm), và **Gemini TTS** (`text_to_speech` qua `gemini-3.8-flash-tts`).
 
 ---
 

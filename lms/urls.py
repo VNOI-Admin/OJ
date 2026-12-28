@@ -1,6 +1,6 @@
 from django.urls import path
 
-from lms.views import ai_prompts, alias, api, assessment_hub, classroom, classroom_qr, course_builder, dashboard, data_exchange, english_skills, gradebook, group_tasks, ide, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
+from lms.views import ai_gateway, ai_prompts, alias, api, assessment_hub, classroom, classroom_qr, course_builder, dashboard, data_exchange, english_skills, gradebook, group_tasks, ide, lab_sessions, lesson, library, lookups, open_access, organization, peer_review, player, preview, quiz, submission_review, teaching, web_project
 
 app_name = 'lms'
 
@@ -296,6 +296,39 @@ urlpatterns = [
     path('api/markdown/preview/', ide.api_markdown_preview, name='api_markdown_preview'),
     path('api/markdown/upload-image/', ide.api_markdown_upload_image, name='api_markdown_upload_image'),
     path('media/md/<int:year>/<int:month>/<str:filename>', ide.serve_markdown_upload_image, name='serve_markdown_upload_image'),
+
+    # Phase 22, 23 & 24: Offline Computer-Lab Sessions, Exam Proctoring & Persistent Lab History Logbook
+    path('labs/history/', lab_sessions.lab_history_global, name='lab_history_global'),
+    path('labs/history/export.xlsx', lab_sessions.lab_history_global_export_xlsx, name='lab_history_global_export_xlsx'),
+    path('labs/my-history/', lab_sessions.student_lab_history, name='student_lab_history'),
+    path('classes/<slug:code>/labs/', lab_sessions.lab_session_list, name='lab_session_list'),
+    path('classes/<slug:code>/labs/history/', lab_sessions.lab_history_classroom, name='lab_history_classroom'),
+    path('classes/<slug:code>/labs/history/export.xlsx', lab_sessions.lab_history_classroom_export_xlsx, name='lab_history_classroom_export_xlsx'),
+    path('classes/<slug:code>/labs/exams/', lab_sessions.lab_exam_hub, name='lab_exam_hub'),
+    path('classes/<slug:code>/labs/create/', lab_sessions.lab_session_create, name='lab_session_create'),
+    path('classes/<slug:code>/labs/<int:session_id>/', lab_sessions.lab_session_detail, name='lab_session_detail'),
+    path('classes/<slug:code>/labs/<int:session_id>/dashboard/', lab_sessions.lab_session_dashboard, name='lab_session_dashboard'),
+    path('classes/<slug:code>/labs/<int:session_id>/dashboard/data/', lab_sessions.lab_session_dashboard_data, name='lab_session_dashboard_data'),
+    path('classes/<slug:code>/labs/<int:session_id>/evaluate/', lab_sessions.lab_session_evaluate, name='lab_session_evaluate'),
+    path('classes/<slug:code>/labs/<int:session_id>/items/', lab_sessions.lab_session_update_items, name='lab_session_update_items'),
+    path('classes/<slug:code>/labs/<int:session_id>/toggle-status/', lab_sessions.lab_session_toggle_status, name='lab_session_toggle_status'),
+    path('classes/<slug:code>/labs/<int:session_id>/sync-groups/', lab_sessions.lab_session_sync_groups, name='lab_session_sync_groups'),
+    path('classes/<slug:code>/labs/<int:session_id>/export.xlsx', lab_sessions.lab_session_export_xlsx, name='lab_session_export_xlsx'),
+    path('api/csroom/auth/token/', lab_sessions.api_csroom_auth_token, name='api_csroom_auth_token'),
+    path('api/csroom/student/verify/', lab_sessions.api_csroom_student_verify, name='api_csroom_student_verify'),
+    path('api/csroom/student/logout/', lab_sessions.api_csroom_student_logout, name='api_csroom_student_logout'),
+    path('api/csroom/teacher-catalog/', lab_sessions.api_csroom_teacher_catalog, name='api_csroom_teacher_catalog'),
+    path('api/csroom/sessions/', lab_sessions.api_csroom_sessions, name='api_csroom_sessions'),
+    path('api/csroom/sessions/<int:session_id>/sync/', lab_sessions.api_csroom_session_sync, name='api_csroom_session_sync'),
+    path('api/csroom/sessions/<int:session_id>/close/', lab_sessions.api_csroom_session_close, name='api_csroom_session_close'),
+
+    # Google AI Studio Gateway (Secret Key Vault, Unified Protocol & Built-in AI APIs)
+    path('ai-gateway/', ai_gateway.ai_gateway_settings, name='ai_gateway_settings'),
+    path('api/ai-gateway/ping/', ai_gateway.api_ai_gateway_ping, name='api_ai_gateway_ping'),
+    path('api/ai-gateway/ocr/', ai_gateway.api_ai_gateway_ocr, name='api_ai_gateway_ocr'),
+    path('api/ai-gateway/transcribe/', ai_gateway.api_ai_gateway_transcribe, name='api_ai_gateway_transcribe'),
+    path('api/ai-gateway/evaluate-speaking/', ai_gateway.api_ai_gateway_evaluate_speaking, name='api_ai_gateway_evaluate_speaking'),
+    path('api/ai-gateway/tts/', ai_gateway.api_ai_gateway_tts, name='api_ai_gateway_tts'),
 
     # Super Admin AI Prompt Manager
     path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),

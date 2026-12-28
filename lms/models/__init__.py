@@ -1,5 +1,17 @@
+from lms.models.ai_gateway import AiGatewaySetting, AiRequestLog
 from lms.models.alias import AliasSubmission, JudgeAlias
 from lms.models.ide import IdeRunnerSetting, is_ide_runner_allowed_for_request
+from lms.models.lab_session import (
+    DEFAULT_ALLOWED_APPS,
+    DEFAULT_EXAM_ALLOWED_APPS_CODE,
+    DEFAULT_EXAM_ALLOWED_APPS_WEB,
+    DEFAULT_EXAM_FLAGGED_APPS,
+    DEFAULT_FLAGGED_APPS,
+    LabExamViolation,
+    LabMachineLoginLog,
+    LabSession,
+    LabStudentRecord,
+)
 from lms.models.open_access import OpenAccessShare, OpenSubmission
 from lms.models.prompts import AI_PROMPT_CATEGORY_CHOICES, AiPromptTemplate
 from lms.models.teaching import (
@@ -98,6 +110,8 @@ __all__ = [
     'AliasSubmission',
     'IdeRunnerSetting',
     'is_ide_runner_allowed_for_request',
+    'AiGatewaySetting',
+    'AiRequestLog',
     'OpenAccessShare',
     'OpenSubmission',
     'AI_PROMPT_CATEGORY_CHOICES',
@@ -110,4 +124,13 @@ __all__ = [
     'SavedStudentRoster',
     'GroupingSession',
     'WebProjectAsset',
+    'DEFAULT_ALLOWED_APPS',
+    'DEFAULT_FLAGGED_APPS',
+    'DEFAULT_EXAM_ALLOWED_APPS_WEB',
+    'DEFAULT_EXAM_ALLOWED_APPS_CODE',
+    'DEFAULT_EXAM_FLAGGED_APPS',
+    'LabSession',
+    'LabStudentRecord',
+    'LabExamViolation',
+    'LabMachineLoginLog',
 ]
