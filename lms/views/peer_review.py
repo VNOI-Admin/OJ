@@ -32,6 +32,13 @@ from lms.services.peer_review import (
     reassign_peer_review,
     submit_peer_review,
 )
+from lms.services.rubric_integrity import (
+    get_course_item_rubric_impact,
+    get_course_items_using_rubric,
+    get_rubric_usage_impact,
+    is_rubric_reset_double_confirmed,
+    reset_course_items_for_rubric_change,
+)
 from lms.services.rubric_matrix import (
     LEVEL_PRESETS,
     apply_preset_to_rubric,
@@ -74,10 +81,12 @@ def rubric_list(request):
         qs = qs.filter(share_scope=scope)
 
     pagination = paginate_queryset(request, qs.order_by('-id'), default_per_page=15)
+    rubric_impacts = {rb.id: get_rubric_usage_impact(rb) for rb in pagination['items']}
     return render(request, 'lms/peer_review/rubric_list.html', {
         'title': 'Quản lý Bảng tiêu chí (Rubric)',
         'nav_tab': ['lms'],
         'rubrics': pagination['items'],
+        'rubric_impacts': rubric_impacts,
         'pagination': pagination,
         'subjects': Subject.objects.filter(is_active=True),
         'departments': Department.objects.filter(is_active=True),
@@ -119,13 +128,30 @@ def rubric_detail(request, rubric_id):
     rubric = get_object_or_404(_visible_rubrics_qs(request.user), pk=rubric_id)
     profile = get_profile(request.user)
     can_edit = request.user.is_superuser or rubric.owner_id == profile.id
+    rubric_impact = get_rubric_usage_impact(rubric)
+    is_rubric_locked = rubric_impact['is_locked']
+    STRUCTURAL_ACTIONS = {
+        'add_criterion', 'edit_criterion', 'delete_criterion',
+        'apply_preset', 'edit_level_headers',
+    }
 
     if request.method == 'POST':
         if not can_edit:
             raise PermissionDenied('Bạn không có quyền chỉnh sửa Rubric của giáo viên khác.')
         action = request.POST.get('action')
+        if is_rubric_locked and action in STRUCTURAL_ACTIONS:
+            if not is_rubric_reset_double_confirmed(request):
+                messages.error(
+                    request,
+                    f'Rubric "{rubric.title}" đang TỰ ĐỘNG KHOÁ vì đã có '
+                    f'{rubric_impact["total_affected_attempts"]} bài làm đã chấm / đã chạy AI. '
+                    'Vui lòng bấm "Mở khoá để chỉnh sửa" và hoàn tất đầy đủ 2 bước xác nhận trước khi sửa cấu trúc.',
+                )
+                return redirect('lms:rubric_detail', rubric_id=rubric.id)
+
         current_matrix = build_rubric_matrix(rubric)
         columns = current_matrix['columns'] if current_matrix else []
+        structural_changed = False
 
         if action == 'add_criterion':
             ctitle = (request.POST.get('title') or '').strip()
@@ -164,6 +190,7 @@ def rubric_detail(request, rubric_id):
                     levels=levels,
                     order=rubric.criteria.count(),
                 )
+                structural_changed = True
                 messages.success(request, f'Đã thêm tiêu chí "{ctitle}" vào ma trận Rubric.')
         elif action == 'edit_rubric':
             rtitle = (request.POST.get('title') or '').strip()
@@ -225,11 +252,13 @@ def rubric_detail(request, rubric_id):
                     })
                 crit.levels = updated_levels
                 crit.save()
+                structural_changed = True
                 messages.success(request, f'Đã cập nhật tiêu chí "{crit.title}" và các mức độ quy đổi.')
         elif action == 'apply_preset':
             preset_key = (request.POST.get('preset_key') or '4_levels').strip()
             if preset_key in LEVEL_PRESETS:
                 cnt = apply_preset_to_rubric(rubric, preset_key)
+                structural_changed = True
                 messages.success(request, f'Đã áp dụng thang mức độ ({len(LEVEL_PRESETS[preset_key])} cột) và tự động quy đổi điểm cho {cnt} tiêu chí.')
             else:
                 messages.error(request, 'Mẫu thang mức độ không hợp lệ.')
@@ -259,11 +288,27 @@ def rubric_detail(request, rubric_id):
                 crit.levels = new_lvs
                 crit.save(update_fields=['levels'])
                 updated += 1
+            structural_changed = True
             messages.success(request, f'Đã cập nhật tên cột mức độ & tỷ lệ % quy đổi điểm cho {updated} tiêu chí.')
         elif action == 'delete_criterion':
             cid = request.POST.get('criterion_id')
-            RubricCriterion.objects.filter(pk=cid, rubric=rubric).delete()
+            deleted_cnt, _ = RubricCriterion.objects.filter(pk=cid, rubric=rubric).delete()
+            if deleted_cnt:
+                structural_changed = True
             messages.info(request, 'Đã xóa tiêu chí.')
+
+        if structural_changed and is_rubric_locked:
+            affected_items = get_course_items_using_rubric(rubric)
+            res_stat = reset_course_items_for_rubric_change(
+                affected_items,
+                actor_user=request.user,
+                reason=f'Sửa cấu trúc Rubric "{rubric.title}" ({action})',
+            )
+            messages.warning(
+                request,
+                f'Đã reset {res_stat["reset_attempts"]} bài làm ({res_stat["reset_ai"]} kết quả AI nhận dạng lần 1, '
+                f'{res_stat["reset_grades"]} mục Sổ điểm) do thay đổi cấu trúc Rubric. Vui lòng chấm lại từ đầu theo Rubric mới.',
+            )
         return redirect('lms:rubric_detail', rubric_id=rubric.id)
 
     rubric_matrix = build_rubric_matrix(rubric)
@@ -283,6 +328,8 @@ def rubric_detail(request, rubric_id):
         'subjects': Subject.objects.filter(is_active=True),
         'departments': Department.objects.filter(is_active=True),
         'can_edit': can_edit,
+        'rubric_impact': rubric_impact,
+        'is_rubric_locked': is_rubric_locked,
     })
 
 
@@ -296,26 +343,52 @@ def peer_review_manage(request, item_id):
 
     cfg, _ = PeerReviewConfig.objects.get_or_create(course_item=course_item)
     rubrics = _visible_rubrics_qs(request.user)
+    item_rubric_impact = get_course_item_rubric_impact(course_item)
+    old_effective_rubric_id = cfg.rubric_id or (course_item.resource.config or {}).get('rubric_id')
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'save_config':
-            cfg.is_enabled = request.POST.get('is_enabled') == 'on'
             rubric_id = request.POST.get('rubric_id')
             if rubric_id and rubric_id.isdigit():
                 chosen_rubric = rubrics.filter(pk=int(rubric_id)).first()
                 if not chosen_rubric:
                     raise PermissionDenied('Bạn không có quyền sử dụng Rubric của giáo viên khác.')
-                cfg.rubric_id = chosen_rubric.id
+                new_rubric_id = chosen_rubric.id
             else:
-                cfg.rubric_id = None
+                new_rubric_id = None
+
+            rubric_changed = (new_rubric_id != old_effective_rubric_id) and (new_rubric_id != cfg.rubric_id)
+            if rubric_changed and item_rubric_impact['has_graded_data']:
+                if not is_rubric_reset_double_confirmed(request):
+                    messages.error(
+                        request,
+                        'Bài tập này đã có bài chấm điểm hoặc kết quả AI. '
+                        'Vui lòng xác nhận đầy đủ 2 bước cảnh báo trước khi đổi Rubric.',
+                    )
+                    return redirect('lms:peer_review_manage', item_id=course_item.id)
+
+            cfg.is_enabled = request.POST.get('is_enabled') == 'on'
+            cfg.rubric_id = new_rubric_id
             cfg.reviews_per_student = max(1, int(request.POST.get('reviews_per_student') or 2))
             cfg.peer_weight_pct = Decimal(request.POST.get('peer_weight_pct') or '30')
             cfg.teacher_weight_pct = Decimal(request.POST.get('teacher_weight_pct') or '70')
             cfg.outlier_threshold_pct = Decimal(request.POST.get('outlier_threshold_pct') or '25')
             cfg.anonymous = request.POST.get('anonymous') == 'on'
             cfg.save()
-            messages.success(request, 'Đã lưu cấu hình Đánh giá chéo.')
+            if rubric_changed and item_rubric_impact['has_graded_data']:
+                res_stat = reset_course_items_for_rubric_change(
+                    [course_item],
+                    actor_user=request.user,
+                    reason='Đổi Rubric trong cấu hình Đánh giá chéo',
+                )
+                messages.warning(
+                    request,
+                    f'Đã đổi Rubric và reset {res_stat["reset_attempts"]} bài làm ({res_stat["reset_ai"]} kết quả AI, '
+                    f'{res_stat["reset_grades"]} mục Sổ điểm) để chấm lại từ đầu theo Rubric mới.',
+                )
+            else:
+                messages.success(request, 'Đã lưu cấu hình Đánh giá chéo.')
         elif action == 'run_assign':
             try:
                 res = assign_peer_reviews(course_item)
@@ -359,6 +432,8 @@ def peer_review_manage(request, item_id):
         'assignments': assignments,
         'outlier_entries': outlier_entries,
         'active_students': active_students,
+        'item_rubric_impact': item_rubric_impact,
+        'old_effective_rubric_id': old_effective_rubric_id or '',
     })
 
 

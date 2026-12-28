@@ -1161,22 +1161,62 @@
             </details>
         </div>
 
+        {% if item_rubric_impact and item_rubric_impact.has_graded_data %}
+            {% include "lms/partials/rubric_danger_modal.html" %}
+        {% endif %}
         <script>
-        window.lmsCreateAndAttachSpeakingRubric = function () {
+        (function () {
             var form = document.getElementById('lms-spk-item-rubric-form');
             var sel = document.getElementById('lms-spk-item-rubric-sel');
-            var csrf = (form.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
-            fetch('/lms/api/speaking/quick-rubric/', { method: 'POST', headers: { 'X-CSRFToken': csrf } })
-                .then(function (r) { return r.json(); }).then(function (d) {
-                    if (!d.ok) return;
-                    var exists = Array.prototype.some.call(sel.options, function (o) { return String(o.value) === String(d.id); });
-                    if (!exists) {
-                        var o = document.createElement('option'); o.value = String(d.id); o.textContent = d.title; sel.appendChild(o);
+            var hasGradedData = {{ 'true' if (item_rubric_impact and item_rubric_impact.has_graded_data) else 'false' }};
+            var origRubricId = '{{ rubric.id if rubric else "" }}';
+            var impactSummary = 'Bài thi Nói "{{ course_item.display_title|e }}" đang có {{ item_rubric_impact.total_affected_attempts if item_rubric_impact else 0 }} bài làm đã chấm / đã chấm AI ({{ item_rubric_impact.graded_attempts_count if item_rubric_impact else 0 }} bài có điểm, {{ item_rubric_impact.ai_evaluated_count if item_rubric_impact else 0 }} bài đã nhận dạng AI lần 1).';
+
+            function submitWithRubricCheck() {
+                if (!form || !sel) return;
+                var newVal = (sel.value || '').trim();
+                if (hasGradedData && newVal !== origRubricId && form.dataset.rdmConfirmed !== '1' && window.lmsOpenRubricDangerModal) {
+                    window.lmsOpenRubricDangerModal({
+                        title: 'Cảnh báo đổi Rubric bài thi Nói',
+                        summary: impactSummary,
+                        step2Text: 'Xác nhận lần cuối: Đổi Rubric mới cho bài thi Nói này sẽ <strong>RESET toàn bộ điểm số, ô chọn Rubric &amp; kết quả nhận dạng AI lần 1</strong> để chấm lại từ đầu. Bạn chắc chắn muốn thực hiện?',
+                        onConfirm: function () {
+                            window.lmsInjectRubricConfirmFlags(form);
+                            form.dataset.rdmConfirmed = '1';
+                            form.submit();
+                        }
+                    });
+                    return false;
+                }
+                form.submit();
+                return true;
+            }
+
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    var newVal = (sel ? sel.value : '').trim();
+                    if (hasGradedData && newVal !== origRubricId && form.dataset.rdmConfirmed !== '1' && window.lmsOpenRubricDangerModal) {
+                        e.preventDefault();
+                        submitWithRubricCheck();
                     }
-                    sel.value = String(d.id);
-                    form.submit();
                 });
-        };
+            }
+
+            window.lmsCreateAndAttachSpeakingRubric = function () {
+                if (!form || !sel) return;
+                var csrf = (form.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+                fetch('/lms/api/speaking/quick-rubric/', { method: 'POST', headers: { 'X-CSRFToken': csrf } })
+                    .then(function (r) { return r.json(); }).then(function (d) {
+                        if (!d.ok) return;
+                        var exists = Array.prototype.some.call(sel.options, function (o) { return String(o.value) === String(d.id); });
+                        if (!exists) {
+                            var o = document.createElement('option'); o.value = String(d.id); o.textContent = d.title; sel.appendChild(o);
+                        }
+                        sel.value = String(d.id);
+                        submitWithRubricCheck();
+                    });
+            };
+        })();
         </script>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:14px 0 8px 0;">

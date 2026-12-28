@@ -324,6 +324,16 @@ def library_edit(request, resource_id):
     publish_new = request.POST.get('publish_new_version') == 'on'
     sync_unattempted = request.POST.get('sync_unattempted_items') == 'on'
 
+    from lms.services.rubric_integrity import (
+        get_course_items_impact,
+        get_resource_fallback_course_items,
+        is_rubric_reset_double_confirmed,
+        reset_course_items_for_rubric_change,
+    )
+    fallback_items = get_resource_fallback_course_items(resource)
+    resource_rubric_impact = get_course_items_impact(fallback_items)
+    orig_resource_rubric_id = (resource.config or {}).get('rubric_id')
+
     if request.method == 'POST':
         meta_form = ResourceMetaForm(request.POST, instance=resource, topics_qs=topics_qs)
         handler_form = (
@@ -337,10 +347,38 @@ def library_edit(request, resource_id):
         meta_ok = meta_form.is_valid()
         handler_ok = (not publish_new) or (handler_form is not None and handler_form.is_valid())
         if meta_ok and handler_ok:
+            rubric_changed_on_resource = False
+            if publish_new and handler_form and 'rubric' in handler_form.cleaned_data:
+                new_rb = handler_form.cleaned_data.get('rubric')
+                new_rb_id = new_rb.id if new_rb else None
+                rubric_changed_on_resource = (new_rb_id != orig_resource_rubric_id)
+
+            if rubric_changed_on_resource and resource_rubric_impact['has_graded_data']:
+                if not is_rubric_reset_double_confirmed(request):
+                    messages.error(
+                        request,
+                        f'Học liệu "{resource.title}" đang có {resource_rubric_impact["total_affected_attempts"]} '
+                        'bài làm đã chấm / đã chạy AI dùng Rubric gốc này. '
+                        'Vui lòng xác nhận đầy đủ 2 bước cảnh báo trước khi đổi Rubric.',
+                    )
+                    return redirect('lms:library_edit', resource_id=resource.id)
+
             saved = meta_form.save()
             _sync_tags(saved, meta_form.cleaned_data.get('tags_text'))
             if publish_new and handler and handler_form:
                 new_ver = handler.on_save(saved, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+                if rubric_changed_on_resource and resource_rubric_impact['has_graded_data']:
+                    res_stat = reset_course_items_for_rubric_change(
+                        fallback_items,
+                        actor_user=request.user,
+                        reason=f'Đổi Rubric ở Học liệu gốc "{saved.title}"',
+                    )
+                    messages.warning(
+                        request,
+                        f'Đã đổi Rubric trên học liệu gốc và reset {res_stat["reset_attempts"]} bài làm '
+                        f'({res_stat["reset_ai"]} kết quả AI nhận dạng lần 1, {res_stat["reset_grades"]} mục Sổ điểm) '
+                        'để chấm lại từ đầu.',
+                    )
                 upgraded_ci = 0
                 upgraded_qr = 0
                 if sync_unattempted and new_ver:
@@ -453,6 +491,8 @@ def library_edit(request, resource_id):
         'subjects': Subject.objects.filter(is_active=True),
         'linked_quiz_id': linked_quiz_id,
         'edit_review': edit_review,
+        'resource_rubric_impact': resource_rubric_impact,
+        'orig_resource_rubric_id': orig_resource_rubric_id or '',
         'is_edit': True,
     })
 

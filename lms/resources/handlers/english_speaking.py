@@ -317,6 +317,11 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             ),
         }
 
+        item_rubric_impact = None
+        if staff_view and is_real_item:
+            from lms.services.rubric_integrity import get_course_item_rubric_impact
+            item_rubric_impact = get_course_item_rubric_impact(course_item)
+
         ctx = {
             'title': course_item.display_title,
             'course_item': course_item,
@@ -329,6 +334,7 @@ class EnglishSpeakingHandler(BaseResourceHandler):
             'rubric': rubric,
             'rubric_matrix': rubric_matrix,
             'available_rubrics': available_rubrics,
+            'item_rubric_impact': item_rubric_impact,
             'submitted_attempts': submitted_attempts,
             'max_attempts': max_attempts,
             'attempts_used': attempts_used,

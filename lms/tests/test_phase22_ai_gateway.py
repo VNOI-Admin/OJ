@@ -644,6 +644,74 @@ class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
             self.assertEqual(r_stu_lock.status_code, 200)
             self.assertNotContains(r_stu_lock, 'Bài nói tốt, rõ ý.')
             self.assertNotContains(r_stu_lock, 'Yesterday I went')
+
+            # 10. Rubric Auto-Lock & 2-step confirmation when editing structure of a graded Rubric
+            from lms.models import GradeEntry
+            r_rb_list = c_a.get(reverse('lms:rubric_list'))
+            self.assertEqual(r_rb_list.status_code, 200)
+            self.assertContains(r_rb_list, 'Đang khoá')
+
+            r_rb_det = c_a.get(reverse('lms:rubric_detail', args=[rubric.id]))
+            self.assertEqual(r_rb_det.status_code, 200)
+            self.assertContains(r_rb_det, 'lms-rubric-unlock-btn')
+
+            # Attempting structural edit WITHOUT 2-step confirmation MUST be blocked
+            c_a.post(reverse('lms:rubric_detail', args=[rubric.id]), {
+                'action': 'add_criterion',
+                'title': 'Pronunciation',
+                'max_points': '2.00',
+            })
+            self.assertEqual(rubric.criteria.count(), 2)
+            att.refresh_from_db()
+            self.assertIsNotNone(att.score)
+            self.assertIn('ai_speaking_eval', att.result_detail)
+
+            # Structural edit WITH full 2-step confirmation MUST succeed & reset scores + AI + GradeEntry
+            c_a.post(reverse('lms:rubric_detail', args=[rubric.id]), {
+                'action': 'add_criterion',
+                'title': 'Pronunciation',
+                'max_points': '2.00',
+                'rubric_reset_ack': '1',
+                'rubric_reset_confirm1': '1',
+                'rubric_reset_confirm2': '1',
+            })
+            self.assertEqual(rubric.criteria.count(), 3)
+            att.refresh_from_db()
+            self.assertIsNone(att.score)
+            self.assertEqual(att.status, 'submitted')
+            self.assertNotIn('ai_speaking_eval', att.result_detail)
+            self.assertNotIn('rubric_selections', att.result_detail)
+            self.assertTrue(len(att.result_detail.get('rubric_reset_history') or []) >= 1)
+            ge = GradeEntry.objects.filter(course_item=ci, profile=self.prof_stu_in).first()
+            if ge:
+                self.assertIsNone(ge.final_score)
+                self.assertIsNone(ge.raw_score)
+
+            # After reset, AI Run #1 MUST re-recognize audio fresh (call_count increases)
+            prev_calls = fake_client.interactions.create.call_count
+            r_run_fresh = c_a.post(eval_url, data=json.dumps({}), content_type='application/json')
+            self.assertEqual(r_run_fresh.status_code, 200)
+            self.assertFalse(r_run_fresh.json()['cached'])
+            self.assertEqual(fake_client.interactions.create.call_count, prev_calls + 1)
+
+            # 11. Switching Rubric on Speaking CourseItem with graded/AI data requires 2-step confirm & resets
+            rubric2 = Rubric.objects.create(title='Speaking Rubric V2', owner=self.prof_a, share_scope='private')
+            set_rb_url = reverse('lms:speaking_set_item_rubric', args=[ci.id])
+            # Without confirmation -> blocked, rubric unchanged, ai_speaking_eval kept
+            c_a.post(set_rb_url, {'rubric_id': str(rubric2.id)})
+            att.refresh_from_db()
+            self.assertIn('ai_speaking_eval', att.result_detail)
+
+            # With full 2-step confirmation -> switched & reset
+            c_a.post(set_rb_url, {
+                'rubric_id': str(rubric2.id),
+                'rubric_reset_ack': '1',
+                'rubric_reset_confirm1': '1',
+                'rubric_reset_confirm2': '1',
+            })
+            att.refresh_from_db()
+            self.assertNotIn('ai_speaking_eval', att.result_detail)
+            self.assertIsNone(att.score)
         finally:
             if os.path.exists(abs_audio):
                 os.remove(abs_audio)

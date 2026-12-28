@@ -500,22 +500,58 @@ def api_speaking_quick_rubric(request):
 @require_POST
 def speaking_set_item_rubric(request, item_id):
     """Attach or switch a Speaking Rubric directly on a CourseItem without leaving the Speaking page."""
+    from lms.resources.handlers.english_speaking import resolve_speaking_rubric
+    from lms.services.rubric_integrity import (
+        get_course_item_rubric_impact,
+        is_rubric_reset_double_confirmed,
+        reset_course_items_for_rubric_change,
+    )
+
     course_item = get_object_or_404(CourseItem.objects.select_related('module__course__classroom', 'resource'), pk=item_id)
     classroom = course_item.classroom
     if not classroom or not is_class_staff(request.user, classroom):
         raise PermissionDenied('Chỉ giáo viên lớp mới được gắn Rubric chấm điểm.')
     rubric_id = (request.POST.get('rubric_id') or '').strip()
     cfg, _ = PeerReviewConfig.objects.get_or_create(course_item=course_item)
+    old_effective = resolve_speaking_rubric(course_item=course_item, resource=course_item.resource)
+    old_rid = old_effective.id if old_effective else None
+
+    chosen = None
     if rubric_id and rubric_id.isdigit():
         chosen = visible_rubrics_for_user(request.user).filter(pk=int(rubric_id)).first()
         if not chosen:
             raise PermissionDenied('Bạn không có quyền dùng Rubric này.')
-        cfg.rubric = chosen
-        cfg.save(update_fields=['rubric'])
+    new_rid = chosen.id if chosen else None
+
+    impact = get_course_item_rubric_impact(course_item)
+    rubric_changed = (new_rid != old_rid)
+    if rubric_changed and impact['has_graded_data']:
+        if not is_rubric_reset_double_confirmed(request):
+            messages.error(
+                request,
+                f'Bài thi Nói này đã có {impact["total_affected_attempts"]} bài đã chấm / đã chấm AI. '
+                'Vui lòng đọc cảnh báo và hoàn tất đầy đủ 2 bước xác nhận trước khi đổi Rubric.',
+            )
+            return redirect('lms:course_item_play', item_id=course_item.id)
+
+    cfg.rubric = chosen
+    cfg.save(update_fields=['rubric'])
+
+    if rubric_changed and impact['has_graded_data']:
+        res_stat = reset_course_items_for_rubric_change(
+            [course_item],
+            actor_user=request.user,
+            reason=f'Đổi Rubric bài thi Nói sang "{chosen.title if chosen else "Không Rubric"}"',
+        )
+        messages.warning(
+            request,
+            f'Đã đổi Rubric sang "{chosen.title if chosen else "Không Rubric"}" và reset '
+            f'{res_stat["reset_attempts"]} bài làm ({res_stat["reset_ai"]} kết quả AI nhận dạng lần 1, '
+            f'{res_stat["reset_grades"]} mục Sổ điểm). Vui lòng chạy lại nhận dạng AI lần 1 và chấm mới.',
+        )
+    elif chosen:
         messages.success(request, f'Đã gắn Rubric "{chosen.title}" để chấm bài Nói (hiển thị ngay trong Chấm 2 khung).')
     else:
-        cfg.rubric = None
-        cfg.save(update_fields=['rubric'])
         messages.info(request, 'Đã gỡ Rubric riêng khỏi bài Nói này.')
     return redirect('lms:course_item_play', item_id=course_item.id)
 

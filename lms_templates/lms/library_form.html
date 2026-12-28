@@ -459,4 +459,36 @@
         </button>
     </form>
 </div>
+
+{% if is_edit and resource_rubric_impact and resource_rubric_impact.has_graded_data %}
+{% include "lms/partials/rubric_danger_modal.html" %}
+<script>
+(function () {
+    var sel = document.getElementById('id_rubric');
+    if (!sel) return;
+    var form = sel.closest('form');
+    if (!form) return;
+    var origId = '{{ orig_resource_rubric_id }}';
+    form.addEventListener('submit', function (e) {
+        if (form.dataset.rdmConfirmed === '1') return;
+        var pubChk = form.querySelector('input[name="publish_new_version"]');
+        if (pubChk && !pubChk.checked) return;
+        var curId = (sel.value || '').trim();
+        if (curId !== origId && window.lmsOpenRubricDangerModal) {
+            e.preventDefault();
+            window.lmsOpenRubricDangerModal({
+                title: 'Cảnh báo đổi Rubric trên Học liệu gốc',
+                summary: 'Học liệu "{{ resource.title|e }}" hiện có {{ resource_rubric_impact.total_affected_attempts }} bài làm đã chấm / đã chạy AI ({{ resource_rubric_impact.graded_attempts_count }} bài có điểm, {{ resource_rubric_impact.ai_evaluated_count }} bài đã chấm AI) tại {{ resource_rubric_impact.affected_items_count }} bài học đang dùng Rubric gốc này.',
+                step2Text: 'Xác nhận lần cuối: Đổi Rubric gốc và <strong>RESET toàn bộ điểm số, ô chọn Rubric &amp; kết quả nhận dạng AI lần 1</strong> của các bài làm bị ảnh hưởng?',
+                onConfirm: function () {
+                    window.lmsInjectRubricConfirmFlags(form);
+                    form.dataset.rdmConfirmed = '1';
+                    form.submit();
+                }
+            });
+        }
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

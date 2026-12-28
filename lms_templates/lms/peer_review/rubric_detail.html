@@ -15,6 +15,30 @@
         <a href="{{ url('lms:rubric_list') }}" class="lms-btn"><i class="fa fa-arrow-left"></i> Danh sách Rubric</a>
     </div>
 
+    {% if is_rubric_locked %}
+        <div id="lms-rubric-lock-banner" style="background:rgba(217,119,6,0.10); border:1.5px solid #d97706; border-radius:10px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="font-size:0.92em; line-height:1.5;">
+                <strong style="color:#b45309;"><i class="fa fa-lock"></i> Rubric đã tự động KHOÁ chỉnh sửa cấu trúc</strong>
+                <div>
+                    Rubric này đang gắn với <strong>{{ rubric_impact.total_affected_attempts }} bài làm</strong>
+                    ({{ rubric_impact.graded_attempts_count }} bài đã chấm điểm, {{ rubric_impact.ai_evaluated_count }} bài đã chấm AI{% if rubric_impact.peer_completed_count %}, {{ rubric_impact.peer_completed_count }} lượt chấm chéo{% endif %})
+                    tại <strong>{{ rubric_impact.affected_items_count }} bài học</strong>.
+                    Sửa cấu trúc tiêu chí/thang điểm sẽ <strong>reset toàn bộ điểm số &amp; kết quả AI</strong> để chạy nhận dạng lần 1 và chấm lại từ đầu.
+                </div>
+            </div>
+            {% if can_edit %}
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" id="lms-rubric-unlock-btn" class="lms-btn lms-btn-sm lms-btn-danger">
+                        <i class="fa fa-unlock-alt"></i> Mở khoá để chỉnh sửa cấu trúc
+                    </button>
+                    <button type="button" id="lms-rubric-relock-btn" class="lms-btn lms-btn-sm" style="display:none;">
+                        <i class="fa fa-lock"></i> Khoá lại
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
     {% if can_edit %}
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px;">
             <details style="display:inline-block;">
@@ -57,7 +81,7 @@
                 </form>
             </details>
 
-            <details style="display:inline-block;">
+            <details style="display:inline-block;" class="js-rubric-structural-wrap" {% if is_rubric_locked %}data-locked="1"{% endif %}>
                 <summary class="lms-btn lms-btn-sm"><i class="fa fa-sliders"></i> Đổi mẫu số cột mức độ (3 / 4 / 5 mức)</summary>
                 <div class="lms-card lms-card-subtle" style="margin-top:8px; max-width:740px;">
                     <div class="lms-muted" style="margin-bottom:8px;">
@@ -65,7 +89,7 @@
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:8px;">
                         {% for pkey, plabel in level_presets %}
-                            <form method="post" style="display:inline;" onsubmit="return confirm('Áp dụng thang {{ plabel }} cho tất cả tiêu chí trong Rubric này?');">
+                            <form method="post" style="display:inline;" data-rubric-structural="1" data-confirm-msg="Áp dụng thang {{ plabel }} cho tất cả tiêu chí trong Rubric này?">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="apply_preset">
                                 <input type="hidden" name="preset_key" value="{{ pkey }}">
@@ -77,9 +101,9 @@
             </details>
 
             {% if rubric_matrix and rubric_matrix['columns'] %}
-                <details style="display:inline-block;">
+                <details style="display:inline-block;" class="js-rubric-structural-wrap" {% if is_rubric_locked %}data-locked="1"{% endif %}>
                     <summary class="lms-btn lms-btn-sm"><i class="fa fa-columns"></i> Sửa tên cột mức độ &amp; % quy đổi</summary>
-                    <form method="post" class="lms-form lms-card lms-card-subtle" style="margin-top:8px; max-width:820px;">
+                    <form method="post" class="lms-form lms-card lms-card-subtle" style="margin-top:8px; max-width:820px;" data-rubric-structural="1">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="edit_level_headers">
                         <div class="lms-muted" style="margin-bottom:8px;">
@@ -145,12 +169,12 @@
                             </td>
                         {% endfor %}
                         {% if can_edit %}
-                            <td style="white-space:nowrap; text-align:center;">
+                            <td style="white-space:nowrap; text-align:center;" class="js-rubric-structural-wrap" {% if is_rubric_locked %}data-locked="1"{% endif %}>
                                 <button type="button" class="lms-btn lms-btn-sm" title="Sửa tiêu chí & các mức độ"
                                         onclick="var r=document.getElementById('crit-edit-{{ c.id }}'); r.style.display=(r.style.display==='none'?'table-row':'none');">
                                     <i class="fa fa-pencil"></i>
                                 </button>
-                                <form method="post" style="display:inline;" onsubmit="return confirm('Xóa tiêu chí {{ c.title }}?');">
+                                <form method="post" style="display:inline;" data-rubric-structural="1" data-confirm-msg="Xóa tiêu chí {{ c.title }}?">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_criterion">
                                     <input type="hidden" name="criterion_id" value="{{ c.id }}">
@@ -162,7 +186,7 @@
                     {% if can_edit %}
                         <tr id="crit-edit-{{ c.id }}" style="display:none; background:var(--lms-surface);">
                             <td colspan="{{ rubric_matrix['columns']|length + 2 }}">
-                                <form method="post" class="lms-form">
+                                <form method="post" class="lms-form" data-rubric-structural="1">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="edit_criterion">
                                     <input type="hidden" name="criterion_id" value="{{ c.id }}">
@@ -220,9 +244,9 @@
     </div>
 
     {% if can_edit %}
-        <div class="lms-card lms-card-subtle" style="margin-top:16px;">
+        <div class="lms-card lms-card-subtle js-rubric-structural-wrap" {% if is_rubric_locked %}data-locked="1"{% endif %} style="margin-top:16px;">
             <h4 style="margin-top:0;"><i class="fa fa-plus-circle"></i> Thêm tiêu chí mới vào ma trận</h4>
-            <form method="post" class="lms-form" id="lms-add-criterion-form">
+            <form method="post" class="lms-form" id="lms-add-criterion-form" data-rubric-structural="1">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_criterion">
                 <div style="display:grid; grid-template-columns:2fr 1fr 2fr; gap:10px;">
@@ -289,6 +313,84 @@
             updateAutoPts();
         })();
         </script>
+
+        {% if is_rubric_locked %}
+            {% include "lms/partials/rubric_danger_modal.html" %}
+            <script>
+            (function () {
+                var isUnlocked = false;
+                var unlockBtn = document.getElementById('lms-rubric-unlock-btn');
+                var relockBtn = document.getElementById('lms-rubric-relock-btn');
+                var banner = document.getElementById('lms-rubric-lock-banner');
+                var impactSummary = 'Rubric "{{ rubric.title|e }}" đang gắn với {{ rubric_impact.total_affected_attempts }} bài làm ({{ rubric_impact.graded_attempts_count }} bài đã chấm điểm, {{ rubric_impact.ai_evaluated_count }} bài đã chấm AI) tại {{ rubric_impact.affected_items_count }} bài học.';
+
+                function applyLockUi() {
+                    document.querySelectorAll('.js-rubric-structural-wrap').forEach(function (el) {
+                        if (isUnlocked) {
+                            el.style.opacity = '';
+                            el.style.pointerEvents = '';
+                        } else {
+                            el.style.opacity = '0.45';
+                            el.style.pointerEvents = 'none';
+                        }
+                    });
+                    if (unlockBtn) unlockBtn.style.display = isUnlocked ? 'none' : '';
+                    if (relockBtn) relockBtn.style.display = isUnlocked ? '' : 'none';
+                    if (banner) {
+                        banner.style.borderColor = isUnlocked ? '#dc2626' : '#d97706';
+                        banner.style.background = isUnlocked ? 'rgba(220,38,38,0.09)' : 'rgba(217,119,6,0.10)';
+                    }
+                }
+                applyLockUi();
+
+                if (unlockBtn) {
+                    unlockBtn.addEventListener('click', function () {
+                        window.lmsOpenRubricDangerModal({
+                            title: 'Mở khoá chỉnh sửa cấu trúc Rubric',
+                            summary: impactSummary,
+                            step2Text: 'Bạn đã xác nhận muốn <strong>MỞ KHOÁ</strong> Rubric này. Ngay khi bạn lưu bất kỳ thay đổi cấu trúc nào (thêm/sửa/xóa tiêu chí hoặc đổi thang mức độ), hệ thống sẽ <strong>tự động reset toàn bộ điểm &amp; kết quả AI</strong> của ' + {{ rubric_impact.total_affected_attempts }} + ' bài làm để chấm lại từ đầu.',
+                            onConfirm: function () {
+                                isUnlocked = true;
+                                applyLockUi();
+                            }
+                        });
+                    });
+                }
+                if (relockBtn) {
+                    relockBtn.addEventListener('click', function () {
+                        isUnlocked = false;
+                        applyLockUi();
+                    });
+                }
+
+                document.querySelectorAll('form[data-rubric-structural="1"]').forEach(function (f) {
+                    f.addEventListener('submit', function (e) {
+                        if (f.dataset.rdmConfirmed === '1') return;
+                        e.preventDefault();
+                        window.lmsOpenRubricDangerModal({
+                            title: 'Xác nhận lưu thay đổi cấu trúc Rubric & Reset điểm',
+                            summary: impactSummary,
+                            step2Text: 'Xác nhận lần cuối: Lưu thay đổi cấu trúc Rubric này và <strong>RESET toàn bộ điểm số, lựa chọn Rubric &amp; kết quả nhận dạng AI lần 1</strong> của {{ rubric_impact.total_affected_attempts }} bài làm?',
+                            onConfirm: function () {
+                                window.lmsInjectRubricConfirmFlags(f);
+                                f.dataset.rdmConfirmed = '1';
+                                f.submit();
+                            }
+                        });
+                    });
+                });
+            })();
+            </script>
+        {% else %}
+            <script>
+            document.querySelectorAll('form[data-rubric-structural="1"][data-confirm-msg]').forEach(function (f) {
+                f.addEventListener('submit', function (e) {
+                    var msg = f.getAttribute('data-confirm-msg');
+                    if (msg && !confirm(msg)) e.preventDefault();
+                });
+            });
+            </script>
+        {% endif %}
     {% endif %}
 </div>
 {% endblock %}

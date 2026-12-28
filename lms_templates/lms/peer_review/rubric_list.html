@@ -24,12 +24,20 @@
         </form>
 
         {% for rb in rubrics %}
+            {% set rb_imp = rubric_impacts.get(rb.id) if rubric_impacts else None %}
             <div class="lms-item-row">
                 <div>
                     <a href="{{ url('lms:rubric_detail', rb.id) }}"><strong>{{ rb.title }}</strong></a>
+                    {% if rb_imp and rb_imp.is_locked %}
+                        <span class="lms-badge lms-badge-warning" title="Rubric đã được dùng chấm điểm nên tự động khóa sửa cấu trúc">
+                            <i class="fa fa-lock"></i> Đang khoá ({{ rb_imp.total_affected_attempts }} bài đã chấm)
+                        </span>
+                    {% endif %}
                     <div class="lms-muted">{{ rb.criteria_count }} tiêu chí · {{ rb.subject.name if rb.subject else 'Chung' }}</div>
                 </div>
-                <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-pencil"></i> Sửa &amp; Tiêu chí</a>
+                <a href="{{ url('lms:rubric_detail', rb.id) }}" class="lms-btn lms-btn-sm {% if rb_imp and rb_imp.is_locked %}lms-btn-warning{% else %}lms-btn-primary{% endif %}">
+                    <i class="fa {% if rb_imp and rb_imp.is_locked %}fa-lock{% else %}fa-pencil{% endif %}"></i> {% if rb_imp and rb_imp.is_locked %}Xem / Mở khoá{% else %}Sửa &amp; Tiêu chí{% endif %}
+                </a>
             </div>
         {% else %}
             <p class="lms-muted">Chưa có Rubric nào khớp bộ lọc.</p>

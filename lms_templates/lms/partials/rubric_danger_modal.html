@@ -1,0 +1,134 @@
+{# Reusable 2-step Danger Confirmation Modal for Rubric structure edits / Rubric switching #}
+<div id="lms-rubric-danger-modal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.72); align-items:center; justify-content:center; padding:16px;">
+    <div style="background:var(--lms-bg, #fff); color:var(--lms-text, #0f172a); border:2px solid #dc2626; border-radius:12px; max-width:560px; width:100%; box-shadow:0 20px 50px rgba(0,0,0,0.35); overflow:hidden;">
+        <div style="background:#dc2626; color:#fff; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <strong id="lms-rdm-title" style="font-size:1.02em;"><i class="fa fa-exclamation-triangle"></i> Cảnh báo thay đổi cấu trúc Rubric</strong>
+            <button type="button" onclick="window.lmsCloseRubricDangerModal()" style="background:transparent; border:none; color:#fff; font-size:1.25em; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+
+        {# STEP 1: Read warning + Check acknowledgement + Click "Đồng ý" #}
+        <div id="lms-rdm-step1" style="padding:16px;">
+            <div style="background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.35); border-radius:8px; padding:12px; margin-bottom:12px; font-size:0.92em; line-height:1.55;">
+                <div id="lms-rdm-summary" style="font-weight:600; color:#b91c1c; margin-bottom:6px;"></div>
+                <ul style="margin:6px 0 0 18px; padding:0;">
+                    <li><strong>Reset toàn bộ điểm đã chấm</strong> của các bài làm liên quan (cả trong bài nộp và Sổ điểm lớp).</li>
+                    <li><strong>Xóa kết quả chấm AI cũ</strong> để bắt buộc <strong>chạy lại nhận dạng AI lần 1</strong> theo cấu trúc Rubric mới.</li>
+                    <li><strong>Xóa toàn bộ ô Rubric &amp; nhận xét đã lưu</strong> — giáo viên sẽ chấm lại từ đầu trên bảng Rubric mới.</li>
+                </ul>
+            </div>
+
+            <label style="display:flex; align-items:flex-start; gap:8px; padding:10px 12px; border:1px solid var(--lms-border, #cbd5e1); border-radius:8px; background:var(--lms-surface, #f8fafc); cursor:pointer; font-size:0.9em; line-height:1.45;">
+                <input type="checkbox" id="lms-rdm-ack-chk" style="margin-top:3px; width:16px; height:16px; flex-shrink:0;">
+                <span>Tôi đã đọc kỹ thông báo trên và hiểu rõ toàn bộ điểm đã chấm, ô chọn Rubric và kết quả nhận dạng AI lần 1 sẽ bị <strong>reset hoàn toàn</strong> để chấm lại từ đầu.</span>
+            </label>
+
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                <button type="button" class="lms-btn lms-btn-sm" onclick="window.lmsCloseRubricDangerModal()">Hủy bỏ</button>
+                <button type="button" id="lms-rdm-step1-btn" class="lms-btn lms-btn-sm lms-btn-danger" disabled style="opacity:0.5; cursor:not-allowed;">
+                    <i class="fa fa-arrow-right"></i> Đồng ý (Bước 1/2)
+                </button>
+            </div>
+        </div>
+
+        {# STEP 2: Second-stage final confirmation #}
+        <div id="lms-rdm-step2" style="display:none; padding:16px;">
+            <div style="background:rgba(217,119,6,0.1); border:1px solid rgba(217,119,6,0.45); border-radius:8px; padding:12px; margin-bottom:14px; font-size:0.93em; line-height:1.55;">
+                <div style="font-weight:700; color:#b45309; margin-bottom:6px;"><i class="fa fa-shield"></i> Xác nhận quyết định lần cuối (Bước 2/2)</div>
+                <div id="lms-rdm-step2-text">
+                    Hành động này <strong>không thể hoàn tác</strong>. Bạn có chắc chắn muốn tiếp tục thực hiện thay đổi Rubric và reset toàn bộ dữ liệu chấm bài hiện có không?
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <button type="button" id="lms-rdm-back-btn" class="lms-btn lms-btn-sm"><i class="fa fa-arrow-left"></i> Quay lại bước 1</button>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="window.lmsCloseRubricDangerModal()">Hủy bỏ</button>
+                    <button type="button" id="lms-rdm-step2-btn" class="lms-btn lms-btn-sm lms-btn-danger">
+                        <i class="fa fa-check-circle"></i> Xác nhận quyết định &amp; Tiếp tục
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    if (window.lmsOpenRubricDangerModal) return;
+    var modal = document.getElementById('lms-rubric-danger-modal');
+    var titleEl = document.getElementById('lms-rdm-title');
+    var sumEl = document.getElementById('lms-rdm-summary');
+    var step1El = document.getElementById('lms-rdm-step1');
+    var step2El = document.getElementById('lms-rdm-step2');
+    var step2TextEl = document.getElementById('lms-rdm-step2-text');
+    var ackChk = document.getElementById('lms-rdm-ack-chk');
+    var step1Btn = document.getElementById('lms-rdm-step1-btn');
+    var backBtn = document.getElementById('lms-rdm-back-btn');
+    var step2Btn = document.getElementById('lms-rdm-step2-btn');
+    var _onConfirm = null;
+
+    function syncStep1Btn() {
+        var ok = !!(ackChk && ackChk.checked);
+        step1Btn.disabled = !ok;
+        step1Btn.style.opacity = ok ? '1' : '0.5';
+        step1Btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+    }
+
+    if (ackChk) ackChk.addEventListener('change', syncStep1Btn);
+    if (step1Btn) {
+        step1Btn.addEventListener('click', function () {
+            if (!ackChk.checked) return;
+            step1El.style.display = 'none';
+            step2El.style.display = 'block';
+        });
+    }
+    if (backBtn) {
+        backBtn.addEventListener('click', function () {
+            step2El.style.display = 'none';
+            step1El.style.display = 'block';
+        });
+    }
+    if (step2Btn) {
+        step2Btn.addEventListener('click', function () {
+            if (!ackChk.checked) return;
+            var cb = _onConfirm;
+            window.lmsCloseRubricDangerModal();
+            if (typeof cb === 'function') cb();
+        });
+    }
+
+    window.lmsInjectRubricConfirmFlags = function (form) {
+        if (!form) return;
+        ['rubric_reset_ack', 'rubric_reset_confirm1', 'rubric_reset_confirm2'].forEach(function (name) {
+            var inp = form.querySelector('input[name="' + name + '"]');
+            if (!inp) {
+                inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = name;
+                form.appendChild(inp);
+            }
+            inp.value = '1';
+        });
+    };
+
+    window.lmsOpenRubricDangerModal = function (opts) {
+        opts = opts || {};
+        titleEl.innerHTML = '<i class="fa fa-exclamation-triangle"></i> ' + (opts.title || 'Cảnh báo thay đổi cấu trúc Rubric');
+        sumEl.textContent = opts.summary || 'Rubric này đang gắn với các bài đã chấm điểm hoặc đã chạy AI.';
+        if (opts.step2Text) {
+            step2TextEl.innerHTML = opts.step2Text;
+        }
+        _onConfirm = opts.onConfirm || null;
+        ackChk.checked = false;
+        syncStep1Btn();
+        step1El.style.display = 'block';
+        step2El.style.display = 'none';
+        modal.style.display = 'flex';
+    };
+
+    window.lmsCloseRubricDangerModal = function () {
+        modal.style.display = 'none';
+        _onConfirm = null;
+    };
+})();
+</script>

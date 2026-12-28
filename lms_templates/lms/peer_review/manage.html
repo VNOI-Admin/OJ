@@ -17,7 +17,7 @@
         </div>
     </div>
 
-    <form method="post" class="lms-form">
+    <form method="post" class="lms-form" id="lms-peer-cfg-form">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_config">
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
@@ -44,6 +44,35 @@
         <button type="submit" class="lms-btn lms-btn-primary">Lưu cấu hình</button>
     </form>
 </div>
+
+{% if item_rubric_impact and item_rubric_impact.has_graded_data %}
+{% include "lms/partials/rubric_danger_modal.html" %}
+<script>
+(function () {
+    var form = document.getElementById('lms-peer-cfg-form');
+    var sel = document.getElementById('peer-rubric-select');
+    if (!form || !sel) return;
+    var origId = '{{ old_effective_rubric_id }}';
+    form.addEventListener('submit', function (e) {
+        if (form.dataset.rdmConfirmed === '1') return;
+        var curId = (sel.value || '').trim();
+        if (curId !== origId) {
+            e.preventDefault();
+            window.lmsOpenRubricDangerModal({
+                title: 'Cảnh báo đổi Rubric cho bài tập đã chấm',
+                summary: 'Bài tập "{{ course_item.display_title|e }}" hiện có {{ item_rubric_impact.total_affected_attempts }} bài làm đã chấm / đã chấm AI ({{ item_rubric_impact.graded_attempts_count }} bài có điểm, {{ item_rubric_impact.ai_evaluated_count }} bài đã chấm AI).',
+                step2Text: 'Xác nhận lần cuối: Đổi Rubric mới và <strong>RESET toàn bộ điểm số, lựa chọn Rubric &amp; kết quả nhận dạng AI lần 1</strong> của bài tập này để chấm lại từ đầu?',
+                onConfirm: function () {
+                    window.lmsInjectRubricConfirmFlags(form);
+                    form.dataset.rdmConfirmed = '1';
+                    form.submit();
+                }
+            });
+        }
+    });
+})();
+</script>
+{% endif %}
 
 {% if outlier_entries %}
 <div class="lms-card" style="border-color:var(--lms-danger);">
