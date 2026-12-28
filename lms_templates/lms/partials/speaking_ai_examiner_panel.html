@@ -99,27 +99,62 @@
         var html = '';
 
         // Metadata bar
-        html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; font-size:0.82em;">';
-        html += '<span class="lms-badge lms-badge-success"><i class="fa fa-check-circle"></i> Đã nhận dạng audio (1 lần) · Lượt chấm #' + esc(ev.run_count || 1) + '</span>';
+        html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; font-size:0.8em;">';
+        html += '<span class="lms-badge lms-badge-success"><i class="fa fa-check-circle"></i> Đã nhận dạng (1 lần) · Lượt #' + esc(ev.run_count || 1) + '</span>';
         html += '<span class="lms-badge lms-badge-info">Model: <strong>' + esc(ev.model || '—') + '</strong></span>';
-        if (ev.evaluated_at) html += '<span class="lms-badge">' + esc(ev.evaluated_at) + '</span>';
         if (d.cefr_estimate) html += '<span class="lms-badge lms-badge-primary">CEFR: <strong>' + esc(d.cefr_estimate) + '</strong></span>';
         if (d.suggested_score_10 != null) html += '<span class="lms-badge lms-badge-warning">AI gợi ý: <strong>' + esc(d.suggested_score_10) + '/10đ</strong></span>';
         html += '</div>';
 
-        // 1. Transcript
-        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+        // Compact Tabs for clean, scannable layout inside the left pane
+        html += '<div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:10px;">' +
+            '<button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-aispk-tab" data-tab="summary"><i class="fa fa-th"></i> Rubric &amp; Tổng quan</button>' +
+            '<button type="button" class="lms-btn lms-btn-sm js-aispk-tab" data-tab="transcript"><i class="fa fa-file-text-o"></i> Chép lời</button>' +
+            '<button type="button" class="lms-btn lms-btn-sm js-aispk-tab" data-tab="lex"><i class="fa fa-bar-chart"></i> Từ vựng &amp; Cấu trúc</button>' +
+            '<button type="button" class="lms-btn lms-btn-sm js-aispk-tab" data-tab="errors"><i class="fa fa-exclamation-triangle"></i> Lỗi sai (' + errs.length + ')</button>' +
+            '</div>';
+
+        // TAB 1: Rubric Suggestions + Overview
+        html += '<div class="js-aispk-pane" data-pane="summary">';
+        if (rubrics.length) {
+            html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid #86efac; border-radius:8px; background:var(--lms-bg);">';
+            html += '<strong style="font-size:0.9em; color:#047857; display:block; margin-bottom:6px;"><i class="fa fa-th"></i> Gợi ý chọn mức trên Rubric kèm minh chứng</strong>';
+            rubrics.forEach(function (rs) {
+                html += '<div style="padding:7px 9px; border:1px solid var(--lms-border); border-radius:6px; margin-bottom:6px; font-size:0.84em; background:var(--lms-surface);">';
+                html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">';
+                html += '<strong>' + esc(rs.criterion_title) + '</strong>';
+                html += '<span class="lms-badge lms-badge-success">' + esc(rs.suggested_level_label) + ' (' + esc(rs.suggested_level_key) + ' · ' + esc(rs.suggested_points) + 'đ)</span>';
+                html += '</div>';
+                if (rs.evidence_quote) html += '<div style="margin-top:3px; font-style:italic; color:#0284c7;">Minh chứng: "' + esc(rs.evidence_quote) + '"</div>';
+                if (rs.reason_vi) html += '<div style="margin-top:2px;"><strong>Lý do:</strong> ' + esc(rs.reason_vi) + '</div>';
+                html += '</div>';
+            });
+            html += '</div>';
+        }
+        html += '<div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg); font-size:0.86em;">';
+        html += '<strong style="font-size:1.02em; display:block; margin-bottom:6px;"><i class="fa fa-commenting-o"></i> Nhận xét tổng quan</strong>';
+        if (d.fluency_and_pronunciation_vi) html += '<div style="margin-bottom:4px;"><strong>Phát âm &amp; Trôi chảy:</strong> ' + esc(d.fluency_and_pronunciation_vi) + '</div>';
+        if (d.task_achievement_vi) html += '<div style="margin-bottom:6px;"><strong>Mức độ bám đề:</strong> ' + esc(d.task_achievement_vi) + '</div>';
+        if (strengths.length) html += '<div><strong style="color:#059669;">Điểm mạnh:</strong> ' + strengths.map(esc).join(' · ') + '</div>';
+        if (improves.length) html += '<div style="margin-top:3px;"><strong style="color:#d97706;">Cần cải thiện:</strong> ' + improves.map(esc).join(' · ') + '</div>';
+        html += '</div>';
+        html += '</div>';
+
+        // TAB 2: Transcript
+        html += '<div class="js-aispk-pane" data-pane="transcript" style="display:none;">';
+        html += '<div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
         html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">';
-        html += '<strong style="font-size:0.9em;"><i class="fa fa-file-text-o"></i> 1. Văn bản chép lời (Transcript)</strong>';
+        html += '<strong style="font-size:0.9em;"><i class="fa fa-file-text-o"></i> Văn bản chép lời (Transcript)</strong>';
         html += '<button type="button" class="lms-btn lms-btn-sm" id="lms-ai-copy-tr"><i class="fa fa-copy"></i> Sao chép</button>';
         html += '</div>';
         html += '<div style="white-space:pre-wrap; font-size:0.92em; line-height:1.55;">' + esc(d.transcript || '(Trống)') + '</div>';
-        html += '</div>';
+        html += '</div></div>';
 
-        // 2. Quantitative Lexical Metrics
+        // TAB 3: Quantitative Lexical Metrics + Sentence Structures
+        html += '<div class="js-aispk-pane" data-pane="lex" style="display:none;">';
         html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
-        html += '<strong style="font-size:0.9em; display:block; margin-bottom:8px;"><i class="fa fa-bar-chart"></i> 2. Thống kê &amp; Đánh giá từ vựng</strong>';
-        html += '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(105px, 1fr)); gap:6px; margin-bottom:8px; text-align:center;">';
+        html += '<strong style="font-size:0.9em; display:block; margin-bottom:8px;"><i class="fa fa-bar-chart"></i> Thống kê &amp; Đánh giá từ vựng</strong>';
+        html += '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(95px, 1fr)); gap:6px; margin-bottom:8px; text-align:center;">';
         var statItems = [
             ['Tổng số từ', qm.word_count != null ? qm.word_count : '—'],
             ['Từ duy nhất', qm.unique_word_count != null ? qm.unique_word_count : '—'],
@@ -143,12 +178,10 @@
         html += renderChips('Từ lặp lại', lex.repeated_words, 'lms-badge-warning');
         html += renderChips('Từ đệm (Fillers)', lex.filler_words, 'lms-badge-danger');
         html += '</div>';
-
-        // 3. Sentence Structures
         if (structs.length) {
-            html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
-            html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-sitemap"></i> 3. Cấu trúc câu đã sử dụng (' + structs.length + ')</strong>';
-            html += '<div class="lms-table-wrap"><table class="lms-table" style="font-size:0.83em; margin:0;"><thead><tr><th>Loại cấu trúc</th><th>Trích dẫn trong bài nói</th><th>Nhận xét</th></tr></thead><tbody>';
+            html += '<div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+            html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-sitemap"></i> Cấu trúc câu đã sử dụng (' + structs.length + ')</strong>';
+            html += '<div class="lms-table-wrap"><table class="lms-table" style="font-size:0.83em; margin:0;"><thead><tr><th>Loại cấu trúc</th><th>Trích dẫn</th><th>Nhận xét</th></tr></thead><tbody>';
             structs.forEach(function (st) {
                 html += '<tr><td><strong>' + esc(st.structure_type) + '</strong><div><span class="lms-badge lms-badge-info">' + esc(st.quality) + '</span></div></td>' +
                     '<td><em>"' + esc(st.example_quote) + '"</em></td>' +
@@ -156,10 +189,12 @@
             });
             html += '</tbody></table></div></div>';
         }
+        html += '</div>';
 
-        // 4. Grammar / Syntax Errors
-        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
-        html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-exclamation-triangle" style="color:#dc2626;"></i> 4. Lỗi sai phát hiện (' + errs.length + ')</strong>';
+        // TAB 4: Grammar / Syntax Errors
+        html += '<div class="js-aispk-pane" data-pane="errors" style="display:none;">';
+        html += '<div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+        html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-exclamation-triangle" style="color:#dc2626;"></i> Lỗi sai phát hiện (' + errs.length + ')</strong>';
         if (errs.length) {
             html += '<div class="lms-table-wrap"><table class="lms-table" style="font-size:0.83em; margin:0;"><thead><tr><th>Câu gốc → Sửa</th><th>Loại lỗi</th><th>Giải thích</th></tr></thead><tbody>';
             errs.forEach(function (er) {
@@ -171,39 +206,24 @@
         } else {
             html += '<div class="lms-muted" style="font-size:0.86em;">Không phát hiện lỗi ngữ pháp/cú pháp đáng kể.</div>';
         }
-        html += '</div>';
-
-        // 5. Fluency, Task Achievement, Strengths & Improvements
-        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg); font-size:0.86em;">';
-        html += '<strong style="font-size:1.02em; display:block; margin-bottom:6px;"><i class="fa fa-commenting-o"></i> 5. Nhận xét tổng quan</strong>';
-        if (d.fluency_and_pronunciation_vi) html += '<div style="margin-bottom:4px;"><strong>Phát âm &amp; Trôi chảy:</strong> ' + esc(d.fluency_and_pronunciation_vi) + '</div>';
-        if (d.task_achievement_vi) html += '<div style="margin-bottom:6px;"><strong>Mức độ bám đề:</strong> ' + esc(d.task_achievement_vi) + '</div>';
-        if (strengths.length) html += '<div><strong style="color:#059669;">Điểm mạnh:</strong> ' + strengths.map(esc).join(' · ') + '</div>';
-        if (improves.length) html += '<div style="margin-top:3px;"><strong style="color:#d97706;">Cần cải thiện:</strong> ' + improves.map(esc).join(' · ') + '</div>';
-        html += '</div>';
-
-        // 6. Rubric Suggestions with Evidence & Reasons
-        if (rubrics.length) {
-            html += '<div style="padding:10px 12px; border:1px solid #86efac; border-radius:8px; background:var(--lms-bg);">';
-            html += '<strong style="font-size:0.9em; color:#047857; display:block; margin-bottom:6px;"><i class="fa fa-th"></i> 6. Gợi ý chọn mức trên Rubric kèm minh chứng</strong>';
-            rubrics.forEach(function (rs) {
-                html += '<div style="padding:7px 9px; border:1px solid var(--lms-border); border-radius:6px; margin-bottom:6px; font-size:0.84em; background:var(--lms-surface);">';
-                html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">';
-                html += '<strong>' + esc(rs.criterion_title) + '</strong>';
-                html += '<span class="lms-badge lms-badge-success">' + esc(rs.suggested_level_label) + ' (' + esc(rs.suggested_level_key) + ' · ' + esc(rs.suggested_points) + 'đ)</span>';
-                html += '</div>';
-                if (rs.evidence_quote) html += '<div style="margin-top:3px; font-style:italic; color:#0284c7;">Minh chứng: "' + esc(rs.evidence_quote) + '"</div>';
-                if (rs.reason_vi) html += '<div style="margin-top:2px;"><strong>Lý do:</strong> ' + esc(rs.reason_vi) + '</div>';
-                html += '</div>';
-            });
-            html += '</div>';
-        }
+        html += '</div></div>';
 
         resEl.innerHTML = html;
         resEl.style.display = 'block';
         if (runBtn) runBtn.style.display = 'none';
         if (applyBtn) applyBtn.style.display = 'inline-flex';
         if (reevalBox) reevalBox.style.display = 'block';
+
+        resEl.querySelectorAll('.js-aispk-tab').forEach(function (tb) {
+            tb.addEventListener('click', function () {
+                var target = tb.getAttribute('data-tab');
+                resEl.querySelectorAll('.js-aispk-tab').forEach(function (b) { b.classList.remove('lms-btn-primary'); });
+                tb.classList.add('lms-btn-primary');
+                resEl.querySelectorAll('.js-aispk-pane').forEach(function (p) {
+                    p.style.display = (p.getAttribute('data-pane') === target) ? 'block' : 'none';
+                });
+            });
+        });
 
         var cpTr = document.getElementById('lms-ai-copy-tr');
         if (cpTr) {

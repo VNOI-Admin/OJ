@@ -1,6 +1,7 @@
 """Submission Review endpoints (PDF, Office->PDF, HTML Web+Code, ZIP Web+Code, Images) & Split-Screen Teacher Grader."""
 
 from decimal import Decimal
+import json
 import mimetypes
 import os
 import posixpath
@@ -283,6 +284,28 @@ def assignment_grade_split(request, attempt_id):
         attempt.status = 'graded'
         detail['teacher_feedback'] = feedback
         detail['graded_by'] = request.user.username
+
+        # Persist selected 2D Rubric matrix cells so reopening restores exact selections
+        raw_rubric_sel = (request.POST.get('rubric_selections_json') or '').strip()
+        if raw_rubric_sel:
+            try:
+                parsed_rs = json.loads(raw_rubric_sel)
+                if isinstance(parsed_rs, dict):
+                    clean_rs = {}
+                    for k, v in parsed_rs.items():
+                        if isinstance(v, dict) and v.get('level_key'):
+                            clean_rs[str(k)] = {
+                                'level_key': str(v.get('level_key', ''))[:32],
+                                'label': str(v.get('label', ''))[:100],
+                                'points': str(v.get('points', '0'))[:20],
+                                'crit_title': str(v.get('crit_title', ''))[:200],
+                            }
+                    detail['rubric_selections'] = clean_rs
+            except Exception:
+                pass
+        if 'publish_ai_feedback_present' in request.POST:
+            detail['publish_ai_feedback'] = request.POST.get('publish_ai_feedback') in ('1', 'on', 'true')
+
         attempt.result_detail = detail
         attempt.save(update_fields=['score', 'max_score', 'status', 'result_detail', 'updated_at'])
 
@@ -368,6 +391,11 @@ def assignment_grade_split(request, attempt_id):
             ai_speaking_eval = saved_ev
         ai_speaking_key_status = get_user_api_key_status(request.user)
 
+    saved_rubric_selections = (attempt.result_detail or {}).get('rubric_selections')
+    if not isinstance(saved_rubric_selections, dict):
+        saved_rubric_selections = {}
+    publish_ai_feedback = bool((attempt.result_detail or {}).get('publish_ai_feedback', True))
+
     return render(request, 'lms/players/assignment_grade_split.html', {
         'title': f'Chấm bài: {attempt.task_group.name if attempt.task_group_id else attempt.profile.user.username} — {course_item.display_title}',
         'nav_tab': ['lms'],
@@ -380,6 +408,8 @@ def assignment_grade_split(request, attempt_id):
         'next_attempt': next_attempt,
         'next_ungraded': next_ungraded,
         'rubric_matrix': rubric_matrix,
+        'saved_rubric_selections_json': json.dumps(saved_rubric_selections, ensure_ascii=False),
+        'publish_ai_feedback': publish_ai_feedback,
         'peer_reviews': peer_reviews,
         'feedback_templates': feedback_templates,
         'preview_data': preview_data,

@@ -54,10 +54,12 @@
                 <i class="fa fa-users"></i> Chia nhóm
             </a>
         {% endif %}
+        {% set _default_ratio = 'ratio-40' if (rubric_matrix and rubric_matrix['rows']) else 'ratio-50' %}
         <div class="lms-btn-group lms-nav-desktop-only" title="Tỷ lệ chia đôi màn hình">
-            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-60', this)">60 / 40</button>
-            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsSetSplitRatio('ratio-50', this)">50 / 50</button>
-            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-40', this)">40 / 60</button>
+            <button type="button" class="lms-btn lms-btn-sm {% if _default_ratio == 'ratio-60' %}lms-btn-primary{% endif %}" onclick="lmsSetSplitRatio('ratio-60', this)">60 / 40</button>
+            <button type="button" class="lms-btn lms-btn-sm {% if _default_ratio == 'ratio-50' %}lms-btn-primary{% endif %}" onclick="lmsSetSplitRatio('ratio-50', this)">50 / 50</button>
+            <button type="button" class="lms-btn lms-btn-sm {% if _default_ratio == 'ratio-40' %}lms-btn-primary{% endif %}" onclick="lmsSetSplitRatio('ratio-40', this)" title="Ưu tiên bảng Rubric rộng hơn">40 / 60</button>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="lmsSetSplitRatio('ratio-stack', this)" title="Xếp trên/dưới để bảng Rubric rộng 100%"><i class="fa fa-bars"></i> Rubric 100%</button>
         </div>
         <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
             {% csrf_token %}
@@ -74,7 +76,7 @@
 </div>
 
 {# === 2-Column Split Workspace: Left = Multi-Format Review | Right = Rubric + Score + TT22 === #}
-<div id="lms-split-root" class="lms-split-workspace ratio-50">
+<div id="lms-split-root" class="lms-split-workspace {{ _default_ratio }}">
     {# LEFT PANE: Live Submission Preview #}
     <section class="lms-split-pane lms-split-pane-sticky" aria-label="Khung xem trước bài nộp">
         <div class="lms-split-pane-head">
@@ -188,6 +190,7 @@
                     <input type="hidden" name="next" id="lms-ga-next-url" value="{{ url('lms:assignment_grade_split', attempt.id) }}">
                     <input type="hidden" name="quick_approve_all" id="lms-ga-quick-all" value="0">
                     <input type="hidden" name="items_scores_json" id="lms-split-items-scores-json" value="">
+                    <input type="hidden" name="rubric_selections_json" class="js-split-rubric-sel-json" value="{{ saved_rubric_selections_json|e }}">
 
                     <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
                         <p style="margin-bottom:8px;">
@@ -420,6 +423,8 @@
                 {% csrf_token %}
                 <input type="hidden" name="save_and_next" id="lms-save-and-next-flag" value="0">
                 <input type="hidden" name="items_scores_json" id="lms-split-items-scores-json" value="">
+                <input type="hidden" name="rubric_selections_json" class="js-split-rubric-sel-json" value="{{ saved_rubric_selections_json|e }}">
+                <input type="hidden" name="publish_ai_feedback_present" value="1">
 
                 <div style="display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:end;">
                     <p style="margin-bottom:8px;">
@@ -446,6 +451,15 @@
                     <label><strong>Nhận xét của giáo viên:</strong></label>
                     <textarea name="feedback" id="lms-split-fb-input" rows="4" placeholder="Nhập nhận xét chi tiết cho học sinh...">{{ attempt.result_detail.teacher_feedback if attempt.result_detail else '' }}</textarea>
                 </p>
+
+                {% if is_speaking_audio or (rubric_matrix and rubric_matrix['rows']) %}
+                    <div style="margin-bottom:10px;">
+                        <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.88em; cursor:pointer;">
+                            <input type="checkbox" name="publish_ai_feedback" value="1" {% if publish_ai_feedback %}checked{% endif %}>
+                            <strong>Cho học sinh xem chi tiết Rubric &amp; nhận xét phân tích AI khi giáo viên công bố điểm</strong>
+                        </label>
+                    </div>
+                {% endif %}
 
                 {% if feedback_templates %}
                     <details style="margin-bottom:12px;">
@@ -496,12 +510,13 @@
     </section>
 </div>
 
+<script type="application/json" id="lms-saved-rubric-sel-data">{{ saved_rubric_selections_json|safe }}</script>
 <script>
 (function () {
     window.lmsSetSplitRatio = function (cls, btn) {
         var root = document.getElementById('lms-split-root');
         if (!root) return;
-        root.classList.remove('ratio-50', 'ratio-60', 'ratio-40');
+        root.classList.remove('ratio-50', 'ratio-60', 'ratio-40', 'ratio-stack');
         root.classList.add(cls);
         if (btn && btn.parentElement) {
             btn.parentElement.querySelectorAll('button').forEach(function (b) { b.classList.remove('lms-btn-primary'); });
@@ -514,6 +529,26 @@
     var rubricMax = parseFloat('{{ rubric_matrix["total_max"] if rubric_matrix else 0 }}') || 0;
     var itemMax = parseFloat('{{ course_item.max_score }}') || 10;
 
+    function syncRubricSelectionsHidden() {
+        var selMap = {};
+        table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
+            var sel = row.querySelector('td.lms-rm-cell.selected');
+            var cid = row.getAttribute('data-crit-id') || '';
+            if (sel && cid) {
+                selMap[cid] = {
+                    level_key: sel.getAttribute('data-level-key') || '',
+                    label: sel.getAttribute('data-label') || '',
+                    points: sel.getAttribute('data-points') || '0',
+                    crit_title: row.getAttribute('data-crit-title') || ''
+                };
+            }
+        });
+        var jsonStr = JSON.stringify(selMap);
+        document.querySelectorAll('.js-split-rubric-sel-json').forEach(function (inp) {
+            inp.value = jsonStr;
+        });
+    }
+
     function calcRubricSum() {
         var sum = 0;
         table.querySelectorAll('tr.lms-rg-row').forEach(function (row) {
@@ -522,6 +557,7 @@
         });
         var el = document.getElementById('lms-rg-total');
         if (el) el.textContent = sum.toFixed(2);
+        syncRubricSelectionsHidden();
         return sum;
     }
 
@@ -533,6 +569,26 @@
             calcRubricSum();
         });
     });
+
+    // Restore previously saved Rubric cell selections on page load!
+    try {
+        var savedEl = document.getElementById('lms-saved-rubric-sel-data');
+        var savedMap = JSON.parse((savedEl && savedEl.textContent) || '{}');
+        if (savedMap && typeof savedMap === 'object') {
+            Object.keys(savedMap).forEach(function (cid) {
+                var item = savedMap[cid];
+                if (!item || !item.level_key) return;
+                var row = table.querySelector('tr.lms-rg-row[data-crit-id="' + cid + '"]');
+                if (!row) return;
+                var cell = row.querySelector('td.lms-rm-cell.selectable[data-level-key="' + item.level_key + '"]');
+                if (cell) {
+                    row.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (o) { o.classList.remove('selected'); });
+                    cell.classList.add('selected');
+                }
+            });
+            calcRubricSum();
+        }
+    } catch (e) {}
 
     window.lmsApplySplitRubric = function () {
         var sum = calcRubricSum();

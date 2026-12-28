@@ -1034,15 +1034,19 @@
         </script>
         {% endif %}
 
-        {# Student's Past Submitted Speaking Attempts #}
+        {# Student's Past Submitted Speaking Attempts (with Published Rubric Breakdown & AI Feedback) #}
         {% if submitted_attempts %}
             <div class="lms-card" style="margin-top:14px;">
                 <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử bài thi Nói đã nộp</h4>
                 <table class="lms-table">
-                    <thead><tr><th>Lần</th><th>Mã đề / Chủ đề</th><th>Thời lượng / Tệp</th><th>Điểm</th><th>Nhận xét GV</th></tr></thead>
+                    <thead><tr><th>Lần</th><th>Mã đề / Chủ đề</th><th>Thời lượng / Tệp</th><th>Điểm</th><th>Nhận xét &amp; Chi tiết</th></tr></thead>
                     <tbody>
                         {% for att in submitted_attempts %}
                             {% set dp = (att.attempt_snapshot or {}).get('drawn_prompt') %}
+                            {% set rd = att.result_detail or {} %}
+                            {% set rsel = rd.get('rubric_selections') or {} %}
+                            {% set ai_ev = rd.get('ai_speaking_eval') if rd.get('publish_ai_feedback', True) else None %}
+                            {% set ai_d = (ai_ev.get('data') or {}) if ai_ev else {} %}
                             <tr>
                                 <td>#{{ att.attempt_number }}</td>
                                 <td>{% if dp and dp.get('code') %}<code>{{ dp.get('code') }}</code> · {% endif %}<strong>{{ dp.title if dp else 'Bài nói' }}</strong></td>
@@ -1062,7 +1066,52 @@
                                         <span class="lms-badge lms-badge-warning">Chờ GV chấm</span>
                                     {% endif %}
                                 </td>
-                                <td>{% if course_item.scores_published and att.result_detail %}{{ att.result_detail.teacher_feedback }}{% else %}<span class="lms-muted">—</span>{% endif %}</td>
+                                <td>
+                                    {% if course_item.scores_published %}
+                                        {% if rd.get('teacher_feedback') %}
+                                            <div style="white-space:pre-line; font-size:0.9em;">{{ rd.get('teacher_feedback') }}</div>
+                                        {% endif %}
+                                        {% if rsel or ai_d %}
+                                            <details style="margin-top:6px;">
+                                                <summary class="lms-btn lms-btn-sm" style="display:inline-flex;"><i class="fa fa-eye"></i> Xem chi tiết Rubric &amp; Góp ý bài nói</summary>
+                                                <div style="margin-top:8px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); font-size:0.86em;">
+                                                    {% if rsel %}
+                                                        <strong style="display:block; margin-bottom:4px;"><i class="fa fa-th"></i> Kết quả từng tiêu chí Rubric:</strong>
+                                                        <ul style="margin:0 0 8px 18px; padding:0;">
+                                                            {% for _cid, rv in rsel.items() %}
+                                                                <li><strong>{{ rv.get('crit_title') or ('Tiêu chí #' ~ _cid) }}</strong>: <span class="lms-badge lms-badge-success">{{ rv.get('label') }}</span> (<strong>{{ rv.get('points') }}đ</strong>)</li>
+                                                            {% endfor %}
+                                                        </ul>
+                                                    {% endif %}
+                                                    {% if ai_d %}
+                                                        {% if ai_d.get('cefr_estimate') %}<div style="margin-bottom:4px;"><strong>Ước lượng trình độ:</strong> <span class="lms-badge lms-badge-primary">{{ ai_d.get('cefr_estimate') }}</span></div>{% endif %}
+                                                        {% if ai_d.get('transcript') %}
+                                                            <div style="margin-bottom:6px;"><strong>Bản chép lời bài nói:</strong><div style="white-space:pre-wrap; padding:6px 8px; margin-top:3px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg);">{{ ai_d.get('transcript') }}</div></div>
+                                                        {% endif %}
+                                                        {% if ai_d.get('strengths_vi') %}
+                                                            <div style="margin-bottom:4px;"><strong style="color:#059669;">Điểm mạnh:</strong> {{ ai_d.get('strengths_vi')|join(' · ') }}</div>
+                                                        {% endif %}
+                                                        {% if ai_d.get('improvements_vi') %}
+                                                            <div style="margin-bottom:6px;"><strong style="color:#d97706;">Cần cải thiện:</strong> {{ ai_d.get('improvements_vi')|join(' · ') }}</div>
+                                                        {% endif %}
+                                                        {% if ai_d.get('grammar_errors') %}
+                                                            <strong style="display:block; margin-bottom:4px; color:#dc2626;">Các lỗi cần lưu ý sửa ({{ ai_d.get('grammar_errors')|length }}):</strong>
+                                                            <ul style="margin:0 0 0 18px; padding:0;">
+                                                                {% for er in ai_d.get('grammar_errors') %}
+                                                                    <li style="margin-bottom:3px;"><span style="text-decoration:line-through; color:#dc2626;">{{ er.get('original') }}</span> → <strong style="color:#059669;">{{ er.get('correction') }}</strong> <em>({{ er.get('explanation_vi') }})</em></li>
+                                                                {% endfor %}
+                                                            </ul>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                </div>
+                                            </details>
+                                        {% elif not rd.get('teacher_feedback') %}
+                                            <span class="lms-muted">—</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="lms-muted"><i class="fa fa-lock"></i> Chờ giáo viên công bố</span>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -1140,6 +1189,14 @@
                 {% endif %}
             </h4>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                {% if all_submissions %}
+                    <button type="button" id="lms-spk-batch-ai-unrun" class="lms-btn lms-btn-sm lms-btn-primary" title="Tự động chạy AI chép lời & chấm gợi ý lần 1 cho tất cả bài chưa chạy AI">
+                        <i class="fa fa-magic"></i> Chạy AI lần 1 (tất cả chưa chấm AI)
+                    </button>
+                    <button type="button" id="lms-spk-batch-ai-selected" class="lms-btn lms-btn-sm lms-btn-outline-primary" title="Chạy AI lần 1 cho các bài đang được tích chọn">
+                        <i class="fa fa-check-square-o"></i> Chạy AI các bài đã chọn
+                    </button>
+                {% endif %}
                 {% if course_item.id %}
                     <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
                         <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
@@ -1149,19 +1206,48 @@
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.get_full_path() }}">
                     <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
-                        {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm{% else %}<i class="fa fa-lock"></i> Đang khóa điểm{% endif %}
+                        {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố điểm &amp; nhận xét{% else %}<i class="fa fa-lock"></i> Đang khóa điểm{% endif %}
                     </button>
                 </form>
             </div>
         </div>
+        <div id="lms-spk-batch-progress" style="display:none; margin-bottom:10px; padding:10px 12px; border:1px solid #93c5fd; border-radius:8px; background:var(--lms-surface);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                <strong id="lms-spk-batch-label" style="font-size:0.9em; color:#1d4ed8;"><i class="fa fa-spinner fa-spin"></i> Đang chạy AI hàng loạt...</strong>
+                <button type="button" id="lms-spk-batch-stop" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-stop"></i> Dừng</button>
+            </div>
+            <div style="height:8px; background:var(--lms-border); border-radius:999px; overflow:hidden;">
+                <div id="lms-spk-batch-bar" style="height:100%; width:0%; background:#2563eb; transition:width 0.2s ease;"></div>
+            </div>
+        </div>
         {% if all_submissions %}
             <table class="lms-table">
-                <thead><tr><th>Học sinh / Nhóm</th><th>Mã đề / Chủ đề</th><th>Hình thức / Thời lượng</th><th>Điểm</th><th style="width:1%; text-align:center;">Chấm điểm</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th style="width:32px; text-align:center;"><input type="checkbox" id="lms-spk-check-all" title="Chọn tất cả"></th>
+                        <th>Học sinh / Nhóm</th>
+                        <th>Mã đề / Chủ đề</th>
+                        <th>Hình thức / Thời lượng</th>
+                        <th>Trạng thái AI</th>
+                        <th>Điểm</th>
+                        <th style="width:1%; text-align:center;">Chấm điểm</th>
+                    </tr>
+                </thead>
                 <tbody>
                     {% for sub in all_submissions %}
                         {% set dp = (sub.attempt_snapshot or {}).get('drawn_prompt') %}
                         {% set sdet = sub.result_detail or {} %}
+                        {% set has_audio = true if (sub.answers or {}).get('audio_path') else false %}
+                        {% set ai_ev = sdet.get('ai_speaking_eval') %}
+                        {% set ai_done = true if (ai_ev and ai_ev.get('audio_path') == (sub.answers or {}).get('audio_path')) else false %}
                         <tr>
+                            <td style="text-align:center;">
+                                {% if has_audio %}
+                                    <input type="checkbox" class="js-spk-batch-chk" value="{{ sub.id }}"
+                                           data-user="{{ sub.profile.user.username|e }}"
+                                           data-ai-done="{% if ai_done %}1{% else %}0{% endif %}">
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if sub.task_group %}
                                     <div style="margin-bottom:2px;">
@@ -1185,6 +1271,18 @@
                                 {% endif %}
                                 {% if (sub.answers or {}).get('outline_text') %} <span class="lms-badge lms-badge-info">Có Outline</span>{% endif %}
                             </td>
+                            <td id="lms-spk-ai-cell-{{ sub.id }}">
+                                {% if ai_done %}
+                                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> AI #{{ ai_ev.get('run_count', 1) }}</span>
+                                    {% if (ai_ev.get('data') or {}).get('suggested_score_10') is not none %}
+                                        <div class="lms-muted" style="font-size:0.8em;">Gợi ý: {{ (ai_ev.get('data') or {}).get('suggested_score_10') }}/10đ</div>
+                                    {% endif %}
+                                {% elif has_audio %}
+                                    <span class="lms-badge">Chưa chạy AI</span>
+                                {% else %}
+                                    <span class="lms-muted">—</span>
+                                {% endif %}
+                            </td>
                             <td>{% if sub.score is not none %}<strong>{{ sub.score }} / {{ sub.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}</td>
                             <td style="text-align:center; white-space:nowrap;">
                                 <div class="lms-action-row">
@@ -1207,6 +1305,107 @@
                     {% endfor %}
                 </tbody>
             </table>
+            <script>
+            (function () {
+                var checkAll = document.getElementById('lms-spk-check-all');
+                var btnAllUnrun = document.getElementById('lms-spk-batch-ai-unrun');
+                var btnSelected = document.getElementById('lms-spk-batch-ai-selected');
+                var progBox = document.getElementById('lms-spk-batch-progress');
+                var progLbl = document.getElementById('lms-spk-batch-label');
+                var progBar = document.getElementById('lms-spk-batch-bar');
+                var stopBtn = document.getElementById('lms-spk-batch-stop');
+                var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+                var stopFlag = false;
+
+                if (checkAll) {
+                    checkAll.addEventListener('change', function () {
+                        document.querySelectorAll('.js-spk-batch-chk').forEach(function (c) { c.checked = checkAll.checked; });
+                    });
+                }
+                if (stopBtn) {
+                    stopBtn.addEventListener('click', function () { stopFlag = true; stopBtn.disabled = true; });
+                }
+
+                function runBatch(queue) {
+                    if (!queue.length) {
+                        alert('Không có bài nộp nào chưa chạy AI phù hợp để chạy.');
+                        return;
+                    }
+                    stopFlag = false;
+                    if (stopBtn) stopBtn.disabled = false;
+                    if (btnAllUnrun) btnAllUnrun.disabled = true;
+                    if (btnSelected) btnSelected.disabled = true;
+                    if (progBox) progBox.style.display = 'block';
+
+                    var done = 0, okCnt = 0, errCnt = 0;
+                    function next() {
+                        if (stopFlag || done >= queue.length) {
+                            if (btnAllUnrun) btnAllUnrun.disabled = false;
+                            if (btnSelected) btnSelected.disabled = false;
+                            if (progLbl) {
+                                progLbl.style.color = errCnt ? '#d97706' : '#059669';
+                                progLbl.innerHTML = (stopFlag ? '⏹ Đã dừng: ' : '✓ Hoàn tất: ') + okCnt + '/' + queue.length + ' bài thành công' + (errCnt ? (' (' + errCnt + ' lỗi)') : '') + '.';
+                            }
+                            if (progBar) progBar.style.width = '100%';
+                            return;
+                        }
+                        var item = queue[done];
+                        var cell = document.getElementById('lms-spk-ai-cell-' + item.id);
+                        if (progLbl) progLbl.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang chạy AI bài ' + (done + 1) + ' / ' + queue.length + ' (' + item.user + ')...';
+                        if (progBar) progBar.style.width = Math.round((done / queue.length) * 100) + '%';
+                        if (cell) cell.innerHTML = '<span class="lms-badge lms-badge-info"><i class="fa fa-spinner fa-spin"></i> Đang chấm...</span>';
+
+                        fetch('/lms/api/speaking/attempt/' + item.id + '/ai-evaluate/', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                            body: JSON.stringify({ re_evaluate: false })
+                        }).then(function (r) { return r.json(); }).then(function (d) {
+                            done++;
+                            if (d && d.ok && d.eval) {
+                                okCnt++;
+                                item.el.setAttribute('data-ai-done', '1');
+                                item.el.checked = false;
+                                var sc = (d.eval.data && d.eval.data.suggested_score_10 != null) ? ('<div class="lms-muted" style="font-size:0.8em;">Gợi ý: ' + d.eval.data.suggested_score_10 + '/10đ</div>') : '';
+                                if (cell) cell.innerHTML = '<span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> AI #' + (d.eval.run_count || 1) + '</span>' + sc;
+                            } else {
+                                errCnt++;
+                                if (cell) cell.innerHTML = '<span class="lms-badge lms-badge-danger" title="' + ((d && d.error_message) || 'Lỗi') + '">Lỗi AI</span>';
+                            }
+                            next();
+                        }).catch(function () {
+                            done++;
+                            errCnt++;
+                            if (cell) cell.innerHTML = '<span class="lms-badge lms-badge-danger">Lỗi mạng</span>';
+                            next();
+                        });
+                    }
+                    next();
+                }
+
+                if (btnAllUnrun) {
+                    btnAllUnrun.addEventListener('click', function () {
+                        var q = [];
+                        document.querySelectorAll('.js-spk-batch-chk').forEach(function (c) {
+                            if (c.getAttribute('data-ai-done') !== '1') {
+                                q.push({ id: c.value, user: c.getAttribute('data-user') || ('#' + c.value), el: c });
+                            }
+                        });
+                        runBatch(q);
+                    });
+                }
+                if (btnSelected) {
+                    btnSelected.addEventListener('click', function () {
+                        var q = [];
+                        document.querySelectorAll('.js-spk-batch-chk:checked').forEach(function (c) {
+                            if (c.getAttribute('data-ai-done') !== '1') {
+                                q.push({ id: c.value, user: c.getAttribute('data-user') || ('#' + c.value), el: c });
+                            }
+                        });
+                        runBatch(q);
+                    });
+                }
+            })();
+            </script>
         {% else %}
             <p class="lms-muted">Chưa có học sinh nào nộp bài thi Nói.</p>
         {% endif %}

@@ -1866,7 +1866,32 @@ body[data-theme="dark"] .lms-rm-summary-bar {
     grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
 }
 .lms-split-workspace.ratio-40 {
-    grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.25fr);
+    grid-template-columns: minmax(320px, 0.78fr) minmax(0, 1.32fr);
+}
+.lms-split-workspace.ratio-stack {
+    grid-template-columns: 1fr;
+}
+.lms-split-workspace.ratio-stack .lms-split-pane-sticky {
+    position: static;
+    max-height: none;
+    overflow: visible;
+}
+.lms-split-pane .lms-rubric-matrix {
+    font-size: 0.84em;
+    min-width: 0;
+    table-layout: auto;
+}
+.lms-split-pane .lms-rubric-matrix th,
+.lms-split-pane .lms-rubric-matrix td {
+    padding: 6px 8px;
+}
+.lms-split-pane .lms-rm-crit-col {
+    width: 20%;
+    min-width: 115px;
+}
+.lms-split-pane .lms-rm-desc {
+    font-size: 0.9em;
+    line-height: 1.38;
 }
 
 .lms-split-pane {

@@ -596,6 +596,54 @@ class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
             run2_input = fake_client.interactions.create.call_args.kwargs['input']
             self.assertFalse(any(p.get('type') == 'audio' for p in run2_input))
             self.assertIn('Chấm chặt hơn lỗi thì quá khứ.', run2_input[-1]['text'])
+
+            # 7. Reopening grade-split AFTER AI evaluation succeeds (200, no NameError: json) and preserves AI eval + ratio-40
+            r_reopen = c_a.get(reverse('lms:assignment_grade_split', args=[att.id]))
+            self.assertEqual(r_reopen.status_code, 200)
+            self.assertContains(r_reopen, 'lms-split-workspace ratio-40')
+            self.assertContains(r_reopen, 'Students who recycle plastic bottles')
+
+            # 8. Saving grade with rubric_selections_json persists selections and restores them on reload
+            sel_payload = {
+                str(c1.id): {'level_key': 'L3', 'label': 'Khá', 'points': '3.75', 'crit_title': 'Fluency & Coherence'},
+                str(c2.id): {'level_key': 'L4', 'label': 'Xuất sắc', 'points': '5.00', 'crit_title': 'Grammar & Vocabulary'},
+            }
+            r_save_grade = c_a.post(reverse('lms:assignment_grade_split', args=[att.id]), {
+                'score': '8.75',
+                'feedback': 'Bài nói tốt, rõ ý.',
+                'rubric_selections_json': json.dumps(sel_payload, ensure_ascii=False),
+                'publish_ai_feedback_present': '1',
+                'publish_ai_feedback': '1',
+            })
+            self.assertEqual(r_save_grade.status_code, 302)
+            att.refresh_from_db()
+            self.assertEqual(att.result_detail['rubric_selections'][str(c1.id)]['level_key'], 'L3')
+            self.assertEqual(att.result_detail['rubric_selections'][str(c2.id)]['level_key'], 'L4')
+
+            r_reopen2 = c_a.get(reverse('lms:assignment_grade_split', args=[att.id]))
+            self.assertEqual(r_reopen2.status_code, 200)
+            self.assertContains(r_reopen2, '"level_key": "L4"')
+
+            # 9. Teacher list shows Batch AI buttons; Student sees Rubric + AI feedback ONLY when scores_published=True
+            r_gv_list = c_a.get(reverse('lms:course_item_play', args=[ci.id]))
+            self.assertEqual(r_gv_list.status_code, 200)
+            self.assertContains(r_gv_list, 'id="lms-spk-batch-ai-unrun"')
+            self.assertContains(r_gv_list, 'id="lms-spk-batch-ai-selected"')
+
+            # Published (default True) -> student sees feedback, Rubric breakdown & AI transcript/errors
+            r_stu_pub = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
+            self.assertEqual(r_stu_pub.status_code, 200)
+            self.assertContains(r_stu_pub, 'Bài nói tốt, rõ ý.')
+            self.assertContains(r_stu_pub, 'Fluency &amp; Coherence')
+            self.assertContains(r_stu_pub, 'Yesterday I went')
+
+            # Locked (scores_published=False) -> student sees NONE of score/feedback/Rubric/AI
+            ci.config = {**(ci.config or {}), 'scores_published': False}
+            ci.save(update_fields=['config'])
+            r_stu_lock = c_stu.get(reverse('lms:course_item_play', args=[ci.id]))
+            self.assertEqual(r_stu_lock.status_code, 200)
+            self.assertNotContains(r_stu_lock, 'Bài nói tốt, rõ ý.')
+            self.assertNotContains(r_stu_lock, 'Yesterday I went')
         finally:
             if os.path.exists(abs_audio):
                 os.remove(abs_audio)
