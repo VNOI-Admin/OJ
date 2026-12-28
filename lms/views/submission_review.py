@@ -355,6 +355,19 @@ def assignment_grade_split(request, attempt_id):
         candidate_task_group = get_student_task_group(course_item, attempt.profile)
         all_item_groups = list(course_item.task_groups.order_by('order', 'id'))
 
+    is_speaking_audio = (
+        course_item.resource.handler_code == 'english_speaking'
+        and bool(((attempt.answers or {}).get('audio_path') or '').strip())
+    )
+    ai_speaking_eval = None
+    ai_speaking_key_status = None
+    if is_speaking_audio:
+        from lms.services.ai_gateway import get_user_api_key_status
+        saved_ev = (attempt.result_detail or {}).get('ai_speaking_eval')
+        if isinstance(saved_ev, dict) and saved_ev.get('audio_path') == ((attempt.answers or {}).get('audio_path') or '').strip():
+            ai_speaking_eval = saved_ev
+        ai_speaking_key_status = get_user_api_key_status(request.user)
+
     return render(request, 'lms/players/assignment_grade_split.html', {
         'title': f'Chấm bài: {attempt.task_group.name if attempt.task_group_id else attempt.profile.user.username} — {course_item.display_title}',
         'nav_tab': ['lms'],
@@ -370,6 +383,10 @@ def assignment_grade_split(request, attempt_id):
         'peer_reviews': peer_reviews,
         'feedback_templates': feedback_templates,
         'preview_data': preview_data,
+        'is_speaking_audio': is_speaking_audio,
+        'ai_speaking_eval': ai_speaking_eval,
+        'ai_speaking_eval_json': json.dumps(ai_speaking_eval, ensure_ascii=False) if ai_speaking_eval else 'null',
+        'ai_speaking_key_status': ai_speaking_key_status,
         'task_group': attempt.task_group,
         'group_audit_rows': group_audit_rows,
         'group_approved': group_approved,

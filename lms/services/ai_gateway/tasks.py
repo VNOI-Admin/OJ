@@ -42,12 +42,15 @@ DEFAULT_AI_TASK_PROMPTS: Dict[str, str] = {
         '{{topic_prompt}}'
         '{{rubric_summary}}'
         '{{transcript_block}}'
+        '{{extra_prompt}}'
         '\nNHIỆM VỤ BẮT BUỘC:\n'
-        '1. Chép lại chính xác lời nói nguyên văn vào trường `transcript` (nếu đầu vào là âm thanh).\n'
+        '1. Chép lại chính xác lời nói nguyên văn vào trường `transcript` (nếu đầu vào là âm thanh; nếu đã có sẵn transcript ở trên thì giữ nguyên).\n'
         '2. Đánh giá định lượng & chất lượng từ vựng (`lexical_assessment`: cụm từ tốt, từ lặp, từ đệm như um/uh/like).\n'
-        '3. Liệt kê chi tiết các lỗi cú pháp, ngữ pháp, thì động từ, dùng từ sai (`grammar_errors` gồm câu gốc, câu sửa, loại lỗi và giải thích ngắn bằng tiếng Việt).\n'
-        '4. Đánh giá độ trôi chảy/phát âm (`fluency_and_pronunciation_vi`), mức độ bám đề (`task_achievement_vi`), điểm mạnh, hướng cải thiện và gợi ý điểm thang 10 (`suggested_score_10`).\n'
-        '5. Trả về JSON đúng lược đồ yêu cầu.'
+        '3. Phân tích các cấu trúc câu học sinh đã sử dụng (`sentence_structures`: loại cấu trúc như câu đơn/ghép/phức/mệnh đề quan hệ/bị động/điều kiện..., trích dẫn nguyên văn câu nói, đánh giá chất lượng và nhận xét tiếng Việt).\n'
+        '4. Liệt kê chi tiết các lỗi cú pháp, ngữ pháp, thì động từ, giới từ, dùng từ sai (`grammar_errors`: câu gốc, câu sửa, loại lỗi, giải thích ngắn bằng tiếng Việt).\n'
+        '5. Đánh giá độ trôi chảy/phát âm (`fluency_and_pronunciation_vi`), mức độ bám đề (`task_achievement_vi`), điểm mạnh, hướng cải thiện và gợi ý điểm thang 10 (`suggested_score_10`).\n'
+        '6. Nếu có bảng tiêu chí Rubric ở trên, BẮT BUỘC điền `rubric_suggestions` cho TỪNG tiêu chí (đúng `criterion_id`, chọn đúng `suggested_level_key` từ các mức của tiêu chí đó, ghi rõ `suggested_points`, trích dẫn `evidence_quote` làm minh chứng và giải thích `reason_vi`).\n'
+        '7. Trả về DUY NHẤT JSON đúng lược đồ yêu cầu.'
     ),
     'transcribe_audio': (
         'Transcribe this audio accurately verbatim without adding commentary. '
@@ -70,7 +73,7 @@ AI_TASK_PROMPT_META: List[Dict[str, Any]] = [
     {
         'task_type': 'evaluate_speaking',
         'label': 'Đánh giá bài Nói (Từ vựng, Cú pháp, Lỗi)',
-        'placeholders': ['{{target_level}}', '{{topic_prompt}}', '{{rubric_summary}}', '{{transcript_block}}'],
+        'placeholders': ['{{target_level}}', '{{topic_prompt}}', '{{rubric_summary}}', '{{transcript_block}}', '{{extra_prompt}}'],
         'help': 'Prompt chấm gợi ý, định lượng từ ngữ và liệt kê lỗi ngữ pháp/cú pháp cho bài thi Nói.',
     },
     {
@@ -405,6 +408,19 @@ SPEAKING_EVAL_SCHEMA: Dict[str, Any] = {
             },
             'required': ['vocabulary_level', 'good_phrases', 'repeated_words', 'filler_words', 'summary_vi'],
         },
+        'sentence_structures': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'structure_type': {'type': 'string'},
+                    'example_quote': {'type': 'string'},
+                    'quality': {'type': 'string'},
+                    'note_vi': {'type': 'string'},
+                },
+                'required': ['structure_type', 'example_quote', 'quality', 'note_vi'],
+            },
+        },
         'grammar_errors': {
             'type': 'array',
             'items': {
@@ -422,6 +438,30 @@ SPEAKING_EVAL_SCHEMA: Dict[str, Any] = {
         'task_achievement_vi': {'type': 'string'},
         'strengths_vi': {'type': 'array', 'items': {'type': 'string'}},
         'improvements_vi': {'type': 'array', 'items': {'type': 'string'}},
+        'rubric_suggestions': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'criterion_id': {'type': 'integer'},
+                    'criterion_title': {'type': 'string'},
+                    'suggested_level_key': {'type': 'string'},
+                    'suggested_level_label': {'type': 'string'},
+                    'suggested_points': {'type': 'number'},
+                    'evidence_quote': {'type': 'string'},
+                    'reason_vi': {'type': 'string'},
+                },
+                'required': [
+                    'criterion_id',
+                    'criterion_title',
+                    'suggested_level_key',
+                    'suggested_level_label',
+                    'suggested_points',
+                    'evidence_quote',
+                    'reason_vi',
+                ],
+            },
+        },
     },
     'required': [
         'transcript',
@@ -429,11 +469,13 @@ SPEAKING_EVAL_SCHEMA: Dict[str, Any] = {
         'cefr_estimate',
         'suggested_score_10',
         'lexical_assessment',
+        'sentence_structures',
         'grammar_errors',
         'fluency_and_pronunciation_vi',
         'task_achievement_vi',
         'strengths_vi',
         'improvements_vi',
+        'rubric_suggestions',
     ],
 }
 
@@ -454,19 +496,35 @@ class EvaluateSpeakingTaskHandler(BaseAiTaskHandler):
         topic_prompt = str(req.options.get('topic_prompt') or '').strip()
         target_level = str(req.options.get('target_level') or 'THPT (A2–B2)').strip()
         rubric_summary = str(req.options.get('rubric_summary') or '').strip()
+        rubric_criteria = req.options.get('rubric_criteria') or []
+        extra_prompt = str(req.options.get('extra_prompt') or '').strip()
+
+        if isinstance(rubric_criteria, list) and rubric_criteria:
+            lines = ['Bảng tiêu chí Rubric chính thức (hãy chọn đúng `criterion_id` và `suggested_level_key`):']
+            for rc in rubric_criteria:
+                cid = rc.get('criterion_id')
+                ctitle = rc.get('title', '')
+                cmax = rc.get('max_points', '')
+                lv_parts = []
+                for lv in (rc.get('levels') or []):
+                    lv_parts.append(f"{lv.get('key')}={lv.get('label')} ({lv.get('points')}đ: {lv.get('desc', '')})")
+                lines.append(f"  * criterion_id={cid} | {ctitle} (tối đa {cmax}đ): " + ' ; '.join(lv_parts))
+            rubric_summary = ('\n'.join(lines) + ('\n' + rubric_summary if rubric_summary else '')).strip()
 
         topic_block = f'- Đề bài nói học sinh được giao:\n{topic_prompt}\n' if topic_prompt else ''
-        rubric_block = f'- Tiêu chí Rubric tham khảo:\n{rubric_summary}\n' if rubric_summary else ''
+        rubric_block = f'- Tiêu chí Rubric chấm điểm:\n{rubric_summary}\n' if rubric_summary else ''
         transcript_block = (
-            f'- Bản ghi lời nói của học sinh:\n"""\n{provided_transcript}\n"""\n'
+            f'- Bản ghi lời nói đã nhận dạng (giữ nguyên làm transcript):\n"""\n{provided_transcript}\n"""\n'
             if (provided_transcript and not audios) else ''
         )
+        extra_block = f'- YÊU CẦU BỔ SUNG TỪ GIÁM KHẢO:\n{extra_prompt}\n' if extra_prompt else ''
         tpl = resolve_task_prompt_template('evaluate_speaking', ctx)
         eval_prompt = render_prompt_template(tpl, {
             'target_level': target_level,
             'topic_prompt': topic_block,
             'rubric_summary': rubric_block,
             'transcript_block': transcript_block,
+            'extra_prompt': extra_block,
         })
 
         client = ctx.get_client(api_version='v1')

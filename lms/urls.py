@@ -141,6 +141,7 @@ urlpatterns = [
     path('api/speaking/attempt/<int:attempt_id>/upload/', english_skills.api_speaking_upload, name='api_speaking_upload'),
     path('api/speaking/attempt/<int:attempt_id>/submit/', english_skills.api_speaking_submit, name='api_speaking_submit'),
     path('api/speaking/attempt/<int:attempt_id>/audio/', english_skills.secure_speaking_audio, name='secure_speaking_audio'),
+    path('api/speaking/attempt/<int:attempt_id>/ai-evaluate/', english_skills.api_speaking_attempt_ai_evaluate, name='api_speaking_attempt_ai_evaluate'),
     path('api/listening/<int:item_id>/start/', english_skills.api_listening_start, name='api_listening_start'),
     path('api/listening/attempt/<int:attempt_id>/play-tick/', english_skills.api_listening_play_tick, name='api_listening_play_tick'),
     path('api/listening/attempt/<int:attempt_id>/submit/', english_skills.api_listening_submit, name='api_listening_submit'),

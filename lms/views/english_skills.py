@@ -826,3 +826,198 @@ def preview_listening_audio(request, resource_id, part_id):
     version = resource.current_version
     parts = ((version.payload or {}).get('parts') or []) if version else []
     return _serve_part_audio(request, parts, part_id)
+
+
+def _serialize_rubric_for_ai(rubric_matrix):
+    """Convert build_rubric_matrix() output into compact JSON-safe criteria list for Gemini Rubric suggestions."""
+    if not rubric_matrix or not rubric_matrix.get('rows'):
+        return []
+    out = []
+    for row in rubric_matrix['rows']:
+        c = row['criterion']
+        out.append({
+            'criterion_id': c.id,
+            'title': c.title,
+            'max_points': str(c.max_points),
+            'levels': [
+                {
+                    'key': lv.get('key', ''),
+                    'label': lv.get('label', ''),
+                    'pct': lv.get('pct', 0),
+                    'points': str(lv.get('points', '0')),
+                    'desc': lv.get('desc', ''),
+                }
+                for lv in (row.get('levels') or [])
+            ],
+        })
+    return out
+
+
+@login_required
+@require_POST
+def api_speaking_attempt_ai_evaluate(request, attempt_id):
+    """AI Speaking Examiner endpoint for Classroom Speaking Attempts with Rubric suggestions.
+
+    Strict Audio Single-Recognition Policy:
+      - Run #1: Transcribes the student's audio file ONCE via the teacher's authorized Gemini API key,
+        performs lexical/sentence-structure/grammar analysis + Rubric level suggestions with evidence,
+        and persists the structured JSON on `attempt.result_detail['ai_speaking_eval']`.
+      - Subsequent calls without `re_evaluate=True`: returns the cached evaluation (0 API calls).
+      - Run #2+ (`re_evaluate=True` with teacher's `extra_prompt`): REUSES the saved transcript from Run #1
+        (never re-recognizes the audio file!) and re-evaluates/re-scores according to the teacher's prompt.
+    """
+    from lms.permissions import is_lms_admin
+    from lms.resources.handlers.english_speaking import resolve_speaking_rubric
+    from lms.services.ai_gateway import ai_evaluate_speaking
+    from lms.services.rubric_matrix import build_rubric_matrix
+
+    attempt = get_object_or_404(
+        Attempt.objects.select_related('course_item__module__course__classroom', 'course_item__resource', 'profile__user'),
+        pk=attempt_id,
+    )
+    course_item = attempt.course_item
+    classroom = course_item.classroom
+    if not ((classroom and is_class_staff(request.user, classroom)) or is_lms_admin(request.user)):
+        return JsonResponse({'ok': False, 'error_code': 'FORBIDDEN', 'error_message': 'Chỉ giáo viên chấm bài mới được dùng AI trợ chấm.'}, status=403)
+
+    if course_item.resource.handler_code != 'english_speaking':
+        return JsonResponse({'ok': False, 'error_code': 'INVALID_RESOURCE', 'error_message': 'Học liệu này không phải bài thi Nói Tiếng Anh.'}, status=400)
+
+    answers = attempt.answers or {}
+    audio_rel = (answers.get('audio_path') or '').strip()
+    if not audio_rel:
+        return JsonResponse({'ok': False, 'error_code': 'NO_AUDIO', 'error_message': 'Bài làm này chưa có tệp âm thanh.'}, status=400)
+
+    if request.content_type and 'application/json' in request.content_type:
+        try:
+            data_in = json.loads(request.body.decode('utf-8') or '{}')
+            if not isinstance(data_in, dict):
+                data_in = {}
+        except Exception:
+            data_in = {}
+    else:
+        data_in = request.POST
+    re_evaluate = str(data_in.get('re_evaluate') or '').strip().lower() in ('1', 'true', 'yes', 'on')
+    extra_prompt = str(data_in.get('extra_prompt') or '').strip()[:2000]
+
+    detail = dict(attempt.result_detail or {})
+    existing = detail.get('ai_speaking_eval')
+    has_valid_existing = (
+        isinstance(existing, dict)
+        and existing.get('audio_path') == audio_rel
+        and isinstance(existing.get('data'), dict)
+        and bool((existing['data'].get('transcript') or '').strip())
+    )
+
+    # Rule 1: Return cached evaluation immediately if audio was already recognized and teacher didn't ask to re-evaluate
+    if has_valid_existing and not re_evaluate:
+        return JsonResponse({'ok': True, 'cached': True, 're_evaluated': False, 'eval': existing})
+
+    # Rule 2: Re-evaluation requires an explicit supplementary prompt from the teacher
+    if has_valid_existing and re_evaluate and not extra_prompt:
+        return JsonResponse(
+            {
+                'ok': False,
+                'error_code': 'EXTRA_PROMPT_REQUIRED',
+                'error_message': 'Tệp âm thanh này đã được nhận dạng 1 lần. Vui lòng nhập yêu cầu bổ sung vào ô Prompt để gửi chấm lại.',
+            },
+            status=400,
+        )
+
+    # Build topic context & exact Rubric matrix
+    snap = attempt.attempt_snapshot or {}
+    dp = snap.get('drawn_prompt') or {}
+    topic_parts = []
+    if dp.get('title'):
+        topic_parts.append(f"Chủ đề: {dp['title']}")
+    if dp.get('body'):
+        topic_parts.append(str(dp['body']))
+    if dp.get('cue_points'):
+        topic_parts.append('Gợi ý: ' + '; '.join(str(c) for c in dp['cue_points']))
+    if answers.get('outline_text'):
+        topic_parts.append(f"Dàn ý học sinh viết: {answers['outline_text']}")
+    topic_prompt = '\n'.join(topic_parts).strip()
+
+    attached_rubric = resolve_speaking_rubric(course_item=course_item, resource=course_item.resource)
+    rubric_matrix = build_rubric_matrix(attached_rubric) if attached_rubric else None
+    rubric_criteria = _serialize_rubric_for_ai(rubric_matrix)
+
+    grade_lv = getattr(course_item.resource, 'grade_level', 0) or 0
+    target_level = f'Khối {grade_lv} (CT GDPT 2018)' if grade_lv else 'THPT (A2–B2)'
+
+    if has_valid_existing and re_evaluate:
+        # Strict single-recognition: reuse saved transcript (NEVER send audio again!)
+        saved_transcript = str(existing['data'].get('transcript') or '').strip()
+        resp = ai_evaluate_speaking(
+            transcript=saved_transcript,
+            topic_prompt=topic_prompt,
+            target_level=target_level,
+            rubric_criteria=rubric_criteria,
+            extra_prompt=extra_prompt,
+            user=request.user,
+            source_ref=f'speaking_attempt:{attempt.id}:reeval',
+        )
+    else:
+        try:
+            abs_audio = safe_resolve_private_path(audio_rel)
+        except ValidationError:
+            return JsonResponse({'ok': False, 'error_code': 'INVALID_PATH', 'error_message': 'Đường dẫn tệp âm thanh không hợp lệ.'}, status=400)
+        if not os.path.isfile(abs_audio):
+            return JsonResponse({'ok': False, 'error_code': 'FILE_MISSING', 'error_message': 'Tệp âm thanh không còn tồn tại trên đĩa.'}, status=404)
+
+        resp = ai_evaluate_speaking(
+            file_path=abs_audio,
+            mime_type=(answers.get('audio_mime') or '').strip(),
+            filename=os.path.basename(abs_audio),
+            topic_prompt=topic_prompt,
+            target_level=target_level,
+            rubric_criteria=rubric_criteria,
+            extra_prompt=extra_prompt,
+            user=request.user,
+            source_ref=f'speaking_attempt:{attempt.id}',
+        )
+
+    if not resp.ok:
+        status_code = 429 if resp.error_code in ('RATE_LIMITED', 'DAILY_QUOTA_EXCEEDED') else 400
+        return JsonResponse(resp.to_public_dict(), status=status_code)
+
+    eval_data = dict(resp.data or {})
+    if has_valid_existing and re_evaluate and not (eval_data.get('transcript') or '').strip():
+        eval_data['transcript'] = existing['data'].get('transcript', '')
+
+    prev_history = list(existing.get('re_eval_history') or []) if has_valid_existing else []
+    if has_valid_existing and re_evaluate:
+        prev_history.append({
+            'run_number': int(existing.get('run_count') or 1),
+            'at': existing.get('evaluated_at', ''),
+            'by': existing.get('evaluated_by', ''),
+            'model': existing.get('model', ''),
+            'extra_prompt': existing.get('extra_prompt', ''),
+            'suggested_score_10': (existing.get('data') or {}).get('suggested_score_10'),
+        })
+
+    new_eval = {
+        'audio_path': audio_rel,
+        'audio_transcribed': True,
+        'run_count': (int(existing.get('run_count') or 1) + 1) if (has_valid_existing and re_evaluate) else 1,
+        'evaluated_at': timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M:%S'),
+        'evaluated_by': request.user.username,
+        'model': resp.model,
+        'request_id': resp.request_id,
+        'latency_ms': resp.latency_ms,
+        'extra_prompt': extra_prompt,
+        'rubric_id': attached_rubric.id if attached_rubric else None,
+        'data': eval_data,
+        're_eval_history': prev_history[-10:],
+    }
+
+    detail['ai_speaking_eval'] = new_eval
+    attempt.result_detail = detail
+    attempt.save(update_fields=['result_detail', 'updated_at'])
+
+    return JsonResponse({
+        'ok': True,
+        'cached': False,
+        're_evaluated': bool(has_valid_existing and re_evaluate),
+        'eval': new_eval,
+    })

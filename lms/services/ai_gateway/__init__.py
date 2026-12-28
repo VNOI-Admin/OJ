@@ -128,11 +128,13 @@ def ai_evaluate_speaking(
     topic_prompt='',
     target_level='THPT (A2–B2)',
     rubric_summary='',
+    rubric_criteria=None,
+    extra_prompt='',
     model='',
     user=None,
     source_ref='',
 ) -> AIResponse:
-    """Transcribe (if audio) + quantitatively analyze vocabulary, grammar/syntax errors, and score a speaking submission."""
+    """Transcribe (if audio) + quantitatively analyze vocabulary, sentence structures, grammar errors, and Rubric suggestions."""
     attachments = []
     if data_bytes is not None or file_path:
         attachments.append(AIAttachment(
@@ -152,6 +154,8 @@ def ai_evaluate_speaking(
             'topic_prompt': topic_prompt,
             'target_level': target_level,
             'rubric_summary': rubric_summary,
+            'rubric_criteria': list(rubric_criteria or []),
+            'extra_prompt': extra_prompt,
         },
         user=user,
         source_ref=source_ref,

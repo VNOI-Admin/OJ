@@ -1,0 +1,335 @@
+{# Teacher AI Speaking Examiner Panel — Transcript, Lexical Stats, Sentence Structures, Grammar Errors & Rubric Suggestions #}
+{% if is_speaking_audio %}
+<div id="lms-ai-spk-panel" class="lms-card" style="margin-top:12px; border:1px solid #93c5fd; background:var(--lms-surface);">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div>
+            <strong style="color:#1d4ed8; font-size:0.98em;">
+                <i class="fa fa-microchip"></i> AI Trợ chấm bài Nói (Chép lời · Từ vựng · Cấu trúc · Lỗi · Gợi ý Rubric)
+            </strong>
+            <div class="lms-muted" style="font-size:0.8em;">
+                Mỗi tệp âm thanh chỉ nhận dạng <strong>1 lần duy nhất</strong> (lưu sẵn kết quả). Giáo viên có thể bổ sung Prompt để gửi chấm lại lần 2 (tái sử dụng bản chép lời, không tốn nhận dạng audio lại).
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            {% if not ai_speaking_key_status or not ai_speaking_key_status.configured %}
+                <a href="{{ url('lms:ai_gateway_settings') }}" target="_blank" class="lms-btn lms-btn-sm lms-btn-warning">
+                    <i class="fa fa-key"></i> Nạp API Key cá nhân
+                </a>
+            {% endif %}
+            <button type="button" id="lms-ai-spk-run-btn" class="lms-btn lms-btn-sm lms-btn-primary"
+                    {% if ai_speaking_eval %}style="display:none;"{% endif %}>
+                <i class="fa fa-magic"></i> AI Chép lời &amp; Đánh giá bài Nói
+            </button>
+            <button type="button" id="lms-ai-spk-apply-rubric-btn" class="lms-btn lms-btn-sm lms-btn-success"
+                    style="{% if not ai_speaking_eval %}display:none;{% endif %}">
+                <i class="fa fa-check-square-o"></i> Áp dụng gợi ý AI lên bảng Rubric →
+            </button>
+        </div>
+    </div>
+
+    <div id="lms-ai-spk-status" style="font-size:0.86em; font-weight:600; margin-bottom:8px; display:none;"></div>
+
+    {# Rendered AI Evaluation Breakdown #}
+    <div id="lms-ai-spk-result" style="{% if not ai_speaking_eval %}display:none;{% endif %}"></div>
+
+    {# Re-evaluation box with supplementary prompt (shown after Run #1) #}
+    <div id="lms-ai-spk-reeval-box" style="{% if not ai_speaking_eval %}display:none;{% endif %} margin-top:12px; padding-top:10px; border-top:1px dashed var(--lms-border);">
+        <details>
+            <summary style="cursor:pointer; font-weight:700; font-size:0.88em; color:#7c3aed;">
+                <i class="fa fa-refresh"></i> Bổ sung Prompt &amp; Gửi chấm lại lần 2 (tái sử dụng bản chép lời đã nhận dạng)
+            </summary>
+            <div style="margin-top:8px;">
+                <textarea id="lms-ai-spk-extra-prompt" rows="3"
+                          placeholder="VD: Chấm chặt hơn về thì quá khứ và sự mạch lạc; ưu tiên minh chứng sát tiêu chí phát âm & cấu trúc câu phức..."
+                          style="width:100%; padding:8px 10px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.88em; box-sizing:border-box;"></textarea>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                    <span class="lms-muted" style="font-size:0.8em;">
+                        <i class="fa fa-shield"></i> Không nhận dạng lại file âm thanh — chỉ gửi lại bản chép lời + yêu cầu bổ sung của giám khảo.
+                    </span>
+                    <button type="button" id="lms-ai-spk-reeval-btn" class="lms-btn lms-btn-sm lms-btn-primary">
+                        <i class="fa fa-paper-plane"></i> Gửi chấm lại lần 2
+                    </button>
+                </div>
+            </div>
+        </details>
+    </div>
+</div>
+
+<script type="application/json" id="lms-ai-spk-init-data">{{ ai_speaking_eval_json|safe }}</script>
+<script>
+(function () {
+    var apiUrl = "{{ url('lms:api_speaking_attempt_ai_evaluate', attempt.id) }}";
+    var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+    var initEl = document.getElementById('lms-ai-spk-init-data');
+    var currentEval = null;
+    try { currentEval = JSON.parse((initEl && initEl.textContent) || 'null'); } catch (e) {}
+
+    var runBtn = document.getElementById('lms-ai-spk-run-btn');
+    var applyBtn = document.getElementById('lms-ai-spk-apply-rubric-btn');
+    var statusEl = document.getElementById('lms-ai-spk-status');
+    var resEl = document.getElementById('lms-ai-spk-result');
+    var reevalBox = document.getElementById('lms-ai-spk-reeval-box');
+    var reevalInp = document.getElementById('lms-ai-spk-extra-prompt');
+    var reevalBtn = document.getElementById('lms-ai-spk-reeval-btn');
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setStatus(msg, color) {
+        if (!statusEl) return;
+        if (!msg) { statusEl.style.display = 'none'; return; }
+        statusEl.style.display = 'block';
+        statusEl.style.color = color || '#0284c7';
+        statusEl.innerHTML = msg;
+    }
+
+    function renderEval(ev) {
+        if (!ev || !ev.data || !resEl) return;
+        currentEval = ev;
+        var d = ev.data || {};
+        var qm = d.quantitative_metrics || {};
+        var lex = d.lexical_assessment || {};
+        var structs = Array.isArray(d.sentence_structures) ? d.sentence_structures : [];
+        var errs = Array.isArray(d.grammar_errors) ? d.grammar_errors : [];
+        var rubrics = Array.isArray(d.rubric_suggestions) ? d.rubric_suggestions : [];
+        var strengths = Array.isArray(d.strengths_vi) ? d.strengths_vi : [];
+        var improves = Array.isArray(d.improvements_vi) ? d.improvements_vi : [];
+
+        var html = '';
+
+        // Metadata bar
+        html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; font-size:0.82em;">';
+        html += '<span class="lms-badge lms-badge-success"><i class="fa fa-check-circle"></i> Đã nhận dạng audio (1 lần) · Lượt chấm #' + esc(ev.run_count || 1) + '</span>';
+        html += '<span class="lms-badge lms-badge-info">Model: <strong>' + esc(ev.model || '—') + '</strong></span>';
+        if (ev.evaluated_at) html += '<span class="lms-badge">' + esc(ev.evaluated_at) + '</span>';
+        if (d.cefr_estimate) html += '<span class="lms-badge lms-badge-primary">CEFR: <strong>' + esc(d.cefr_estimate) + '</strong></span>';
+        if (d.suggested_score_10 != null) html += '<span class="lms-badge lms-badge-warning">AI gợi ý: <strong>' + esc(d.suggested_score_10) + '/10đ</strong></span>';
+        html += '</div>';
+
+        // 1. Transcript
+        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+        html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">';
+        html += '<strong style="font-size:0.9em;"><i class="fa fa-file-text-o"></i> 1. Văn bản chép lời (Transcript)</strong>';
+        html += '<button type="button" class="lms-btn lms-btn-sm" id="lms-ai-copy-tr"><i class="fa fa-copy"></i> Sao chép</button>';
+        html += '</div>';
+        html += '<div style="white-space:pre-wrap; font-size:0.92em; line-height:1.55;">' + esc(d.transcript || '(Trống)') + '</div>';
+        html += '</div>';
+
+        // 2. Quantitative Lexical Metrics
+        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+        html += '<strong style="font-size:0.9em; display:block; margin-bottom:8px;"><i class="fa fa-bar-chart"></i> 2. Thống kê &amp; Đánh giá từ vựng</strong>';
+        html += '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(105px, 1fr)); gap:6px; margin-bottom:8px; text-align:center;">';
+        var statItems = [
+            ['Tổng số từ', qm.word_count != null ? qm.word_count : '—'],
+            ['Từ duy nhất', qm.unique_word_count != null ? qm.unique_word_count : '—'],
+            ['Đa dạng (TTR)', qm.lexical_diversity_ttr != null ? qm.lexical_diversity_ttr : '—'],
+            ['Số câu', qm.sentence_count != null ? qm.sentence_count : '—'],
+            ['TB từ / câu', qm.avg_words_per_sentence != null ? qm.avg_words_per_sentence : '—']
+        ];
+        statItems.forEach(function (st) {
+            html += '<div style="padding:6px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-surface);">' +
+                '<div class="lms-muted" style="font-size:0.75em;">' + esc(st[0]) + '</div>' +
+                '<div style="font-weight:800; font-size:1.05em;">' + esc(st[1]) + '</div></div>';
+        });
+        html += '</div>';
+        if (lex.summary_vi) html += '<div style="font-size:0.88em; margin-bottom:6px;"><strong>Mức từ vựng (' + esc(lex.vocabulary_level || '—') + '):</strong> ' + esc(lex.summary_vi) + '</div>';
+        function renderChips(label, arr, cls) {
+            if (!arr || !arr.length) return '';
+            return '<div style="font-size:0.82em; margin-top:4px;"><span class="lms-muted">' + label + ':</span> ' +
+                arr.map(function (w) { return '<span class="lms-badge ' + cls + '" style="margin:2px;">' + esc(w) + '</span>'; }).join('') + '</div>';
+        }
+        html += renderChips('Cụm từ hay', lex.good_phrases, 'lms-badge-success');
+        html += renderChips('Từ lặp lại', lex.repeated_words, 'lms-badge-warning');
+        html += renderChips('Từ đệm (Fillers)', lex.filler_words, 'lms-badge-danger');
+        html += '</div>';
+
+        // 3. Sentence Structures
+        if (structs.length) {
+            html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+            html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-sitemap"></i> 3. Cấu trúc câu đã sử dụng (' + structs.length + ')</strong>';
+            html += '<div class="lms-table-wrap"><table class="lms-table" style="font-size:0.83em; margin:0;"><thead><tr><th>Loại cấu trúc</th><th>Trích dẫn trong bài nói</th><th>Nhận xét</th></tr></thead><tbody>';
+            structs.forEach(function (st) {
+                html += '<tr><td><strong>' + esc(st.structure_type) + '</strong><div><span class="lms-badge lms-badge-info">' + esc(st.quality) + '</span></div></td>' +
+                    '<td><em>"' + esc(st.example_quote) + '"</em></td>' +
+                    '<td>' + esc(st.note_vi) + '</td></tr>';
+            });
+            html += '</tbody></table></div></div>';
+        }
+
+        // 4. Grammar / Syntax Errors
+        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">';
+        html += '<strong style="font-size:0.9em; display:block; margin-bottom:6px;"><i class="fa fa-exclamation-triangle" style="color:#dc2626;"></i> 4. Lỗi sai phát hiện (' + errs.length + ')</strong>';
+        if (errs.length) {
+            html += '<div class="lms-table-wrap"><table class="lms-table" style="font-size:0.83em; margin:0;"><thead><tr><th>Câu gốc → Sửa</th><th>Loại lỗi</th><th>Giải thích</th></tr></thead><tbody>';
+            errs.forEach(function (er) {
+                html += '<tr><td><span style="color:#dc2626; text-decoration:line-through;">' + esc(er.original) + '</span><br><strong style="color:#059669;">→ ' + esc(er.correction) + '</strong></td>' +
+                    '<td><span class="lms-badge lms-badge-warning">' + esc(er.category) + '</span></td>' +
+                    '<td>' + esc(er.explanation_vi) + '</td></tr>';
+            });
+            html += '</tbody></table></div>';
+        } else {
+            html += '<div class="lms-muted" style="font-size:0.86em;">Không phát hiện lỗi ngữ pháp/cú pháp đáng kể.</div>';
+        }
+        html += '</div>';
+
+        // 5. Fluency, Task Achievement, Strengths & Improvements
+        html += '<div style="margin-bottom:10px; padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg); font-size:0.86em;">';
+        html += '<strong style="font-size:1.02em; display:block; margin-bottom:6px;"><i class="fa fa-commenting-o"></i> 5. Nhận xét tổng quan</strong>';
+        if (d.fluency_and_pronunciation_vi) html += '<div style="margin-bottom:4px;"><strong>Phát âm &amp; Trôi chảy:</strong> ' + esc(d.fluency_and_pronunciation_vi) + '</div>';
+        if (d.task_achievement_vi) html += '<div style="margin-bottom:6px;"><strong>Mức độ bám đề:</strong> ' + esc(d.task_achievement_vi) + '</div>';
+        if (strengths.length) html += '<div><strong style="color:#059669;">Điểm mạnh:</strong> ' + strengths.map(esc).join(' · ') + '</div>';
+        if (improves.length) html += '<div style="margin-top:3px;"><strong style="color:#d97706;">Cần cải thiện:</strong> ' + improves.map(esc).join(' · ') + '</div>';
+        html += '</div>';
+
+        // 6. Rubric Suggestions with Evidence & Reasons
+        if (rubrics.length) {
+            html += '<div style="padding:10px 12px; border:1px solid #86efac; border-radius:8px; background:var(--lms-bg);">';
+            html += '<strong style="font-size:0.9em; color:#047857; display:block; margin-bottom:6px;"><i class="fa fa-th"></i> 6. Gợi ý chọn mức trên Rubric kèm minh chứng</strong>';
+            rubrics.forEach(function (rs) {
+                html += '<div style="padding:7px 9px; border:1px solid var(--lms-border); border-radius:6px; margin-bottom:6px; font-size:0.84em; background:var(--lms-surface);">';
+                html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">';
+                html += '<strong>' + esc(rs.criterion_title) + '</strong>';
+                html += '<span class="lms-badge lms-badge-success">' + esc(rs.suggested_level_label) + ' (' + esc(rs.suggested_level_key) + ' · ' + esc(rs.suggested_points) + 'đ)</span>';
+                html += '</div>';
+                if (rs.evidence_quote) html += '<div style="margin-top:3px; font-style:italic; color:#0284c7;">Minh chứng: "' + esc(rs.evidence_quote) + '"</div>';
+                if (rs.reason_vi) html += '<div style="margin-top:2px;"><strong>Lý do:</strong> ' + esc(rs.reason_vi) + '</div>';
+                html += '</div>';
+            });
+            html += '</div>';
+        }
+
+        resEl.innerHTML = html;
+        resEl.style.display = 'block';
+        if (runBtn) runBtn.style.display = 'none';
+        if (applyBtn) applyBtn.style.display = 'inline-flex';
+        if (reevalBox) reevalBox.style.display = 'block';
+
+        var cpTr = document.getElementById('lms-ai-copy-tr');
+        if (cpTr) {
+            cpTr.addEventListener('click', function () {
+                if (navigator.clipboard) navigator.clipboard.writeText(d.transcript || '');
+                cpTr.innerHTML = '<i class="fa fa-check"></i> Đã sao chép';
+            });
+        }
+    }
+
+    function callEvaluate(reEval) {
+        var extra = (reevalInp && reevalInp.value || '').trim();
+        if (reEval && !extra) {
+            setStatus('⚠ Vui lòng nhập yêu cầu bổ sung vào ô Prompt trước khi gửi chấm lại lần 2.', '#d97706');
+            return;
+        }
+        if (runBtn) runBtn.disabled = true;
+        if (reevalBtn) reevalBtn.disabled = true;
+        setStatus(
+            reEval
+                ? '<i class="fa fa-spinner fa-spin"></i> Đang gửi bản chép lời + Prompt bổ sung để AI chấm lại...'
+                : '<i class="fa fa-spinner fa-spin"></i> Đang chép lời tệp âm thanh &amp; phân tích bài Nói bằng Gemini AI...',
+            '#0284c7'
+        );
+
+        fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ re_evaluate: !!reEval, extra_prompt: extra })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (runBtn) runBtn.disabled = false;
+            if (reevalBtn) reevalBtn.disabled = false;
+            if (!d.ok) {
+                setStatus('✗ ' + esc(d.error_message || d.error_code || 'Không thể đánh giá bài nói.'), '#dc2626');
+                return;
+            }
+            renderEval(d.eval);
+            if (d.cached) {
+                setStatus('✓ Đã nạp lại kết quả nhận dạng trước đó (không tốn lượt API).', '#059669');
+            } else if (d.re_evaluated) {
+                setStatus('✓ Đã chấm lại lần #' + (d.eval.run_count || 2) + ' theo Prompt bổ sung (tái sử dụng bản chép lời).', '#059669');
+            } else {
+                setStatus('✓ Hoàn tất chép lời &amp; đánh giá bài Nói! Bấm "Áp dụng gợi ý AI lên bảng Rubric →" để điền nhanh.', '#059669');
+            }
+        }).catch(function () {
+            if (runBtn) runBtn.disabled = false;
+            if (reevalBtn) reevalBtn.disabled = false;
+            setStatus('✗ Lỗi kết nối máy chủ khi gọi AI.', '#dc2626');
+        });
+    }
+
+    if (runBtn) runBtn.addEventListener('click', function () { callEvaluate(false); });
+    if (reevalBtn) reevalBtn.addEventListener('click', function () { callEvaluate(true); });
+
+    if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+            if (!currentEval || !currentEval.data) return;
+            var d = currentEval.data;
+            var rubrics = Array.isArray(d.rubric_suggestions) ? d.rubric_suggestions : [];
+            var table = document.getElementById('lms-split-teacher-rubric');
+            var appliedCount = 0;
+
+            if (table && rubrics.length) {
+                // Remove old AI suggestion markers
+                table.querySelectorAll('.js-ai-sug-tag').forEach(function (el) { el.remove(); });
+
+                rubrics.forEach(function (rs) {
+                    var row = table.querySelector('tr.lms-rg-row[data-crit-id="' + rs.criterion_id + '"]');
+                    if (!row) {
+                        // Fallback match by title
+                        table.querySelectorAll('tr.lms-rg-row').forEach(function (r) {
+                            if (!row && (r.getAttribute('data-crit-title') || '').toLowerCase() === String(rs.criterion_title || '').toLowerCase()) {
+                                row = r;
+                            }
+                        });
+                    }
+                    if (!row) return;
+                    var targetCell = row.querySelector('td.lms-rm-cell.selectable[data-level-key="' + rs.suggested_level_key + '"]');
+                    if (!targetCell && rs.suggested_level_label) {
+                        row.querySelectorAll('td.lms-rm-cell.selectable').forEach(function (c) {
+                            if (!targetCell && (c.getAttribute('data-label') || '').toLowerCase() === String(rs.suggested_level_label || '').toLowerCase()) {
+                                targetCell = c;
+                            }
+                        });
+                    }
+                    if (targetCell) {
+                        targetCell.click();
+                        var head = targetCell.querySelector('.lms-rm-cell-head');
+                        if (head) {
+                            var tag = document.createElement('span');
+                            tag.className = 'lms-badge lms-badge-info js-ai-sug-tag';
+                            tag.style.cssText = 'font-size:0.7em; margin-left:4px;';
+                            tag.textContent = 'AI gợi ý';
+                            head.appendChild(tag);
+                        }
+                        appliedCount++;
+                    }
+                });
+                if (typeof window.lmsApplySplitRubric === 'function') {
+                    window.lmsApplySplitRubric();
+                }
+            } else if (d.suggested_score_10 != null) {
+                var scoreInp = document.getElementById('lms-split-score-input');
+                if (scoreInp) scoreInp.value = Number(d.suggested_score_10).toFixed(2);
+            }
+
+            // Enrich teacher feedback textarea with structured editable draft
+            var fbInp = document.getElementById('lms-split-fb-input');
+            if (fbInp) {
+                var lines = [];
+                if (fbInp.value.trim()) lines.push(fbInp.value.trim());
+                if (d.cefr_estimate) lines.push('Ước lượng trình độ: ' + d.cefr_estimate + '.');
+                if (Array.isArray(d.strengths_vi) && d.strengths_vi.length) lines.push('Điểm mạnh: ' + d.strengths_vi.join('; ') + '.');
+                if (Array.isArray(d.improvements_vi) && d.improvements_vi.length) lines.push('Cần cải thiện: ' + d.improvements_vi.join('; ') + '.');
+                fbInp.value = lines.join('\n');
+            }
+            setStatus(
+                '✓ Đã áp dụng gợi ý AI lên ' + appliedCount + ' tiêu chí Rubric & điền nháp nhận xét. Giáo viên có thể nhấp chọn lại bất kỳ ô Rubric hoặc sửa điểm trước khi bấm Lưu.',
+                '#059669'
+            );
+        });
+    }
+
+    if (currentEval) {
+        renderEval(currentEval);
+    }
+})();
+</script>
+{% endif %}

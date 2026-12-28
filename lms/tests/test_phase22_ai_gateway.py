@@ -423,3 +423,179 @@ class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
         self.assertEqual(c_a.post(reverse('lms:ai_gateway_settings'), {'action': 'reset_task_prompts', 'scope': 'personal'}).status_code, 302)
         uk = UserAiApiKey.objects.get(owner=self.teacher_a)
         self.assertEqual(uk.task_prompts_json, {})
+
+    @patch('lms.services.ai_gateway.client.AiExecutionContext.get_client')
+    def test_speaking_attempt_ai_evaluate_single_audio_recognition_rubric_and_reeval(self, mock_get_client):
+        """Verify Speaking + Rubric AI evaluation: audio recognized ONCE, cached on repeat, text-only re-eval with extra_prompt."""
+        import os
+        from decimal import Decimal
+        from lms.models import Attempt, CourseItem, Module, Resource, Rubric, RubricCriterion
+        from lms.resources.registry import get_handler
+        from lms.services.rubric_matrix import build_default_levels_for_criterion
+        from lms.services.storage import safe_resolve_private_path
+
+        set_user_gemini_api_key(self.teacher_a, 'AIzaSySpeakingRubricKey_66778899')
+        fake_client = MagicMock()
+        mock_get_client.return_value = fake_client
+
+        # Setup Speaking Resource + 2-criterion Rubric + Student Attempt with real private audio file
+        rubric = Rubric.objects.create(title='Rubric Nói CT 2018', owner=self.prof_a)
+        c1 = RubricCriterion.objects.create(
+            rubric=rubric, title='Fluency & Coherence', order=1, max_points=Decimal('5.00'),
+            levels=build_default_levels_for_criterion(Decimal('5.00')),
+        )
+        c2 = RubricCriterion.objects.create(
+            rubric=rubric, title='Grammar & Vocabulary', order=2, max_points=Decimal('5.00'),
+            levels=build_default_levels_for_criterion(Decimal('5.00')),
+        )
+        res = Resource.objects.create(title='Speaking Test AI', owner=self.prof_a, subject=self.subj, handler_code='english_speaking')
+        get_handler('english_speaking').on_save(
+            res,
+            {
+                'speaking_mode': 'random_draw',
+                'rubric': rubric,
+                'default_max_score': Decimal('10.00'),
+                'prompts_raw': '[DE01] Green Living\nTalk about protecting the environment.\n- What the problem is\n- Solutions',
+            },
+            user=self.teacher_a,
+        )
+        mod = Module.objects.create(course=self.course, title='Unit 1')
+        ci = CourseItem.objects.create(
+            module=mod, resource=res, pinned_version=res.current_version,
+            max_score=Decimal('10.00'), config={'rubric_id': rubric.id},
+        )
+
+        audio_rel = 'speaking/test_ai_eval_sample.mp3'
+        abs_audio = safe_resolve_private_path(audio_rel)
+        os.makedirs(os.path.dirname(abs_audio), exist_ok=True)
+        with open(abs_audio, 'wb') as fh:
+            fh.write(b'ID3\x03\x00\x00\x00fake_student_speaking_mp3')
+
+        att = Attempt.objects.create(
+            course_item=ci, profile=self.prof_stu_in, resource_version=res.current_version,
+            status='submitted', max_score=Decimal('10.00'),
+            attempt_snapshot={'drawn_prompt': {'code': 'DE01', 'title': 'Green Living', 'body': 'Talk about protecting the environment.'}},
+            answers={'audio_path': audio_rel, 'audio_mime': 'audio/mpeg', 'duration_sec': 65},
+        )
+
+        try:
+            # 1. Split grading screen renders AI Examiner Panel & Rubric criterion data attributes
+            c_a = Client()
+            c_a.force_login(self.teacher_a)
+            r_page = c_a.get(reverse('lms:assignment_grade_split', args=[att.id]))
+            self.assertEqual(r_page.status_code, 200)
+            self.assertContains(r_page, 'id="lms-ai-spk-panel"')
+            self.assertContains(r_page, f'data-crit-id="{c1.id}"')
+            self.assertContains(r_page, 'data-level-key="L3"')
+
+            # 2. Student & non-staff teacher blocked (403)
+            eval_url = reverse('lms:api_speaking_attempt_ai_evaluate', args=[att.id])
+            c_stu = Client()
+            c_stu.force_login(self.student_in)
+            c_b = Client()
+            c_b.force_login(self.teacher_b)
+            self.assertEqual(c_stu.post(eval_url, '{}', content_type='application/json').status_code, 403)
+            self.assertEqual(c_b.post(eval_url, '{}', content_type='application/json').status_code, 403)
+
+            # 3. Run #1: Audio sent to Gemini ONCE -> returns transcript + sentence_structures + grammar_errors + rubric_suggestions
+            ai_payload_1 = {
+                'transcript': 'Students who recycle plastic bottles can protect the environment. Yesterday I go to a clean-up event.',
+                'language': 'en',
+                'cefr_estimate': 'B1',
+                'suggested_score_10': 7.5,
+                'lexical_assessment': {
+                    'vocabulary_level': 'B1',
+                    'good_phrases': ['recycle plastic bottles'],
+                    'repeated_words': ['the'],
+                    'filler_words': [],
+                    'summary_vi': 'Từ vựng đúng chủ đề môi trường.',
+                },
+                'sentence_structures': [
+                    {
+                        'structure_type': 'Câu phức (Mệnh đề quan hệ)',
+                        'example_quote': 'Students who recycle plastic bottles can protect the environment.',
+                        'quality': 'Tốt',
+                        'note_vi': 'Dùng đúng mệnh đề quan hệ xác định với who.',
+                    }
+                ],
+                'grammar_errors': [
+                    {
+                        'original': 'Yesterday I go',
+                        'correction': 'Yesterday I went',
+                        'category': 'Thì động từ',
+                        'explanation_vi': 'Cần chia quá khứ đơn với Yesterday.',
+                    }
+                ],
+                'fluency_and_pronunciation_vi': 'Trôi chảy khá tốt.',
+                'task_achievement_vi': 'Trả lời sát đề.',
+                'strengths_vi': ['Dùng được mệnh đề quan hệ'],
+                'improvements_vi': ['Chú ý thì quá khứ đơn'],
+                'rubric_suggestions': [
+                    {
+                        'criterion_id': c1.id,
+                        'criterion_title': 'Fluency & Coherence',
+                        'suggested_level_key': 'L3',
+                        'suggested_level_label': 'Khá',
+                        'suggested_points': 3.75,
+                        'evidence_quote': 'Students who recycle plastic bottles...',
+                        'reason_vi': 'Mạch lạc, có liên kết ý rõ.',
+                    },
+                    {
+                        'criterion_id': c2.id,
+                        'criterion_title': 'Grammar & Vocabulary',
+                        'suggested_level_key': 'L3',
+                        'suggested_level_label': 'Khá',
+                        'suggested_points': 3.75,
+                        'evidence_quote': 'Yesterday I go to a clean-up event.',
+                        'reason_vi': 'Có cấu trúc phức nhưng còn 1 lỗi thì quá khứ.',
+                    },
+                ],
+            }
+            fake_client.interactions.create.return_value = _make_fake_interaction(text=json.dumps(ai_payload_1))
+            r1 = c_a.post(eval_url, '{}', content_type='application/json')
+            self.assertEqual(r1.status_code, 200)
+            d1 = r1.json()
+            self.assertTrue(d1['ok'])
+            self.assertFalse(d1['cached'])
+            self.assertEqual(d1['eval']['run_count'], 1)
+            self.assertEqual(len(d1['eval']['data']['sentence_structures']), 1)
+            self.assertEqual(len(d1['eval']['data']['rubric_suggestions']), 2)
+            self.assertEqual(fake_client.interactions.create.call_count, 1)
+            # Confirm audio block WAS included in Run #1
+            run1_input = fake_client.interactions.create.call_args.kwargs['input']
+            self.assertTrue(any(p.get('type') == 'audio' for p in run1_input))
+
+            # 4. Calling again without re_evaluate returns CACHED result (0 extra API calls!)
+            r_cached = c_a.post(eval_url, '{}', content_type='application/json')
+            self.assertEqual(r_cached.status_code, 200)
+            self.assertTrue(r_cached.json()['cached'])
+            self.assertEqual(fake_client.interactions.create.call_count, 1)
+
+            # 5. Re-evaluate WITHOUT extra_prompt is rejected (400 EXTRA_PROMPT_REQUIRED)
+            r_no_extra = c_a.post(eval_url, json.dumps({'re_evaluate': True, 'extra_prompt': ''}), content_type='application/json')
+            self.assertEqual(r_no_extra.status_code, 400)
+            self.assertEqual(r_no_extra.json()['error_code'], 'EXTRA_PROMPT_REQUIRED')
+            self.assertEqual(fake_client.interactions.create.call_count, 1)
+
+            # 6. Re-evaluate WITH extra_prompt reuses saved transcript (NO audio block re-sent!)
+            ai_payload_2 = dict(ai_payload_1, suggested_score_10=6.25)
+            fake_client.interactions.create.return_value = _make_fake_interaction(text=json.dumps(ai_payload_2))
+            r2 = c_a.post(
+                eval_url,
+                json.dumps({'re_evaluate': True, 'extra_prompt': 'Chấm chặt hơn lỗi thì quá khứ.'}),
+                content_type='application/json',
+            )
+            self.assertEqual(r2.status_code, 200)
+            d2 = r2.json()
+            self.assertTrue(d2['ok'])
+            self.assertTrue(d2['re_evaluated'])
+            self.assertEqual(d2['eval']['run_count'], 2)
+            self.assertEqual(len(d2['eval']['re_eval_history']), 1)
+            self.assertEqual(fake_client.interactions.create.call_count, 2)
+            # Confirm audio block was NOT re-sent in Run #2 (text-only reuse of saved transcript!)
+            run2_input = fake_client.interactions.create.call_args.kwargs['input']
+            self.assertFalse(any(p.get('type') == 'audio' for p in run2_input))
+            self.assertIn('Chấm chặt hơn lỗi thì quá khứ.', run2_input[-1]['text'])
+        finally:
+            if os.path.exists(abs_audio):
+                os.remove(abs_audio)

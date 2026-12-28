@@ -91,6 +91,7 @@
         </div>
         <div class="lms-split-pane-body lms-review-pane-scroll">
             {% include "lms/partials/submission_review_pane.html" %}
+            {% include "lms/partials/speaking_ai_examiner_panel.html" %}
         </div>
     </section>
 
@@ -125,13 +126,14 @@
                             <tbody>
                                 {% for row in rubric_matrix['rows'] %}
                                     {% set c = row['criterion'] %}
-                                    <tr class="lms-rg-row" data-crit-title="{{ c.title|e }}">
+                                    <tr class="lms-rg-row" data-crit-id="{{ c.id }}" data-crit-title="{{ c.title|e }}">
                                         <td class="lms-rm-crit-cell">
                                             <strong>{{ loop.index }}. {{ c.title }}</strong>
                                             <div class="lms-muted" style="font-size:0.82em;">Tối đa {{ c.max_points }}đ</div>
                                         </td>
                                         {% for lv in row['levels'] %}
                                             <td class="lms-rm-cell selectable"
+                                                data-level-key="{{ lv.key|e }}"
                                                 data-points="{{ lv.points }}"
                                                 data-label="{{ lv.label|e }}">
                                                 <div class="lms-rm-cell-head">
