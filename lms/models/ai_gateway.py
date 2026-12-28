@@ -38,6 +38,11 @@ GEMINI_TTS_VOICE_CHOICES = [
     ('Zephyr', 'Zephyr (Nữ — tươi sáng, thân thiện)'),
 ]
 
+AI_KEY_SHARE_MODE_CHOICES = [
+    ('private', 'Chỉ riêng tài khoản của tôi (Mặc định — Khuyến nghị)'),
+    ('shared', 'Chia sẻ có kiểm soát cho Người / Nhóm / Lớp được chọn'),
+]
+
 AI_LOG_STATUS_CHOICES = [
     ('ok', 'Thành công'),
     ('error', 'Lỗi'),
@@ -163,6 +168,90 @@ class AiGatewaySetting(models.Model):
             }
 
 
+class UserAiApiKey(models.Model):
+    """Per-user encrypted Google AI Studio API Key with strict isolation, explicit sharing & per-task Model-Force.
+
+    Security invariant:
+      - Key ciphertext is Fernet-encrypted (AES-128-CBC + HMAC-SHA256) and NEVER returned in plaintext.
+      - Default `share_mode='private'`: NO other teacher or student can ever consume this user's API key.
+      - When `share_mode='shared'`, ONLY explicitly selected users, auth.Groups, or Classrooms may use it.
+    """
+
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='lms_ai_api_key',
+        verbose_name='Chủ sở hữu API Key',
+    )
+    encrypted_key = models.TextField(blank=True, default='', verbose_name='Khóa API đã mã hóa Fernet')
+    masked_key = models.CharField(max_length=64, blank=True, default='', verbose_name='Khóa hiển thị dạng che')
+    is_active = models.BooleanField(default=True, verbose_name='Đang kích hoạt khóa này')
+
+    # Granular opt-in sharing (default strictly private!)
+    share_mode = models.CharField(
+        max_length=16,
+        choices=AI_KEY_SHARE_MODE_CHOICES,
+        default='private',
+        verbose_name='Phạm vi chia sẻ API Key',
+    )
+    shared_users = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name='lms_shared_ai_keys',
+        verbose_name='Chia sẻ cho tài khoản cụ thể',
+    )
+    shared_groups = models.ManyToManyField(
+        'auth.Group',
+        blank=True,
+        related_name='lms_shared_ai_keys',
+        verbose_name='Chia sẻ cho Nhóm quyền (Group)',
+    )
+    shared_classrooms = models.ManyToManyField(
+        'lms.Classroom',
+        blank=True,
+        related_name='lms_shared_ai_keys',
+        verbose_name='Chia sẻ cho thành viên Lớp học cụ thể',
+    )
+
+    # Per-capability Model-Force overrides (blank = inherit default)
+    force_model_ocr = models.CharField(max_length=80, blank=True, default='', verbose_name='Model-Force: OCR Hình ảnh')
+    force_model_stt = models.CharField(max_length=80, blank=True, default='', verbose_name='Model-Force: Âm thanh → Văn bản (STT)')
+    force_model_speaking_eval = models.CharField(max_length=80, blank=True, default='', verbose_name='Model-Force: Đánh giá bài Nói')
+    force_model_tts = models.CharField(max_length=80, blank=True, default='', verbose_name='Model-Force: Gemini TTS')
+    force_model_general = models.CharField(max_length=80, blank=True, default='', verbose_name='Model-Force: Văn bản / Đa năng')
+    tts_voice = models.CharField(max_length=32, blank=True, default='', verbose_name='Giọng đọc TTS ưu tiên')
+
+    # Live model catalog refreshed from Google AI Studio via `client.models.list()`
+    cached_models_json = models.JSONField(default=list, blank=True)
+    models_refreshed_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        app_label = 'lms'
+        verbose_name = 'API Key Google AI Studio cá nhân'
+        verbose_name_plural = 'API Key Google AI Studio cá nhân'
+
+    def __str__(self):
+        return f'AI Key [{self.owner.username}] ({self.masked_key or "chưa nạp"} · {self.share_mode})'
+
+    @property
+    def has_key(self):
+        return bool((self.encrypted_key or '').strip())
+
+    def get_forced_model_for_task(self, task_type):
+        mapping = {
+            'ocr_image': self.force_model_ocr,
+            'transcribe_audio': self.force_model_stt,
+            'evaluate_speaking': self.force_model_speaking_eval,
+            'text_to_speech': self.force_model_tts,
+            'generate_text': self.force_model_general,
+            'ping': self.force_model_general,
+        }
+        return (mapping.get(task_type) or '').strip()
+
+
 class AiRequestLog(models.Model):
     """Audit & telemetry record for every AI Gateway invocation (never stores API keys or raw binary files)."""
 
@@ -175,6 +264,14 @@ class AiRequestLog(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         related_name='lms_ai_logs',
+    )
+    key_owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='lms_ai_key_usage_logs',
+        verbose_name='Chủ sở hữu API Key đã dùng',
     )
     status = models.CharField(max_length=20, choices=AI_LOG_STATUS_CHOICES, default='ok', db_index=True)
     latency_ms = models.PositiveIntegerField(default=0)

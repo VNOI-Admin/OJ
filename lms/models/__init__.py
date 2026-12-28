@@ -1,4 +1,4 @@
-from lms.models.ai_gateway import AiGatewaySetting, AiRequestLog
+from lms.models.ai_gateway import AiGatewaySetting, AiRequestLog, UserAiApiKey
 from lms.models.alias import AliasSubmission, JudgeAlias
 from lms.models.ide import IdeRunnerSetting, is_ide_runner_allowed_for_request
 from lms.models.lab_session import (
@@ -112,6 +112,7 @@ __all__ = [
     'is_ide_runner_allowed_for_request',
     'AiGatewaySetting',
     'AiRequestLog',
+    'UserAiApiKey',
     'OpenAccessShare',
     'OpenSubmission',
     'AI_PROMPT_CATEGORY_CHOICES',

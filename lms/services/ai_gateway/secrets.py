@@ -1,10 +1,11 @@
-"""Encrypted local secret storage for the Google AI Studio (Gemini) API key.
+"""Per-User Encrypted Secret Vault & Granular Access Resolution for Google AI Studio API Keys.
 
-Security guarantees:
-  1. Key is encrypted at rest using Fernet (AES-128-CBC + HMAC-SHA256) derived from Django SECRET_KEY.
-  2. Stored strictly outside MEDIA_ROOT under `LMS_PRIVATE_STORAGE_ROOT/secrets/gemini_api_key.enc` with `0o600` perms.
-  3. Never returned in full to templates, logs, or API responses — only `mask_api_key()` (`AIza••••1234`).
-  4. Fallback order: encrypted local secret file -> `settings.LMS_GEMINI_API_KEY` -> `os.environ['GEMINI_API_KEY']`.
+Strict Security Model:
+  1. Every API key is encrypted at rest using Fernet (AES-128-CBC + HMAC-SHA256) derived from Django SECRET_KEY.
+  2. Each user (Admin / Teacher) owns their own isolated `UserAiApiKey` record (`share_mode='private'` by default).
+  3. Another user (teacher or student) can NEVER use someone else's API key unless the key owner EXPLICITLY sets
+     `share_mode='shared'` AND adds that user via `shared_users`, `shared_groups`, or `shared_classrooms`.
+  4. Raw API keys are NEVER returned in templates, JSON APIs, or logs — only `mask_api_key()` (`AIza••••ABCD`).
 """
 
 import base64
@@ -13,12 +14,9 @@ import os
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
+from django.db.models import Q
 
-from lms.services.storage import get_private_storage_root
 
-
-_SECRET_REL_DIR = 'secrets'
-_KEY_FILENAME = 'gemini_api_key.enc'
 _DERIVE_SALT = b'csoj-lms-gemini-ai-gateway-v1'
 
 
@@ -26,17 +24,6 @@ def _build_fernet():
     secret = str(getattr(settings, 'SECRET_KEY', '') or 'csoj-lms-fallback-secret').encode('utf-8')
     digest = hashlib.sha256(_DERIVE_SALT + b':' + secret).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
-
-
-def _key_file_path():
-    root = get_private_storage_root()
-    sec_dir = os.path.join(root, _SECRET_REL_DIR)
-    os.makedirs(sec_dir, mode=0o700, exist_ok=True)
-    try:
-        os.chmod(sec_dir, 0o700)
-    except OSError:
-        pass
-    return os.path.join(sec_dir, _KEY_FILENAME)
 
 
 def mask_api_key(raw_key):
@@ -49,103 +36,187 @@ def mask_api_key(raw_key):
     return f'{k[:4]}{"•" * min(12, len(k) - 8)}{k[-4:]}'
 
 
-def set_gemini_api_key(raw_key):
-    """Encrypt and atomically persist the Google AI Studio API key on local disk (0o600)."""
+def validate_raw_api_key(raw_key):
     cleaned = (raw_key or '').strip()
     if not cleaned:
         raise ValueError('API Key không được để trống.')
     if len(cleaned) < 16 or any(ch.isspace() for ch in cleaned):
         raise ValueError('Định dạng API Key không hợp lệ (không chứa khoảng trắng, tối thiểu 16 ký tự).')
-
-    token = _build_fernet().encrypt(cleaned.encode('utf-8'))
-    path = _key_file_path()
-    tmp_path = f'{path}.tmp.{os.getpid()}'
-    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, 'wb') as fh:
-            fh.write(token)
-        os.replace(tmp_path, path)
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
-    finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-    return mask_api_key(cleaned)
+    return cleaned
 
 
-def delete_gemini_api_key():
-    """Remove the locally stored encrypted API key file if present."""
-    path = _key_file_path()
-    if os.path.isfile(path):
-        os.remove(path)
-        return True
-    return False
+def encrypt_api_key(raw_key):
+    cleaned = validate_raw_api_key(raw_key)
+    return _build_fernet().encrypt(cleaned.encode('utf-8')).decode('ascii')
 
 
-def _read_encrypted_file_key():
-    path = _key_file_path()
-    if not os.path.isfile(path):
+def decrypt_api_key(ciphertext):
+    token = (ciphertext or '').strip()
+    if not token:
         return ''
     try:
-        with open(path, 'rb') as fh:
-            token = fh.read().strip()
-        if not token:
-            return ''
-        return _build_fernet().decrypt(token).decode('utf-8').strip()
-    except (OSError, InvalidToken, ValueError):
+        return _build_fernet().decrypt(token.encode('ascii')).decode('utf-8').strip()
+    except (InvalidToken, ValueError, TypeError):
         return ''
 
 
-def get_gemini_api_key():
-    """Resolve active Google AI Studio API key (local encrypted file > Django setting > env var)."""
-    file_key = _read_encrypted_file_key()
-    if file_key:
-        return file_key
-    setting_key = str(getattr(settings, 'LMS_GEMINI_API_KEY', '') or '').strip()
-    if setting_key:
-        return setting_key
-    env_key = str(os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or '').strip()
-    return env_key
+def set_user_gemini_api_key(user, raw_key):
+    """Encrypt and save a user's personal Google AI Studio API Key on their own UserAiApiKey record."""
+    from lms.models.ai_gateway import UserAiApiKey
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        raise ValueError('Cần đăng nhập để lưu API Key cá nhân.')
+    cleaned = validate_raw_api_key(raw_key)
+    enc = encrypt_api_key(cleaned)
+    masked = mask_api_key(cleaned)
+    obj, _ = UserAiApiKey.objects.get_or_create(owner=user)
+    obj.encrypted_key = enc
+    obj.masked_key = masked
+    obj.is_active = True
+    obj.save(update_fields=['encrypted_key', 'masked_key', 'is_active', 'updated_at'])
+    return obj
 
 
-def get_api_key_status():
-    """Safe status summary for Admin UI (NEVER exposes raw API key)."""
-    file_key = _read_encrypted_file_key()
-    if file_key:
+def delete_user_gemini_api_key(user):
+    """Clear a user's personal encrypted API Key (preserves their model-force preferences)."""
+    from lms.models.ai_gateway import UserAiApiKey
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    obj = UserAiApiKey.objects.filter(owner=user).first()
+    if not obj or not obj.encrypted_key:
+        return False
+    obj.encrypted_key = ''
+    obj.masked_key = ''
+    obj.share_mode = 'private'
+    obj.save(update_fields=['encrypted_key', 'masked_key', 'share_mode', 'updated_at'])
+    return True
+
+
+def _find_shared_key_for_user(user):
+    """Return the first active `UserAiApiKey` explicitly shared with `user` (via user, group, or classroom)."""
+    from lms.models.ai_gateway import UserAiApiKey
+    from lms.models.course import ClassEnrollment
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        return None
+
+    group_ids = list(user.groups.values_list('id', flat=True))
+    classroom_ids = list(
+        ClassEnrollment.objects.filter(profile__user=user, status='active').values_list('classroom_id', flat=True)
+    )
+
+    q = Q(shared_users=user)
+    if group_ids:
+        q |= Q(shared_groups__in=group_ids)
+    if classroom_ids:
+        q |= Q(shared_classrooms__in=classroom_ids)
+
+    candidates = (
+        UserAiApiKey.objects.select_related('owner')
+        .filter(is_active=True, share_mode='shared')
+        .exclude(encrypted_key='')
+        .exclude(owner=user)
+        .filter(q)
+        .distinct()
+        .order_by('id')
+    )
+    for rec in candidates:
+        raw = decrypt_api_key(rec.encrypted_key)
+        if raw:
+            return rec, raw
+    return None
+
+
+def resolve_api_key_for_user(user):
+    """Strictly resolve the authorized API key for `user`.
+
+    Resolution order (ZERO cross-leakage between users):
+      1. `user`'s own active `UserAiApiKey` (always preferred — never consumes someone else's quota).
+      2. Explicit shared `UserAiApiKey` where owner set `share_mode='shared'` and granted `user`
+         via `shared_users`, `shared_groups`, or `shared_classrooms`.
+      3. Never falls back to another user's private key.
+
+    Returns dict: `{'api_key': str, 'key_owner': User|None, 'key_record': UserAiApiKey|None, 'source': str}`
+    """
+    from lms.models.ai_gateway import UserAiApiKey
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        return {'api_key': '', 'key_owner': None, 'key_record': None, 'source': 'none'}
+
+    own = UserAiApiKey.objects.select_related('owner').filter(owner=user, is_active=True).exclude(encrypted_key='').first()
+    if own:
+        raw = decrypt_api_key(own.encrypted_key)
+        if raw:
+            return {
+                'api_key': raw,
+                'key_owner': user,
+                'key_record': own,
+                'source': 'own_key',
+            }
+
+    shared = _find_shared_key_for_user(user)
+    if shared:
+        rec, raw = shared
+        return {
+            'api_key': raw,
+            'key_owner': rec.owner,
+            'key_record': rec,
+            'source': 'shared_key',
+        }
+
+    return {'api_key': '', 'key_owner': None, 'key_record': None, 'source': 'none'}
+
+
+def get_user_api_key_status(user):
+    """Safe status summary for UI (NEVER exposes raw API key)."""
+    from lms.models.ai_gateway import UserAiApiKey
+
+    if not user or not getattr(user, 'is_authenticated', False):
+        return {
+            'configured': False,
+            'has_own_key': False,
+            'source': 'none',
+            'source_label': 'Chưa cấu hình API Key',
+            'masked_key': '',
+            'key_owner_username': '',
+        }
+
+    own = UserAiApiKey.objects.filter(owner=user).first()
+    if own and own.has_key and own.is_active:
         return {
             'configured': True,
-            'source': 'encrypted_file',
-            'source_label': 'Tệp mã hóa bí mật trên máy (Fernet 0600)',
-            'masked_key': mask_api_key(file_key),
-            'has_local_file': True,
+            'has_own_key': True,
+            'source': 'own_key',
+            'source_label': 'API Key cá nhân (mã hóa Fernet riêng của tài khoản này)',
+            'masked_key': own.masked_key,
+            'key_owner_username': user.username,
+            'share_mode': own.share_mode,
         }
-    setting_key = str(getattr(settings, 'LMS_GEMINI_API_KEY', '') or '').strip()
-    if setting_key:
+
+    shared = _find_shared_key_for_user(user)
+    if shared:
+        rec, _raw = shared
         return {
             'configured': True,
-            'source': 'django_settings',
-            'source_label': 'Cấu hình dmoj/local_settings.py (LMS_GEMINI_API_KEY)',
-            'masked_key': mask_api_key(setting_key),
-            'has_local_file': False,
+            'has_own_key': bool(own and own.has_key),
+            'source': 'shared_key',
+            'source_label': f'Đang dùng API Key được chia sẻ bởi "{rec.owner.username}"',
+            'masked_key': rec.masked_key,
+            'key_owner_username': rec.owner.username,
+            'share_mode': 'shared',
         }
-    env_key = str(os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or '').strip()
-    if env_key:
-        return {
-            'configured': True,
-            'source': 'environment',
-            'source_label': 'Biến môi trường hệ thống (GEMINI_API_KEY)',
-            'masked_key': mask_api_key(env_key),
-            'has_local_file': False,
-        }
+
     return {
         'configured': False,
+        'has_own_key': bool(own and own.has_key),
         'source': 'none',
-        'source_label': 'Chưa cấu hình khóa API',
-        'masked_key': '',
-        'has_local_file': False,
+        'source_label': 'Chưa nạp API Key cá nhân (và chưa được ai chia sẻ)',
+        'masked_key': own.masked_key if own else '',
+        'key_owner_username': '',
+        'share_mode': own.share_mode if own else 'private',
     }
+
+
+def user_has_any_ai_key_access(user):
+    return bool(resolve_api_key_for_user(user)['api_key'])

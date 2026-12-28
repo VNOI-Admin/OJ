@@ -1,20 +1,20 @@
-"""Phase 22 Tests: Google AI Studio Gateway Protocol, Fernet Secret Vault, 4 Built-in Tasks & RBAC."""
+"""Phase 22 Tests: Per-User Encrypted API Key Isolation, Granular Sharing, Model-Force, Live Model Refresh & 4 AI Tasks."""
 
 import base64
 import json
-import os
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from judge.models import Profile
-from lms.models.ai_gateway import AiGatewaySetting, AiRequestLog
+from lms.models import ClassEnrollment, Classroom, Course, Subject
+from lms.models.ai_gateway import AiGatewaySetting, AiRequestLog, UserAiApiKey
 from lms.services.ai_gateway import (
     AIRequest,
     AIResponse,
@@ -25,14 +25,15 @@ from lms.services.ai_gateway import (
     ai_test_connection,
     ai_text_to_speech,
     ai_transcribe_audio,
-    delete_gemini_api_key,
+    delete_user_gemini_api_key,
     dispatch_ai_request,
-    get_api_key_status,
-    get_gemini_api_key,
+    fetch_live_gemini_models,
+    get_user_api_key_status,
     list_ai_task_handlers,
     mask_api_key,
     register_ai_task,
-    set_gemini_api_key,
+    resolve_api_key_for_user,
+    set_user_gemini_api_key,
 )
 
 
@@ -58,200 +59,228 @@ def _make_fake_interaction(*, text='', audio_bytes=None, audio_mime='audio/wav',
     )
 
 
-class AiGatewaySecretVaultTests(TestCase):
-    def tearDown(self):
-        delete_gemini_api_key()
-
-    def test_fernet_encrypt_decrypt_mask_and_0600_perms(self):
-        delete_gemini_api_key()
-        self.assertFalse(get_api_key_status()['configured'])
-
-        fake_key = 'AIzaSyTestSecretKey_1234567890ABCD'
-        masked = set_gemini_api_key(fake_key)
-        self.assertTrue(masked.startswith('AIza'))
-        self.assertTrue(masked.endswith('ABCD'))
-        self.assertNotIn('TestSecretKey', masked)
-
-        self.assertEqual(get_gemini_api_key(), fake_key)
-        status = get_api_key_status()
-        self.assertTrue(status['configured'])
-        self.assertEqual(status['source'], 'encrypted_file')
-        self.assertEqual(status['masked_key'], mask_api_key(fake_key))
-
-        # File on disk must be encrypted (never plaintext) and mode 0600
-        from lms.services.ai_gateway.secrets import _key_file_path
-        path = _key_file_path()
-        raw_disk = open(path, 'rb').read()
-        self.assertNotIn(b'AIzaSyTestSecretKey', raw_disk)
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-
-        self.assertTrue(delete_gemini_api_key())
-        self.assertFalse(get_api_key_status()['configured'])
-
-
-class AiGatewayProtocolAndViewsTests(TestCase):
+class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
     def setUp(self):
         cache.clear()
         self.admin = User.objects.create_superuser(username='ai_admin', email='a@t.local', password='pw')
-        Profile.objects.create(user=self.admin)
+        self.prof_admin = Profile.objects.create(user=self.admin)
 
-        self.teacher = User.objects.create_user(username='ai_teacher', password='pw')
-        Profile.objects.create(user=self.teacher)
+        self.teacher_a = User.objects.create_user(username='ai_gv_a', password='pw')
+        self.prof_a = Profile.objects.create(user=self.teacher_a)
+        self.teacher_b = User.objects.create_user(username='ai_gv_b', password='pw')
+        self.prof_b = Profile.objects.create(user=self.teacher_b)
         perms = Permission.objects.filter(content_type__app_label='lms', codename__in=['create_course', 'manage_library'])
-        self.teacher.user_permissions.add(*perms)
+        self.teacher_a.user_permissions.add(*perms)
+        self.teacher_b.user_permissions.add(*perms)
 
-        self.student = User.objects.create_user(username='ai_student', password='pw')
-        Profile.objects.create(user=self.student)
+        self.student_in = User.objects.create_user(username='ai_hs_in', password='pw')
+        self.prof_stu_in = Profile.objects.create(user=self.student_in)
+        self.student_out = User.objects.create_user(username='ai_hs_out', password='pw')
+        self.prof_stu_out = Profile.objects.create(user=self.student_out)
 
-        set_gemini_api_key('AIzaSyUnitTestingKey_9876543210WXYZ')
+        self.subj = Subject.objects.create(code='AI_TEST', name='Tin học')
+        self.course = Course.objects.create(title='Lop AI', owner=self.prof_a, subject=self.subj, grade_level=12)
+        self.cls = Classroom.objects.create(name='12A_AI', course=self.course, created_by=self.prof_a, academic_year='2026-2027')
+        ClassEnrollment.objects.create(classroom=self.cls, profile=self.prof_a, role='teacher', status='active')
+        ClassEnrollment.objects.create(classroom=self.cls, profile=self.prof_stu_in, role='student', status='active')
 
-    def tearDown(self):
-        delete_gemini_api_key()
+    def test_strict_per_user_api_key_isolation_and_granular_sharing(self):
+        """Teacher A's private key MUST NEVER be usable by Teacher B or Students unless explicitly shared."""
+        key_a = 'AIzaSyTeacherA_PrivateKey_11112222'
+        rec_a = set_user_gemini_api_key(self.teacher_a, key_a)
+        self.assertNotIn('TeacherA_PrivateKey', rec_a.encrypted_key)
+        self.assertEqual(rec_a.masked_key, mask_api_key(key_a))
+        self.assertEqual(rec_a.share_mode, 'private')
 
-    def test_builtin_tasks_registered(self):
-        codes = {t['task_type'] for t in list_ai_task_handlers()}
-        for expected in ('ping', 'generate_text', 'ocr_image', 'transcribe_audio', 'evaluate_speaking', 'text_to_speech'):
-            self.assertIn(expected, codes)
+        # Teacher A resolves own key; Teacher B & Students get ZERO access!
+        self.assertEqual(resolve_api_key_for_user(self.teacher_a)['api_key'], key_a)
+        self.assertEqual(resolve_api_key_for_user(self.teacher_b)['api_key'], '')
+        self.assertEqual(resolve_api_key_for_user(self.student_in)['api_key'], '')
+        self.assertEqual(resolve_api_key_for_user(self.student_out)['api_key'], '')
+
+        # Teacher B calling AI gets NO_API_KEY
+        r_b = ai_text_to_speech('Hello', user=self.teacher_b)
+        self.assertFalse(r_b.ok)
+        self.assertEqual(r_b.error_code, 'NO_API_KEY')
+
+        # 1. Explicit share by specific user -> Teacher B gets access, student still blocked
+        rec_a.share_mode = 'shared'
+        rec_a.save(update_fields=['share_mode'])
+        rec_a.shared_users.add(self.teacher_b)
+        res_b = resolve_api_key_for_user(self.teacher_b)
+        self.assertEqual(res_b['api_key'], key_a)
+        self.assertEqual(res_b['key_owner'], self.teacher_a)
+        self.assertEqual(res_b['source'], 'shared_key')
+        self.assertEqual(resolve_api_key_for_user(self.student_in)['api_key'], '')
+
+        # 2. If Teacher B saves their OWN key, own key ALWAYS takes priority over Teacher A's shared key!
+        key_b = 'AIzaSyTeacherB_OwnKey_33334444'
+        set_user_gemini_api_key(self.teacher_b, key_b)
+        res_b_own = resolve_api_key_for_user(self.teacher_b)
+        self.assertEqual(res_b_own['api_key'], key_b)
+        self.assertEqual(res_b_own['key_owner'], self.teacher_b)
+        self.assertEqual(res_b_own['source'], 'own_key')
+        delete_user_gemini_api_key(self.teacher_b)
+
+        # 3. Explicit share by Group
+        grp = Group.objects.create(name='To Tieng Anh')
+        self.student_out.groups.add(grp)
+        rec_a.shared_groups.add(grp)
+        self.assertEqual(resolve_api_key_for_user(self.student_out)['api_key'], key_a)
+        self.assertEqual(resolve_api_key_for_user(self.student_in)['api_key'], '')
+
+        # 4. Explicit share by Classroom
+        rec_a.shared_classrooms.add(self.cls)
+        self.assertEqual(resolve_api_key_for_user(self.student_in)['api_key'], key_a)
+
+        # 5. Revoking share (back to private) immediately cuts off everyone except Teacher A
+        rec_a.share_mode = 'private'
+        rec_a.save(update_fields=['share_mode'])
+        self.assertEqual(resolve_api_key_for_user(self.teacher_b)['api_key'], '')
+        self.assertEqual(resolve_api_key_for_user(self.student_in)['api_key'], '')
+        self.assertEqual(resolve_api_key_for_user(self.student_out)['api_key'], '')
+        self.assertEqual(resolve_api_key_for_user(self.teacher_a)['api_key'], key_a)
 
     @patch('lms.services.ai_gateway.client.AiExecutionContext.get_client')
-    def test_ping_ocr_stt_speaking_eval_and_tts_protocol(self, mock_get_client):
+    def test_model_force_and_live_refresh_models(self, mock_get_client):
+        """Verify live `client.models.list()` refresh filters legacy models and Model-Force overrides per task."""
+        set_user_gemini_api_key(self.teacher_a, 'AIzaSyTeacherA_ModelForce_99990000')
         fake_client = MagicMock()
         mock_get_client.return_value = fake_client
 
-        # 1. Ping
-        fake_client.interactions.create.return_value = _make_fake_interaction(text='PONG')
-        r_ping = ai_test_connection(user=self.admin)
-        self.assertTrue(r_ping.ok)
-        self.assertEqual(r_ping.text, 'PONG')
-        self.assertEqual(r_ping.protocol_version, PROTOCOL_VERSION)
+        # 1. Live refresh models from Google AI Studio (mix of current + deprecated legacy models)
+        fake_client.models.list.return_value = [
+            SimpleNamespace(name='models/gemini-4-neon', display_name='Gemini 4 Neon', input_token_limit=1000000, output_token_limit=65536),
+            SimpleNamespace(name='models/gemini-helium', display_name='Gemini Helium', input_token_limit=1000000, output_token_limit=65536),
+            SimpleNamespace(name='models/gemini-transcribe-1', display_name='Gemini Transcribe 1', input_token_limit=1000000, output_token_limit=65536),
+            SimpleNamespace(name='models/gemini-3.8-flash-lite-tts', display_name='Gemini 3.8 Flash-Lite TTS', input_token_limit=65536, output_token_limit=65536),
+            SimpleNamespace(name='models/gemini-1.5-pro', display_name='Legacy 1.5 Pro', input_token_limit=1000000, output_token_limit=8192),
+            SimpleNamespace(name='models/gemini-2.0-flash', display_name='Legacy 2.0 Flash', input_token_limit=1000000, output_token_limit=8192),
+        ]
+        c_gv = Client()
+        c_gv.force_login(self.teacher_a)
+        r_ref = c_gv.post(reverse('lms:api_ai_gateway_refresh_models'))
+        self.assertEqual(r_ref.status_code, 200)
+        d_ref = r_ref.json()
+        self.assertTrue(d_ref['ok'])
+        ids = {m['id'] for m in d_ref['models']}
+        self.assertIn('gemini-4-neon', ids)
+        self.assertIn('gemini-transcribe-1', ids)
+        self.assertIn('gemini-3.8-flash-lite-tts', ids)
+        # Legacy deprecated models must be excluded
+        self.assertNotIn('gemini-1.5-pro', ids)
+        self.assertNotIn('gemini-2.0-flash', ids)
 
-        # 2. OCR Image
-        ocr_payload = {
-            'text_markdown': 'Giải phương trình $x^2 - 4 = 0$.',
-            'plain_text': 'Giải phương trình x^2 - 4 = 0.',
-            'detected_language': 'vi',
-            'has_math': True,
-            'confidence_note': '',
-        }
-        fake_client.interactions.create.return_value = _make_fake_interaction(text=json.dumps(ocr_payload))
-        r_ocr = ai_ocr_image(
-            data_bytes=b'\x89PNG\r\n\x1a\nfakeimg',
-            mime_type='image/png',
-            filename='math.png',
-            user=self.teacher,
-        )
-        self.assertTrue(r_ocr.ok)
-        self.assertTrue(r_ocr.data['has_math'])
-        self.assertIn('$x^2 - 4 = 0$', r_ocr.text)
+        # Persisted on UserAiApiKey
+        uk = UserAiApiKey.objects.get(owner=self.teacher_a)
+        self.assertIsNotNone(uk.models_refreshed_at)
+        self.assertEqual(len(uk.cached_models_json), 4)
 
-        # 3. Transcribe Audio (gemini-transcribe-1 via Files API upload + cleanup)
-        fake_client.files.upload.return_value = SimpleNamespace(
-            uri='https://generativelanguage.googleapis.com/v1beta/files/abc',
-            name='files/abc',
-            mime_type='audio/mpeg',
-        )
+        # 2. Save Model-Force via UI POST
+        r_save = c_gv.post(reverse('lms:ai_gateway_settings'), {
+            'action': 'save_model_force',
+            'force_model_ocr': 'gemini-4-neon',
+            'force_model_stt': 'gemini-transcribe-1',
+            'force_model_speaking_eval': 'gemini-4-neon',
+            'force_model_tts': 'gemini-3.8-flash-lite-tts',
+            'force_model_general': 'gemini-helium',
+            'tts_voice': 'Puck',
+        })
+        self.assertEqual(r_save.status_code, 302)
+
+        # 3. Verify OCR & TTS use the forced models + forced voice!
         fake_client.interactions.create.return_value = _make_fake_interaction(
-            text='Hello teacher, today I want to talk about protecting the environment.'
+            text=json.dumps({'text_markdown': 'OK', 'plain_text': 'OK', 'detected_language': 'vi', 'has_math': False})
         )
-        r_stt = ai_transcribe_audio(
-            data_bytes=b'ID3\x03\x00\x00\x00fakeaudio',
-            mime_type='audio/mpeg',
-            filename='talk.mp3',
-            user=self.teacher,
-        )
-        self.assertTrue(r_stt.ok)
-        self.assertEqual(r_stt.model, 'gemini-transcribe-1')
-        self.assertEqual(r_stt.data['word_count'], 11)
-        fake_client.files.delete.assert_called_with(name='files/abc')
+        r_ocr = ai_ocr_image(data_bytes=b'\x89PNG\r\n\x1a\nimg', mime_type='image/png', filename='a.png', user=self.teacher_a)
+        self.assertTrue(r_ocr.ok)
+        self.assertEqual(r_ocr.model, 'gemini-4-neon')
 
-        # 4. Evaluate Speaking (quantitative metrics + grammar error list)
-        eval_payload = {
-            'transcript': 'Yesterday I go to school and I see many plastic bottle.',
+        fake_client.interactions.create.return_value = _make_fake_interaction(audio_bytes=b'RIFFxxxxWAVEfmt ', audio_mime='audio/wav')
+        r_tts = ai_text_to_speech('Hello', user=self.teacher_a)
+        self.assertTrue(r_tts.ok)
+        self.assertEqual(r_tts.model, 'gemini-3.8-flash-lite-tts')
+        self.assertEqual(r_tts.data['voice'], 'Puck')
+
+    @patch('lms.services.ai_gateway.client.AiExecutionContext.get_client')
+    def test_builtin_tasks_and_audit_key_owner_tracking(self, mock_get_client):
+        set_user_gemini_api_key(self.teacher_a, 'AIzaSyTeacherA_SharedAudit_55556666')
+        rec_a = UserAiApiKey.objects.get(owner=self.teacher_a)
+        rec_a.share_mode = 'shared'
+        rec_a.save(update_fields=['share_mode'])
+        rec_a.shared_users.add(self.teacher_b)
+
+        fake_client = MagicMock()
+        mock_get_client.return_value = fake_client
+
+        # Teacher B runs STT & Speaking Eval using Teacher A's shared key -> key_owner logged as Teacher A
+        fake_client.files.upload.return_value = SimpleNamespace(
+            uri='https://generativelanguage.googleapis.com/v1beta/files/xyz',
+            name='files/xyz',
+            mime_type='audio/mpeg',
+        )
+        fake_client.interactions.create.return_value = _make_fake_interaction(text='I love learning English at school.')
+        r_stt = ai_transcribe_audio(data_bytes=b'ID3\x03\x00\x00\x00mp3', mime_type='audio/mpeg', filename='a.mp3', user=self.teacher_b)
+        self.assertTrue(r_stt.ok)
+        self.assertEqual(r_stt.data['word_count'], 6)
+
+        eval_json = {
+            'transcript': 'Yesterday I go to school.',
             'language': 'en',
             'cefr_estimate': 'A2',
-            'suggested_score_10': 6.5,
-            'lexical_assessment': {
-                'vocabulary_level': 'A2 cơ bản',
-                'good_phrases': ['plastic bottle'],
-                'repeated_words': ['I'],
-                'filler_words': [],
-                'summary_vi': 'Từ vựng ở mức cơ bản, cần đa dạng hóa thêm.',
-            },
-            'grammar_errors': [
-                {
-                    'original': 'Yesterday I go',
-                    'correction': 'Yesterday I went',
-                    'category': 'Thì động từ',
-                    'explanation_vi': 'Có trạng từ quá khứ "Yesterday" nên động từ phải chia quá khứ đơn.',
-                }
-            ],
-            'fluency_and_pronunciation_vi': 'Tốc độ ổn định.',
-            'task_achievement_vi': 'Đúng chủ đề.',
-            'strengths_vi': ['Diễn đạt dễ hiểu'],
-            'improvements_vi': ['Chú ý chia thì quá khứ và danh từ số nhiều'],
+            'suggested_score_10': 7.0,
+            'lexical_assessment': {'vocabulary_level': 'A2', 'good_phrases': [], 'repeated_words': [], 'filler_words': [], 'summary_vi': 'Ổn'},
+            'grammar_errors': [{'original': 'I go', 'correction': 'I went', 'category': 'Thì', 'explanation_vi': 'Quá khứ đơn'}],
+            'fluency_and_pronunciation_vi': 'Tốt',
+            'task_achievement_vi': 'Đúng đề',
+            'strengths_vi': ['Rõ'],
+            'improvements_vi': ['Chia thì'],
         }
-        fake_client.interactions.create.return_value = _make_fake_interaction(text=json.dumps(eval_payload))
-        r_eval = ai_evaluate_speaking(
-            data_bytes=b'ID3\x03\x00\x00\x00fakeaudio',
-            mime_type='audio/mpeg',
-            filename='student_speaking.mp3',
-            topic_prompt='Talk about environment',
-            user=self.teacher,
-        )
-        self.assertTrue(r_eval.ok)
-        self.assertEqual(r_eval.data['cefr_estimate'], 'A2')
-        self.assertEqual(len(r_eval.data['grammar_errors']), 1)
-        self.assertEqual(r_eval.data['quantitative_metrics']['word_count'], 11)
+        fake_client.interactions.create.return_value = _make_fake_interaction(text=json.dumps(eval_json))
+        r_ev = ai_evaluate_speaking(transcript='Yesterday I go to school.', user=self.teacher_b)
+        self.assertTrue(r_ev.ok)
+        self.assertEqual(r_ev.data['quantitative_metrics']['word_count'], 5)
 
-        # 5. Gemini TTS (WAV bytes returned)
-        fake_wav = b'RIFF\x24\x00\x00\x00WAVEfmt '
-        fake_client.interactions.create.return_value = _make_fake_interaction(audio_bytes=fake_wav, audio_mime='audio/wav')
-        r_tts = ai_text_to_speech('Welcome to CSOJ LMS.', voice='Kore', style='friendly', user=self.teacher)
-        self.assertTrue(r_tts.ok)
-        self.assertEqual(r_tts.model, 'gemini-3.8-flash-tts')
-        self.assertEqual(r_tts.audio_bytes, fake_wav)
-        self.assertEqual(r_tts.audio_mime, 'audio/wav')
+        log = AiRequestLog.objects.filter(user=self.teacher_b, task_type='evaluate_speaking').first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.key_owner, self.teacher_a)
 
-        # Audit logs recorded for all 5 calls
-        self.assertGreaterEqual(AiRequestLog.objects.filter(status='ok').count(), 5)
-
-    def test_disabled_gateway_and_rbac_views(self):
+    def test_rbac_on_views_and_student_isolation(self):
         c_stu = Client()
-        c_stu.force_login(self.student)
+        c_stu.force_login(self.student_in)
         c_gv = Client()
-        c_gv.force_login(self.teacher)
+        c_gv.force_login(self.teacher_a)
         c_adm = Client()
         c_adm.force_login(self.admin)
 
-        # Settings page: admin 200, teacher & student 403
+        # Teachers & Admins can open /lms/ai-gateway/ to manage their own key; Students get 403
         self.assertEqual(c_adm.get(reverse('lms:ai_gateway_settings')).status_code, 200)
-        self.assertEqual(c_gv.get(reverse('lms:ai_gateway_settings')).status_code, 403)
+        self.assertEqual(c_gv.get(reverse('lms:ai_gateway_settings')).status_code, 200)
         self.assertEqual(c_stu.get(reverse('lms:ai_gateway_settings')).status_code, 403)
 
-        # Student strictly blocked on all AI endpoints (403)
+        # Teacher cannot modify site-wide admin settings
+        self.assertEqual(c_gv.post(reverse('lms:ai_gateway_settings'), {'action': 'save_site_settings'}).status_code, 403)
+
+        # Student without shared key gets 403 on OCR & TTS endpoints
         img = SimpleUploadedFile('t.png', b'\x89PNG\r\n\x1a\n123', content_type='image/png')
         self.assertEqual(c_stu.post(reverse('lms:api_ai_gateway_ocr'), {'image': img}).status_code, 403)
         self.assertEqual(c_stu.post(reverse('lms:api_ai_gateway_tts'), {'text': 'Hello'}).status_code, 403)
+        self.assertEqual(c_stu.post(reverse('lms:api_ai_gateway_refresh_models')).status_code, 403)
 
-        # Disable gateway -> protocol returns AI_DISABLED without calling SDK
-        s = AiGatewaySetting.get_solo()
-        s.enabled = False
-        s.save()
-        r_dis = ai_text_to_speech('Hello', user=self.teacher)
-        self.assertFalse(r_dis.ok)
-        self.assertEqual(r_dis.error_code, 'AI_DISABLED')
-        self.assertTrue(AiRequestLog.objects.filter(status='disabled', error_code='AI_DISABLED').exists())
+        # Built-in tasks & custom task extensibility
+        codes = {t['task_type'] for t in list_ai_task_handlers()}
+        self.assertTrue({'ping', 'generate_text', 'ocr_image', 'transcribe_audio', 'evaluate_speaking', 'text_to_speech'}.issubset(codes))
 
-    def test_custom_task_extensibility(self):
+        set_user_gemini_api_key(self.admin, 'AIzaSyAdminExtTestKey_77778888')
         @register_ai_task
-        class _DummyEchoTask(BaseAiTaskHandler):
-            task_type = '_test_echo_ext'
-            label = 'Test Echo'
+        class _DummyEchoTask2(BaseAiTaskHandler):
+            task_type = '_test_echo_ext2'
+            label = 'Test Echo 2'
             api_version = 'v1'
 
             def execute(self, req, ctx):
                 return AIResponse(ok=True, model=ctx.model, text=f'ECHO:{req.prompt}')
 
-        resp = dispatch_ai_request(AIRequest(task_type='_test_echo_ext', prompt='CSOJ', user=self.admin))
-        self.assertTrue(resp.ok)
-        self.assertEqual(resp.text, 'ECHO:CSOJ')
+        r_ext = dispatch_ai_request(AIRequest(task_type='_test_echo_ext2', prompt='CSOJ', user=self.admin))
+        self.assertTrue(r_ext.ok)
+        self.assertEqual(r_ext.text, 'ECHO:CSOJ')

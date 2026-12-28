@@ -12,10 +12,15 @@ Standard entry points for all LMS features:
         ai_text_to_speech,
         ai_generate_text,
         ai_test_connection,
+        fetch_live_gemini_models,
     )
 """
 
-from lms.services.ai_gateway.client import dispatch_ai_request
+from lms.services.ai_gateway.client import (
+    dispatch_ai_request,
+    fetch_live_gemini_models,
+    get_builtin_model_catalog,
+)
 from lms.services.ai_gateway.protocol import (
     AIAttachment,
     AIRequest,
@@ -28,19 +33,20 @@ from lms.services.ai_gateway.protocol import (
     register_ai_task,
 )
 from lms.services.ai_gateway.secrets import (
-    delete_gemini_api_key,
-    get_api_key_status,
-    get_gemini_api_key,
+    delete_user_gemini_api_key,
+    get_user_api_key_status,
     mask_api_key,
-    set_gemini_api_key,
+    resolve_api_key_for_user,
+    set_user_gemini_api_key,
+    user_has_any_ai_key_access,
 )
 # Ensure built-in tasks are always registered on import
 import lms.services.ai_gateway.tasks as _builtin_tasks  # noqa: F401
 
 
 def ai_test_connection(*, user=None, model=''):
-    """Verify the configured Google AI Studio API key with a lightweight ping."""
-    return dispatch_ai_request(AIRequest(task_type='ping', model=model, user=user, source_ref='admin:ping'))
+    """Verify the caller's authorized Google AI Studio API key with a lightweight ping."""
+    return dispatch_ai_request(AIRequest(task_type='ping', model=model, user=user, source_ref='user:ping'))
 
 
 def ai_ocr_image(
@@ -89,7 +95,7 @@ def ai_transcribe_audio(
     user=None,
     source_ref='',
 ) -> AIResponse:
-    """Transcribe a student recording or uploaded audio file via Gemini Transcribe 1."""
+    """Transcribe a student recording or uploaded audio file via Gemini Transcribe 1 (or forced STT model)."""
     att = AIAttachment(
         kind='audio',
         data_bytes=data_bytes,
@@ -162,7 +168,7 @@ def ai_text_to_speech(
     user=None,
     source_ref='',
 ) -> AIResponse:
-    """Synthesize natural WAV audio from text using Gemini 3.8 Flash TTS."""
+    """Synthesize natural WAV audio from text using Gemini 3.8 Flash TTS (or forced TTS model)."""
     return dispatch_ai_request(AIRequest(
         task_type='text_to_speech',
         prompt=text,
@@ -209,10 +215,13 @@ __all__ = [
     'get_ai_task_handler',
     'list_ai_task_handlers',
     'dispatch_ai_request',
-    'set_gemini_api_key',
-    'delete_gemini_api_key',
-    'get_gemini_api_key',
-    'get_api_key_status',
+    'fetch_live_gemini_models',
+    'get_builtin_model_catalog',
+    'set_user_gemini_api_key',
+    'delete_user_gemini_api_key',
+    'resolve_api_key_for_user',
+    'get_user_api_key_status',
+    'user_has_any_ai_key_access',
     'mask_api_key',
     'ai_test_connection',
     'ai_ocr_image',

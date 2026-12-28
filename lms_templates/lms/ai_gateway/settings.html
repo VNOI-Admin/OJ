@@ -7,96 +7,242 @@
 {% block lms_body %}
 <div class="lms-page-head">
     <div>
-        <h2 style="margin:0;"><i class="fa fa-microchip" style="color:#0284c7;"></i> Google AI Studio Gateway (Giao thức <code>{{ protocol_version }}</code>)</h2>
-        <p class="lms-muted" style="margin:4px 0 0 0;">Lưu trữ khóa API mã hóa bí mật trên máy chủ, định tuyến model Gemini chuẩn hóa và bàn thử nghiệm các tác vụ nền tảng (OCR, STT, Đánh giá Nói, TTS).</p>
+        <h2 style="margin:0;"><i class="fa fa-microchip" style="color:#0284c7;"></i> Google AI Studio — Khóa API cá nhân &amp; Model-Force</h2>
+        <p class="lms-muted" style="margin:4px 0 0 0;">
+            Mỗi tài khoản lưu trữ <strong>API Key mã hóa Fernet hoàn toàn độc lập</strong> (mặc định chỉ riêng bạn dùng, chỉ chia sẻ khi bạn cho phép rõ ràng theo Người / Nhóm / Lớp) và chọn <strong>Model-Force</strong> cho từng chức năng AI.
+        </p>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <span class="lms-badge {% if key_status.configured %}lms-badge-success{% else %}lms-badge-danger{% endif %}">
-            <i class="fa fa-key"></i> {% if key_status.configured %}Đã cấu hình API Key{% else %}Chưa có API Key{% endif %}
+            <i class="fa fa-key"></i> {% if key_status.source == 'own_key' %}Đang dùng khóa cá nhân{% elif key_status.source == 'shared_key' %}Khóa được chia sẻ ({{ key_status.key_owner_username }}){% else %}Chưa có API Key{% endif %}
         </span>
         <span class="lms-badge {% if setting.enabled %}lms-badge-primary{% else %}lms-badge-warning{% endif %}">
             {% if setting.enabled %}Gateway: ĐANG BẬT{% else %}Gateway: ĐANG TẮT{% endif %}
         </span>
-        <span class="lms-badge lms-badge-info">
-            Hôm nay: <strong>{{ today_calls }}</strong>{% if setting.max_daily_calls %} / {{ setting.max_daily_calls }}{% endif %} lượt
-        </span>
+        {% if is_admin %}
+            <span class="lms-badge lms-badge-info">
+                Toàn site hôm nay: <strong>{{ today_calls }}</strong>{% if setting.max_daily_calls %} / {{ setting.max_daily_calls }}{% endif %} lượt
+            </span>
+        {% endif %}
     </div>
 </div>
 
 <div class="lms-grid-2" style="align-items:start;">
-    {# 1. Secret API Key Vault #}
+    {# 1. Personal Encrypted Secret API Key Vault & Granular Sharing #}
     <div class="lms-card">
-        <h3 style="margin-top:0;"><i class="fa fa-lock" style="color:#059669;"></i> 1. Khóa bí mật Google AI Studio API Key</h3>
+        <h3 style="margin-top:0;"><i class="fa fa-lock" style="color:#059669;"></i> 1. Khóa bí mật API Key của tài khoản <code>{{ request.user.username }}</code></h3>
         <div class="lms-alert {% if key_status.configured %}lms-alert-info{% else %}lms-alert-warning{% endif %}" style="margin-bottom:12px;">
             <div><strong>Trạng thái:</strong> {{ key_status.source_label }}</div>
             {% if key_status.masked_key %}
-                <div style="margin-top:4px;">Khóa đang dùng: <code style="font-size:1.05em;">{{ key_status.masked_key }}</code></div>
+                <div style="margin-top:4px;">Khóa đang hiệu lực: <code style="font-size:1.05em;">{{ key_status.masked_key }}</code></div>
             {% endif %}
             <div class="lms-muted" style="font-size:0.84em; margin-top:4px;">
-                Khóa được mã hóa <strong>Fernet (AES-128 + HMAC)</strong> và lưu ngoài <code>MEDIA_ROOT</code> với quyền tệp <code>0600</code>. Hệ thống không bao giờ trả khóa gốc về trình duyệt hay nhật ký.
+                Khóa của bạn được mã hóa <strong>Fernet (AES-128 + HMAC)</strong> riêng biệt theo tài khoản. Giáo viên hoặc học sinh khác <strong>không bao giờ</strong> dùng được khóa này trừ khi bạn chủ động bật chia sẻ bên dưới.
             </div>
         </div>
 
         <form method="post" class="lms-form" style="margin-bottom:10px;">
             {% csrf_token %}
-            <input type="hidden" name="action" value="save_key">
+            <input type="hidden" name="action" value="save_my_key">
             <p>
-                <label for="ai-gw-key-input"><strong>Nhập / Thay thế Google AI Studio API Key:</strong></label>
+                <label for="ai-gw-key-input"><strong>Nhập / Thay thế Google AI Studio API Key cá nhân:</strong></label>
                 <input type="password" id="ai-gw-key-input" name="api_key" placeholder="AIzaSy..." autocomplete="off" required>
             </p>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-save"></i> Mã hóa &amp; Lưu bí mật</button>
+                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-save"></i> Mã hóa &amp; Lưu khóa riêng</button>
                 <button type="button" id="btn-ai-ping" class="lms-btn lms-btn-primary" {% if not key_status.configured %}disabled{% endif %}>
                     <i class="fa fa-plug"></i> Kiểm tra kết nối (Ping)
                 </button>
             </div>
         </form>
 
-        {% if key_status.has_local_file %}
-            <form method="post" onsubmit="return confirm('Xóa tệp API Key bí mật khỏi máy chủ?');" style="margin-top:8px;">
+        {% if user_key.has_key %}
+            <form method="post" onsubmit="return confirm('Xóa API Key cá nhân và thu hồi toàn bộ quyền chia sẻ?');" style="margin-top:6px;">
                 {% csrf_token %}
-                <input type="hidden" name="action" value="delete_key">
-                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa khóa cục bộ</button>
+                <input type="hidden" name="action" value="delete_my_key">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-trash"></i> Xóa khóa cá nhân</button>
             </form>
         {% endif %}
-        <div id="ai-ping-result" style="margin-top:10px; font-size:0.9em; font-weight:600;"></div>
+        <div id="ai-ping-result" style="margin-top:8px; font-size:0.9em; font-weight:600;"></div>
+
+        {# Granular Sharing Controls (Only when user owns a personal key) #}
+        {% if user_key.has_key %}
+            <hr style="border:none; border-top:1px dashed var(--lms-border); margin:16px 0 12px 0;">
+            <h4 style="margin:0 0 8px 0;"><i class="fa fa-share-alt" style="color:#0284c7;"></i> Phân quyền chia sẻ khóa API này</h4>
+            <form method="post" class="lms-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_sharing">
+                <div style="margin-bottom:8px;">
+                    <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+                        <input type="checkbox" name="is_active" value="1" {% if user_key.is_active %}checked{% endif %}>
+                        <strong>Kích hoạt khóa cá nhân này</strong>
+                    </label>
+                </div>
+                <p>
+                    <label><strong>Phạm vi cho phép sử dụng:</strong></label>
+                    <select name="share_mode" id="ai-share-mode-sel">
+                        {% for val, lbl in share_mode_choices %}
+                            <option value="{{ val }}" {% if user_key.share_mode == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <div id="ai-share-targets" style="{% if user_key.share_mode != 'shared' %}display:none;{% endif %} padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface); margin-bottom:10px;">
+                    <p style="margin-top:0;">
+                        <label><strong>1) Chia sẻ cho tài khoản cụ thể (nhập username, ngăn cách dấu phẩy):</strong></label>
+                        <input type="text" name="shared_usernames_text" value="{{ shared_usernames_csv }}" placeholder="VD: gv_toan1, gv_anh2, hs_12a1">
+                    </p>
+                    {% if available_groups %}
+                        <p>
+                            <label><strong>2) Chia sẻ cho Nhóm đối tượng (Group):</strong></label>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                                {% for grp in available_groups %}
+                                    <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.9em;">
+                                        <input type="checkbox" name="shared_groups" value="{{ grp.id }}" {% if grp.id in shared_group_ids %}checked{% endif %}>
+                                        {{ grp.name }}
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </p>
+                    {% endif %}
+                    {% if available_classrooms %}
+                        <p style="margin-bottom:0;">
+                            <label><strong>3) Chia sẻ cho thành viên Lớp học cụ thể:</strong></label>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap; max-height:120px; overflow-y:auto;">
+                                {% for cls in available_classrooms %}
+                                    <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.9em;">
+                                        <input type="checkbox" name="shared_classrooms" value="{{ cls.id }}" {% if cls.id in shared_classroom_ids %}checked{% endif %}>
+                                        {{ cls.name }}
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </p>
+                    {% endif %}
+                </div>
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-shield"></i> Lưu quyền chia sẻ</button>
+            </form>
+        {% endif %}
     </div>
 
-    {# 2. Model & Quota Configuration #}
+    {# 2. Per-Capability Model-Force Selector with Live Refresh from Google AI Studio #}
     <div class="lms-card">
-        <h3 style="margin-top:0;"><i class="fa fa-sliders" style="color:#7c3aed;"></i> 2. Cấu hình Model &amp; An toàn</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h3 style="margin:0;"><i class="fa fa-bolt" style="color:#7c3aed;"></i> 2. Chọn Model-Force cho từng chức năng</h3>
+            <button type="button" id="btn-refresh-models" class="lms-btn lms-btn-sm lms-btn-primary" {% if not key_status.configured %}disabled{% endif %}>
+                <i class="fa fa-refresh"></i> Làm mới Model từ Google AI
+            </button>
+        </div>
+        <div id="ai-refresh-models-msg" class="lms-muted" style="font-size:0.84em; margin-bottom:10px;">
+            {% if user_key.models_refreshed_at %}
+                Đã đồng bộ trực tiếp từ Google AI Studio lúc <strong>{{ user_key.models_refreshed_at|date('d/m/Y H:i:s') }}</strong> ({{ user_key.cached_models_json|length }} model).
+            {% else %}
+                Bấm <strong>Làm mới Model từ Google AI</strong> để hệ thống tự kết nối tới Google AI Studio và nạp danh sách model mới nhất vào các ô chọn bên dưới.
+            {% endif %}
+        </div>
+
         <form method="post" class="lms-form">
             {% csrf_token %}
-            <input type="hidden" name="action" value="save_settings">
-            <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px;">
+            <input type="hidden" name="action" value="save_model_force">
+
+            <p>
+                <label><strong>OCR Hình ảnh → Văn bản / LaTeX:</strong></label>
+                <select name="force_model_ocr" class="js-model-sel" data-cats="text_vision">
+                    <option value="">— Mặc định hệ thống ({{ setting.default_text_model }}) —</option>
+                    {% for m in ocr_model_options %}
+                        <option value="{{ m.id }}" {% if user_key.force_model_ocr == m.id %}selected{% endif %}>{{ m.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label><strong>Chuyển Âm thanh → Văn bản (STT):</strong></label>
+                <select name="force_model_stt" class="js-model-sel" data-cats="stt,text_vision">
+                    <option value="">— Mặc định hệ thống ({{ setting.default_stt_model }}) —</option>
+                    {% for m in stt_model_options %}
+                        <option value="{{ m.id }}" {% if user_key.force_model_stt == m.id %}selected{% endif %}>{{ m.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label><strong>Phân tích &amp; Đánh giá bài Nói (Từ vựng, Cú pháp, Lỗi):</strong></label>
+                <select name="force_model_speaking_eval" class="js-model-sel" data-cats="text_vision">
+                    <option value="">— Mặc định hệ thống ({{ setting.default_text_model }}) —</option>
+                    {% for m in eval_model_options %}
+                        <option value="{{ m.id }}" {% if user_key.force_model_speaking_eval == m.id %}selected{% endif %}>{{ m.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <p style="margin:0;">
+                    <label><strong>Gemini TTS (Đọc văn bản):</strong></label>
+                    <select name="force_model_tts" class="js-model-sel" data-cats="tts">
+                        <option value="">— Mặc định ({{ setting.default_tts_model }}) —</option>
+                        {% for m in tts_model_options %}
+                            <option value="{{ m.id }}" {% if user_key.force_model_tts == m.id %}selected{% endif %}>{{ m.display_name }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p style="margin:0;">
+                    <label><strong>Giọng đọc TTS ưu tiên:</strong></label>
+                    <select name="tts_voice">
+                        <option value="">— Mặc định ({{ setting.default_tts_voice }}) —</option>
+                        {% for val, lbl in tts_voice_choices %}
+                            <option value="{{ val }}" {% if user_key.tts_voice == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+            </div>
+            <p style="margin-top:10px;">
+                <label><strong>Tác vụ Văn bản / Đa năng (các chức năng mở rộng sau):</strong></label>
+                <select name="force_model_general" class="js-model-sel" data-cats="text_vision">
+                    <option value="">— Mặc định hệ thống ({{ setting.default_text_model }}) —</option>
+                    {% for m in general_model_options %}
+                        <option value="{{ m.id }}" {% if user_key.force_model_general == m.id %}selected{% endif %}>{{ m.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-check"></i> Lưu lựa chọn Model-Force</button>
+        </form>
+    </div>
+</div>
+
+{# Admin-only Site-Wide Governance Controls #}
+{% if is_admin %}
+<div class="lms-card" style="margin-top:14px;">
+    <details>
+        <summary style="cursor:pointer; font-weight:700; color:#b91c1c;">
+            <i class="fa fa-sliders"></i> Quản trị AI Gateway toàn hệ thống (Chỉ Quản trị viên)
+        </summary>
+        <form method="post" class="lms-form" style="margin-top:12px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_site_settings">
+            <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:10px;">
                 <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
                     <input type="checkbox" name="enabled" value="1" {% if setting.enabled %}checked{% endif %}>
                     <strong>Bật AI Gateway toàn hệ thống</strong>
                 </label>
                 <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
                     <input type="checkbox" name="allow_teachers" value="1" {% if setting.allow_teachers %}checked{% endif %}>
-                    <strong>Cho phép Giáo viên sử dụng</strong>
+                    <strong>Cho phép Giáo viên sử dụng AI Gateway</strong>
                 </label>
             </div>
-            <p>
-                <label>Model mặc định (OCR ảnh, Phân tích Nói, Văn bản):</label>
-                <select name="default_text_model">
-                    {% for val, lbl in text_model_choices %}
-                        <option value="{{ val }}" {% if setting.default_text_model == val %}selected{% endif %}>{{ lbl }}</option>
-                    {% endfor %}
-                </select>
-            </p>
-            <p>
-                <label>Model Chuyển âm thanh thành văn bản (STT):</label>
-                <select name="default_stt_model">
-                    {% for val, lbl in stt_model_choices %}
-                        <option value="{{ val }}" {% if setting.default_stt_model == val %}selected{% endif %}>{{ lbl }}</option>
-                    {% endfor %}
-                </select>
-            </p>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
                 <p style="margin:0;">
-                    <label>Model Gemini TTS:</label>
+                    <label>Model Văn bản/OCR mặc định:</label>
+                    <select name="default_text_model">
+                        {% for val, lbl in text_model_choices %}
+                            <option value="{{ val }}" {% if setting.default_text_model == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p style="margin:0;">
+                    <label>Model STT mặc định:</label>
+                    <select name="default_stt_model">
+                        {% for val, lbl in stt_model_choices %}
+                            <option value="{{ val }}" {% if setting.default_stt_model == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </p>
+                <p style="margin:0;">
+                    <label>Model TTS mặc định:</label>
                     <select name="default_tts_model">
                         {% for val, lbl in tts_model_choices %}
                             <option value="{{ val }}" {% if setting.default_tts_model == val %}selected{% endif %}>{{ lbl }}</option>
@@ -104,7 +250,7 @@
                     </select>
                 </p>
                 <p style="margin:0;">
-                    <label>Giọng đọc TTS mặc định:</label>
+                    <label>Giọng TTS mặc định:</label>
                     <select name="default_tts_voice">
                         {% for val, lbl in tts_voice_choices %}
                             <option value="{{ val }}" {% if setting.default_tts_voice == val %}selected{% endif %}>{{ lbl }}</option>
@@ -113,25 +259,17 @@
                 </p>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px;">
-                <p style="margin:0;">
-                    <label>Timeout (giây):</label>
-                    <input type="number" name="timeout_seconds" min="15" max="300" value="{{ setting.timeout_seconds }}">
-                </p>
-                <p style="margin:0;">
-                    <label>Lượt / phút / user:</label>
-                    <input type="number" name="rate_limit_per_min" min="1" max="120" value="{{ setting.rate_limit_per_min }}">
-                </p>
-                <p style="margin:0;">
-                    <label>Hạn mức / ngày (0=∞):</label>
-                    <input type="number" name="max_daily_calls" min="0" max="100000" value="{{ setting.max_daily_calls }}">
-                </p>
+                <p style="margin:0;"><label>Timeout (giây):</label><input type="number" name="timeout_seconds" min="15" max="300" value="{{ setting.timeout_seconds }}"></p>
+                <p style="margin:0;"><label>Lượt / phút / user:</label><input type="number" name="rate_limit_per_min" min="1" max="120" value="{{ setting.rate_limit_per_min }}"></p>
+                <p style="margin:0;"><label>Hạn mức / ngày toàn site (0=∞):</label><input type="number" name="max_daily_calls" min="0" max="100000" value="{{ setting.max_daily_calls }}"></p>
             </div>
-            <div style="margin-top:12px;">
-                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-check"></i> Lưu cấu hình</button>
+            <div style="margin-top:10px;">
+                <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-save"></i> Lưu cấu hình toàn hệ thống</button>
             </div>
         </form>
-    </div>
+    </details>
 </div>
+{% endif %}
 
 {# 3. Live Sandbox Testbench for the 4 Built-in Capabilities #}
 <div class="lms-card" style="margin-top:14px;">
@@ -145,7 +283,6 @@
         </div>
     </div>
 
-    {# Tab 1: OCR #}
     <div class="js-gw-pane" data-pane="ocr">
         <form id="form-gw-ocr" class="lms-form" enctype="multipart/form-data">
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -158,7 +295,6 @@
         <pre id="out-gw-ocr" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:360px; overflow:auto;"></pre>
     </div>
 
-    {# Tab 2: STT #}
     <div class="js-gw-pane" data-pane="stt" style="display:none;">
         <form id="form-gw-stt" class="lms-form" enctype="multipart/form-data">
             <div style="display:grid; grid-template-columns:1fr 180px 180px; gap:10px;">
@@ -173,7 +309,6 @@
         <pre id="out-gw-stt" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:360px; overflow:auto;"></pre>
     </div>
 
-    {# Tab 3: Speaking Evaluation #}
     <div class="js-gw-pane" data-pane="eval" style="display:none;">
         <form id="form-gw-eval" class="lms-form" enctype="multipart/form-data">
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -187,7 +322,6 @@
         <pre id="out-gw-eval" class="lms-card lms-card-subtle" style="display:none; margin-top:10px; white-space:pre-wrap; max-height:420px; overflow:auto;"></pre>
     </div>
 
-    {# Tab 4: Gemini TTS #}
     <div class="js-gw-pane" data-pane="tts" style="display:none;">
         <form id="form-gw-tts" class="lms-form">
             <p><label>Văn bản cần chuyển thành âm thanh:</label><textarea name="text" rows="3" placeholder="Hello everyone! Welcome to today's English listening test." required></textarea></p>
@@ -196,7 +330,7 @@
                     <label>Giọng đọc:</label>
                     <select name="voice">
                         {% for val, lbl in tts_voice_choices %}
-                            <option value="{{ val }}" {% if setting.default_tts_voice == val %}selected{% endif %}>{{ lbl }}</option>
+                            <option value="{{ val }}" {% if (user_key.tts_voice or setting.default_tts_voice) == val %}selected{% endif %}>{{ lbl }}</option>
                         {% endfor %}
                     </select>
                 </p>
@@ -213,7 +347,7 @@
     </div>
 </div>
 
-{# 4. Registered Protocol Tasks & Audit Logs #}
+{# 4. Registered Tasks & Scoped Audit Logs #}
 <div class="lms-grid-2" style="margin-top:14px; align-items:start;">
     <div class="lms-card">
         <h3 style="margin-top:0;"><i class="fa fa-cubes" style="color:#0891b2;"></i> 4. Các tác vụ đã đăng ký trong Giao thức</h3>
@@ -231,27 +365,27 @@
                 </tbody>
             </table>
         </div>
-        <div class="lms-muted" style="font-size:0.84em; margin-top:8px;">
-            Mọi tính năng AI mới chỉ cần gọi <code>from lms.services.ai_gateway import dispatch_ai_request, AIRequest</code> hoặc đăng ký thêm <code>@register_ai_task</code>.
-        </div>
     </div>
 
     <div class="lms-card">
-        <h3 style="margin-top:0;"><i class="fa fa-history" style="color:#475569;"></i> 5. Nhật ký gọi AI gần đây</h3>
+        <h3 style="margin-top:0;"><i class="fa fa-history" style="color:#475569;"></i> 5. Nhật ký sử dụng API Key gần đây</h3>
         {% if recent_logs %}
             <div class="lms-table-wrap">
                 <table class="lms-table">
-                    <thead><tr><th>Thời gian</th><th>Tác vụ</th><th>Model</th><th>Token</th><th>Trạng thái</th></tr></thead>
+                    <thead><tr><th>Thời gian</th><th>Người gọi / Chủ khóa</th><th>Tác vụ &amp; Model</th><th>Token</th><th>Trạng thái</th></tr></thead>
                     <tbody>
                         {% for lg in recent_logs %}
                             <tr>
-                                <td style="white-space:nowrap; font-size:0.84em;">{{ lg.created_at|date('d/m H:i:s') }}</td>
-                                <td><code>{{ lg.task_type }}</code>{% if lg.user %}<div class="lms-muted" style="font-size:0.8em;">{{ lg.user.username }}</div>{% endif %}</td>
-                                <td style="font-size:0.84em;">{{ lg.model_name or '—' }}<div class="lms-muted">{{ lg.latency_ms }} ms</div></td>
-                                <td style="font-size:0.84em;">{{ lg.total_tokens }}</td>
+                                <td style="white-space:nowrap; font-size:0.82em;">{{ lg.created_at|date('d/m H:i:s') }}</td>
+                                <td style="font-size:0.82em;">
+                                    <strong>{{ lg.user.username if lg.user else '—' }}</strong>
+                                    {% if lg.key_owner %}<div class="lms-muted">Khóa: {{ lg.key_owner.username }}</div>{% endif %}
+                                </td>
+                                <td style="font-size:0.82em;"><code>{{ lg.task_type }}</code><div class="lms-muted">{{ lg.model_name or '—' }} · {{ lg.latency_ms }}ms</div></td>
+                                <td style="font-size:0.82em;">{{ lg.total_tokens }}</td>
                                 <td>
                                     <span class="lms-badge {% if lg.status == 'ok' %}lms-badge-success{% elif lg.status == 'rate_limited' %}lms-badge-warning{% else %}lms-badge-danger{% endif %}">{{ lg.get_status_display() }}</span>
-                                    {% if lg.error_code %}<div class="lms-muted" style="font-size:0.78em;">{{ lg.error_code }}</div>{% endif %}
+                                    {% if lg.error_code %}<div class="lms-muted" style="font-size:0.76em;">{{ lg.error_code }}</div>{% endif %}
                                 </td>
                             </tr>
                         {% endfor %}
@@ -267,6 +401,71 @@
 <script>
 (function () {
     var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+
+    // Share mode toggle
+    var smSel = document.getElementById('ai-share-mode-sel');
+    var smBox = document.getElementById('ai-share-targets');
+    if (smSel && smBox) {
+        smSel.addEventListener('change', function () {
+            smBox.style.display = (smSel.value === 'shared') ? 'block' : 'none';
+        });
+    }
+
+    // Live Refresh Models from Google AI Studio
+    var refBtn = document.getElementById('btn-refresh-models');
+    var refMsg = document.getElementById('ai-refresh-models-msg');
+    if (refBtn) {
+        refBtn.addEventListener('click', function () {
+            refBtn.disabled = true;
+            if (refMsg) { refMsg.style.color = '#0284c7'; refMsg.textContent = 'Đang kết nối Google AI Studio để lấy danh sách model mới nhất...'; }
+            fetch("{{ url('lms:api_ai_gateway_refresh_models') }}", {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf }
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                refBtn.disabled = false;
+                if (!d.ok) {
+                    if (refMsg) { refMsg.style.color = '#dc2626'; refMsg.textContent = '✗ ' + (d.error_message || 'Không thể tải danh sách model.'); }
+                    return;
+                }
+                var models = d.models || [];
+                document.querySelectorAll('.js-model-sel').forEach(function (sel) {
+                    var cats = (sel.getAttribute('data-cats') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                    var curVal = sel.value;
+                    var defaultOpt = sel.options[0] ? sel.options[0].textContent : '— Mặc định —';
+                    sel.innerHTML = '';
+                    var o0 = document.createElement('option');
+                    o0.value = '';
+                    o0.textContent = defaultOpt;
+                    sel.appendChild(o0);
+
+                    var filtered = models.filter(function (m) { return !cats.length || cats.indexOf(m.category) !== -1; });
+                    if (!filtered.length) filtered = models;
+                    var seen = {};
+                    filtered.forEach(function (m) {
+                        var opt = document.createElement('option');
+                        opt.value = m.id;
+                        opt.textContent = m.display_name || m.id;
+                        sel.appendChild(opt);
+                        seen[m.id] = true;
+                    });
+                    if (curVal && !seen[curVal]) {
+                        var co = document.createElement('option');
+                        co.value = curVal;
+                        co.textContent = curVal + ' (đang chọn)';
+                        sel.appendChild(co);
+                    }
+                    sel.value = curVal;
+                });
+                if (refMsg) {
+                    refMsg.style.color = '#059669';
+                    refMsg.textContent = '✓ Đã cập nhật ' + (d.count || models.length) + ' model trực tiếp từ Google AI Studio lúc ' + (d.refreshed_at || '') + '. Chọn model bạn muốn rồi bấm Lưu lựa chọn Model-Force.';
+                }
+            }).catch(function () {
+                refBtn.disabled = false;
+                if (refMsg) { refMsg.style.color = '#dc2626'; refMsg.textContent = '✗ Lỗi kết nối máy chủ.'; }
+            });
+        });
+    }
 
     // Tab switcher
     document.querySelectorAll('.js-gw-tab').forEach(function (btn) {

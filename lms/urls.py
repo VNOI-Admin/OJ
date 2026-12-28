@@ -315,6 +315,7 @@ urlpatterns = [
     path('classes/<slug:code>/labs/<int:session_id>/sync-groups/', lab_sessions.lab_session_sync_groups, name='lab_session_sync_groups'),
     path('classes/<slug:code>/labs/<int:session_id>/export.xlsx', lab_sessions.lab_session_export_xlsx, name='lab_session_export_xlsx'),
     path('api/csroom/auth/token/', lab_sessions.api_csroom_auth_token, name='api_csroom_auth_token'),
+    path('api/csroom/auth/refresh/', lab_sessions.api_csroom_auth_refresh, name='api_csroom_auth_refresh'),
     path('api/csroom/student/verify/', lab_sessions.api_csroom_student_verify, name='api_csroom_student_verify'),
     path('api/csroom/student/logout/', lab_sessions.api_csroom_student_logout, name='api_csroom_student_logout'),
     path('api/csroom/teacher-catalog/', lab_sessions.api_csroom_teacher_catalog, name='api_csroom_teacher_catalog'),
@@ -322,8 +323,9 @@ urlpatterns = [
     path('api/csroom/sessions/<int:session_id>/sync/', lab_sessions.api_csroom_session_sync, name='api_csroom_session_sync'),
     path('api/csroom/sessions/<int:session_id>/close/', lab_sessions.api_csroom_session_close, name='api_csroom_session_close'),
 
-    # Google AI Studio Gateway (Secret Key Vault, Unified Protocol & Built-in AI APIs)
+    # Google AI Studio Gateway (Per-User Secret Key Vault, Model-Force, Live Model Refresh & Built-in AI APIs)
     path('ai-gateway/', ai_gateway.ai_gateway_settings, name='ai_gateway_settings'),
+    path('api/ai-gateway/models/refresh/', ai_gateway.api_ai_gateway_refresh_models, name='api_ai_gateway_refresh_models'),
     path('api/ai-gateway/ping/', ai_gateway.api_ai_gateway_ping, name='api_ai_gateway_ping'),
     path('api/ai-gateway/ocr/', ai_gateway.api_ai_gateway_ocr, name='api_ai_gateway_ocr'),
     path('api/ai-gateway/transcribe/', ai_gateway.api_ai_gateway_transcribe, name='api_ai_gateway_transcribe'),
