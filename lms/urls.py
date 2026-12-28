@@ -331,6 +331,9 @@ urlpatterns = [
     path('api/ai-gateway/transcribe/', ai_gateway.api_ai_gateway_transcribe, name='api_ai_gateway_transcribe'),
     path('api/ai-gateway/evaluate-speaking/', ai_gateway.api_ai_gateway_evaluate_speaking, name='api_ai_gateway_evaluate_speaking'),
     path('api/ai-gateway/tts/', ai_gateway.api_ai_gateway_tts, name='api_ai_gateway_tts'),
+    path('api/ai-gateway/logs/<int:log_id>/', ai_gateway.api_ai_gateway_log_detail, name='api_ai_gateway_log_detail'),
+    path('api/ai-gateway/logs/<int:log_id>/delete/', ai_gateway.api_ai_gateway_log_delete, name='api_ai_gateway_log_delete'),
+    path('ai-gateway/logs/<int:log_id>/media/<str:side>/', ai_gateway.ai_gateway_log_media, name='ai_gateway_log_media'),
 
     # Super Admin AI Prompt Manager
     path('ai-prompts/', ai_prompts.ai_prompt_list, name='ai_prompt_list'),

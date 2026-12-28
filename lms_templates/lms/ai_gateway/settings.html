@@ -368,24 +368,59 @@
     </div>
 
     <div class="lms-card">
-        <h3 style="margin-top:0;"><i class="fa fa-history" style="color:#475569;"></i> 5. Nhật ký sử dụng API Key gần đây</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0;"><i class="fa fa-history" style="color:#475569;"></i> 5. Lịch sử sử dụng API Key (tra cứu gửi / nhận)</h3>
+            <span class="lms-badge lms-badge-info">{{ recent_logs|length }} lượt gần nhất</span>
+        </div>
+        <form method="get" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+            <select name="log_task" style="padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.84em;">
+                <option value="">Tất cả tác vụ</option>
+                {% for t in registered_tasks %}
+                    <option value="{{ t.task_type }}" {% if log_task == t.task_type %}selected{% endif %}>{{ t.task_type }}</option>
+                {% endfor %}
+            </select>
+            <select name="log_status" style="padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.84em;">
+                <option value="">Mọi trạng thái</option>
+                <option value="ok" {% if log_status == 'ok' %}selected{% endif %}>Thành công</option>
+                <option value="error" {% if log_status == 'error' %}selected{% endif %}>Lỗi</option>
+                <option value="rate_limited" {% if log_status == 'rate_limited' %}selected{% endif %}>Vượt giới hạn</option>
+            </select>
+            <input type="text" name="log_q" value="{{ log_q }}" placeholder="Tìm từ khóa kết quả / model..." style="flex:1; min-width:140px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text); font-size:0.84em;">
+            <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-search"></i> Lọc</button>
+            {% if log_task or log_status or log_q %}
+                <a href="{{ url('lms:ai_gateway_settings') }}" class="lms-btn lms-btn-sm">Xóa lọc</a>
+            {% endif %}
+        </form>
         {% if recent_logs %}
-            <div class="lms-table-wrap">
+            <div class="lms-table-wrap" style="max-height:420px; overflow-y:auto;">
                 <table class="lms-table">
-                    <thead><tr><th>Thời gian</th><th>Người gọi / Chủ khóa</th><th>Tác vụ &amp; Model</th><th>Token</th><th>Trạng thái</th></tr></thead>
+                    <thead><tr><th>Thời gian</th><th>Người gọi / Chủ khóa</th><th>Tác vụ &amp; Tóm tắt</th><th>Token</th><th>Trạng thái</th><th style="width:92px;">Thao tác</th></tr></thead>
                     <tbody>
                         {% for lg in recent_logs %}
-                            <tr>
+                            <tr id="ai-log-row-{{ lg.id }}">
                                 <td style="white-space:nowrap; font-size:0.82em;">{{ lg.created_at|date('d/m H:i:s') }}</td>
                                 <td style="font-size:0.82em;">
                                     <strong>{{ lg.user.username if lg.user else '—' }}</strong>
                                     {% if lg.key_owner %}<div class="lms-muted">Khóa: {{ lg.key_owner.username }}</div>{% endif %}
                                 </td>
-                                <td style="font-size:0.82em;"><code>{{ lg.task_type }}</code><div class="lms-muted">{{ lg.model_name or '—' }} · {{ lg.latency_ms }}ms</div></td>
+                                <td style="font-size:0.82em;">
+                                    <code>{{ lg.task_type }}</code> · <span class="lms-muted">{{ lg.model_name or '—' }} ({{ lg.latency_ms }}ms)</span>
+                                    {% if lg.response_text %}
+                                        <div class="lms-muted" style="margin-top:2px; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ lg.response_text|truncate(90) }}</div>
+                                    {% elif lg.error_message %}
+                                        <div style="color:#dc2626; margin-top:2px; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ lg.error_message|truncate(90) }}</div>
+                                    {% endif %}
+                                </td>
                                 <td style="font-size:0.82em;">{{ lg.total_tokens }}</td>
                                 <td>
                                     <span class="lms-badge {% if lg.status == 'ok' %}lms-badge-success{% elif lg.status == 'rate_limited' %}lms-badge-warning{% else %}lms-badge-danger{% endif %}">{{ lg.get_status_display() }}</span>
-                                    {% if lg.error_code %}<div class="lms-muted" style="font-size:0.76em;">{{ lg.error_code }}</div>{% endif %}
+                                    {% if lg.input_file_path or lg.output_file_path %}
+                                        <div class="lms-muted" style="font-size:0.75em; margin-top:2px;"><i class="fa fa-paperclip"></i> Có media</div>
+                                    {% endif %}
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    <button type="button" class="lms-btn lms-btn-sm lms-btn-primary js-ai-log-view" data-id="{{ lg.id }}" title="Xem chi tiết nội dung gửi đi & kết quả trả về"><i class="fa fa-eye"></i></button>
+                                    <button type="button" class="lms-btn lms-btn-sm lms-btn-danger js-ai-log-del" data-id="{{ lg.id }}" title="Xóa bản ghi này"><i class="fa fa-trash"></i></button>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -393,8 +428,20 @@
                 </table>
             </div>
         {% else %}
-            <p class="lms-muted">Chưa có lượt gọi AI nào được ghi nhận.</p>
+            <p class="lms-muted">Chưa có lượt gọi AI nào khớp bộ lọc.</p>
         {% endif %}
+    </div>
+</div>
+
+{# Modal: Inspect Full AI Request & Response History #}
+<div id="ai-log-modal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.65); padding:20px; overflow-y:auto;">
+    <div class="lms-card" style="max-width:860px; margin:24px auto; position:relative; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid var(--lms-border); padding-bottom:10px; margin-bottom:12px;">
+            <h3 style="margin:0;"><i class="fa fa-history" style="color:#0284c7;"></i> Chi tiết lượt gọi AI <code id="ai-lm-reqid"></code></h3>
+            <button type="button" id="ai-lm-close" class="lms-btn lms-btn-sm"><i class="fa fa-times"></i> Đóng</button>
+        </div>
+        <div id="ai-lm-meta" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
+        <div id="ai-lm-body">Đang tải...</div>
     </div>
 </div>
 
@@ -566,6 +613,122 @@
             });
         });
     }
+    // History Detail Modal & Delete
+    var modal = document.getElementById('ai-log-modal');
+    var lmClose = document.getElementById('ai-lm-close');
+    var lmReqId = document.getElementById('ai-lm-reqid');
+    var lmMeta = document.getElementById('ai-lm-meta');
+    var lmBody = document.getElementById('ai-lm-body');
+    function escHtml(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    if (lmClose && modal) {
+        lmClose.addEventListener('click', function () { modal.style.display = 'none'; });
+        modal.addEventListener('click', function (ev) { if (ev.target === modal) modal.style.display = 'none'; });
+    }
+    document.querySelectorAll('.js-ai-log-view').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-id');
+            if (!id || !modal) return;
+            modal.style.display = 'block';
+            lmReqId.textContent = '#' + id;
+            lmMeta.innerHTML = '';
+            lmBody.innerHTML = '<div class="lms-muted">Đang tải chi tiết lịch sử...</div>';
+            fetch('/lms/api/ai-gateway/logs/' + id + '/')
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d.ok || !d.log) {
+                        lmBody.innerHTML = '<div class="lms-alert lms-alert-danger">' + escHtml(d.error_message || 'Không thể tải dữ liệu.') + '</div>';
+                        return;
+                    }
+                    var lg = d.log;
+                    lmReqId.textContent = lg.request_id || ('#' + lg.id);
+                    lmMeta.innerHTML =
+                        '<span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> ' + escHtml(lg.created_at) + '</span>' +
+                        '<span class="lms-badge">Tác vụ: <strong>' + escHtml(lg.task_type) + '</strong></span>' +
+                        '<span class="lms-badge">Model: <strong>' + escHtml(lg.model_name || '—') + '</strong></span>' +
+                        '<span class="lms-badge">Người gọi: ' + escHtml(lg.user) + ' · Khóa: ' + escHtml(lg.key_owner) + '</span>' +
+                        '<span class="lms-badge">Token: ' + escHtml(lg.total_tokens) + ' (' + escHtml(lg.latency_ms) + ' ms)</span>';
+
+                    var reqp = lg.request_payload || {};
+                    var html = '';
+
+                    // Section A: Sent Payload
+                    html += '<div style="margin-bottom:14px; padding:12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">';
+                    html += '<h4 style="margin:0 0 8px 0; color:#0284c7;"><i class="fa fa-paper-plane"></i> Nội dung gửi đi</h4>';
+                    if (reqp.prompt) {
+                        html += '<div style="margin-bottom:8px;"><strong>Prompt / Văn bản gửi:</strong><pre style="white-space:pre-wrap; margin:4px 0 0 0; padding:8px; border-radius:6px; border:1px solid var(--lms-border); background:var(--lms-bg); max-height:220px; overflow:auto;">' + escHtml(reqp.prompt) + '</pre></div>';
+                    }
+                    if (reqp.options && Object.keys(reqp.options).length) {
+                        html += '<div style="margin-bottom:8px;"><strong>Tham số (Options):</strong><pre style="white-space:pre-wrap; margin:4px 0 0 0; padding:8px; border-radius:6px; border:1px solid var(--lms-border); background:var(--lms-bg); max-height:150px; overflow:auto;">' + escHtml(JSON.stringify(reqp.options, null, 2)) + '</pre></div>';
+                    }
+                    if (lg.input_media_url) {
+                        html += '<div style="margin-top:8px;"><strong>Tệp đầu vào đã gửi:</strong> <code>' + escHtml(lg.input_file_name || 'input') + '</code> ';
+                        html += '<a href="' + escHtml(lg.input_media_url) + '?download=1" class="lms-btn lms-btn-sm" style="margin-left:6px;"><i class="fa fa-download"></i> Tải tệp gốc</a>';
+                        if ((lg.input_file_mime || '').indexOf('image/') === 0) {
+                            html += '<div style="margin-top:8px;"><img src="' + escHtml(lg.input_media_url) + '" alt="Input" style="max-width:100%; max-height:260px; border-radius:8px; border:1px solid var(--lms-border);"></div>';
+                        } else if ((lg.input_file_mime || '').indexOf('audio/') === 0) {
+                            html += '<div style="margin-top:8px;"><audio controls src="' + escHtml(lg.input_media_url) + '" style="width:100%; max-width:480px;"></audio></div>';
+                        }
+                        html += '</div>';
+                    } else if (reqp.attachments && reqp.attachments.length) {
+                        html += '<div class="lms-muted" style="font-size:0.86em;">Đính kèm: ' + escHtml(JSON.stringify(reqp.attachments)) + '</div>';
+                    }
+                    html += '</div>';
+
+                    // Section B: Returned Result
+                    html += '<div style="padding:12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">';
+                    html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">';
+                    html += '<h4 style="margin:0; color:#059669;"><i class="fa fa-reply"></i> Kết quả trả về</h4>';
+                    if (lg.response_text) {
+                        html += '<button type="button" class="lms-btn lms-btn-sm" id="ai-lm-copy-text"><i class="fa fa-copy"></i> Sao chép văn bản</button>';
+                    }
+                    html += '</div>';
+                    if (lg.error_message) {
+                        html += '<div class="lms-alert lms-alert-danger" style="margin-bottom:8px;"><strong>' + escHtml(lg.error_code || 'ERROR') + ':</strong> ' + escHtml(lg.error_message) + '</div>';
+                    }
+                    if (lg.output_media_url) {
+                        html += '<div style="margin-bottom:10px;"><strong>Âm thanh trả về (Gemini TTS):</strong><div style="margin-top:6px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><audio controls src="' + escHtml(lg.output_media_url) + '" style="flex:1; min-width:240px;"></audio><a href="' + escHtml(lg.output_media_url) + '?download=1" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-download"></i> Tải .wav</a></div></div>';
+                    }
+                    if (lg.response_text) {
+                        html += '<div style="margin-bottom:8px;"><strong>Văn bản kết quả:</strong><pre id="ai-lm-resp-text" style="white-space:pre-wrap; margin:4px 0 0 0; padding:10px; border-radius:6px; border:1px solid var(--lms-border); background:var(--lms-bg); max-height:280px; overflow:auto;">' + escHtml(lg.response_text) + '</pre></div>';
+                    }
+                    if (lg.response_data && Object.keys(lg.response_data).length) {
+                        html += '<details open><summary style="cursor:pointer; font-weight:600; font-size:0.9em;">Dữ liệu JSON cấu trúc</summary><pre style="white-space:pre-wrap; margin:6px 0 0 0; padding:10px; border-radius:6px; border:1px solid var(--lms-border); background:var(--lms-bg); max-height:300px; overflow:auto;">' + escHtml(JSON.stringify(lg.response_data, null, 2)) + '</pre></details>';
+                    }
+                    html += '</div>';
+
+                    lmBody.innerHTML = html;
+                    var cpBtn = document.getElementById('ai-lm-copy-text');
+                    if (cpBtn) {
+                        cpBtn.addEventListener('click', function () {
+                            if (navigator.clipboard) navigator.clipboard.writeText(lg.response_text || '');
+                            cpBtn.innerHTML = '<i class="fa fa-check"></i> Đã sao chép!';
+                        });
+                    }
+                })
+                .catch(function () {
+                    lmBody.innerHTML = '<div class="lms-alert lms-alert-danger">Lỗi kết nối máy chủ khi tải chi tiết.</div>';
+                });
+        });
+    });
+    document.querySelectorAll('.js-ai-log-del').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-id');
+            if (!id || !confirm('Xóa bản ghi lịch sử AI #' + id + ' (và tệp đính kèm nếu có)?')) return;
+            fetch('/lms/api/ai-gateway/logs/' + id + '/delete/', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrf }
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.ok) {
+                    var row = document.getElementById('ai-log-row-' + id);
+                    if (row) row.remove();
+                } else {
+                    alert(d.error_message || 'Không thể xóa bản ghi.');
+                }
+            });
+        });
+    });
 })();
 </script>
 {% endblock %}

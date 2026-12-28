@@ -7,11 +7,13 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from lms.models.ai_gateway import (
     AI_KEY_SHARE_MODE_CHOICES,
@@ -256,14 +258,15 @@ def ai_gateway_settings(request):
     today_calls = AiRequestLog.objects.filter(created_at__gte=today_start, status='ok').count()
 
     # Audit logs: Admin sees all; Teacher sees ONLY their own calls OR calls using their shared API key
+    log_task = (request.GET.get('log_task') or '').strip()
+    log_status = (request.GET.get('log_status') or '').strip()
+    log_q = (request.GET.get('log_q') or '').strip()
+
+    log_qs = AiRequestLog.objects.select_related('user', 'key_owner')
     if is_admin:
-        recent_logs = list(AiRequestLog.objects.select_related('user', 'key_owner')[:30])
         available_classrooms = list(Classroom.objects.filter(is_archived=False).order_by('name')[:100])
     else:
-        recent_logs = list(
-            AiRequestLog.objects.select_related('user', 'key_owner')
-            .filter(Q(user=request.user) | Q(key_owner=request.user))[:30]
-        )
+        log_qs = log_qs.filter(Q(user=request.user) | Q(key_owner=request.user))
         available_classrooms = list(
             Classroom.objects.filter(
                 is_archived=False,
@@ -272,6 +275,19 @@ def ai_gateway_settings(request):
                 enrollments__status='active',
             ).distinct().order_by('name')
         )
+    if log_task:
+        log_qs = log_qs.filter(task_type=log_task)
+    if log_status:
+        log_qs = log_qs.filter(status=log_status)
+    if log_q:
+        log_qs = log_qs.filter(
+            Q(response_text__icontains=log_q)
+            | Q(error_message__icontains=log_q)
+            | Q(model_name__icontains=log_q)
+            | Q(user__username__icontains=log_q)
+            | Q(source_ref__icontains=log_q)
+        )
+    recent_logs = list(log_qs[:50])
 
     available_groups = list(Group.objects.all().order_by('name'))
     shared_users_list = list(user_key.shared_users.all().order_by('username'))
@@ -304,7 +320,125 @@ def ai_gateway_settings(request):
         'tts_voice_choices': GEMINI_TTS_VOICE_CHOICES,
         'today_calls': today_calls,
         'recent_logs': recent_logs,
+        'log_task': log_task,
+        'log_status': log_status,
+        'log_q': log_q,
     })
+
+
+def _can_access_ai_log(user, log_obj):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if is_lms_admin(user):
+        return True
+    return log_obj.user_id == user.id or log_obj.key_owner_id == user.id
+
+
+@login_required
+@require_GET
+def api_ai_gateway_log_detail(request, log_id):
+    """Return full request payload & response data for an authorized AiRequestLog entry."""
+    log_obj = get_object_or_404(AiRequestLog.objects.select_related('user', 'key_owner'), pk=log_id)
+    if not _can_access_ai_log(request.user, log_obj):
+        return JsonResponse({'ok': False, 'error_code': 'FORBIDDEN', 'error_message': 'Bạn không có quyền xem nhật ký này.'}, status=403)
+
+    input_media_url = reverse('lms:ai_gateway_log_media', args=[log_obj.id, 'input']) if log_obj.input_file_path else ''
+    output_media_url = reverse('lms:ai_gateway_log_media', args=[log_obj.id, 'output']) if log_obj.output_file_path else ''
+
+    return JsonResponse({
+        'ok': True,
+        'log': {
+            'id': log_obj.id,
+            'request_id': log_obj.request_id,
+            'task_type': log_obj.task_type,
+            'model_name': log_obj.model_name,
+            'user': log_obj.user.username if log_obj.user else '—',
+            'key_owner': log_obj.key_owner.username if log_obj.key_owner else '—',
+            'status': log_obj.status,
+            'status_display': log_obj.get_status_display(),
+            'latency_ms': log_obj.latency_ms,
+            'input_tokens': log_obj.input_tokens,
+            'output_tokens': log_obj.output_tokens,
+            'total_tokens': log_obj.total_tokens,
+            'source_ref': log_obj.source_ref,
+            'error_code': log_obj.error_code,
+            'error_message': log_obj.error_message,
+            'created_at': timezone.localtime(log_obj.created_at).strftime('%d/%m/%Y %H:%M:%S'),
+            'request_payload': log_obj.request_payload or {},
+            'response_text': log_obj.response_text or '',
+            'response_data': log_obj.response_data or {},
+            'input_file_name': log_obj.input_file_name or '',
+            'input_file_mime': log_obj.input_file_mime or '',
+            'input_media_url': input_media_url,
+            'output_file_mime': log_obj.output_file_mime or '',
+            'output_media_url': output_media_url,
+        },
+    })
+
+
+@login_required
+@require_GET
+def ai_gateway_log_media(request, log_id, side):
+    """Serve saved private input (image/audio) or output (TTS WAV) media from history with strict RBAC."""
+    from lms.services.storage import build_private_file_response, safe_resolve_private_path
+
+    log_obj = get_object_or_404(AiRequestLog, pk=log_id)
+    if not _can_access_ai_log(request.user, log_obj):
+        return HttpResponseForbidden('Bạn không có quyền truy cập tệp lịch sử AI này.')
+
+    if side == 'input':
+        rel_path = (log_obj.input_file_path or '').strip()
+        mime = log_obj.input_file_mime or None
+        fname = log_obj.input_file_name or f'ai_input_{log_obj.id}'
+    elif side == 'output':
+        rel_path = (log_obj.output_file_path or '').strip()
+        mime = log_obj.output_file_mime or 'audio/wav'
+        fname = f'ai_output_{log_obj.id}.wav'
+    else:
+        raise Http404('Loại tệp không hợp lệ.')
+
+    if not rel_path:
+        raise Http404('Lượt gọi này không có tệp đính kèm.')
+    try:
+        abs_path = safe_resolve_private_path(rel_path)
+    except ValidationError:
+        raise Http404('Đường dẫn tệp không hợp lệ.')
+    if not os.path.isfile(abs_path):
+        raise Http404('Tệp không còn tồn tại trên đĩa.')
+
+    as_download = request.GET.get('download') in ('1', 'true')
+    resp = build_private_file_response(
+        abs_path,
+        content_type=mime,
+        as_attachment=as_download,
+        filename=fname,
+        inline=not as_download,
+    )
+    resp['X-Content-Type-Options'] = 'nosniff'
+    resp['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@login_required
+@require_POST
+def api_ai_gateway_log_delete(request, log_id):
+    """Delete an AiRequestLog entry (and its saved private media files) if caller is owner/key_owner/admin."""
+    from lms.services.storage import safe_resolve_private_path
+
+    log_obj = get_object_or_404(AiRequestLog, pk=log_id)
+    if not _can_access_ai_log(request.user, log_obj):
+        return JsonResponse({'ok': False, 'error_code': 'FORBIDDEN', 'error_message': 'Không có quyền xóa nhật ký này.'}, status=403)
+
+    for rel_p in (log_obj.input_file_path, log_obj.output_file_path):
+        if rel_p:
+            try:
+                abs_p = safe_resolve_private_path(rel_p)
+                if os.path.isfile(abs_p):
+                    os.remove(abs_p)
+            except Exception:
+                pass
+    log_obj.delete()
+    return JsonResponse({'ok': True})
 
 
 @login_required

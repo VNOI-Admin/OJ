@@ -30,6 +30,7 @@ from lms.services.ai_gateway.protocol import (
     get_ai_task_handler,
 )
 from lms.services.ai_gateway.secrets import resolve_api_key_for_user
+from lms.services.storage import safe_resolve_private_path
 
 logger = logging.getLogger(__name__)
 
@@ -176,10 +177,105 @@ def _check_daily_quota(max_daily: int):
     return used < max_daily
 
 
-def _write_audit_log(req: AIRequest, resp: AIResponse, *, key_owner=None, status_override=None):
+MAX_HISTORY_TEXT_CHARS = 25000
+MAX_HISTORY_MEDIA_BYTES = 15 * 1024 * 1024
+
+
+def _scrub_secret(val, secret):
+    if not secret:
+        return val
+    if isinstance(val, str):
+        return val.replace(secret, '[REDACTED_KEY]')
+    if isinstance(val, dict):
+        return {k: _scrub_secret(v, secret) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_scrub_secret(v, secret) for v in val]
+    return val
+
+
+def _save_history_media_bytes(req_id, side, raw_bytes, filename='', mime_type=''):
+    """Store private input/output media under LMS_PRIVATE_STORAGE_ROOT/ai_history/YYYY/MM/ for history replay."""
+    if not raw_bytes or len(raw_bytes) > MAX_HISTORY_MEDIA_BYTES:
+        return ''
+    now = timezone.localtime(timezone.now())
+    ext = os.path.splitext(filename or '')[1].lower()
+    if not ext or not re.fullmatch(r'\.[a-z0-9]{1,8}', ext):
+        ext_map = {
+            'audio/wav': '.wav',
+            'audio/x-wav': '.wav',
+            'audio/mpeg': '.mp3',
+            'audio/mp3': '.mp3',
+            'audio/webm': '.webm',
+            'audio/ogg': '.ogg',
+            'audio/mp4': '.m4a',
+            'image/png': '.png',
+            'image/jpeg': '.jpg',
+            'image/webp': '.webp',
+            'image/gif': '.gif',
+        }
+        ext = ext_map.get((mime_type or '').split(';')[0].strip().lower(), '.bin')
+    rel_path = os.path.join('ai_history', f'{now.year:04d}', f'{now.month:02d}', f'{req_id}_{side}{ext}')
+    abs_path = safe_resolve_private_path(rel_path)
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    with open(abs_path, 'wb') as fh:
+        fh.write(raw_bytes)
+    return rel_path
+
+
+def _write_audit_log(req: AIRequest, resp: AIResponse, *, key_owner=None, status_override=None, secret_to_scrub=''):
     try:
         user_obj = req.user if (req.user and getattr(req.user, 'is_authenticated', False)) else None
         owner_obj = key_owner if (key_owner and getattr(key_owner, 'is_authenticated', False)) else None
+
+        # 1. Build structured request payload + persist first input media file if present
+        att_meta = []
+        in_path = ''
+        in_name = ''
+        in_mime = ''
+        for idx, att in enumerate(req.attachments or []):
+            try:
+                raw, mime, fname = att.resolve_bytes_and_mime(max_bytes=MAX_HISTORY_MEDIA_BYTES)
+                size_b = len(raw)
+                if idx == 0 and raw:
+                    in_path = _save_history_media_bytes(resp.request_id, 'in', raw, filename=fname, mime_type=mime)
+                    in_name = fname[:255]
+                    in_mime = mime[:100]
+            except Exception:
+                mime = att.mime_type or ''
+                fname = att.filename or ''
+                size_b = len(att.data_bytes) if att.data_bytes is not None else 0
+            att_meta.append({
+                'kind': att.kind,
+                'filename': fname[:200],
+                'mime_type': mime[:100],
+                'size_bytes': size_b,
+            })
+
+        safe_options = {}
+        for k, v in (req.options or {}).items():
+            if isinstance(v, (str, int, float, bool, list, dict)) or v is None:
+                safe_options[str(k)] = v
+
+        req_payload = {
+            'prompt': (req.prompt or '')[:MAX_HISTORY_TEXT_CHARS],
+            'system_instruction': (req.system_instruction or '')[:4000],
+            'options': safe_options,
+            'attachments': att_meta,
+        }
+
+        # 2. Persist generated output audio (e.g. Gemini TTS WAV) privately for replay/download
+        out_path = ''
+        out_mime = ''
+        if resp.audio_bytes:
+            out_mime = (resp.audio_mime or 'audio/wav')[:100]
+            out_path = _save_history_media_bytes(resp.request_id, 'out', resp.audio_bytes, mime_type=out_mime)
+
+        # 3. Scrub any secret key occurrence before writing to DB
+        req_payload = _scrub_secret(req_payload, secret_to_scrub)
+        resp_text = _scrub_secret((resp.text or '')[:MAX_HISTORY_TEXT_CHARS], secret_to_scrub)
+        resp_data = _scrub_secret(resp.data if isinstance(resp.data, dict) else {}, secret_to_scrub)
+        err_msg = _scrub_secret((resp.error_message or '')[:500], secret_to_scrub)
+
         AiRequestLog.objects.create(
             request_id=resp.request_id,
             task_type=req.task_type[:48],
@@ -193,7 +289,15 @@ def _write_audit_log(req: AIRequest, resp: AIResponse, *, key_owner=None, status
             total_tokens=resp.usage.total_tokens,
             source_ref=(req.source_ref or '')[:120],
             error_code=(resp.error_code or '')[:48],
-            error_message=(resp.error_message or '')[:500],
+            error_message=err_msg,
+            request_payload=req_payload,
+            response_text=resp_text,
+            response_data=resp_data,
+            input_file_path=in_path,
+            input_file_name=in_name,
+            input_file_mime=in_mime,
+            output_file_path=out_path,
+            output_file_mime=out_mime,
             meta_json={
                 'attachment_count': len(req.attachments or []),
                 'has_audio_out': resp.audio_bytes is not None,
@@ -326,7 +430,7 @@ def dispatch_ai_request(req: AIRequest) -> AIResponse:
         if not resp.model:
             resp.model = model_name
         resp.latency_ms = int((time.perf_counter() - t0) * 1000)
-        _write_audit_log(req, resp, key_owner=key_owner)
+        _write_audit_log(req, resp, key_owner=key_owner, secret_to_scrub=api_key)
         return resp
     except ValueError as exc:
         resp = AIResponse(
@@ -338,7 +442,7 @@ def dispatch_ai_request(req: AIRequest) -> AIResponse:
             error_code='INVALID_INPUT',
             error_message=str(exc),
         )
-        _write_audit_log(req, resp, key_owner=key_owner)
+        _write_audit_log(req, resp, key_owner=key_owner, secret_to_scrub=api_key)
         return resp
     except Exception as exc:
         logger.exception('AI Gateway execution error [%s] task=%s', req_id, req.task_type)
@@ -352,7 +456,7 @@ def dispatch_ai_request(req: AIRequest) -> AIResponse:
             error_code='SDK_ERROR',
             error_message=f'Lỗi gọi Gemini API: {safe_msg}',
         )
-        _write_audit_log(req, resp, key_owner=key_owner)
+        _write_audit_log(req, resp, key_owner=key_owner, secret_to_scrub=api_key)
         return resp
 
 

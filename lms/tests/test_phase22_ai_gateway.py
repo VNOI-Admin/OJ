@@ -284,3 +284,92 @@ class AiGatewayPerUserIsolationAndModelForceTests(TestCase):
         r_ext = dispatch_ai_request(AIRequest(task_type='_test_echo_ext2', prompt='CSOJ', user=self.admin))
         self.assertTrue(r_ext.ok)
         self.assertEqual(r_ext.text, 'ECHO:CSOJ')
+
+    @patch('lms.services.ai_gateway.client.AiExecutionContext.get_client')
+    def test_full_history_payload_media_access_rbac_and_delete(self, mock_get_client):
+        """Verify sent payload, response text/JSON, saved input/output media, strict RBAC, and deletion."""
+        import os
+        from lms.services.storage import safe_resolve_private_path
+
+        secret_k = 'AIzaSyHistorySecretKey_44445555'
+        set_user_gemini_api_key(self.teacher_a, secret_k)
+        fake_client = MagicMock()
+        mock_get_client.return_value = fake_client
+
+        # 1. OCR call saves input image + response text/JSON & scrubs key if echoed
+        fake_client.interactions.create.return_value = _make_fake_interaction(
+            text=json.dumps({
+                'text_markdown': f'Đề bài $x+1=2$ (leaked? {secret_k})',
+                'plain_text': 'Đề bài x+1=2',
+                'detected_language': 'vi',
+                'has_math': True,
+            })
+        )
+        r_ocr = ai_ocr_image(
+            data_bytes=b'\x89PNG\r\n\x1a\nfake_png_bytes',
+            mime_type='image/png',
+            filename='de_toan.png',
+            extra_prompt='Trích xuất công thức',
+            user=self.teacher_a,
+        )
+        self.assertTrue(r_ocr.ok)
+        log_ocr = AiRequestLog.objects.filter(request_id=r_ocr.request_id).first()
+        self.assertIsNotNone(log_ocr)
+        self.assertEqual(log_ocr.request_payload['prompt'], 'Trích xuất công thức')
+        self.assertIn('$x+1=2$', log_ocr.response_text)
+        self.assertNotIn(secret_k, log_ocr.response_text)
+        self.assertIn('[REDACTED_KEY]', log_ocr.response_text)
+        self.assertTrue(log_ocr.input_file_path)
+
+        # 2. TTS call saves generated WAV output file
+        fake_wav = b'RIFF\x24\x00\x00\x00WAVEfmt_test_wav'
+        fake_client.interactions.create.return_value = _make_fake_interaction(audio_bytes=fake_wav, audio_mime='audio/wav')
+        r_tts = ai_text_to_speech('Good morning class!', voice='Kore', user=self.teacher_a)
+        self.assertTrue(r_tts.ok)
+        log_tts = AiRequestLog.objects.filter(request_id=r_tts.request_id).first()
+        self.assertIsNotNone(log_tts)
+        self.assertEqual(log_tts.request_payload['prompt'], 'Good morning class!')
+        self.assertTrue(log_tts.output_file_path)
+
+        # 3. RBAC: Teacher A & Admin can inspect detail & download media; Teacher B & Student get 403!
+        c_a = Client()
+        c_a.force_login(self.teacher_a)
+        c_b = Client()
+        c_b.force_login(self.teacher_b)
+        c_stu = Client()
+        c_stu.force_login(self.student_in)
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+
+        det_url = reverse('lms:api_ai_gateway_log_detail', args=[log_ocr.id])
+        media_in_url = reverse('lms:ai_gateway_log_media', args=[log_ocr.id, 'input'])
+        media_out_url = reverse('lms:ai_gateway_log_media', args=[log_tts.id, 'output'])
+
+        r_det_a = c_a.get(det_url)
+        self.assertEqual(r_det_a.status_code, 200)
+        self.assertEqual(r_det_a.json()['log']['request_payload']['prompt'], 'Trích xuất công thức')
+        self.assertEqual(c_adm.get(det_url).status_code, 200)
+        self.assertEqual(c_b.get(det_url).status_code, 403)
+        self.assertEqual(c_stu.get(det_url).status_code, 403)
+
+        r_in = c_a.get(media_in_url)
+        self.assertEqual(r_in.status_code, 200)
+        self.assertEqual(b''.join(r_in.streaming_content), b'\x89PNG\r\n\x1a\nfake_png_bytes')
+        self.assertEqual(c_b.get(media_in_url).status_code, 403)
+
+        r_out = c_a.get(media_out_url)
+        self.assertEqual(r_out.status_code, 200)
+        self.assertEqual(b''.join(r_out.streaming_content), fake_wav)
+        self.assertEqual(c_stu.get(media_out_url).status_code, 403)
+
+        # 4. Delete removes DB record AND cleans up private disk file
+        abs_out = safe_resolve_private_path(log_tts.output_file_path)
+        self.assertTrue(os.path.isfile(abs_out))
+        del_url = reverse('lms:api_ai_gateway_log_delete', args=[log_tts.id])
+        self.assertEqual(c_b.post(del_url).status_code, 403)
+        self.assertEqual(c_a.post(del_url).status_code, 200)
+        self.assertFalse(AiRequestLog.objects.filter(pk=log_tts.id).exists())
+        self.assertFalse(os.path.isfile(abs_out))
+
+        # Cleanup OCR temp file
+        c_a.post(reverse('lms:api_ai_gateway_log_delete', args=[log_ocr.id]))
