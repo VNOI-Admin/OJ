@@ -53,10 +53,11 @@ body[data-theme="dark"] {
     gap: 4px;
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
 }
 
-.lms-subnav a {
+.lms-subnav a,
+.lms-nav-group-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -71,22 +72,107 @@ body[data-theme="dark"] {
     transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.lms-subnav.is-compact .lms-nav-items a .lms-nav-lbl {
+.lms-nav-group-btn {
+    border: none;
+    background: transparent;
+    background-image: none;
+    cursor: pointer;
+    font-family: inherit;
+    line-height: 1.35;
+}
+
+.lms-nav-caret {
+    font-size: 0.82em;
+    opacity: 0.75;
+    margin-left: 1px;
+    transition: transform 0.15s ease;
+}
+.lms-nav-group.open .lms-nav-caret {
+    transform: rotate(180deg);
+}
+
+.lms-subnav.is-compact .lms-nav-items a .lms-nav-lbl,
+.lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn .lms-nav-lbl,
+.lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn .lms-nav-caret {
     display: none;
 }
-.lms-subnav.is-compact .lms-nav-items a {
+.lms-subnav.is-compact .lms-nav-items a,
+.lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn {
     padding: 7px 10px;
     font-size: 1em;
 }
-.lms-subnav.is-compact .lms-nav-items a.active .lms-nav-lbl {
+.lms-subnav.is-compact .lms-nav-items a.active .lms-nav-lbl,
+.lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn.active .lms-nav-lbl {
     display: inline;
     font-size: 0.86em;
 }
 
 .lms-subnav a:hover,
-.lms-subnav a.active {
+.lms-subnav a.active,
+.lms-nav-group-btn:hover,
+.lms-nav-group-btn.active,
+.lms-nav-group.open > .lms-nav-group-btn {
     background: var(--lms-primary);
     color: #fff;
+}
+
+.lms-nav-group {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.lms-nav-group-menu {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 220px;
+    padding: 6px;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    z-index: 2600;
+    flex-direction: column;
+    gap: 2px;
+}
+.lms-nav-group.lms-nav-group-right .lms-nav-group-menu {
+    left: auto;
+    right: 0;
+}
+.lms-nav-group.open .lms-nav-group-menu {
+    display: flex;
+}
+.lms-nav-group-menu a {
+    width: 100%;
+    box-sizing: border-box;
+    justify-content: flex-start;
+    padding: 7px 10px;
+    font-size: 0.88em;
+    border-radius: 6px;
+}
+.lms-nav-group-menu a i {
+    width: 16px;
+    text-align: center;
+}
+.lms-nav-group-heading {
+    font-size: 0.74em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--lms-muted);
+    padding: 5px 10px 3px 10px;
+    user-select: none;
+}
+.lms-nav-group-divider {
+    height: 1px;
+    background: var(--lms-border);
+    margin: 4px 6px;
+}
+body[data-theme="dark"] .lms-nav-group-menu {
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
 }
 
 .lms-nav-ctrl {
@@ -1508,8 +1594,44 @@ nav.lms-page-links {
         border-color: var(--lms-primary);
         color: #fff;
     }
-    .lms-subnav.is-compact .lms-nav-items a .lms-nav-lbl {
+    .lms-subnav.is-compact .lms-nav-items a .lms-nav-lbl,
+    .lms-subnav.is-compact .lms-nav-items .lms-nav-group-btn .lms-nav-lbl {
         display: inline;
+    }
+    .lms-nav-group {
+        grid-column: 1 / -1;
+        flex-direction: column;
+        align-items: stretch;
+        border: 1px solid var(--lms-border);
+        border-radius: 8px;
+        background: var(--lms-bg);
+        padding: 6px;
+    }
+    .lms-nav-group-btn {
+        justify-content: space-between;
+        width: 100%;
+        padding: 6px 8px;
+        font-size: 0.88em;
+    }
+    .lms-nav-group-menu {
+        position: static;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+        box-shadow: none;
+        border: none;
+        background: transparent;
+        padding: 6px 0 2px 0;
+        min-width: 0;
+    }
+    .lms-nav-group-heading,
+    .lms-nav-group-divider {
+        grid-column: 1 / -1;
+    }
+    .lms-nav-group-menu a {
+        border: 1px solid var(--lms-border);
+        background: var(--lms-surface);
+        padding: 7px 8px;
     }
     .lms-breadcrumb-bar {
         padding: 6px 10px;

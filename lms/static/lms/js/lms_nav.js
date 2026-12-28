@@ -1,4 +1,4 @@
-/* CSOJ LMS Smart Responsive Navigation: Priority+ Auto-Overflow ("Thêm ▾"), Compact Mode, Collapsible Hide/Show & Mobile Drawer */
+/* CSOJ LMS Smart Responsive Navigation: Grouped Functional Dropdowns, Priority+ Auto-Overflow, Compact Mode, Collapsible Hide/Show & Mobile Drawer */
 (function () {
     'use strict';
 
@@ -32,18 +32,47 @@
 
         if (!bar || !list) return;
 
-        // Snapshot canonical order of nav links once
-        var allItems = Array.prototype.slice.call(list.querySelectorAll('a.lms-nav-item'));
-        allItems.forEach(function (a) {
-            if (!a.getAttribute('title')) {
-                a.setAttribute('title', (a.textContent || '').trim());
+        // Snapshot canonical order of top-level nav items (both direct links and grouped dropdowns)
+        var allItems = Array.prototype.slice.call(list.children).filter(function (el) {
+            return el.classList && el.classList.contains('lms-nav-item');
+        });
+        allItems.forEach(function (el) {
+            if (el.tagName === 'A' && !el.getAttribute('title')) {
+                el.setAttribute('title', (el.textContent || '').trim());
             }
         });
+
+        var allGroups = Array.prototype.slice.call(bar.querySelectorAll('.lms-nav-group'));
+
+        function closeAllGroups(exceptEl) {
+            allGroups.forEach(function (grp) {
+                if (grp !== exceptEl) {
+                    grp.classList.remove('open');
+                    var btn = grp.querySelector('.lms-nav-group-btn');
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
 
         function closeMoreDropdown() {
             if (moreWrap) moreWrap.classList.remove('open');
             if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
         }
+
+        // Bind functional group dropdown toggles
+        allGroups.forEach(function (grp) {
+            var btn = grp.querySelector('.lms-nav-group-btn');
+            if (!btn) return;
+            btn.addEventListener('click', function (e) {
+                if (window.innerWidth <= 768) return; // Mobile shows sub-items expanded in grid
+                e.stopPropagation();
+                var willOpen = !grp.classList.contains('open');
+                closeAllGroups(grp);
+                closeMoreDropdown();
+                grp.classList.toggle('open', willOpen);
+                btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            });
+        });
 
         function applyMode(mode) {
             bar.classList.remove('is-compact', 'is-hidden');
@@ -65,43 +94,70 @@
             }
         }
 
+        function totalChildrenWidth() {
+            var sum = 0;
+            var children = list.children;
+            for (var i = 0; i < children.length; i++) {
+                sum += children[i].offsetWidth + 4;
+            }
+            return sum;
+        }
+
+        function appendItemToMoreMenu(el) {
+            if (el.classList.contains('lms-nav-group')) {
+                // Flatten grouped links cleanly inside the "Thêm ▾" menu with a heading
+                var wrap = document.createElement('div');
+                wrap.className = 'lms-more-group-clone';
+                var btnLbl = el.querySelector('.lms-nav-group-btn .lms-nav-lbl');
+                var h = document.createElement('div');
+                h.className = 'lms-nav-group-heading';
+                h.textContent = btnLbl ? btnLbl.textContent.trim() : 'Khác';
+                wrap.appendChild(h);
+                el.querySelectorAll('.lms-nav-group-menu a').forEach(function (lnk) {
+                    wrap.appendChild(lnk.cloneNode(true));
+                });
+                moreMenu.insertBefore(wrap, moreMenu.firstChild);
+                el.style.display = 'none';
+            } else {
+                moreMenu.insertBefore(el, moreMenu.firstChild);
+            }
+        }
+
         function reflowPriorityNav() {
             if (!moreWrap || !moreMenu || bar.classList.contains('is-hidden')) return;
 
-            // On mobile drawer layout (<= 768px), keep all items in the grid drawer without Priority+ splitting
+            // Restore all items back into the primary bar first
+            moreMenu.innerHTML = '';
+            allItems.forEach(function (el) {
+                el.style.display = '';
+                list.appendChild(el);
+            });
+            moreWrap.style.display = 'none';
+
+            // On mobile drawer layout (<= 768px), keep all items in the grid drawer
             if (window.innerWidth <= 768) {
-                allItems.forEach(function (a) { list.appendChild(a); });
-                moreWrap.style.display = 'none';
                 closeMoreDropdown();
                 return;
             }
 
-            // 1. Move all items back into the primary bar first to measure accurately
-            allItems.forEach(function (a) { list.appendChild(a); });
-            moreWrap.style.display = 'none';
-            moreMenu.innerHTML = '';
-
-            // Check if everything fits without overflow
-            var maxScroll = list.scrollWidth;
-            var avail = list.clientWidth;
-            if (maxScroll <= avail + 2) {
+            if (totalChildrenWidth() <= list.clientWidth + 2) {
                 return;
             }
 
-            // 2. Reserve space for the "Thêm ▾" trigger, then move overflowing trailing items into dropdown
+            // Reserve space for "Thêm ▾", then move overflowing trailing items
             moreWrap.style.display = 'inline-flex';
             var moved = [];
             for (var i = allItems.length - 1; i >= 1; i--) {
-                if (list.scrollWidth <= list.clientWidth + 2) break;
+                if (totalChildrenWidth() <= list.clientWidth + 2) break;
                 moved.unshift(allItems[i]);
-                moreMenu.insertBefore(allItems[i], moreMenu.firstChild);
+                appendItemToMoreMenu(allItems[i]);
             }
 
             if (moved.length === 0) {
                 moreWrap.style.display = 'none';
             } else {
                 if (moreCount) moreCount.textContent = '(' + moved.length + ')';
-                var hasActiveInMore = moved.some(function (a) { return a.classList.contains('active'); });
+                var hasActiveInMore = moved.some(function (el) { return el.classList.contains('active'); });
                 if (moreBtn) moreBtn.classList.toggle('active', hasActiveInMore);
             }
         }
@@ -110,6 +166,7 @@
             moreBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 var willOpen = !moreWrap.classList.contains('open');
+                closeAllGroups(null);
                 moreWrap.classList.toggle('open', willOpen);
                 moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
             });
@@ -124,6 +181,7 @@
 
         if (hideBtn) {
             hideBtn.addEventListener('click', function () {
+                closeAllGroups(null);
                 closeMoreDropdown();
                 applyMode('hidden');
             });
@@ -146,9 +204,15 @@
             if (moreWrap && !moreWrap.contains(e.target)) {
                 closeMoreDropdown();
             }
+            if (!e.target.closest || !e.target.closest('.lms-nav-group')) {
+                closeAllGroups(null);
+            }
         });
         document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') closeMoreDropdown();
+            if (e.key === 'Escape') {
+                closeMoreDropdown();
+                closeAllGroups(null);
+            }
         });
 
         var resizeTimer = null;
@@ -168,7 +232,6 @@
         }
 
         applyMode(getSavedMode());
-        // Extra pass after web fonts / FontAwesome settle
         setTimeout(reflowPriorityNav, 250);
     }
 

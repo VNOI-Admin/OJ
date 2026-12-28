@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261228a">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261228b">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -10,7 +10,7 @@
     <script src="{{ static('lms/vendor/Sortable.min.js') }}"></script>
     <script src="{{ static('lms/js/lms_select.js') }}?v=20261219b"></script>
     <script src="{{ static('lms/js/lms_quick_add.js') }}?v=20261219b"></script>
-    <script src="{{ static('lms/js/lms_nav.js') }}?v=20261222d"></script>
+    <script src="{{ static('lms/js/lms_nav.js') }}?v=20261228b"></script>
 {% endblock %}
 
 {% block body %}
@@ -31,52 +31,89 @@
 
         <div id="lms-nav-items" class="lms-nav-items">
             {% if request.user.is_authenticated %}
+                {# 1. Tổng quan (chung cho GV & HS) #}
                 <a href="{{ url('lms:dashboard') }}" class="lms-nav-item {% if _p == '/lms/' %}active{% endif %}">
                     <i class="fa fa-home"></i> <span class="lms-nav-lbl">Tổng quan</span>
                 </a>
+
+                {# 2. Lớp học (mục dùng nhiều nhất hằng ngày) #}
+                {% set _peer_cnt = lms_pending_peer_count(request.user) %}
                 <a href="{{ url('lms:classroom_list') }}" class="lms-nav-item {% if _p.startswith('/lms/classes/') or _p.startswith('/lms/builder/') or _p.startswith('/lms/play/') or _p.startswith('/lms/a/') or _p.startswith('/lms/peer-review/') or _p.startswith('/lms/attempts/') or _p.startswith('/lms/assignments/') %}active{% endif %}">
-                    {% set _peer_cnt = lms_pending_peer_count(request.user) %}
                     <i class="fa fa-graduation-cap"></i> <span class="lms-nav-lbl">Lớp học{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;" title="Bạn có {{ _peer_cnt }} bài chấm chéo chờ thực hiện trong lớp">{{ _peer_cnt }}</span>{% endif %}</span>
                 </a>
-                <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
-                    <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
-                </a>
+
                 {% if lms_is_teacher(request.user) %}
-                    <a href="{{ url('lms:lab_history_global') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/history') %}active{% endif %}">
-                        <i class="fa fa-desktop"></i> <span class="lms-nav-lbl">Nhật ký Phòng máy</span>
-                    </a>
+                    {# 3. Kiểm tra & Đánh giá (1 click cho GV) #}
                     <a href="{{ url('lms:assessment_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/assessment/') or _p.startswith('/lms/questions/') or _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') or _p.startswith('/lms/rubrics/') %}active{% endif %}">
                         <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">Kiểm tra &amp; Đánh giá</span>
                     </a>
-                    <a href="{{ url('lms:open_manage_dashboard') }}" class="lms-nav-item {% if _p.startswith('/lms/open-manage/') %}active{% endif %}">
-                        <i class="fa fa-share-square-o"></i> <span class="lms-nav-lbl">Học liệu mở &amp; QR</span>
+
+                    {# 4. Nhóm Học liệu & Chia sẻ #}
+                    {% set _grp_content_active = _p.startswith('/lms/library/') or _p.startswith('/lms/blueprints/') or _p.startswith('/lms/open-manage/') or _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}
+                    <div class="lms-nav-item lms-nav-group {% if _grp_content_active %}active{% endif %}">
+                        <button type="button" class="lms-nav-group-btn {% if _grp_content_active %}active{% endif %}" aria-expanded="false" title="Kho học liệu, Khóa mẫu, Học liệu mở & QR">
+                            <i class="fa fa-book"></i> <span class="lms-nav-lbl">Học liệu &amp; QR</span> <i class="fa fa-caret-down lms-nav-caret"></i>
+                        </button>
+                        <div class="lms-nav-group-menu" role="menu">
+                            <div class="lms-nav-group-heading">Biên soạn &amp; Lưu trữ</div>
+                            <a href="{{ url('lms:library_list') }}" class="{% if _p.startswith('/lms/library/') %}active{% endif %}">
+                                <i class="fa fa-archive"></i> <span>Kho học liệu</span>
+                            </a>
+                            <a href="{{ url('lms:blueprint_list') }}" class="{% if _p.startswith('/lms/blueprints/') %}active{% endif %}">
+                                <i class="fa fa-files-o"></i> <span>Khóa mẫu</span>
+                            </a>
+                            <div class="lms-nav-group-divider"></div>
+                            <div class="lms-nav-group-heading">Chia sẻ nhanh</div>
+                            <a href="{{ url('lms:open_manage_dashboard') }}" class="{% if _p.startswith('/lms/open-manage/') %}active{% endif %}">
+                                <i class="fa fa-share-square-o"></i> <span>Học liệu mở &amp; QR</span>
+                            </a>
+                            <a href="{{ url('lms:open_code_portal') }}" class="{% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
+                                <i class="fa fa-qrcode"></i> <span>Vào bằng mã</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    {# 5. Phòng máy (1 click khi dạy thực hành) #}
+                    <a href="{{ url('lms:lab_history_global') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/history') %}active{% endif %}">
+                        <i class="fa fa-desktop"></i> <span class="lms-nav-lbl">Phòng máy</span>
                     </a>
-                    <a href="{{ url('lms:library_list') }}" class="lms-nav-item {% if _p.startswith('/lms/library/') %}active{% endif %}">
-                        <i class="fa fa-archive"></i> <span class="lms-nav-lbl">Kho học liệu</span>
-                    </a>
-                    <a href="{{ url('lms:blueprint_list') }}" class="lms-nav-item {% if _p.startswith('/lms/blueprints/') %}active{% endif %}">
-                        <i class="fa fa-files-o"></i> <span class="lms-nav-lbl">Khóa mẫu</span>
-                    </a>
-                    <a href="{{ url('lms:organization_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/org-hub/') %}active{% endif %}">
-                        <i class="fa fa-sitemap"></i> <span class="lms-nav-lbl">Danh mục LMS</span>
-                    </a>
-                    <a href="{{ url('lms:data_exchange_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/data/') %}active{% endif %}">
-                        <i class="fa fa-exchange"></i> <span class="lms-nav-lbl">Nhập / Xuất</span>
-                    </a>
-                    <a href="{{ url('lms:ai_gateway_settings') }}" class="lms-nav-item {% if _p.startswith('/lms/ai-gateway/') %}active{% endif %}">
-                        <i class="fa fa-microchip"></i> <span class="lms-nav-lbl">AI Studio</span>
-                    </a>
-                    {% if lms_is_admin(request.user) %}
-                        <a href="{{ url('lms:ide_runner_settings') }}" class="lms-nav-item {% if _p.startswith('/lms/ide/') %}active{% endif %}">
-                            <i class="fa fa-sliders"></i> <span class="lms-nav-lbl">Cấu hình IDE</span>
-                        </a>
-                    {% endif %}
-                    {% if request.user.is_superuser %}
-                        <a href="{{ url('lms:ai_prompt_list') }}" class="lms-nav-item {% if _p.startswith('/lms/ai-prompts/') %}active{% endif %}">
-                            <i class="fa fa-magic"></i> <span class="lms-nav-lbl">Prompt AI</span>
-                        </a>
-                    {% endif %}
+
+                    {# 6. Nhóm AI & Quản trị #}
+                    {% set _grp_sys_active = _p.startswith('/lms/ai-gateway/') or _p.startswith('/lms/ai-prompts/') or _p.startswith('/lms/org-hub/') or _p.startswith('/lms/data/') or _p.startswith('/lms/ide/') %}
+                    <div class="lms-nav-item lms-nav-group lms-nav-group-right {% if _grp_sys_active %}active{% endif %}">
+                        <button type="button" class="lms-nav-group-btn {% if _grp_sys_active %}active{% endif %}" aria-expanded="false" title="Công cụ AI, Danh mục, Nhập/Xuất & Cấu hình">
+                            <i class="fa fa-cogs"></i> <span class="lms-nav-lbl">AI &amp; Quản trị</span> <i class="fa fa-caret-down lms-nav-caret"></i>
+                        </button>
+                        <div class="lms-nav-group-menu" role="menu">
+                            <div class="lms-nav-group-heading">Trợ lý AI</div>
+                            <a href="{{ url('lms:ai_gateway_settings') }}" class="{% if _p.startswith('/lms/ai-gateway/') %}active{% endif %}">
+                                <i class="fa fa-microchip"></i> <span>AI Studio</span>
+                            </a>
+                            {% if request.user.is_superuser %}
+                                <a href="{{ url('lms:ai_prompt_list') }}" class="{% if _p.startswith('/lms/ai-prompts/') %}active{% endif %}">
+                                    <i class="fa fa-magic"></i> <span>Prompt AI</span>
+                                </a>
+                            {% endif %}
+                            <div class="lms-nav-group-divider"></div>
+                            <div class="lms-nav-group-heading">Hệ thống &amp; Dữ liệu</div>
+                            <a href="{{ url('lms:organization_hub') }}" class="{% if _p.startswith('/lms/org-hub/') %}active{% endif %}">
+                                <i class="fa fa-sitemap"></i> <span>Danh mục LMS</span>
+                            </a>
+                            <a href="{{ url('lms:data_exchange_hub') }}" class="{% if _p.startswith('/lms/data/') %}active{% endif %}">
+                                <i class="fa fa-exchange"></i> <span>Nhập / Xuất</span>
+                            </a>
+                            {% if lms_is_admin(request.user) %}
+                                <a href="{{ url('lms:ide_runner_settings') }}" class="{% if _p.startswith('/lms/ide/') %}active{% endif %}">
+                                    <i class="fa fa-sliders"></i> <span>Cấu hình IDE</span>
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
                 {% else %}
+                    {# Menu gọn cho Học sinh: Tổng quan | Lớp học | Vào bằng mã | Lịch sử Thực hành #}
+                    <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
+                        <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
+                    </a>
                     <a href="{{ url('lms:student_lab_history') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/my-history') %}active{% endif %}">
                         <i class="fa fa-history"></i> <span class="lms-nav-lbl">Lịch sử Thực hành</span>
                     </a>
