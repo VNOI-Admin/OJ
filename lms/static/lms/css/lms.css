@@ -60,13 +60,13 @@ body[data-theme="dark"] {
 .lms-nav-group-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
+    gap: 5px;
+    padding: 5px 9px;
     border-radius: 6px;
     text-decoration: none;
     color: var(--lms-text);
     font-weight: 600;
-    font-size: 0.9em;
+    font-size: 0.87em;
     white-space: nowrap;
     flex-shrink: 0;
     transition: background-color 0.15s ease, color 0.15s ease;
@@ -82,7 +82,7 @@ body[data-theme="dark"] {
     cursor: pointer;
     font-family: inherit;
     line-height: 1.35 !important;
-    padding: 6px 10px !important;
+    padding: 5px 9px !important;
 }
 
 .lms-nav-caret {
@@ -177,6 +177,126 @@ body[data-theme="dark"] {
 }
 body[data-theme="dark"] .lms-nav-group-menu {
     box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* === Reusable Grouped Action Dropdown (Classroom Header & Toolbars — Light/Dark Safe) === */
+.lms-action-menu {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+.lms-action-menu-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--lms-border) !important;
+    background: var(--lms-bg) !important;
+    background-image: none !important;
+    color: var(--lms-text) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+.lms-action-menu-btn:hover,
+.lms-action-menu.open > .lms-action-menu-btn {
+    border-color: var(--lms-primary) !important;
+    color: var(--lms-primary) !important;
+    background: var(--lms-surface) !important;
+}
+.lms-action-menu-btn .lms-action-caret {
+    font-size: 0.85em;
+    opacity: 0.75;
+    transition: transform 0.15s ease;
+}
+.lms-action-menu.open > .lms-action-menu-btn .lms-action-caret {
+    transform: rotate(180deg);
+}
+.lms-action-menu-pop {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 230px;
+    padding: 6px;
+    background: var(--lms-bg);
+    border: 1px solid var(--lms-border);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    z-index: 2400;
+    flex-direction: column;
+    gap: 2px;
+}
+.lms-action-menu.open > .lms-action-menu-pop {
+    display: flex;
+}
+.lms-action-menu-heading {
+    font-size: 0.74em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--lms-muted);
+    padding: 5px 10px 3px 10px;
+    user-select: none;
+}
+.lms-action-menu-divider {
+    height: 1px;
+    background: var(--lms-border);
+    margin: 4px 6px;
+}
+.lms-action-menu-item {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px !important;
+    border-radius: 6px !important;
+    border: none !important;
+    background: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    color: var(--lms-text) !important;
+    text-decoration: none !important;
+    font-size: 0.88em !important;
+    font-weight: 600 !important;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.lms-action-menu-item i {
+    width: 16px;
+    text-align: center;
+    color: var(--lms-muted);
+}
+.lms-action-menu-item:hover {
+    background: var(--lms-surface) !important;
+    color: var(--lms-primary) !important;
+}
+.lms-action-menu-item:hover i {
+    color: var(--lms-primary);
+}
+.lms-action-menu-item.is-warn {
+    color: #b45309 !important;
+}
+.lms-action-menu-item.is-warn i {
+    color: #d97706;
+}
+.lms-action-menu-item.is-warn:hover {
+    background: rgba(217, 119, 6, 0.12) !important;
+    color: #92400e !important;
+}
+body[data-theme="dark"] .lms-action-menu-pop {
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+body[data-theme="dark"] .lms-action-menu-item.is-warn {
+    color: #fbbf24 !important;
+}
+body[data-theme="dark"] .lms-action-menu-item.is-warn i {
+    color: #f59e0b;
+}
+body[data-theme="dark"] .lms-action-menu-item.is-warn:hover {
+    background: rgba(245, 158, 11, 0.18) !important;
+    color: #fde68a !important;
 }
 
 .lms-nav-ctrl {

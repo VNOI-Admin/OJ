@@ -13,37 +13,72 @@
             </div>
         </div>
         {% if staff_view %}
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                {# 1. Dạy học trực tiếp trên lớp #}
                 <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-primary" title="Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR">
                     <i class="fa fa-television"></i> Dạy học trên lớp
                 </a>
-                <a href="{{ url('lms:classroom_qr_projector', classroom.code) }}" target="_blank" class="lms-btn lms-btn-outline-primary" title="Chiếu mã QR để học sinh quét vào lớp nhanh">
-                    <i class="fa fa-qrcode"></i> QR Vào lớp
-                </a>
-                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-warning" title="Xem lớp học đúng như học sinh nhìn thấy">
-                    <i class="fa fa-eye"></i> Xem như học sinh
-                </a>
-                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-outline-primary">
+
+                {# 2. Nhóm Phòng máy (CSRoom) #}
+                <div class="lms-action-menu">
+                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="Thực hành, Kiểm tra & Nhật ký phòng máy">
+                        <i class="fa fa-desktop"></i> Phòng máy <i class="fa fa-caret-down lms-action-caret"></i>
+                    </button>
+                    <div class="lms-action-menu-pop" role="menu">
+                        <div class="lms-action-menu-heading">Hoạt động phòng máy</div>
+                        <a href="{{ url('lms:lab_session_list', classroom.code) }}" class="lms-action-menu-item" title="Tạo buổi học thực hành Offline tại phòng máy, đồng bộ CSRoom, đánh giá hàng loạt & chấm nhóm">
+                            <i class="fa fa-desktop"></i> <span>Thực hành phòng máy</span>
+                        </a>
+                        <a href="{{ url('lms:lab_exam_hub', classroom.code) }}" class="lms-action-menu-item is-warn" title="Tổ chức kiểm tra Trắc nghiệm, HTML/AI, Lập trình có cô lập AI/Internet/LAN & giám sát màn hình CSRoom">
+                            <i class="fa fa-shield"></i> <span>Kiểm tra phòng máy</span>
+                        </a>
+                        <div class="lms-action-menu-divider"></div>
+                        <a href="{{ url('lms:lab_history_classroom', classroom.code) }}" class="lms-action-menu-item" title="Xem Sổ Nhật ký phòng máy, phiên đăng nhập máy trạm, lịch sử thực hành & vi phạm của lớp">
+                            <i class="fa fa-history"></i> <span>Nhật ký phòng máy</span>
+                        </a>
+                    </div>
+                </div>
+
+                {# 3. Nội dung & Sổ điểm (1-click) #}
+                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-outline-primary" title="Thêm/sửa chương mục, bài giảng và bài tập của lớp">
                     <i class="fa fa-cogs"></i> Soạn nội dung
                 </a>
-                <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-success">
+                <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-success" title="Xem, nhập và xuất bảng điểm của lớp">
                     <i class="fa fa-table"></i> Sổ điểm
                 </a>
-                <a href="{{ url('lms:classroom_roster', classroom.code) }}" class="lms-btn">
-                    <i class="fa fa-users"></i> Thành viên &amp; Nhóm
-                </a>
-                {% if teacher_view %}
-                    <a href="{{ url('lms:classroom_edit', classroom.code) }}" class="lms-btn">
-                        <i class="fa fa-pencil"></i> Sửa lớp
-                    </a>
-                    <form action="{{ url('lms:classroom_archive', classroom.code) }}" method="post" style="display:inline;"
-                          onsubmit="return confirm('Thay đổi trạng thái lưu trữ lớp học này?');">
-                        {% csrf_token %}
-                        <button type="submit" class="lms-btn lms-btn-warning">
-                            <i class="fa fa-archive"></i> {% if classroom.is_archived %}Khôi phục{% else %}Lưu trữ{% endif %}
-                        </button>
-                    </form>
-                {% endif %}
+
+                {# 4. Nhóm Quản lý lớp & Tiện ích #}
+                <div class="lms-action-menu">
+                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="Thành viên, QR vào lớp, xem như học sinh & cài đặt lớp">
+                        <i class="fa fa-sliders"></i> Quản lý lớp <i class="fa fa-caret-down lms-action-caret"></i>
+                    </button>
+                    <div class="lms-action-menu-pop" role="menu">
+                        <div class="lms-action-menu-heading">Học sinh &amp; Tương tác</div>
+                        <a href="{{ url('lms:classroom_roster', classroom.code) }}" class="lms-action-menu-item">
+                            <i class="fa fa-users"></i> <span>Thành viên &amp; Nhóm</span>
+                        </a>
+                        <a href="{{ url('lms:classroom_qr_projector', classroom.code) }}" target="_blank" class="lms-action-menu-item" title="Chiếu mã QR để học sinh quét vào lớp nhanh">
+                            <i class="fa fa-qrcode"></i> <span>QR Vào lớp</span>
+                        </a>
+                        <a href="{{ preview_enter_url }}" class="lms-action-menu-item" title="Xem lớp học đúng như học sinh nhìn thấy">
+                            <i class="fa fa-eye"></i> <span>Xem như học sinh</span>
+                        </a>
+                        {% if teacher_view %}
+                            <div class="lms-action-menu-divider"></div>
+                            <div class="lms-action-menu-heading">Cài đặt lớp học</div>
+                            <a href="{{ url('lms:classroom_edit', classroom.code) }}" class="lms-action-menu-item">
+                                <i class="fa fa-pencil"></i> <span>Sửa thông tin lớp</span>
+                            </a>
+                            <form action="{{ url('lms:classroom_archive', classroom.code) }}" method="post" style="margin:0;"
+                                  onsubmit="return confirm('Thay đổi trạng thái lưu trữ lớp học này?');">
+                                {% csrf_token %}
+                                <button type="submit" class="lms-action-menu-item is-warn">
+                                    <i class="fa fa-archive"></i> <span>{% if classroom.is_archived %}Khôi phục lớp{% else %}Lưu trữ lớp{% endif %}</span>
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
         {% endif %}
     </div>
