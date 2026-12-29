@@ -23,7 +23,11 @@
     </div>
 
     <form method="get" class="lms-filter-bar">
-        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên lớp, mã lớp..." class="lms-filter-grow">
+        <input type="text" name="q" value="{{ filters['q'] }}" placeholder="Tìm tên lớp, mã lớp, giáo viên..." class="lms-filter-grow">
+        <div class="lms-filter-field"><select name="teacher" data-lms-select="1" data-placeholder="Tất cả giáo viên">
+            <option value="">Tất cả giáo viên</option>
+            {% for t in teacher_choices %}<option value="{{ t.id }}" {% if filters['teacher'] == t.id|string %}selected{% endif %}>{{ t.label }}</option>{% endfor %}
+        </select></div>
         <div class="lms-filter-field"><select name="subject" data-lms-select="1" data-placeholder="Tất cả môn">
             <option value="">Tất cả môn</option>
             {% for s in subjects %}<option value="{{ s.id }}" {% if filters['subject'] == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
@@ -39,8 +43,18 @@
             {% for cls in classrooms %}
                 <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
-                        <h4 style="margin:0 0 6px 0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
-                        <div class="lms-muted">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:4px;">
+                            <h4 style="margin:0;"><a href="{{ url('lms:classroom_detail', cls.code) }}">{{ cls.name }}</a></h4>
+                            {% if cls.class_unit_label %}
+                                <span class="lms-badge lms-badge-info" style="white-space:nowrap;">{{ cls.class_unit_label }}</span>
+                            {% endif %}
+                        </div>
+                        {% if cls.teacher_display %}
+                            <div style="font-size:0.86em; margin-bottom:4px; color:var(--lms-text);">
+                                <i class="fa fa-user-circle-o" style="color:var(--lms-primary);"></i> <strong>GV:</strong> {{ cls.teacher_display }}
+                            </div>
+                        {% endif %}
+                        <div class="lms-muted" style="font-size:0.86em;">
                             {% if cls.course.subject %}{{ cls.course.subject.name }} · {% endif %}
                             {% if cls.academic_year %}{{ cls.academic_year }} · {% endif %}
                             {{ cls.student_count }} học sinh

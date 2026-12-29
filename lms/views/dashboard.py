@@ -29,6 +29,7 @@ from lms.permissions import (
     visible_resources_queryset,
 )
 from lms.templatetags.lms_tags import VN_TZ, to_vn_datetime
+from lms.views.classroom import enrich_classrooms_with_teachers, get_teacher_filter_choices
 
 
 _WEEKDAY_VN = {
@@ -109,15 +110,30 @@ def dashboard_view(request):
     # ------------------------------------------------------------------
     # 1. Student Classrooms, Deadlines & Personal Progress Analytics
     # ------------------------------------------------------------------
+    selected_teacher_id = (request.GET.get('teacher') or '').strip()
     student_enrollments = (
         ClassEnrollment.objects.filter(
             profile=profile, role='student', status='active', classroom__is_archived=False,
         )
-        .select_related('classroom', 'classroom__course', 'classroom__course__subject')
+        .select_related('classroom', 'classroom__course', 'classroom__course__subject', 'classroom__organization', 'classroom__created_by__user')
         .order_by('-classroom__created_at')
     )
-    student_classrooms = [e.classroom for e in student_enrollments]
-    student_course_ids = [c.course_id for c in student_classrooms]
+    all_student_classrooms = [e.classroom for e in student_enrollments]
+    student_cls_base_qs = Classroom.objects.filter(id__in=[c.id for c in all_student_classrooms])
+    student_teacher_choices = get_teacher_filter_choices(student_cls_base_qs)
+    if selected_teacher_id.isdigit() and not teacher_mode:
+        tid_s = int(selected_teacher_id)
+        allowed_stu_ids = set(
+            student_cls_base_qs.filter(
+                Q(created_by_id=tid_s)
+                | Q(enrollments__profile_id=tid_s, enrollments__role='teacher', enrollments__status='active')
+            ).values_list('id', flat=True)
+        )
+        student_classrooms = [c for c in all_student_classrooms if c.id in allowed_stu_ids]
+    else:
+        student_classrooms = all_student_classrooms
+    enrich_classrooms_with_teachers(student_classrooms)
+    student_course_ids = [c.course_id for c in all_student_classrooms]
 
     upcoming_items = []
     student_analytics = None
@@ -204,6 +220,7 @@ def dashboard_view(request):
     # 2. Teacher / Admin Executive Analytics & Charts
     # ------------------------------------------------------------------
     teaching_classrooms = []
+    teacher_filter_choices = []
     blueprint_count = 0
     library_count = 0
     teacher_kpis = None
@@ -211,18 +228,27 @@ def dashboard_view(request):
 
     if teacher_mode:
         if request.user.is_superuser:
-            teaching_qs = Classroom.objects.filter(is_archived=False)
+            teaching_base_qs = Classroom.objects.filter(is_archived=False)
             shares_qs = OpenAccessShare.objects.all()
         else:
-            teaching_qs = Classroom.objects.filter(
+            teaching_base_qs = Classroom.objects.filter(
                 Q(created_by=profile)
                 | Q(enrollments__profile=profile, enrollments__role__in=('teacher', 'ta'), enrollments__status='active'),
                 is_archived=False,
             ).distinct()
             shares_qs = OpenAccessShare.objects.filter(owner=profile)
 
-        teaching_classrooms = list(
-            teaching_qs.select_related('course', 'course__subject', 'department')
+        teacher_filter_choices = get_teacher_filter_choices(teaching_base_qs)
+        teaching_qs = teaching_base_qs
+        if selected_teacher_id.isdigit():
+            tid_t = int(selected_teacher_id)
+            teaching_qs = teaching_qs.filter(
+                Q(created_by_id=tid_t)
+                | Q(enrollments__profile_id=tid_t, enrollments__role='teacher', enrollments__status='active')
+            ).distinct()
+
+        teaching_classrooms = enrich_classrooms_with_teachers(
+            teaching_qs.select_related('course', 'course__subject', 'department', 'organization', 'created_by__user')
             .annotate(
                 student_count=Count(
                     'enrollments',
@@ -404,6 +430,8 @@ def dashboard_view(request):
         'student_analytics': student_analytics,
         'student_chart_json': student_chart_json,
         'teaching_classrooms': teaching_classrooms,
+        'teacher_filter_choices': teacher_filter_choices if teacher_mode else student_teacher_choices,
+        'selected_teacher_id': selected_teacher_id,
         'blueprint_count': blueprint_count,
         'library_count': library_count,
         'teacher_kpis': teacher_kpis,

@@ -42,6 +42,82 @@ from lms.services.pagination import paginate_queryset
 from lms.services.prerequisites import check_item_unlocked
 
 
+def _format_teacher_name(profile_obj):
+    if not profile_obj or not getattr(profile_obj, 'user', None):
+        return ''
+    u = profile_obj.user
+    full = (u.get_full_name() or '').strip()
+    return full or u.username
+
+
+def enrich_classrooms_with_teachers(classrooms):
+    """Attach `teacher_display` and `class_unit_label` to each Classroom in 1 query (no N+1)."""
+    cls_list = list(classrooms)
+    if not cls_list:
+        return cls_list
+    cids = [c.id for c in cls_list]
+    enr_map = {}
+    for enr in (
+        ClassEnrollment.objects.filter(
+            classroom_id__in=cids, role='teacher', status='active',
+        )
+        .select_related('profile__user')
+        .order_by('id')
+    ):
+        enr_map.setdefault(enr.classroom_id, []).append(enr.profile)
+
+    for c in cls_list:
+        profs = enr_map.get(c.id) or []
+        if not profs and getattr(c, 'created_by', None):
+            profs = [c.created_by]
+        names = []
+        seen = set()
+        for p in profs:
+            if p.id in seen:
+                continue
+            seen.add(p.id)
+            nm = _format_teacher_name(p)
+            if nm:
+                names.append(nm)
+        c.teacher_display = ', '.join(names)
+
+        parts = []
+        if getattr(c, 'organization_id', None) and getattr(c, 'organization', None):
+            org_name = (c.organization.name or '').strip()
+            if org_name and org_name.lower() != (c.name or '').strip().lower():
+                parts.append(org_name)
+        if getattr(c, 'course', None) and getattr(c.course, 'grade_level', 0):
+            parts.append(c.course.get_grade_level_display())
+        c.class_unit_label = ' · '.join(parts)
+    return cls_list
+
+
+def get_teacher_filter_choices(base_qs):
+    """Return sorted list of {'id': profile_id, 'label': 'Full Name (username)'} for teachers in base_qs."""
+    cids = list(base_qs.values_list('id', flat=True))
+    if not cids:
+        return []
+    from judge.models import Profile
+    t_pids = set(
+        ClassEnrollment.objects.filter(
+            classroom_id__in=cids, role='teacher', status='active',
+        ).values_list('profile_id', flat=True)
+    )
+    t_pids.update(
+        pid for pid in base_qs.values_list('created_by_id', flat=True) if pid
+    )
+    if not t_pids:
+        return []
+    choices = []
+    for p in Profile.objects.filter(id__in=t_pids).select_related('user'):
+        u = p.user
+        full = (u.get_full_name() or '').strip()
+        label = f'{full} ({u.username})' if full else u.username
+        choices.append({'id': p.id, 'label': label, '_sort': (full or u.username).lower()})
+    choices.sort(key=lambda x: x['_sort'])
+    return choices
+
+
 @login_required
 def classroom_list(request):
     profile = get_profile(request.user)
@@ -49,21 +125,39 @@ def classroom_list(request):
     show_archived = request.GET.get('archived') == '1'
 
     if request.user.is_superuser:
-        qs = Classroom.objects.all()
+        base_qs = Classroom.objects.all()
     else:
-        qs = Classroom.objects.filter(
+        base_qs = Classroom.objects.filter(
             Q(created_by=profile)
             | Q(enrollments__profile=profile, enrollments__status='active')
         ).distinct()
 
-    qs = qs.filter(is_archived=show_archived).select_related('course', 'course__subject', 'department', 'organization')
+    base_qs = base_qs.filter(is_archived=show_archived)
+    teacher_choices = get_teacher_filter_choices(base_qs)
+
+    qs = base_qs.select_related('course', 'course__subject', 'department', 'organization', 'created_by__user')
     q = (request.GET.get('q') or '').strip()
     subject_id = (request.GET.get('subject') or '').strip()
+    teacher_id = (request.GET.get('teacher') or '').strip()
     year = (request.GET.get('academic_year') or '').strip()
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(description__icontains=q))
+        qs = qs.filter(
+            Q(name__icontains=q)
+            | Q(code__icontains=q)
+            | Q(description__icontains=q)
+            | Q(organization__name__icontains=q)
+            | Q(created_by__user__username__icontains=q)
+            | Q(created_by__user__first_name__icontains=q)
+            | Q(created_by__user__last_name__icontains=q)
+        )
     if subject_id.isdigit():
         qs = qs.filter(course__subject_id=int(subject_id))
+    if teacher_id.isdigit():
+        tid = int(teacher_id)
+        qs = qs.filter(
+            Q(created_by_id=tid)
+            | Q(enrollments__profile_id=tid, enrollments__role='teacher', enrollments__status='active')
+        ).distinct()
     if year:
         qs = qs.filter(academic_year__icontains=year)
 
@@ -75,7 +169,7 @@ def classroom_list(request):
         )
     ).order_by('-id')
     pagination = paginate_queryset(request, qs, default_per_page=12)
-    classrooms_page = pagination['items']
+    classrooms_page = enrich_classrooms_with_teachers(pagination['items'])
     for cls_obj in classrooms_page:
         cls_obj.can_manage = is_class_staff(request.user, cls_obj)
     return render(request, 'lms/classroom_list.html', {
@@ -86,7 +180,8 @@ def classroom_list(request):
         'is_teacher': teacher_mode,
         'show_archived': show_archived,
         'subjects': Subject.objects.filter(is_active=True),
-        'filters': {'q': q, 'subject': subject_id, 'academic_year': year},
+        'teacher_choices': teacher_choices,
+        'filters': {'q': q, 'subject': subject_id, 'teacher': teacher_id, 'academic_year': year},
     })
 
 
