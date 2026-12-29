@@ -1,9 +1,9 @@
 from django.db import connection
-from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 
-from judge.contest_format.legacy_ioi import LegacyIOIContestFormat
+from judge.contest_format.legacy_ioi import LegacyIOIContestFormat, ParticipationInfo
 from judge.contest_format.registry import register_contest_format
-from judge.timezone import from_database_time
+from judge.timezone import from_database_time, to_database_time
 
 
 @register_contest_format('ioi16')
@@ -14,13 +14,19 @@ class IOIContestFormat(LegacyIOIContestFormat):
         cumtime: Specify True if time penalties are to be computed. Defaults to False.
     """
 
-    def update_participation(self, participation):
+    def calculate_participation_info(self, participation, frozen=False) -> ParticipationInfo:
         cumtime = 0
         score = 0
         format_data = {}
 
+        date_filter = ''
+        params = (participation.id,)
+        if frozen:
+            date_filter = 'AND sub.date < %s'
+            params += (to_database_time(participation.contest.frozen_time),)
+
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT q.prob,
                        MIN(q.date) as `date`,
                        q.batch_points
@@ -28,7 +34,6 @@ class IOIContestFormat(LegacyIOIContestFormat):
                          SELECT cp.id          as `prob`,
                                 sub.id         as `subid`,
                                 sub.date       as `date`,
-                                tc.points      as `points`,
                                 tc.batch       as `batch`,
                                 MIN(tc.points) as `batch_points`
                          FROM judge_contestproblem cp
@@ -37,7 +42,7 @@ class IOIContestFormat(LegacyIOIContestFormat):
                               ON (cs.problem_id = cp.id AND cs.participation_id = %s)
                                   LEFT OUTER JOIN
                               judge_submission sub
-                              ON (sub.id = cs.submission_id AND sub.status = 'D')
+                              ON (sub.id = cs.submission_id AND sub.status = 'D' {date_filter})
                                   INNER JOIN judge_submissiontestcase tc
                               ON sub.id = tc.submission_id
                          GROUP BY cp.id, tc.batch, sub.id
@@ -54,7 +59,7 @@ class IOIContestFormat(LegacyIOIContestFormat):
                                   ON (cs.problem_id = cp.id AND cs.participation_id = %s)
                                       LEFT OUTER JOIN
                                   judge_submission sub
-                                  ON (sub.id = cs.submission_id AND sub.status = 'D')
+                                  ON (sub.id = cs.submission_id AND sub.status = 'D' {date_filter})
                                       INNER JOIN judge_submissiontestcase tc
                                   ON sub.id = tc.submission_id
                              GROUP BY cp.id, tc.batch, sub.id
@@ -63,8 +68,8 @@ class IOIContestFormat(LegacyIOIContestFormat):
                 ) p
                 ON p.prob = q.prob AND (p.batch = q.batch OR p.batch is NULL AND q.batch is NULL)
                 WHERE p.max_batch_points = q.batch_points
-                GROUP BY q.prob, q.batch
-            """, (participation.id, participation.id))
+                GROUP BY q.prob, q.batch, q.batch_points
+            """, params * 2)
 
             for problem_id, time, subtask_points in cursor.fetchall():
                 problem_id = str(problem_id)
@@ -86,11 +91,12 @@ class IOIContestFormat(LegacyIOIContestFormat):
                     cumtime += penalty
                 score += points
 
-        participation.cumtime = max(cumtime, 0)
-        participation.score = round(score, self.contest.points_precision)
-        participation.tiebreaker = 0
-        participation.format_data = format_data
-        participation.save()
+        return ParticipationInfo(
+            cumtime=max(cumtime, 0),
+            score=round(score, self.contest.points_precision),
+            tiebreaker=0,
+            format_data=format_data,
+        )
 
     def get_short_form_display(self):
         yield _('The maximum score for each problem batch will be used.')
@@ -100,3 +106,10 @@ class IOIContestFormat(LegacyIOIContestFormat):
                     'non-zero score.')
         else:
             yield _('Ties by score will **not** be broken.')
+
+        if self.contest.frozen_last_minutes:
+            yield ngettext(
+                'The scoreboard will be frozen in the **last %d minute**.',
+                'The scoreboard will be frozen in the **last %d minutes**.',
+                self.contest.frozen_last_minutes,
+            ) % self.contest.frozen_last_minutes
