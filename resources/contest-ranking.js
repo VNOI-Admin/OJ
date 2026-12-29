@@ -175,7 +175,7 @@
     }
 
     // Standard problem cell: points + optional extra HTML + time.
-    // Used by default, atcoder, ecoo, legacy-ioi, and vnoj (non-pending).
+    // Used by default, atcoder, ecoo, and (non-pending) legacy-ioi and vnoj.
     function standardProblemCell(entry, problem, participationId, firstSolves, meta, opts) {
         if (!entry) return '<td></td>';
         var pid = String(problem.id);
@@ -195,6 +195,23 @@
 
         var state = problemStateClass(entry, problem, isFirst, meta);
         return wrapProblemCell(state, url, inner);
+    }
+
+    // Pending problem cell: post-freeze submissions hidden. Used by vnoj and ioi.
+    function pendingProblemCell(entry, problem, participationId, firstSolves, meta, showTime) {
+        var pid = String(problem.id);
+        var isFirst = firstSolves[pid] === participationId;
+        var url = makeSubmissionUrl(meta, problem.code);
+        var state = problemStateClass(entry, problem, isFirst, meta, 'pending ');
+
+        var pendingBadge = '<small style="color:black;"> [' + escapeHtml(String(entry.pending)) + ']</small>';
+        var ptsStr = (!entry.points && !entry.penalty)
+            ? '?'
+            : escapeHtml(fmtPoints(entry.points, meta.contest.points_precision)) + '?';
+
+        return wrapProblemCell(state, url,
+            '<div>' + ptsStr + pendingBadge + '</div>' +
+            '<div class="solving-time">' + (showTime !== false ? '?' : '') + '</div>');
     }
 
     // Builds a red penalty annotation: " (N)"
@@ -267,6 +284,9 @@
         renderProblemCell: function (entry, problem, participationId, firstSolves, meta) {
             var cfg = meta.contest.format_config || {};
             var showTime = cfg.cumtime || cfg.last_score_altering;
+            if (entry && entry.pending) {
+                return pendingProblemCell(entry, problem, participationId, firstSolves, meta, !!showTime);
+            }
             return standardProblemCell(entry, problem, participationId, firstSolves, meta, {
                 showTime: !!showTime,
             });
@@ -295,29 +315,13 @@
     var vnojRenderer = {
         renderProblemCell: function (entry, problem, participationId, firstSolves, meta) {
             if (!entry) return '<td></td>';
-            var pending = entry.pending || 0;
-
-            if (!pending) {
-                return standardProblemCell(entry, problem, participationId, firstSolves, meta, {
-                    extraHtml: penaltyHtml(entry.penalty),
-                    wrapDiv: true,
-                });
+            if (entry.pending) {
+                return pendingProblemCell(entry, problem, participationId, firstSolves, meta);
             }
-
-            // Pending path: post-freeze submissions hidden
-            var pid = String(problem.id);
-            var isFirst = firstSolves[pid] === participationId;
-            var url = makeSubmissionUrl(meta, problem.code);
-            var state = problemStateClass(entry, problem, isFirst, meta, 'pending ');
-
-            var pendingBadge = '<small style="color:black;"> [' + escapeHtml(String(pending)) + ']</small>';
-            var ptsStr = (!entry.points && !entry.penalty)
-                ? '?'
-                : escapeHtml(fmtPoints(entry.points, meta.contest.points_precision)) + '?';
-
-            return wrapProblemCell(state, url,
-                '<div>' + ptsStr + pendingBadge + '</div>' +
-                '<div class="solving-time">?</div>');
+            return standardProblemCell(entry, problem, participationId, firstSolves, meta, {
+                extraHtml: penaltyHtml(entry.penalty),
+                wrapDiv: true,
+            });
         },
         renderResultCell: defaultRenderer.renderResultCell,
     };

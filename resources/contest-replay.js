@@ -142,8 +142,10 @@
                 probTiebreaker: function (st)       { return st.bestSubTime; },
                 timeReducer: 'sum', tiebreakerReducer: 'max',
 
-                buildEntry: function (st) {
-                    return { points: st.bestPts, time: st.bestSubTime };
+                buildEntry: function (st, prob) {
+                    var e = { points: st.bestPts, time: st.bestSubTime };
+                    if (st.pending > 0 && st.bestPts < prob.points) e.pending = st.pending;
+                    return e;
                 },
             };
         },
