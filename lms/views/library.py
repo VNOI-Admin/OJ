@@ -284,17 +284,24 @@ def library_create(request, handler_code=None):
         meta_form = ResourceMetaForm(request.POST, topics_qs=topics_qs)
         handler_form = _build_handler_form(handler, request.POST, request.FILES, user=request.user)
         if meta_form.is_valid() and handler_form.is_valid():
-            resource = meta_form.save(commit=False)
-            resource.owner = get_profile(request.user)
-            resource.handler_code = handler.code
-            resource.save()
-            meta_form.save_m2m()
-            _sync_tags(resource, meta_form.cleaned_data.get('tags_text'))
-            ver = handler.on_save(resource, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
-            imgs = (ver.payload or {}).get('images') if ver else []
-            extra_msg = f' (đã tự động lưu {len(imgs)} ảnh từ gói .zip lên server và cập nhật link trong HTML)' if imgs else ''
-            messages.success(request, f'Đã tạo học liệu "{resource.title}" trong Kho{extra_msg}.')
-            return redirect('lms:library_detail', resource_id=resource.id)
+            sid = transaction.savepoint()
+            try:
+                resource = meta_form.save(commit=False)
+                resource.owner = get_profile(request.user)
+                resource.handler_code = handler.code
+                resource.save()
+                meta_form.save_m2m()
+                _sync_tags(resource, meta_form.cleaned_data.get('tags_text'))
+                ver = handler.on_save(resource, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+            except ValidationError as exc:
+                transaction.savepoint_rollback(sid)
+                messages.error(request, '; '.join(exc.messages))
+            else:
+                transaction.savepoint_commit(sid)
+                imgs = (ver.payload or {}).get('images') if ver else []
+                extra_msg = f' (đã tự động lưu {len(imgs)} ảnh từ gói .zip lên server và cập nhật link trong HTML)' if imgs else ''
+                messages.success(request, f'Đã tạo học liệu "{resource.title}" trong Kho{extra_msg}.')
+                return redirect('lms:library_detail', resource_id=resource.id)
     else:
         meta_form = ResourceMetaForm(topics_qs=topics_qs)
         handler_form = _build_handler_form(handler, user=request.user)
@@ -363,63 +370,70 @@ def library_edit(request, resource_id):
                     )
                     return redirect('lms:library_edit', resource_id=resource.id)
 
-            saved = meta_form.save()
-            _sync_tags(saved, meta_form.cleaned_data.get('tags_text'))
-            if publish_new and handler and handler_form:
-                new_ver = handler.on_save(saved, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
-                if rubric_changed_on_resource and resource_rubric_impact['has_graded_data']:
-                    res_stat = reset_course_items_for_rubric_change(
-                        fallback_items,
-                        actor_user=request.user,
-                        reason=f'Đổi Rubric ở Học liệu gốc "{saved.title}"',
-                    )
-                    messages.warning(
+            sid = transaction.savepoint()
+            try:
+                saved = meta_form.save()
+                _sync_tags(saved, meta_form.cleaned_data.get('tags_text'))
+                if publish_new and handler and handler_form:
+                    new_ver = handler.on_save(saved, handler_form.cleaned_data, uploaded_files=request.FILES, user=request.user)
+                    if rubric_changed_on_resource and resource_rubric_impact['has_graded_data']:
+                        res_stat = reset_course_items_for_rubric_change(
+                            fallback_items,
+                            actor_user=request.user,
+                            reason=f'Đổi Rubric ở Học liệu gốc "{saved.title}"',
+                        )
+                        messages.warning(
+                            request,
+                            f'Đã đổi Rubric trên học liệu gốc và reset {res_stat["reset_attempts"]} bài làm '
+                            f'({res_stat["reset_ai"]} kết quả AI nhận dạng lần 1, {res_stat["reset_grades"]} mục Sổ điểm) '
+                            'để chấm lại từ đầu.',
+                        )
+                    upgraded_ci = 0
+                    upgraded_qr = 0
+                    if sync_unattempted and new_ver:
+                        prof = get_profile(request.user)
+                        ci_qs = (
+                            CourseItem.objects.filter(resource=saved)
+                            .annotate(att_cnt=Count('attempts'))
+                            .filter(att_cnt=0)
+                        )
+                        if not request.user.is_superuser:
+                            ci_qs = ci_qs.filter(
+                                Q(module__course__owner=prof)
+                                | Q(module__course__classroom__created_by=prof)
+                                | Q(
+                                    module__course__classroom__enrollments__profile=prof,
+                                    module__course__classroom__enrollments__role__in=('teacher', 'ta'),
+                                    module__course__classroom__enrollments__status='active',
+                                )
+                            ).distinct()
+                        upgraded_ci = ci_qs.update(pinned_version=new_ver)
+
+                        qr_qs = (
+                            OpenAccessShare.objects.filter(resource=saved)
+                            .annotate(sub_cnt=Count('submissions'))
+                            .filter(sub_cnt=0)
+                        )
+                        if not request.user.is_superuser:
+                            qr_qs = qr_qs.filter(owner=prof)
+                        upgraded_qr = qr_qs.update(pinned_version=new_ver)
+
+                    sync_note = ''
+                    if upgraded_ci or upgraded_qr:
+                        sync_note = f' Đã tự cập nhật cho {upgraded_ci} bài trong lớp & {upgraded_qr} mã QR chưa có học sinh làm.'
+                    messages.success(
                         request,
-                        f'Đã đổi Rubric trên học liệu gốc và reset {res_stat["reset_attempts"]} bài làm '
-                        f'({res_stat["reset_ai"]} kết quả AI nhận dạng lần 1, {res_stat["reset_grades"]} mục Sổ điểm) '
-                        'để chấm lại từ đầu.',
+                        f'Đã cập nhật "{saved.title}" và xuất bản phiên bản mới v{new_ver.version_number}.{sync_note} '
+                        '(Các lớp đã có bài làm vẫn giữ an toàn phiên bản đã khóa cho tới khi giáo viên bấm nâng cấp).',
                     )
-                upgraded_ci = 0
-                upgraded_qr = 0
-                if sync_unattempted and new_ver:
-                    prof = get_profile(request.user)
-                    ci_qs = (
-                        CourseItem.objects.filter(resource=saved)
-                        .annotate(att_cnt=Count('attempts'))
-                        .filter(att_cnt=0)
-                    )
-                    if not request.user.is_superuser:
-                        ci_qs = ci_qs.filter(
-                            Q(module__course__owner=prof)
-                            | Q(module__course__classroom__created_by=prof)
-                            | Q(
-                                module__course__classroom__enrollments__profile=prof,
-                                module__course__classroom__enrollments__role__in=('teacher', 'ta'),
-                                module__course__classroom__enrollments__status='active',
-                            )
-                        ).distinct()
-                    upgraded_ci = ci_qs.update(pinned_version=new_ver)
-
-                    qr_qs = (
-                        OpenAccessShare.objects.filter(resource=saved)
-                        .annotate(sub_cnt=Count('submissions'))
-                        .filter(sub_cnt=0)
-                    )
-                    if not request.user.is_superuser:
-                        qr_qs = qr_qs.filter(owner=prof)
-                    upgraded_qr = qr_qs.update(pinned_version=new_ver)
-
-                sync_note = ''
-                if upgraded_ci or upgraded_qr:
-                    sync_note = f' Đã tự cập nhật cho {upgraded_ci} bài trong lớp & {upgraded_qr} mã QR chưa có học sinh làm.'
-                messages.success(
-                    request,
-                    f'Đã cập nhật "{saved.title}" và xuất bản phiên bản mới v{new_ver.version_number}.{sync_note} '
-                    '(Các lớp đã có bài làm vẫn giữ an toàn phiên bản đã khóa cho tới khi giáo viên bấm nâng cấp).',
-                )
+                else:
+                    messages.success(request, f'Đã cập nhật thông tin học liệu "{saved.title}".')
+            except ValidationError as exc:
+                transaction.savepoint_rollback(sid)
+                messages.error(request, '; '.join(exc.messages))
             else:
-                messages.success(request, f'Đã cập nhật thông tin học liệu "{saved.title}".')
-            return redirect('lms:library_detail', resource_id=saved.id)
+                transaction.savepoint_commit(sid)
+                return redirect('lms:library_detail', resource_id=saved.id)
     else:
         meta_form = ResourceMetaForm(instance=resource, topics_qs=topics_qs)
         handler_form = (
@@ -466,15 +480,18 @@ def library_edit(request, resource_id):
             from lms.models import WebProjectAsset
             ref_list = []
             shared_list = []
-            for ast in WebProjectAsset.objects.filter(resource=resource, owner_scope__in=('teacher_ref', 'teacher_shared')).order_by('owner_scope', 'id'):
+            for ast in WebProjectAsset.objects.filter(
+                resource=resource,
+                scope__in=('teacher_reference', 'teacher_shared'),
+            ).order_by('scope', 'logical_name', 'id'):
                 row = {
                     'id': ast.id,
-                    'filename': ast.filename,
-                    'media_kind': ast.media_kind,
+                    'filename': ast.logical_name,
+                    'media_kind': ast.asset_kind,
                     'size_kb': max(1, round((ast.size_bytes or 0) / 1024)),
                     'url': reverse('lms:web_project_asset', args=[ast.id]),
                 }
-                if ast.owner_scope == 'teacher_ref':
+                if ast.scope == 'teacher_reference':
                     ref_list.append(row)
                 else:
                     shared_list.append(row)

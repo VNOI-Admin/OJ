@@ -162,6 +162,9 @@
         var box = document.getElementById('wp-starter-code-box');
         if (chk && box) {
             box.style.display = chk.checked ? 'block' : 'none';
+            if (chk.checked && window.dispatchEvent) {
+                setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
+            }
         }
     }
     function lmsSwitchWpStarterTab(tab) {

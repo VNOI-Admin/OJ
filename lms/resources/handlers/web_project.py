@@ -203,6 +203,15 @@ class WebProjectResourceForm(forms.Form):
             'data-placeholder': '-- Tìm và chọn Rubric chấm bài... --',
         })
 
+    def clean_starter_package(self):
+        pkg = self.cleaned_data.get('starter_package')
+        if pkg:
+            # Validate format & size during form validation instead of crashing inside on_save
+            _extract_starter_files_from_upload(pkg)
+            if hasattr(pkg, 'seek'):
+                pkg.seek(0)
+        return pkg
+
 
 @register_handler
 class WebProjectHandler(BaseResourceHandler):
