@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "official_contest/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <style>
+        .oc-box {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            border-radius: 3px;
+        }
+        .oc-flex {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .oc-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 0.82em;
+            white-space: nowrap;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script type="text/javascript">
+        function copyLiveLink(path, btn) {
+            var full = window.location.origin + path;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(full).then(function () {
+                    var orig = btn.innerHTML;
+                    btn.innerHTML = '<i class="fa fa-check" style="color:green;"></i> Đã chép';
+                    setTimeout(function () { btn.innerHTML = orig; }, 1400);
+                });
+            } else {
+                prompt('Sao chép đường dẫn bảng điểm:', full);
+            }
+        }
+
+        $(function () {
+            var dataUrl = {{ url('official_contest:proctor_data', contest.key)|tojson }};
+
+            function refreshProctor() {
+                $.getJSON(dataUrl).done(function (d) {
+                    if (!d || !d.ok) return;
+                    $('#st-total').text(d.stats.total);
+                    $('#st-online').text(d.stats.online);
+                    $('#st-not-entered').text(d.stats.not_entered);
+                    $('#st-warnings').text(d.stats.warnings);
+                    $('#st-dq').text(d.stats.suspended_dq);
+
+                    for (var i = 0; i < d.participants.length; i++) {
+                        var p = d.participants[i];
+                        var $tr = $('tr[data-op-id="' + p.id + '"]');
+                        if (!$tr.length) continue;
+
+                        if (p.is_dq) {
+                            $tr.find('.cell-state').html('<span class="oc-badge IE" style="color:#fff;">Bị loại (DQ)</span>');
+                        } else if (p.is_suspended) {
+                            $tr.find('.cell-state').html('<span class="oc-badge WA">Đình chỉ</span>');
+                        } else if (p.is_online) {
+                            $tr.find('.cell-state').html('<span class="oc-badge AC"><i class="fa fa-circle"></i> Online</span>');
+                        } else {
+                            $tr.find('.cell-state').html('<span class="oc-badge CE">Offline</span>');
+                        }
+
+                        var ipHtml = '<div>Gốc: <code>' + p.bound_ip + '</code></div>';
+                        if (p.last_ip && p.last_ip !== '—' && p.last_ip !== p.bound_ip) {
+                            ipHtml += '<div style="color:#c0392b;">Mới: <code>' + p.last_ip + '</code></div>';
+                        }
+                        if (p.ip_unlock_once) {
+                            ipHtml += '<div style="color:#2980b9; font-size:0.8em;">(Đang mở đổi máy)</div>';
+                        }
+                        $tr.find('.cell-ip').html(ipHtml);
+                        $tr.find('.cell-seen').text(p.last_seen);
+                        $tr.find('.cell-extra').text(p.extra_minutes > 0 ? ('+' + p.extra_minutes + 'p') : '0');
+                        $tr.find('.cell-warn').html(p.warning_count > 0 ? ('<span class="oc-badge WA">' + p.warning_count + '</span>') : '0');
+                        $tr.find('.cell-score').text(p.score !== null ? p.score : '—');
+                    }
+                    $('#proctor-sync-status').text('Cập nhật lúc ' + new Date().toLocaleTimeString());
+                });
+            }
+
+            $('#btn-refresh-proctor').on('click', refreshProctor);
+            setInterval(refreshProctor, 5000);
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {# 1. Top Status & Quick Public Ranking Toggle #}
+    <div class="oc-box">
+        <div class="oc-flex" style="justify-content: space-between;">
+            <div class="oc-flex">
+                <strong>{{ _('Trạng thái thi:') }}</strong>
+                {% if phase == 'RUNNING' %}
+                    <span class="oc-badge AC">{{ _('Đang diễn ra') }}</span>
+                {% elif phase == 'PRE_LOCK' %}
+                    <span class="oc-badge OLE">{{ _('Đang khóa trước giờ thi') }}</span>
+                {% elif phase == 'UPCOMING' %}
+                    <span class="oc-badge TLE">{{ _('Sắp diễn ra') }}</span>
+                {% else %}
+                    <span class="oc-badge CE">{{ _('Đã kết thúc') }}</span>
+                {% endif %}
+                <span>|</span>
+                <span>{{ contest.start_time|date("Y-m-d H:i") }} &rarr; {{ contest.end_time|date("Y-m-d H:i") }}</span>
+                <span>|</span>
+                <span id="proctor-sync-status" style="font-size: 0.85em; opacity: 0.8;">{{ _('Tự động cập nhật mỗi 5 giây') }}</span>
+                <button type="button" id="btn-refresh-proctor" class="button" style="padding: 2px 8px;">
+                    <i class="fa fa-refresh"></i>
+                </button>
+            </div>
+
+            <div class="oc-flex">
+                {% if config.public_ranking_slug %}
+                    {% set pub_url = config.get_public_ranking_url() %}
+                    <a href="{{ pub_url }}" target="_blank" class="button">
+                        <i class="fa fa-television"></i>
+                        {{ _('Mở Live Ranking') }} ({{ _('Đang HIỆN') if config.is_ranking_published else _('Xem trước - Đang ẨN') }})
+                    </a>
+                    <button type="button" class="button" onclick="copyLiveLink('{{ pub_url }}', this)">
+                        <i class="fa fa-clipboard"></i> {{ _('Copy link') }}
+                    </button>
+                {% endif %}
+                <form method="post" action="{{ url('official_contest:toggle_ranking', contest.key) }}" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+                    <button type="submit" class="button" style="font-weight: bold;">
+                        {% if config.is_ranking_published %}
+                            <i class="fa fa-eye-slash"></i> {{ _('Ẩn link Ranking') }}
+                        {% else %}
+                            <i class="fa fa-eye"></i> {{ _('Hiện link Ranking') }}
+                        {% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {# 2. Live Summary Metrics #}
+    <div class="h-scrollable-table" style="margin-bottom: 14px;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>{{ _('Tổng thí sinh') }}</th>
+                    <th>{{ _('Đang Online') }}</th>
+                    <th>{{ _('Chưa vào phòng') }}</th>
+                    <th>{{ _('Có cảnh báo bảo mật') }}</th>
+                    <th>{{ _('Đình chỉ / Bị loại') }}</th>
+                    <th>{{ _('Cấu hình bảo mật đang bật') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong id="st-total">{{ stats.total }}</strong></td>
+                    <td><strong id="st-online" style="color: green;">{{ stats.online }}</strong></td>
+                    <td><strong id="st-not-entered">{{ stats.not_entered }}</strong></td>
+                    <td><strong id="st-warnings" style="color: #d97706;">{{ stats.warnings }}</strong></td>
+                    <td><strong id="st-dq" style="color: #c0392b;">{{ stats.suspended_dq }}</strong></td>
+                    <td style="font-size: 0.85em;">
+                        {% if config.enforce_lockdown %}<span class="oc-badge AC">Lockdown</span> {% endif %}
+                        {% if config.single_session_mode != 'OFF' %}<span class="oc-badge TLE">1-Session: {{ config.single_session_mode }}</span> {% endif %}
+                        {% if config.ip_binding_mode != 'OFF' %}<span class="oc-badge OLE">IP: {{ config.ip_binding_mode }}</span> {% endif %}
+                        {% if config.require_seb %}<span class="oc-badge WA">SEB</span> {% endif %}
+                        {% if config.enable_soft_telemetry %}<span class="oc-badge CE">Telemetry</span>{% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {# 3. Participants Monitoring Table #}
+    <h3><i class="fa fa-users"></i> {{ _('Giám sát thí sinh trong phòng thi') }}</h3>
+    <form method="get" action="" class="oc-flex" style="margin-bottom: 10px;">
+        <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm SBD, tài khoản, họ tên, IP...') }}" style="min-width: 240px; padding: 5px 8px;">
+        <select name="pstatus" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả trạng thái --') }}</option>
+            <option value="online"{% if status_filter == 'online' %} selected{% endif %}>{{ _('Đang Online') }}</option>
+            <option value="offline"{% if status_filter == 'offline' %} selected{% endif %}>{{ _('Offline') }}</option>
+            <option value="warn"{% if status_filter == 'warn' %} selected{% endif %}>{{ _('Có cảnh báo') }}</option>
+            <option value="dq"{% if status_filter == 'dq' %} selected{% endif %}>{{ _('Đình chỉ / Bị loại') }}</option>
+        </select>
+        <button type="submit" class="button"><i class="fa fa-filter"></i> {{ _('Lọc') }}</button>
+        {% if search_q or status_filter %}
+            <a href="{{ url('official_contest:proctor', contest.key) }}" class="button">{{ _('Xóa lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {% if rows %}
+        <div class="h-scrollable-table" style="margin-bottom: 20px;">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">{{ _('Thí sinh / SBD') }}</th>
+                        <th style="width: 100px;">{{ _('Trạng thái') }}</th>
+                        <th style="width: 150px;">{{ _('Địa chỉ IP') }}</th>
+                        <th style="width: 85px;">{{ _('Lần cuối') }}</th>
+                        <th style="width: 75px;">{{ _('Điểm') }}</th>
+                        <th style="width: 75px;">{{ _('Bù giờ') }}</th>
+                        <th style="width: 75px;">{{ _('Cảnh báo') }}</th>
+                        <th style="min-width: 310px;">{{ _('Thao tác giám thị') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                        {% set op = r.op %}
+                        <tr data-op-id="{{ op.pk }}">
+                            <td style="text-align: left;">
+                                <strong>{{ op.student_code or op.profile.username }}</strong>
+                                {% if op.student_code %} <code>({{ op.profile.username }})</code>{% endif %}
+                                {% if op.full_name %}<div style="font-size: 0.85em;">{{ op.full_name }}</div>{% endif %}
+                                {% if op.class_school %}<div style="font-size: 0.8em; opacity: 0.75;">{{ op.class_school }}</div>{% endif %}
+                            </td>
+                            <td class="cell-state">
+                                {% if r.is_dq %}
+                                    <span class="oc-badge IE" style="color:#fff;">{{ _('Bị loại (DQ)') }}</span>
+                                {% elif op.is_suspended %}
+                                    <span class="oc-badge WA">{{ _('Đình chỉ') }}</span>
+                                {% elif r.is_online %}
+                                    <span class="oc-badge AC"><i class="fa fa-circle"></i> Online</span>
+                                {% else %}
+                                    <span class="oc-badge CE">Offline</span>
+                                {% endif %}
+                            </td>
+                            <td class="cell-ip" style="font-size: 0.85em; text-align: left;">
+                                <div>Gốc: <code>{{ op.bound_ip or '—' }}</code></div>
+                                {% if op.last_ip and op.last_ip != op.bound_ip %}
+                                    <div style="color: #c0392b;">Mới: <code>{{ op.last_ip }}</code></div>
+                                {% endif %}
+                                {% if op.ip_unlock_once %}
+                                    <div style="color: #2980b9; font-size: 0.8em;">(Đang mở đổi máy)</div>
+                                {% endif %}
+                            </td>
+                            <td class="cell-seen" style="font-size: 0.85em;">
+                                {{ op.last_seen_at|date("H:i:s") if op.last_seen_at else '—' }}
+                            </td>
+                            <td class="cell-score">
+                                <strong>{{ r.score if r.score is not none else '—' }}</strong>
+                            </td>
+                            <td class="cell-extra">
+                                {{ ('+' ~ op.extra_minutes ~ 'p') if op.extra_minutes > 0 else '0' }}
+                            </td>
+                            <td class="cell-warn">
+                                {% if op.warning_count > 0 %}
+                                    <span class="oc-badge WA">{{ op.warning_count }}</span>
+                                {% else %}
+                                    0
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="oc-flex" style="justify-content: center; gap: 4px;">
+                                    <form method="post" action="{{ url('official_contest:proctor_action', contest.key) }}" style="display: inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="participant_id" value="{{ op.pk }}">
+                                        <input type="hidden" name="action" value="force_logout">
+                                        <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Đá phiên đăng nhập hiện tại') }}">
+                                            <i class="fa fa-sign-out"></i>
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{{ url('official_contest:proctor_action', contest.key) }}" style="display: inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="participant_id" value="{{ op.pk }}">
+                                        <input type="hidden" name="action" value="unlock_ip">
+                                        <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Mở khóa cho phép đổi máy / đổi IP 1 lần') }}">
+                                            <i class="fa fa-unlock-alt"></i> {{ _('Đổi máy') }}
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{{ url('official_contest:proctor_action', contest.key) }}" style="display: inline-flex; gap: 2px; align-items: center;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="participant_id" value="{{ op.pk }}">
+                                        <input type="hidden" name="action" value="extra_time">
+                                        <input type="number" name="add_minutes" value="5" min="-60" max="120" style="width: 48px; padding: 2px 4px;" title="{{ _('Số phút cộng thêm') }}">
+                                        <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Cộng thêm phút bù giờ riêng cho thí sinh này') }}">
+                                            <i class="fa fa-clock-o"></i> +p
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{{ url('official_contest:proctor_action', contest.key) }}" style="display: inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="participant_id" value="{{ op.pk }}">
+                                        <input type="hidden" name="action" value="{{ 'unsuspend' if op.is_suspended else 'suspend' }}">
+                                        <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Gỡ đình chỉ' if op.is_suspended else 'Tạm đình chỉ thí sinh') }}">
+                                            <i class="fa {{ 'fa-play' if op.is_suspended else 'fa-pause' }}"></i>
+                                        </button>
+                                    </form>
+                                    <form method="post" action="{{ url('official_contest:proctor_action', contest.key) }}" style="display: inline;"
+                                          onsubmit="return confirm('{{ 'Khôi phục tư cách dự thi' if r.is_dq else 'Loại (Disqualify) kết quả thí sinh' }} {{ op.profile.username }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="participant_id" value="{{ op.pk }}">
+                                        <input type="hidden" name="action" value="{{ 'reinstate' if r.is_dq else 'disqualify' }}">
+                                        <button type="submit" class="button" style="padding: 2px 6px;{% if not r.is_dq %} color: #c0392b;{% endif %}" title="{{ _('Khôi phục' if r.is_dq else 'Loại (Disqualify)') }}">
+                                            <i class="fa {{ 'fa-undo' if r.is_dq else 'fa-ban' }}"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            {{ _('Chưa có thí sinh nào trong danh sách giám sát.') }}
+            <a href="{{ url('official_contest:accounts', contest.key) }}"><strong>{{ _('Tạo tài khoản thi hàng loạt') }}</strong></a>
+            {{ _('hoặc thêm thí sinh trong trang Sửa Contest gốc.') }}
+        </div>
+    {% endif %}
+
+    {# 4. Security Audit Log Table #}
+    <h3><i class="fa fa-list-alt"></i> {{ _('Nhật ký bảo mật & hoạt động bất thường (Audit Log)') }}</h3>
+    <form method="get" action="" class="oc-flex" style="margin-bottom: 10px;">
+        <select name="severity" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Mọi mức độ --') }}</option>
+            {% for val, label in severity_choices %}
+                <option value="{{ val }}"{% if sev_filter == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="event_type" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Mọi sự kiện --') }}</option>
+            {% for val, label in event_choices %}
+                <option value="{{ val }}"{% if evt_filter == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button"><i class="fa fa-filter"></i> {{ _('Lọc log') }}</button>
+    </form>
+
+    {% if logs %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="width: 140px;">{{ _('Thời gian') }}</th>
+                        <th style="width: 95px;">{{ _('Mức độ') }}</th>
+                        <th style="width: 130px;">{{ _('Thí sinh') }}</th>
+                        <th style="width: 155px;">{{ _('Sự kiện') }}</th>
+                        <th style="width: 120px;">{{ _('IP') }}</th>
+                        <th style="text-align: left;">{{ _('Chi tiết / Đường dẫn') }}</th>
+                        <th style="width: 100px;">{{ _('Giám thị') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lg in logs %}
+                        <tr>
+                            <td style="font-size: 0.85em;">{{ lg.created_at|date("Y-m-d H:i:s") }}</td>
+                            <td>
+                                {% if lg.severity == 'CRITICAL' %}
+                                    <span class="oc-badge IE" style="color:#fff;">CRITICAL</span>
+                                {% elif lg.severity == 'WARNING' %}
+                                    <span class="oc-badge OLE">WARNING</span>
+                                {% else %}
+                                    <span class="oc-badge CE">INFO</span>
+                                {% endif %}
+                            </td>
+                            <td><code>{{ lg.profile.username if lg.profile_id else '—' }}</code></td>
+                            <td>{{ lg.get_event_type_display() }}</td>
+                            <td><code>{{ lg.ip_address or '—' }}</code></td>
+                            <td style="text-align: left; font-size: 0.88em;">
+                                {{ lg.detail }}
+                                {% if lg.path %}<div style="font-size: 0.85em; opacity: 0.7;"><code>{{ lg.path }}</code></div>{% endif %}
+                            </td>
+                            <td>{{ lg.actor.username if lg.actor_id else '—' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if log_page.has_other_pages() %}
+            <div style="display: flex; justify-content: center; gap: 6px; margin-top: 10px;">
+                {% if log_page.has_previous() %}
+                    <a class="button" href="?log_page={{ log_page.previous_page_number() }}{% if sev_filter %}&severity={{ sev_filter }}{% endif %}{% if evt_filter %}&event_type={{ evt_filter }}{% endif %}">&laquo; Trước</a>
+                {% endif %}
+                <span style="padding: 5px 10px;">Trang {{ log_page.number }} / {{ log_page.paginator.num_pages }}</span>
+                {% if log_page.has_next() %}
+                    <a class="button" href="?log_page={{ log_page.next_page_number() }}{% if sev_filter %}&severity={{ sev_filter }}{% endif %}{% if evt_filter %}&event_type={{ evt_filter }}{% endif %}">Sau &raquo;</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="alert alert-info">{{ _('Chưa có bản ghi nhật ký bảo mật nào.') }}</div>
+    {% endif %}
+{% endblock %}

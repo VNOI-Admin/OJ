@@ -729,9 +729,16 @@ class ContestParticipation(models.Model):
             else:
                 return self.real_start + (contest.end_time - contest.start_time)
         if self.pre_registered:
-            return contest.end_time
-        return contest.end_time if contest.time_limit is None else \
-            min(self.real_start + contest.time_limit, contest.end_time)
+            base_end = contest.end_time
+        else:
+            base_end = contest.end_time if contest.time_limit is None else \
+                min(self.real_start + contest.time_limit, contest.end_time)
+        if base_end is not None and self.live:
+            from official_contest.services.security import get_participant_extra_minutes
+            extra_min = get_participant_extra_minutes(self.contest_id, self.user_id)
+            if extra_min:
+                base_end = base_end + timedelta(minutes=extra_min)
+        return base_end
 
     @cached_property
     def _now(self):

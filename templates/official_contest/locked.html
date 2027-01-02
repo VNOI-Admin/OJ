@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block body %}
+    <div class="alert alert-danger" style="padding: 16px; margin-top: 10px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-shield"></i> {{ title }}</h3>
+        <p style="font-size: 1.05em;">{{ lock_message }}</p>
+        <p style="font-size: 0.9em; opacity: 0.85;">
+            {{ _('Kỳ thi chính thức:') }} <strong>{{ contest.name }}</strong>
+        </p>
+    </div>
+
+    <div style="display: flex; gap: 10px; align-items: center; margin-top: 14px;">
+        <a href="{{ url('contest_view', contest.key) }}" class="button">
+            <i class="fa fa-refresh"></i> {{ _('Thử vào lại kỳ thi') }}
+        </a>
+        {% if request.user.is_authenticated %}
+            <form method="post" action="{{ url('auth_logout') }}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit" class="button"><i class="fa fa-sign-out"></i> {{ _('Đăng xuất') }}</button>
+            </form>
+        {% endif %}
+    </div>
+{% endblock %}

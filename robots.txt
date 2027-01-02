@@ -48,3 +48,8 @@ Disallow: /user/$
 Disallow: /users/find/$
 Disallow: /user/*/submissions
 Disallow: /widgets
+Disallow: /offline-judge
+Disallow: /official-contest
+
+Sitemap: https://csoj.edu.vn/sitemap.xml
+

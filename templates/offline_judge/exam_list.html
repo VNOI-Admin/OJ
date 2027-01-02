@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div class="alert alert-info" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+            <i class="fa fa-server"></i>
+            <strong>{{ _('Hệ thống chấm bài Offline') }}</strong> —
+            {{ _('Máy chấm khả dụng:') }}
+            <strong>{{ online_judge_count }} / {{ total_judge_count }}</strong> {{ _('đang Online') }}.
+        </div>
+        <div>
+            <a href="{{ url('offline_judge:exam_create') }}" class="button">
+                <i class="fa fa-plus"></i> {{ _('Tạo kỳ thi mới') }}
+            </a>
+        </div>
+    </div>
+
+    <form method="get" action="" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="{{ _('Tìm theo tên kỳ thi hoặc ghi chú...') }}" style="min-width: 260px; padding: 5px 8px;">
+        <select name="status" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả trạng thái --') }}</option>
+            {% for val, label in status_choices %}
+                <option value="{{ val }}"{% if selected_status == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button"><i class="fa fa-search"></i> {{ _('Lọc') }}</button>
+        {% if search_query or selected_status %}
+            <a href="{{ url('offline_judge:exam_list') }}" class="button">{{ _('Xóa bộ lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {% if exams %}
+        {% if page_obj.has_other_pages() %}
+            <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
+        {% endif %}
+
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">{{ _('Tên kỳ thi') }}</th>
+                        <th style="width: 110px;">{{ _('Ngày thi') }}</th>
+                        <th style="width: 130px;">{{ _('Trạng thái') }}</th>
+                        <th style="width: 80px;">{{ _('Số bài') }}</th>
+                        <th style="width: 90px;">{{ _('Thí sinh') }}</th>
+                        <th style="width: 90px;">{{ _('Bài nộp') }}</th>
+                        <th style="width: 120px;">{{ _('Người tạo') }}</th>
+                        <th style="width: 110px;">{{ _('Thao tác') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in exams %}
+                        <tr>
+                            <td style="text-align: left;">
+                                <a href="{{ url('offline_judge:exam_detail', item.pk) }}"><strong>{{ item.name }}</strong></a>
+                                {% if item.description %}
+                                    <div style="font-size: 0.85em; opacity: 0.75;">{{ item.description[:100] }}{% if item.description|length > 100 %}...{% endif %}</div>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.exam_date.strftime("%Y-%m-%d") if item.exam_date else '—' }}</td>
+                            <td>
+                                {% if item.status == 'LOCKED' %}
+                                    <span class="CE" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-lock"></i> {{ _('Đã khóa') }}</span>
+                                {% elif item.status == 'GRADING' %}
+                                    <span class="AC" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-cogs"></i> {{ _('Đang chấm') }}</span>
+                                {% else %}
+                                    <span class="TLE" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-pencil"></i> {{ _('Nháp') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.problem_count }}</td>
+                            <td>{{ item.student_count }}</td>
+                            <td>{{ item.submission_count }}</td>
+                            <td>{{ item.created_by.username if item.created_by else '—' }}</td>
+                            <td>
+                                <a href="{{ url('offline_judge:exam_detail', item.pk) }}" title="{{ _('Xem chi tiết') }}" style="margin-right: 8px;">
+                                    <i class="fa fa-eye"></i>
+                                </a>
+                                {% if not item.is_locked %}
+                                    <a href="{{ url('offline_judge:exam_edit', item.pk) }}" title="{{ _('Cấu hình') }}" style="margin-right: 8px;">
+                                        <i class="fa fa-pencil"></i>
+                                    </a>
+                                    <a href="{{ url('offline_judge:exam_delete', item.pk) }}" title="{{ _('Xóa') }}">
+                                        <i class="fa fa-trash"></i>
+                                    </a>
+                                {% else %}
+                                    <span title="{{ _('Kỳ thi đã khóa') }}" style="opacity: 0.5;"><i class="fa fa-lock"></i></span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.has_other_pages() %}
+            <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+        {% endif %}
+    {% else %}
+        <p>{{ _('Chưa có kỳ thi offline nào.') }} <a href="{{ url('offline_judge:exam_create') }}">{{ _('Tạo kỳ thi đầu tiên ngay') }}</a>.</p>
+    {% endif %}
+{% endblock %}

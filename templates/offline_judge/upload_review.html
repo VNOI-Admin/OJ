@@ -1,0 +1,461 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('featherlight.css') }}">
+    <style>
+        .oj-filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .oj-box {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            border-radius: 3px;
+        }
+        .oj-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 0.85em;
+            white-space: nowrap;
+        }
+        .oj-row-inactive {
+            opacity: 0.65;
+        }
+        .featherlight .featherlight-content {
+            max-width: 900px;
+            width: 90%;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script src="{{ static('libs/featherlight/featherlight.min.js') }}"></script>
+    <script type="text/javascript">
+        $(function () {
+            var csrfToken = '{{ csrf_token }}';
+
+            // Quick pick unmatched stem into Batch Remap input
+            $('#unmatched-stem-picker').on('change', function () {
+                var val = $(this).val();
+                if (val) {
+                    $('#batch-source-stem').val(val);
+                }
+            });
+
+            // Select all checkboxes
+            $('#check-all-subs').on('change', function () {
+                $('.sub-row-checkbox').prop('checked', $(this).is(':checked'));
+            });
+
+            // Quick source preview in Featherlight modal
+            $(document).on('click', '.btn-preview-source', function (e) {
+                e.preventDefault();
+                var url = $(this).data('preview-url');
+                $.featherlight({ ajax: url });
+            });
+
+            // Inline remap via AJAX
+            $(document).on('click', '.btn-save-inline', function () {
+                var $btn = $(this);
+                var $tr = $btn.closest('tr');
+                var url = $btn.data('remap-url');
+                var epId = $tr.find('.inline-problem-select').val();
+                var langId = $tr.find('.inline-lang-select').val();
+
+                $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+                $.ajax({
+                    url: url,
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    data: {
+                        exam_problem: epId,
+                        language: langId,
+                    },
+                }).done(function (resp) {
+                    if (resp.ok) {
+                        var $badge = $tr.find('.match-status-badge');
+                        $badge.removeClass('AC WA OLE IE');
+                        if (resp.match_status === 'MATCHED') $badge.addClass('AC');
+                        else if (resp.match_status === 'UNMATCHED_NAME') $badge.addClass('WA');
+                        else if (resp.match_status === 'DUPLICATE') $badge.addClass('OLE');
+                        else $badge.addClass('IE');
+                        $badge.text(resp.match_status_label);
+
+                        $tr.find('.error-note-cell').text(resp.error_note || '—');
+                        $tr.toggleClass('oj-row-inactive', !resp.is_active);
+                        if (resp.result_cleared) {
+                            $tr.find('.dmoj-sub-badge').html('<span style="color: #b45309;">(Cần chấm lại)</span>');
+                        }
+                        if (resp.counts) {
+                            $('#cnt-total').text(resp.counts.total);
+                            $('#cnt-matched').text(resp.counts.matched);
+                            $('#cnt-issues').text(resp.counts.issues);
+                            $('#cnt-unmatched').text(resp.counts.unmatched);
+                            $('#cnt-duplicate').text(resp.counts.duplicate);
+                            $('#cnt-error').text(resp.counts.error);
+                        }
+                        $btn.html('<i class="fa fa-check" style="color: green;"></i>');
+                        setTimeout(function () {
+                            $btn.prop('disabled', false).html('<i class="fa fa-save"></i>');
+                        }, 1000);
+                        // If status became DUPLICATE or affected siblings, reload so primary buttons stay in sync
+                        if (resp.match_status === 'DUPLICATE') {
+                            window.location.reload();
+                        }
+                    } else {
+                        alert(resp.error || 'Không thể lưu thay đổi.');
+                        $btn.prop('disabled', false).html('<i class="fa fa-save"></i>');
+                    }
+                }).fail(function (xhr) {
+                    var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Lỗi khi lưu ánh xạ.';
+                    alert(msg);
+                    $btn.prop('disabled', false).html('<i class="fa fa-save"></i>');
+                });
+            });
+
+            // Highlight save button when user modifies dropdown on a row
+            $(document).on('change', '.inline-problem-select, .inline-lang-select', function () {
+                $(this).closest('tr').find('.btn-save-inline').css('font-weight', 'bold');
+            });
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {% if exam.is_locked %}
+        <div class="alert alert-warning">
+            <i class="fa fa-lock"></i>
+            {{ _('Kỳ thi đang ở trạng thái Đã khóa (LOCKED). Bạn chỉ có thể xem bài nộp, không thể tải lên hoặc sửa ánh xạ.') }}
+        </div>
+    {% endif %}
+
+    {% if not exam_problems %}
+        <div class="alert alert-warning">
+            <i class="fa fa-exclamation-triangle"></i>
+            {{ _('Kỳ thi chưa có bài tập nào được cấu hình. Hãy') }}
+            <a href="{{ url('offline_judge:exam_edit', exam.pk) }}"><strong>{{ _('thêm bài thi trước') }}</strong></a>
+            {{ _('để hệ thống tự động khớp tên file khi giải nén ZIP.') }}
+        </div>
+    {% endif %}
+
+    {% if not exam.is_locked %}
+        <div class="oj-box">
+            <h3 style="margin-top: 0;"><i class="fa fa-file-archive-o"></i> {{ _('1. Tải lên file ZIP bài làm thí sinh') }}</h3>
+            <form method="post" action="{{ url('offline_judge:exam_upload_review', exam.pk) }}" enctype="multipart/form-data"
+                  style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+                {% csrf_token %}
+                <input type="file" name="zip_file" accept=".zip" required>
+                <label style="cursor: pointer;">
+                    <input type="checkbox" name="skip_judged" value="1" checked>
+                    {{ _('Không ghi đè bài đã chấm của thí sinh cũ (an toàn khi upload bổ sung)') }}
+                </label>
+                <button type="submit" class="button">
+                    <i class="fa fa-upload"></i> {{ _('Upload & Giải nén') }}
+                </button>
+            </form>
+            <div style="font-size: 0.85em; opacity: 0.8; margin-top: 6px;">
+                {{ _('Hỗ trợ cấu trúc ZIP chứa các thư mục con theo SBD / Mã phách / Họ tên. Hệ thống tự động chống Zip Slip/Zip Bomb, bỏ qua thư mục gốc bọc ngoài, chuẩn hóa tiếng Việt UTF-8/CP437 và lọc bỏ file rác (.exe, .o, .inp, .out, __MACOSX, .DS_Store...).') }}
+            </div>
+        </div>
+
+        <div class="oj-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0;"><i class="fa fa-exchange"></i> {{ _('2. Sửa hàng loạt (Batch Remap) & Khớp tự động') }}</h3>
+                <form method="post" action="{{ url('offline_judge:exam_rematch', exam.pk) }}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="button" title="{{ _('Chạy lại khớp tự động theo cấu hình bài thi và đuôi file hiện tại') }}">
+                        <i class="fa fa-refresh"></i> {{ _('Chạy khớp tự động lại') }}
+                    </button>
+                </form>
+            </div>
+            <form method="post" action="{{ url('offline_judge:exam_batch_remap', exam.pk) }}" class="oj-filter-bar" style="margin-bottom: 0;">
+                {% csrf_token %}
+                {% if unmatched_stems %}
+                    <select id="unmatched-stem-picker" style="padding: 5px 8px;">
+                        <option value="">{{ _('-- Chọn nhanh tên bị sai --') }}</option>
+                        {% for stem, cnt in unmatched_stems %}
+                            <option value="{{ stem }}">{{ stem }} ({{ cnt }} bài)</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+                <input type="text" id="batch-source-stem" name="source_stem" placeholder="{{ _('Tên gốc (VD: CAU1)') }}" style="width: 170px; padding: 5px 8px;" required>
+                <span>&rarr;</span>
+                <select name="target_exam_problem" style="padding: 5px 8px;" required>
+                    <option value="">{{ _('-- Chọn bài thi đích --') }}</option>
+                    {% for ep in exam_problems %}
+                        <option value="{{ ep.pk }}">{{ ep.effective_code }} ([{{ ep.problem.code }}] {{ ep.problem.name[:40] }})</option>
+                    {% endfor %}
+                </select>
+                <label style="cursor: pointer; font-size: 0.9em;">
+                    <input type="checkbox" name="include_matched" value="1">
+                    {{ _('Gồm cả bài đã khớp') }}
+                </label>
+                <button type="submit" class="button">
+                    <i class="fa fa-magic"></i> {{ _('Ánh xạ hàng loạt') }}
+                </button>
+            </form>
+        </div>
+    {% endif %}
+
+    <h3><i class="fa fa-list-alt"></i> {{ _('3. Danh sách rà soát bài nộp') }} ({{ counts.students }} {{ _('thí sinh') }})</h3>
+
+    <div class="oj-filter-bar">
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}"
+           class="button"{% if not status_filter %} style="font-weight: bold;"{% endif %}>
+            {{ _('Tất cả') }} (<span id="cnt-total">{{ counts.total }}</span>)
+        </a>
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=MATCHED"
+           class="button"{% if status_filter == 'MATCHED' %} style="font-weight: bold;"{% endif %}>
+            <span class="oj-badge AC">{{ _('Khớp') }}</span> (<span id="cnt-matched">{{ counts.matched }}</span>)
+        </a>
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=ISSUES"
+           class="button"{% if status_filter == 'ISSUES' %} style="font-weight: bold;"{% endif %}>
+            <i class="fa fa-exclamation-triangle"></i> {{ _('Cần xử lý') }} (<span id="cnt-issues">{{ counts.issues }}</span>)
+        </a>
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=UNMATCHED_NAME"
+           class="button"{% if status_filter == 'UNMATCHED_NAME' %} style="font-weight: bold;"{% endif %}>
+            <span class="oj-badge WA">{{ _('Sai tên') }}</span> (<span id="cnt-unmatched">{{ counts.unmatched }}</span>)
+        </a>
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=DUPLICATE"
+           class="button"{% if status_filter == 'DUPLICATE' %} style="font-weight: bold;"{% endif %}>
+            <span class="oj-badge OLE">{{ _('Trùng lặp') }}</span> (<span id="cnt-duplicate">{{ counts.duplicate }}</span>)
+        </a>
+        <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=EMPTY_OR_ERROR"
+           class="button"{% if status_filter == 'EMPTY_OR_ERROR' %} style="font-weight: bold;"{% endif %}>
+            <span class="oj-badge IE" style="color: #fff;">{{ _('Rỗng / Lỗi') }}</span> (<span id="cnt-error">{{ counts.error }}</span>)
+        </a>
+    </div>
+
+    <form method="get" action="" class="oj-filter-bar">
+        {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+        <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm SBD, thư mục, tên file...') }}" style="min-width: 220px; padding: 5px 8px;">
+        <select name="exam_problem" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả bài thi --') }}</option>
+            <option value="NONE"{% if problem_filter == 'NONE' %} selected{% endif %}>{{ _('(Chưa khớp bài)') }}</option>
+            {% for ep in exam_problems %}
+                <option value="{{ ep.pk }}"{% if problem_filter == (ep.pk|string) %} selected{% endif %}>{{ ep.effective_code }} ({{ ep.problem.code }})</option>
+            {% endfor %}
+        </select>
+        <select name="language" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả ngôn ngữ --') }}</option>
+            <option value="NONE"{% if lang_filter == 'NONE' %} selected{% endif %}>{{ _('(Chưa rõ ngôn ngữ)') }}</option>
+            {% for lang in enabled_languages %}
+                <option value="{{ lang.pk }}"{% if lang_filter == (lang.pk|string) %} selected{% endif %}>{{ lang.key }} - {{ lang.name }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button"><i class="fa fa-filter"></i> {{ _('Lọc') }}</button>
+        {% if status_filter or problem_filter or lang_filter or search_q %}
+            <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}" class="button">{{ _('Xóa lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {% if submissions %}
+        <form id="bulk-delete-form" method="post" action="{{ url('offline_judge:submission_delete', exam.pk) }}">
+            {% csrf_token %}
+            {% if not exam.is_locked %}
+                <div class="oj-filter-bar" style="justify-content: space-between;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="submit" class="button" onclick="return confirm('Xóa tất cả các file đã tích chọn?');">
+                            <i class="fa fa-trash"></i> {{ _('Xóa các dòng đã chọn') }}
+                        </button>
+                        {% if counts.error > 0 %}
+                            <button type="submit" form="delete-all-errors-form" class="button"
+                                    onclick="return confirm('Xóa toàn bộ {{ counts.error }} file rỗng/lỗi chưa chấm?');">
+                                <i class="fa fa-broom fa-eraser"></i> {{ _('Xóa toàn bộ file rỗng/lỗi') }} ({{ counts.error }})
+                            </button>
+                        {% endif %}
+                    </div>
+                    <div style="font-size: 0.9em; opacity: 0.8;">
+                        {{ _('Trang') }} {{ page_obj.number }} / {{ paginator.num_pages }} ({{ paginator.count }} {{ _('file') }})
+                    </div>
+                </div>
+            {% endif %}
+
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <thead>
+                        <tr>
+                            {% if not exam.is_locked %}
+                                <th style="width: 32px;"><input type="checkbox" id="check-all-subs"></th>
+                            {% endif %}
+                            <th style="text-align: left;">{{ _('Thư mục / Thí sinh') }}</th>
+                            <th style="text-align: left;">{{ _('Tên file gốc') }}</th>
+                            <th style="width: 115px;">{{ _('Trạng thái') }}</th>
+                            <th style="width: 175px;">{{ _('Ánh xạ bài thi') }}</th>
+                            <th style="width: 140px;">{{ _('Ngôn ngữ') }}</th>
+                            <th style="width: 115px;">{{ _('File chính') }}</th>
+                            <th style="text-align: left;">{{ _('Ghi chú / Cảnh báo') }}</th>
+                            <th style="width: 120px;">{{ _('Thao tác') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sub in submissions %}
+                            <tr class="{% if not sub.is_active %}oj-row-inactive{% endif %}" data-sub-id="{{ sub.pk }}">
+                                {% if not exam.is_locked %}
+                                    <td><input type="checkbox" class="sub-row-checkbox" name="submission_ids" value="{{ sub.pk }}"></td>
+                                {% endif %}
+                                <td style="text-align: left;">
+                                    <strong>{{ sub.student.folder_name }}</strong>
+                                    {% if sub.student.full_name %}
+                                        <div style="font-size: 0.82em; opacity: 0.75;">{{ sub.student.full_name }}</div>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align: left;">
+                                    <code>{{ sub.original_filename }}</code>
+                                    {% if sub.dmoj_submission_id %}
+                                        <div class="dmoj-sub-badge" style="font-size: 0.8em;">
+                                            <a href="{{ url('submission_status', sub.dmoj_submission_id) }}" target="_blank">
+                                                #{{ sub.dmoj_submission_id }} ({{ sub.dmoj_submission.short_status }})
+                                            </a>
+                                        </div>
+                                    {% else %}
+                                        <div class="dmoj-sub-badge" style="font-size: 0.8em;"></div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if sub.match_status == 'MATCHED' %}
+                                        <span class="oj-badge AC match-status-badge">{{ sub.get_match_status_display() }}</span>
+                                    {% elif sub.match_status == 'UNMATCHED_NAME' %}
+                                        <span class="oj-badge WA match-status-badge">{{ sub.get_match_status_display() }}</span>
+                                    {% elif sub.match_status == 'DUPLICATE' %}
+                                        <span class="oj-badge OLE match-status-badge">{{ sub.get_match_status_display() }}</span>
+                                    {% else %}
+                                        <span class="oj-badge IE match-status-badge" style="color: #fff;">{{ sub.get_match_status_display() }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if not exam.is_locked %}
+                                        <select class="inline-problem-select" style="width: 100%; padding: 3px;">
+                                            <option value="">-- Chưa khớp --</option>
+                                            {% for ep in exam_problems %}
+                                                <option value="{{ ep.pk }}"{% if sub.exam_problem_id == ep.pk %} selected{% endif %}>
+                                                    {{ ep.effective_code }} ({{ ep.problem.code }})
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    {% else %}
+                                        {{ sub.exam_problem.effective_code if sub.exam_problem else '—' }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if not exam.is_locked %}
+                                        <select class="inline-lang-select" style="width: 100%; padding: 3px;">
+                                            <option value="">-- Chưa rõ --</option>
+                                            {% for lang in enabled_languages %}
+                                                <option value="{{ lang.pk }}"{% if sub.language_id == lang.pk %} selected{% endif %}>
+                                                    {{ lang.key }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    {% else %}
+                                        {{ sub.language.key if sub.language else '—' }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if sub.is_active and sub.match_status == 'MATCHED' %}
+                                        <span style="color: green; font-weight: bold;"><i class="fa fa-check-circle"></i> {{ _('Chính') }}</span>
+                                    {% elif sub.match_status == 'DUPLICATE' and not exam.is_locked %}
+                                        <button type="submit"
+                                                form="primary-form-{{ sub.pk }}"
+                                                class="button"
+                                                style="padding: 2px 6px; font-size: 0.85em;"
+                                                title="{{ _('Chọn file này làm file chính duy nhất cho bài này') }}">
+                                            <i class="fa fa-star"></i> {{ _('Chọn chính') }}
+                                        </button>
+                                    {% elif sub.is_active %}
+                                        <span><i class="fa fa-circle-o"></i> {{ _('Đang chọn') }}</span>
+                                    {% else %}
+                                        <span style="opacity: 0.6;">{{ _('Bỏ qua') }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="error-note-cell" style="text-align: left; font-size: 0.85em;">
+                                    {{ sub.error_note or '—' }}
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <a href="#"
+                                       class="button btn-preview-source"
+                                       data-preview-url="{{ url('offline_judge:submission_source_preview', exam.pk, sub.pk) }}"
+                                       title="{{ _('Xem nhanh mã nguồn') }}"
+                                       style="padding: 3px 7px;">
+                                        <i class="fa fa-code"></i>
+                                    </a>
+                                    {% if not exam.is_locked %}
+                                        <button type="button"
+                                                class="button btn-save-inline"
+                                                data-remap-url="{{ url('offline_judge:submission_inline_remap', exam.pk, sub.pk) }}"
+                                                title="{{ _('Lưu ánh xạ bài thi & ngôn ngữ') }}"
+                                                style="padding: 3px 7px;">
+                                            <i class="fa fa-save"></i>
+                                        </button>
+                                        <button type="submit"
+                                                form="delete-single-{{ sub.pk }}"
+                                                class="button"
+                                                title="{{ _('Xóa file này') }}"
+                                                style="padding: 3px 7px;"
+                                                onclick="return confirm('Xóa file {{ sub.original_filename }} của {{ sub.student.folder_name }}?');">
+                                            <i class="fa fa-trash"></i>
+                                        </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+
+        {# Separate forms outside bulk-delete-form to avoid nested <form> tags #}
+        {% if not exam.is_locked %}
+            {% if counts.error > 0 %}
+                <form id="delete-all-errors-form" method="post" action="{{ url('offline_judge:submission_delete', exam.pk) }}" style="display: none;">
+                    {% csrf_token %}
+                    <input type="hidden" name="delete_all_errors" value="1">
+                </form>
+            {% endif %}
+            {% for sub in submissions %}
+                {% if sub.match_status == 'DUPLICATE' %}
+                    <form id="primary-form-{{ sub.pk }}" method="post" action="{{ url('offline_judge:submission_select_primary', exam.pk, sub.pk) }}" style="display: none;">
+                        {% csrf_token %}
+                    </form>
+                {% endif %}
+                <form id="delete-single-{{ sub.pk }}" method="post" action="{{ url('offline_judge:submission_delete', exam.pk) }}" style="display: none;">
+                    {% csrf_token %}
+                    <input type="hidden" name="submission_id" value="{{ sub.pk }}">
+                </form>
+            {% endfor %}
+        {% endif %}
+
+        {% if is_paginated %}
+            <div style="display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap;">
+                {% if page_obj.has_previous() %}
+                    <a class="button" href="?page={{ page_obj.previous_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">&laquo; {{ _('Trước') }}</a>
+                {% endif %}
+                <span style="padding: 5px 10px;">{{ _('Trang') }} <strong>{{ page_obj.number }}</strong> / {{ paginator.num_pages }}</span>
+                {% if page_obj.has_next() %}
+                    <a class="button" href="?page={{ page_obj.next_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">{{ _('Sau') }} &raquo;</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="alert alert-info">
+            {{ _('Không có bài nộp nào khớp với bộ lọc hiện tại. Hãy tải lên file ZIP bài làm ở mục 1.') }}
+        </div>
+    {% endif %}
+{% endblock %}

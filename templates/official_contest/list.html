@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "official_contest/tabs.html" %}
+{% endblock %}
+
+{% block js_media %}
+    <script type="text/javascript">
+        function copyLiveLink(path, btn) {
+            var full = window.location.origin + path;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(full).then(function () {
+                    var orig = btn.innerHTML;
+                    btn.innerHTML = '<i class="fa fa-check" style="color:green;"></i>';
+                    setTimeout(function () { btn.innerHTML = orig; }, 1400);
+                });
+            } else {
+                prompt('Sao chép đường dẫn bảng điểm:', full);
+            }
+        }
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div class="alert alert-info" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+            <i class="fa fa-shield"></i>
+            <strong>{{ _('Phân hệ Kỳ thi chính thức') }}</strong> —
+            {{ _('Khóa tra cứu (Lockdown), chống thi hộ (1 phiên / khóa IP / SEB), giám thị realtime và xuất link Ranking chiếu màn hình.') }}
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <a href="{{ url('contest_new') }}" class="button"><i class="fa fa-plus-circle"></i> {{ _('Tạo Contest CSOJ mới') }}</a>
+            <a href="{{ url('official_contest:create') }}" class="button" style="font-weight: bold;"><i class="fa fa-shield"></i> {{ _('Thiết lập Kỳ thi chính thức') }}</a>
+        </div>
+    </div>
+
+    <form method="get" action="" style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+        <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm tên kỳ thi, mã contest hoặc slug ranking...') }}" style="min-width: 280px; padding: 5px 8px;">
+        <button type="submit" class="button"><i class="fa fa-search"></i> {{ _('Tìm') }}</button>
+        {% if search_q %}
+            <a href="{{ url('official_contest:list') }}" class="button">{{ _('Xóa lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {% if items %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">{{ _('Kỳ thi') }}</th>
+                        <th style="width: 115px;">{{ _('Trạng thái') }}</th>
+                        <th style="width: 150px;">{{ _('Thời gian') }}</th>
+                        <th style="width: 95px;">{{ _('Online / TS') }}</th>
+                        <th style="width: 85px;">{{ _('Cảnh báo') }}</th>
+                        <th style="text-align: left;">{{ _('Link Ranking công khai') }}</th>
+                        <th style="width: 170px;">{{ _('Thao tác') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                        {% set cfg = it.config %}
+                        {% set c = cfg.contest %}
+                        <tr>
+                            <td style="text-align: left;">
+                                <a href="{{ url('official_contest:proctor', c.key) }}"><strong>{{ c.name }}</strong></a>
+                                <div style="font-size: 0.82em; opacity: 0.75;">
+                                    <code>{{ c.key }}</code>
+                                    {% if not cfg.is_active %} · <span style="color: #c0392b;">(Đang tắt)</span>{% endif %}
+                                    {% if cfg.enforce_lockdown %} · <i class="fa fa-lock" title="Lockdown bật"></i>{% endif %}
+                                    {% if cfg.require_seb %} · <strong>SEB</strong>{% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                {% if it.phase == 'RUNNING' %}
+                                    <span class="AC" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Đang diễn ra</span>
+                                {% elif it.phase == 'PRE_LOCK' %}
+                                    <span class="OLE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Khóa trước giờ</span>
+                                {% elif it.phase == 'UPCOMING' %}
+                                    <span class="TLE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Sắp diễn ra</span>
+                                {% else %}
+                                    <span class="CE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Đã kết thúc</span>
+                                {% endif %}
+                            </td>
+                            <td style="font-size: 0.85em;">
+                                {{ c.start_time|date("Y-m-d H:i") }}<br>
+                                &rarr; {{ c.end_time|date("Y-m-d H:i") }}
+                            </td>
+                            <td>
+                                <strong style="color: {{ 'green' if cfg.online_count > 0 else 'inherit' }};">{{ cfg.online_count }}</strong> / {{ cfg.participant_count }}
+                            </td>
+                            <td>
+                                {% if cfg.warning_total > 0 %}
+                                    <span class="WA" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">{{ cfg.warning_total }}</span>
+                                {% else %}
+                                    0
+                                {% endif %}
+                            </td>
+                            <td style="text-align: left; font-size: 0.88em;">
+                                {% if cfg.public_ranking_slug %}
+                                    {% set pub_url = cfg.get_public_ranking_url() %}
+                                    {% if cfg.is_ranking_published %}
+                                        <span class="AC" style="padding: 1px 6px; border-radius: 3px; font-weight: bold; font-size: 0.8em;">HIỆN</span>
+                                    {% else %}
+                                        <span class="CE" style="padding: 1px 6px; border-radius: 3px; font-weight: bold; font-size: 0.8em;">ẨN</span>
+                                    {% endif %}
+                                    <a href="{{ pub_url }}" target="_blank"><code>{{ pub_url }}</code></a>
+                                    <a href="javascript:void(0)" onclick="copyLiveLink('{{ pub_url }}', this)" title="{{ _('Sao chép link') }}" style="margin-left: 4px;">
+                                        <i class="fa fa-clipboard"></i>
+                                    </a>
+                                {% else %}
+                                    <span style="opacity: 0.6;">{{ _('Chưa đặt link') }}</span>
+                                {% endif %}
+                            </td>
+                            <td style="white-space: nowrap;">
+                                <a href="{{ url('official_contest:proctor', c.key) }}" class="button" style="padding: 2px 6px;" title="{{ _('Bảng Giám thị') }}"><i class="fa fa-shield"></i></a>
+                                <a href="{{ url('official_contest:config', c.key) }}" class="button" style="padding: 2px 6px;" title="{{ _('Cấu hình & Link') }}"><i class="fa fa-cog"></i></a>
+                                <a href="{{ url('official_contest:accounts', c.key) }}" class="button" style="padding: 2px 6px;" title="{{ _('Tạo tài khoản thi') }}"><i class="fa fa-users"></i></a>
+                                <a href="{{ url('official_contest:export', c.key) }}" class="button" style="padding: 2px 6px;" title="{{ _('Xuất biên bản & Bài làm') }}"><i class="fa fa-download"></i></a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            {{ _('Chưa có Kỳ thi chính thức nào được thiết lập.') }}
+            <a href="{{ url('official_contest:create') }}"><strong>{{ _('Thiết lập kỳ thi đầu tiên ngay') }}</strong></a>.
+        </div>
+    {% endif %}
+{% endblock %}

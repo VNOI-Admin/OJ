@@ -1,0 +1,19 @@
+{% extends "tabs-base.html" %}
+
+{% block tabs %}
+    {% if exam is defined and exam and exam.pk %}
+        {{ make_tab('list', 'fa-list', url('offline_judge:exam_list'), _('Danh sách kỳ thi')) }}
+        {{ make_tab('moss', 'fa-gavel', url('offline_judge:exam_moss', exam.pk), _('MOSS')) }}
+        {{ make_tab('ranking', 'fa-trophy', url('offline_judge:exam_ranking', exam.pk), _('Bảng điểm & Thống kê')) }}
+        {{ make_tab('grading', 'fa-play-circle', url('offline_judge:exam_grading', exam.pk), _('Chấm bài & Lịch sử')) }}
+        {{ make_tab('upload', 'fa-upload', url('offline_judge:exam_upload_review', exam.pk), _('Upload & Rà soát')) }}
+        {{ make_tab('paper', 'fa-file-word-o', url('offline_judge:exam_paper', exam.pk), _('Soạn & Đóng gói đề')) }}
+        {% if not exam.is_locked %}
+            {{ make_tab('edit', 'fa-cog', url('offline_judge:exam_edit', exam.pk), _('Cấu hình')) }}
+        {% endif %}
+        {{ make_tab('detail', 'fa-info-circle', url('offline_judge:exam_detail', exam.pk), _('Tổng quan')) }}
+    {% else %}
+        {{ make_tab('create', 'fa-plus', url('offline_judge:exam_create'), _('Tạo kỳ thi mới')) }}
+        {{ make_tab('list', 'fa-list', url('offline_judge:exam_list'), _('Danh sách kỳ thi')) }}
+    {% endif %}
+{% endblock %}

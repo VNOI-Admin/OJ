@@ -1,0 +1,27 @@
+<div>
+    <h3 style="margin-top: 0;">
+        <i class="fa fa-file-code-o"></i>
+        {{ sub.student.folder_name }} / <code>{{ sub.original_filename }}</code>
+    </h3>
+    <div style="margin-bottom: 10px; font-size: 0.9em;">
+        <strong>{{ _('Bài thi:') }}</strong> {{ sub.exam_problem.effective_code if sub.exam_problem else _('Chưa khớp') }}
+        &nbsp;|&nbsp;
+        <strong>{{ _('Ngôn ngữ:') }}</strong> {{ sub.language.name if sub.language else _('Chưa rõ') }}
+        &nbsp;|&nbsp;
+        <strong>{{ _('Trạng thái:') }}</strong> {{ sub.get_match_status_display() }}
+        &nbsp;|&nbsp;
+        <strong>{{ _('Kích thước:') }}</strong> {{ source_len }} ký tự ({{ line_count }} dòng)
+    </div>
+    {% if sub.error_note %}
+        <div class="alert alert-warning" style="margin-bottom: 10px;">
+            <i class="fa fa-exclamation-triangle"></i> {{ sub.error_note }}
+        </div>
+    {% endif %}
+    {% if highlighted_source %}
+        <div style="max-height: 65vh; overflow: auto; border: 1px solid rgba(128,128,128,0.3);">
+            {{ highlighted_source|safe }}
+        </div>
+    {% else %}
+        <p><em>{{ _('(File rỗng hoặc không có nội dung văn bản)') }}</em></p>
+    {% endif %}
+</div>

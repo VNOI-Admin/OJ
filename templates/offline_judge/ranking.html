@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <style>
+        .oj-box {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            border-radius: 3px;
+        }
+        .oj-flex {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .oj-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 0.8em;
+            white-space: nowrap;
+        }
+        .oj-matrix-cell a {
+            text-decoration: none;
+            display: block;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    {% if problem_stats %}
+        <script src="{{ static('libs/chart.js/Chart.js') }}"></script>
+        <script type="text/javascript">
+            $(function () {
+                var chartData = {{ chart_data_json|safe }};
+                var canvas = document.getElementById('problem-stats-chart');
+                if (canvas && chartData.labels && chartData.labels.length) {
+                    new Chart(canvas.getContext('2d'), {
+                        type: 'bar',
+                        data: chartData,
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            legend: { position: 'bottom' },
+                            scales: {
+                                xAxes: [{ stacked: true }],
+                                yAxes: [{
+                                    stacked: true,
+                                    ticks: { beginAtZero: true, precision: 0 },
+                                }],
+                            },
+                            tooltips: { mode: 'index', intersect: false },
+                        },
+                    });
+                }
+            });
+        </script>
+    {% endif %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {# 1. Top Action Bar: Export Excel, Import Student Matching, Cleanup Temp Files #}
+    <div class="oj-box">
+        <div class="oj-flex" style="justify-content: space-between; row-gap: 10px;">
+            <div class="oj-flex">
+                <a href="{{ url('offline_judge:exam_export_excel', exam.pk) }}?sort={{ sort_by }}" class="button" style="font-weight: bold;">
+                    <i class="fa fa-file-excel-o"></i> {{ _('Xuất báo cáo Excel (.xlsx - 2 sheet)') }}
+                </a>
+                <a href="{{ url('offline_judge:exam_student_template', exam.pk) }}" class="button">
+                    <i class="fa fa-download"></i> {{ _('Tải file mẫu ghép phách') }}
+                </a>
+            </div>
+
+            <div class="oj-flex">
+                <span style="font-size: 0.9em;">
+                    <i class="fa fa-hdd-o"></i>
+                    {{ _('File tạm trên đĩa:') }}
+                    <strong>{{ temp_stats.human_size }}</strong> ({{ temp_stats.file_count }} file)
+                </span>
+                <form method="post" action="{{ url('offline_judge:exam_cleanup_temp', exam.pk) }}" style="display: inline;"
+                      onsubmit="return confirm('Xóa toàn bộ file .zip và thư mục giải nén tạm của kỳ thi trên ổ cứng? Mã nguồn và điểm trong CSDL vẫn được giữ nguyên.');">
+                    {% csrf_token %}
+                    <button type="submit" class="button"{% if not temp_stats.exists %} disabled style="opacity: 0.5;"{% endif %}>
+                        <i class="fa fa-trash-o"></i> {{ _('Dọn dẹp file tạm') }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {# 2. Excel Student Matching (Ghép phách) #}
+    {% if not exam.is_locked %}
+        <div class="oj-box">
+            <h3 style="margin-top: 0; margin-bottom: 8px;"><i class="fa fa-id-card-o"></i> {{ _('Nhập danh sách thí sinh từ Excel (Ghép phách)') }}</h3>
+            <form method="post" action="{{ url('offline_judge:exam_import_students', exam.pk) }}" enctype="multipart/form-data" class="oj-flex">
+                {% csrf_token %}
+                <input type="file" name="excel_file" accept=".xlsx" required>
+                <button type="submit" class="button">
+                    <i class="fa fa-upload"></i> {{ _('Nhập & Tự động ghép phách') }}
+                </button>
+            </form>
+            <div style="font-size: 0.85em; opacity: 0.8; margin-top: 6px;">
+                {{ _('Hệ thống tự nhận diện các cột tiêu đề: Thư mục, SBD, Mã phách, Họ tên, Lớp/Trường và tự động khớp với tên thư mục bài làm (không phân biệt hoa/thường).') }}
+            </div>
+        </div>
+    {% else %}
+        <div class="alert alert-warning">
+            <i class="fa fa-lock"></i>
+            {{ _('Kỳ thi đã khóa (LOCKED). Bạn vẫn có thể xem bảng điểm, xuất báo cáo Excel và dọn dẹp file tạm trên đĩa.') }}
+        </div>
+    {% endif %}
+
+    {# 3. Matrix Leaderboard #}
+    <div class="oj-flex" style="justify-content: space-between; margin-bottom: 8px;">
+        <h3 style="margin: 0;">
+            <i class="fa fa-trophy"></i> {{ _('Bảng xếp hạng ma trận') }}
+            ({{ rows|length }} / {{ total_students }} {{ _('thí sinh') }} | {{ _('Điểm TB:') }} {{ overall_avg_score }} / {{ total_max_points|floatformat(-2) }})
+        </h3>
+        <form method="get" action="" class="oj-flex">
+            <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm SBD, Mã phách, Họ tên, Lớp...') }}" style="min-width: 220px; padding: 5px 8px;">
+            <select name="sort" style="padding: 5px 8px;" onchange="this.form.submit();">
+                <option value="score_desc"{% if sort_by == 'score_desc' %} selected{% endif %}>{{ _('Sắp xếp: Điểm giảm dần') }}</option>
+                <option value="sbd_asc"{% if sort_by == 'sbd_asc' %} selected{% endif %}>{{ _('Sắp xếp: SBD / Thư mục tăng dần') }}</option>
+                <option value="name_asc"{% if sort_by == 'name_asc' %} selected{% endif %}>{{ _('Sắp xếp: Họ tên A-Z') }}</option>
+            </select>
+            <button type="submit" class="button"><i class="fa fa-search"></i> {{ _('Tìm') }}</button>
+            {% if search_q %}
+                <a href="{{ url('offline_judge:exam_ranking', exam.pk) }}?sort={{ sort_by }}" class="button">{{ _('Xóa lọc') }}</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if rows %}
+        <div class="h-scrollable-table" style="margin-bottom: 20px;">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="width: 55px;">{{ _('Hạng') }}</th>
+                        <th style="text-align: left;">{{ _('Thư mục') }}</th>
+                        <th style="width: 100px;">{{ _('SBD') }}</th>
+                        <th style="width: 95px;">{{ _('Mã phách') }}</th>
+                        <th style="text-align: left;">{{ _('Họ và tên') }}</th>
+                        <th style="text-align: left;">{{ _('Lớp / Trường') }}</th>
+                        {% for ep in exam_problems %}
+                            <th style="min-width: 95px;" title="[{{ ep.problem.code }}] {{ ep.problem.name }}">
+                                {{ ep.effective_code }}
+                                <div style="font-size: 0.78em; font-weight: normal;">({{ ep.max_points|floatformat(-2) }})</div>
+                            </th>
+                        {% endfor %}
+                        <th style="width: 95px;">{{ _('Tổng điểm') }}</th>
+                        <th style="width: 90px;">{{ _('Tổng TG') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        {% set stu = row.student %}
+                        <tr>
+                            <td><strong>{{ row.rank }}</strong></td>
+                            <td style="text-align: left;"><code>{{ stu.folder_name }}</code></td>
+                            <td>{{ stu.student_code or '—' }}</td>
+                            <td>{{ stu.exam_code or '—' }}</td>
+                            <td style="text-align: left;">{{ stu.full_name or '—' }}</td>
+                            <td style="text-align: left; font-size: 0.9em;">{{ stu.class_school or '—' }}</td>
+                            {% for cell in row.cells %}
+                                <td class="oj-matrix-cell">
+                                    {% if cell.dmoj_id %}
+                                        <a href="{{ url('submission_status', cell.dmoj_id) }}" target="_blank" title="{{ cell.status_code }}{% if cell.time is not none %} | {{ '%.3f'|format(cell.time) }}s{% endif %}{% if cell.language_key %} | {{ cell.language_key }}{% endif %}">
+                                            <div><strong>{{ cell.score|floatformat(-3) if cell.score is not none else '—' }}</strong></div>
+                                            <span class="oj-badge {{ cell.result_class }}"{% if cell.result_class == 'IE' %} style="color:#fff;"{% endif %}>
+                                                {{ cell.status_code }}
+                                            </span>
+                                        </a>
+                                    {% elif cell.sub %}
+                                        <span style="opacity: 0.65; font-size: 0.85em;">{{ _('Chưa chấm') }}</span>
+                                    {% else %}
+                                        <span style="opacity: 0.35;">—</span>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                            <td><strong style="font-size: 1.05em;">{{ row.total_score|floatformat(-3) }}</strong></td>
+                            <td style="font-size: 0.9em;">{{ '%.3f'|format(row.total_time) }}s</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            {{ _('Chưa có dữ liệu thí sinh để hiển thị bảng xếp hạng.') }}
+        </div>
+    {% endif %}
+
+    {# 4. Per-Problem Statistics & Chart #}
+    <h3><i class="fa fa-bar-chart"></i> {{ _('Thống kê chi tiết theo từng bài thi') }}</h3>
+    {% if problem_stats %}
+        <div class="h-scrollable-table" style="margin-bottom: 16px;">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">{{ _('Bài thi') }}</th>
+                        <th style="width: 85px;">{{ _('Điểm tối đa') }}</th>
+                        <th style="width: 80px;">{{ _('Bài nộp') }}</th>
+                        <th style="width: 80px;">{{ _('Đã chấm') }}</th>
+                        <th style="width: 95px;">AC (%)</th>
+                        <th style="width: 85px;">{{ _('Điểm TB') }}</th>
+                        <th style="width: 85px;">{{ _('Cao nhất') }}</th>
+                        <th style="width: 60px;">PAC</th>
+                        <th style="width: 60px;">WA</th>
+                        <th style="width: 75px;">TLE/MLE</th>
+                        <th style="width: 75px;">RTE/Khác</th>
+                        <th style="width: 60px;">CE</th>
+                        <th style="width: 60px;">IE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ps in problem_stats %}
+                        {% set ep = ps.exam_problem %}
+                        {% set d = ps.dist %}
+                        <tr>
+                            <td style="text-align: left;">
+                                <strong>{{ ep.effective_code }}</strong>
+                                <div style="font-size: 0.82em; opacity: 0.75;">
+                                    <a href="{{ url('problem_detail', ep.problem.code) }}" target="_blank">[{{ ep.problem.code }}] {{ ep.problem.name }}</a>
+                                </div>
+                            </td>
+                            <td>{{ ep.max_points|floatformat(-2) }}</td>
+                            <td>{{ ps.submitted }}</td>
+                            <td>{{ ps.graded }}</td>
+                            <td>
+                                <span class="oj-badge AC">{{ ps.ac }}</span>
+                                <span style="font-size: 0.85em;">({{ ps.ac_rate }}%)</span>
+                            </td>
+                            <td><strong>{{ ps.avg_score }}</strong></td>
+                            <td>{{ ps.max_score|floatformat(-3) }}</td>
+                            <td>{{ d.PAC }}</td>
+                            <td>{{ d.WA }}</td>
+                            <td>{{ d.TLE + d.MLE }}</td>
+                            <td>{{ d.RTE + d.OTHER }}</td>
+                            <td>{{ d.CE }}</td>
+                            <td>{{ d.IE }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="oj-box" style="height: 300px; position: relative;">
+            <canvas id="problem-stats-chart"></canvas>
+        </div>
+    {% else %}
+        <div class="alert alert-info">{{ _('Chưa có bài thi nào trong kỳ thi để thống kê.') }}</div>
+    {% endif %}
+{% endblock %}

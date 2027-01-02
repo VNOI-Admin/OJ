@@ -383,7 +383,8 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         return self.request.profile.current_contest.contest
 
     def _get_queryset(self):
-        queryset = Submission.objects.all()
+        from offline_judge.bot import exclude_offline_submissions
+        queryset = exclude_offline_submissions(Submission.objects.all())
         use_straight_join(queryset)
         queryset = submission_related(queryset.order_by('-id'))
         if self.show_problem:
@@ -722,8 +723,9 @@ def single_submission(request):
         return HttpResponseBadRequest()
 
     authenticated = request.user.is_authenticated
+    from offline_judge.bot import is_offline_submission
     submission = get_object_or_404(submission_related(Submission.objects.all()), id=int(request.GET['id']))
-    if not submission.problem.is_accessible_by(request.user):
+    if is_offline_submission(submission) or not submission.problem.is_accessible_by(request.user):
         raise Http404()
 
     if authenticated:
@@ -776,7 +778,8 @@ class AllSubmissions(InfinitePaginationMixin, SubmissionsListBase):
         result = cache.get(key)
         if result:
             return result
-        result = super(AllSubmissions, self)._get_result_data(Submission.objects.all())
+        from offline_judge.bot import exclude_offline_submissions
+        result = super(AllSubmissions, self)._get_result_data(exclude_offline_submissions(Submission.objects.all()))
         cache.set(key, result, self.stats_update_interval)
         return result
 

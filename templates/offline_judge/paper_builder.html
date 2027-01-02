@@ -1,0 +1,651 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <style>
+        .oj-paper-section {
+            margin-bottom: 18px;
+            padding: 14px 16px;
+            border: 1px solid #d7dce2;
+            border-radius: 4px;
+            background: #fff;
+        }
+        .oj-paper-section h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #eceff3;
+            padding-bottom: 6px;
+        }
+        .oj-sec-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .oj-sec-ok { background: #e6f6ec; color: #176c3a; border: 1px solid #a7dfbc; }
+        .oj-sec-warn { background: #fff4df; color: #8c5a00; border: 1px solid #f0cf86; }
+        .oj-sec-danger { background: #fdeaea; color: #a91e1e; border: 1px solid #f1b0b0; }
+        .oj-progress-wrap {
+            width: 100%;
+            height: 22px;
+            background: #e9edf2;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        .oj-progress-bar {
+            height: 100%;
+            background: #2b7a3d;
+            color: #fff;
+            font-size: 12px;
+            font-weight: bold;
+            line-height: 22px;
+            text-align: center;
+            transition: width 0.35s ease;
+        }
+        .oj-dl-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .oj-dl-card {
+            border: 1px solid #d5dbe2;
+            border-radius: 4px;
+            padding: 10px 12px;
+            background: #f9fbfd;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .oj-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .oj-modal-box {
+            background: #fff;
+            border-radius: 5px;
+            width: 100%;
+            max-width: 820px;
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+        }
+        .oj-modal-head {
+            padding: 10px 14px;
+            background: #2c3e50;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .oj-modal-body {
+            padding: 12px 14px;
+            overflow: auto;
+            font-family: monospace;
+            font-size: 12.5px;
+            white-space: pre;
+            background: #f8f9fb;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script type="text/javascript">
+        $(function () {
+            var progressUrl = {{ url('offline_judge:exam_paper_progress', exam.pk)|tojson }};
+            var previewBaseUrl = {{ url('offline_judge:exam_paper_ac_preview', exam.pk, 0)|tojson }};
+            var isRunning = {{ 'true' if paper.last_build_status == 'RUNNING' else 'false' }};
+            var pollTimer = null;
+
+            function pollBuildProgress() {
+                $.ajax({
+                    url: progressUrl,
+                    method: 'GET',
+                    dataType: 'json',
+                    cache: false,
+                }).done(function (data) {
+                    if (!data || !data.ok) return;
+                    $('#pkg-progress-box').show();
+                    var pct = Math.max(0, Math.min(100, parseInt(data.percent || 0, 10)));
+                    $('#pkg-progress-bar').css('width', pct + '%').text(pct + '%');
+                    $('#pkg-progress-stage').text(data.stage || data.message || '');
+                    if (data.status === 'SUCCESS' || data.status === 'FAILED') {
+                        if (pollTimer) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                        }
+                        $('#pkg-progress-bar').css('width', '100%').text('100%');
+                        $('#pkg-progress-stage').text(
+                            data.status === 'SUCCESS'
+                                ? 'Đóng gói hoàn tất! Đang tự động tải lại danh sách file...'
+                                : (data.message || 'Đóng gói thất bại! Đang tải lại...')
+                        );
+                        setTimeout(function () {
+                            window.location.replace(window.location.pathname + '?t=' + Date.now() + '#pkg-section');
+                        }, 450);
+                    }
+                });
+            }
+
+            if (isRunning) {
+                pollBuildProgress();
+                pollTimer = setInterval(pollBuildProgress, 1200);
+            }
+
+            $('#btn-apply-defaults').on('click', function () {
+                if (confirm('Ghi đè các trường đầu mục & tùy chọn của đề thi này bằng mẫu mặc định trong Backend?')) {
+                    $('#form-apply-defaults').submit();
+                }
+            });
+
+            // Quick preview of selected 100% AC submission
+            $('.btn-preview-ac').on('click', function () {
+                var epId = $(this).data('ep-id');
+                var subId = $('#select-sub-' + epId).val() || $(this).data('default-sub');
+                if (!subId) {
+                    alert('Bài này chưa có bài nộp 100% AC nào để xem trước.');
+                    return;
+                }
+                var url = previewBaseUrl.replace('/0/', '/' + subId + '/');
+                $('#ac-modal-title').text('Đang tải mã nguồn Sub #' + subId + '...');
+                $('#ac-modal-code').text('Đang tải...');
+                $('#ac-preview-modal').css('display', 'flex');
+                $.getJSON(url).done(function (data) {
+                    var badge = data.is_staff ? ' [Staff/Admin]' : ' [Tài khoản thường]';
+                    $('#ac-modal-title').text(
+                        'Sub #' + data.id + ' | ' + data.problem + ' | ' + data.username + badge + ' | ' + data.language + ' (' + data.time + ')'
+                    );
+                    $('#ac-modal-code').text(data.source || '(Mã nguồn trống)');
+                }).fail(function () {
+                    $('#ac-modal-code').text('Không thể tải mã nguồn bài nộp này.');
+                });
+            });
+
+            $('#ac-modal-close, #ac-preview-modal').on('click', function (e) {
+                if (e.target === this) {
+                    $('#ac-preview-modal').hide();
+                }
+            });
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {# === 1. SECURITY AUDIT BANNER === #}
+    <div class="oj-paper-section" style="border-left: 4px solid {% if audit.has_public_leak_risk %}#c0392b{% elif not exam.restrict_to_council %}#d68910{% else %}#1e8449{% endif %};">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+            <h3 style="margin: 0; border: none; padding: 0;">
+                <i class="fa fa-shield"></i> {{ _('1. Kiểm tra Bảo mật & Trạng thái sẵn sàng trước khi đóng gói') }}
+            </h3>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                {% if exam.restrict_to_council %}
+                    <span class="oj-sec-badge oj-sec-ok"><i class="fa fa-lock"></i> {{ _('Đang cô lập theo Hội đồng') }}</span>
+                {% else %}
+                    <span class="oj-sec-badge oj-sec-warn"><i class="fa fa-unlock"></i> {{ _('Chưa cô lập Hội đồng') }}</span>
+                {% endif %}
+                <span class="oj-sec-badge {% if pandoc_available %}oj-sec-ok{% else %}oj-sec-warn{% endif %}">
+                    <i class="fa fa-file-word-o"></i> Word OMML: {{ _('Pandoc sẵn sàng') if pandoc_available else _('Fallback') }}
+                </span>
+                <span class="oj-sec-badge {% if libreoffice_available %}oj-sec-ok{% else %}oj-sec-warn{% endif %}">
+                    <i class="fa fa-file-pdf-o"></i> PDF: {{ _('LibreOffice (100%% khớp Word)') if libreoffice_available else _('ReportLab Unicode') }}
+                </span>
+            </div>
+        </div>
+
+        <div style="font-size: 13px; color: #444; margin-bottom: 8px;">
+            <strong>{{ _('Người tạo:') }}</strong> {{ exam.created_by.username if exam.created_by else '—' }}
+            &nbsp;|&nbsp;
+            <strong>{{ _('Thành viên Hội đồng:') }}</strong>
+            {% if collaborators %}
+                {% for u in collaborators %}{{ u.username }}{% if not loop.last %}, {% endif %}{% endfor %}
+            {% else %}
+                <em>{{ _('Chỉ người tạo & Superuser') }}</em>
+            {% endif %}
+            &nbsp;|&nbsp;
+            <strong>{{ _('Kho lưu gói đề:') }}</strong> <code>/var/tmp/csoj_exam_packages/</code> ({{ _('nằm ngoài /media/, Nginx không thể truy cập trực tiếp') }})
+        </div>
+
+        {% if audit.warnings %}
+            <ul style="margin: 6px 0 8px 18px; padding: 0;">
+                {% for w in audit.warnings %}
+                    <li style="margin-bottom: 4px; color: {% if w.level == 'danger' %}#a91e1e{% elif w.level == 'warning' %}#8c5a00{% else %}#2b547e{% endif %};">
+                        <i class="fa {% if w.level == 'danger' %}fa-exclamation-triangle{% elif w.level == 'warning' %}fa-exclamation-circle{% else %}fa-info-circle{% endif %}"></i>
+                        {{ w.text }}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div style="color: #176c3a; font-weight: 600;">
+                <i class="fa fa-check-circle"></i> {{ _('Tất cả bài thi đều đang ở chế độ Ẩn (an toàn), có đủ bộ test và code chuẩn 100%% của Staff/Admin!') }}
+            </div>
+        {% endif %}
+
+        {% if audit.has_public_leak_risk %}
+            <form method="post" action="{{ url('offline_judge:exam_paper_hide_problems', exam.pk) }}" style="margin-top: 8px;"
+                  onsubmit="return confirm('Chuyển toàn bộ bài tập và lời giải trong đề thi này sang chế độ ẨN (is_public=False) trên CSOJ ngay lập tức?');">
+                {% csrf_token %}
+                <button type="submit" class="button" style="background: #c0392b; color: #fff; border-color: #a93226;">
+                    <i class="fa fa-eye-slash"></i>
+                    {{ _('Ẩn ngay toàn bộ %(p)d bài tập & %(s)d lời giải đang công khai', p=audit.public_problem_ids|length, s=audit.public_solution_ids|length) }}
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+    {# Hidden standalone form for 1-click apply backend defaults (avoid nested forms) #}
+    <form id="form-apply-defaults" method="post" action="{{ url('offline_judge:exam_paper_apply_defaults', exam.pk) }}" style="display: none;">
+        {% csrf_token %}
+    </form>
+
+    {# === 2. EXAM HEADER & PROBLEM CONFIGURATION FORM === #}
+    <form method="post" action="{{ url('offline_judge:exam_paper', exam.pk) }}">
+        {% csrf_token %}
+
+        <div class="oj-paper-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; border-bottom: 1px solid #eceff3; padding-bottom: 6px;">
+                <h3 style="margin: 0; border: none; padding: 0;"><i class="fa fa-header"></i> {{ _('2. Cấu hình đầu mục & bố cục đề thi (Chuẩn VOI)') }}</h3>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" id="btn-apply-defaults" class="button" title="Nạp lại toàn bộ giá trị mặc định từ Backend">
+                        <i class="fa fa-magic"></i> {{ _('Áp dụng mẫu mặc định') }}
+                    </button>
+                    {% if request.user.is_staff or request.user.is_superuser %}
+                        <a href="{{ url('admin:offline_judge_offlineexampaperdefaults_changelist') }}" target="_blank" class="button" title="Chỉnh sửa giá trị mặc định cho mọi đề thi mới trong Django Admin">
+                            <i class="fa fa-sliders"></i> {{ _('Cấu hình mặc định (Backend)') }}
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% if paper_form.non_field_errors() %}
+                <div class="alert alert-danger">{{ paper_form.non_field_errors() }}</div>
+            {% endif %}
+            <table class="django-as-table" style="width: 100%;">
+                <tr>
+                    <th style="width: 220px;"><label for="{{ paper_form.governing_org.id_for_label }}">{{ paper_form.governing_org.label }}:</label></th>
+                    <td>{{ paper_form.governing_org.errors }}{{ paper_form.governing_org }}<div class="helptext">{{ paper_form.governing_org.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.subordinate_org.id_for_label }}">{{ paper_form.subordinate_org.label }}:</label></th>
+                    <td>{{ paper_form.subordinate_org.errors }}{{ paper_form.subordinate_org }}<div class="helptext">{{ paper_form.subordinate_org.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.exam_title.id_for_label }}">{{ paper_form.exam_title.label }}:</label></th>
+                    <td>{{ paper_form.exam_title.errors }}{{ paper_form.exam_title }}<div class="helptext">{{ paper_form.exam_title.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.exam_subtitle.id_for_label }}">{{ paper_form.exam_subtitle.label }}:</label></th>
+                    <td>{{ paper_form.exam_subtitle.errors }}{{ paper_form.exam_subtitle }}<div class="helptext">{{ paper_form.exam_subtitle.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.subject_name.id_for_label }}">{{ paper_form.subject_name.label }}:</label></th>
+                    <td>{{ paper_form.subject_name.errors }}{{ paper_form.subject_name }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.duration_text.id_for_label }}">{{ paper_form.duration_text.label }}:</label></th>
+                    <td>{{ paper_form.duration_text.errors }}{{ paper_form.duration_text }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.exam_date_label.id_for_label }}">{{ paper_form.exam_date_label.label }}:</label></th>
+                    <td>{{ paper_form.exam_date_label.errors }}{{ paper_form.exam_date_label }}<div class="helptext">{{ paper_form.exam_date_label.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.general_notes.id_for_label }}">{{ paper_form.general_notes.label }}:</label></th>
+                    <td>{{ paper_form.general_notes.errors }}{{ paper_form.general_notes }}<div class="helptext">{{ paper_form.general_notes.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.footer_notes.id_for_label }}">{{ paper_form.footer_notes.label }}:</label></th>
+                    <td>{{ paper_form.footer_notes.errors }}{{ paper_form.footer_notes }}<div class="helptext">{{ paper_form.footer_notes.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ paper_form.pdf_watermark_text.id_for_label }}">{{ paper_form.pdf_watermark_text.label }}:</label></th>
+                    <td>{{ paper_form.pdf_watermark_text.errors }}{{ paper_form.pdf_watermark_text }}<div class="helptext">{{ paper_form.pdf_watermark_text.help_text }}</div></td>
+                </tr>
+                <tr>
+                    <th>{{ _('Tùy chọn thành phần gói ZIP:') }}</th>
+                    <td>
+                        <div style="margin-bottom: 5px;"><label>{{ paper_form.include_editorial }} <strong>{{ paper_form.include_editorial.label }}</strong></label> <span class="helptext">({{ paper_form.include_editorial.help_text }})</span></div>
+                        <div style="margin-bottom: 5px;"><label>{{ paper_form.include_reference_code }} <strong>{{ paper_form.include_reference_code.label }}</strong></label></div>
+                        <div style="margin-bottom: 5px; margin-left: 20px;"><label>{{ paper_form.sync_code_freopen }} {{ paper_form.sync_code_freopen.label }}</label></div>
+                        <div style="margin-bottom: 5px;"><label>{{ paper_form.include_testcases }} <strong>{{ paper_form.include_testcases.label }}</strong></label></div>
+                        <div style="margin-left: 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                            <span>{{ _('Cấu trúc thư mục test:') }} <code>&lt;MA_BAI&gt;/</code></span>
+                            <label>{{ _('Tiền tố:') }} {{ paper_form.test_folder_prefix }}</label>
+                            <label>{{ _('Số chữ số:') }} {{ paper_form.test_index_digits }}</label>
+                            <span class="helptext">→ <code>Test001</code>, <code>Test002</code>...</span>
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="oj-paper-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0; border: none; padding: 0;">
+                    <i class="fa fa-list-ol"></i> {{ _('3. Bảng Tổng quan bài thi, File I/O, Bộ Test & Code chuẩn 100%%') }}
+                </h3>
+                {% if not exam.is_locked %}
+                    <a href="{{ url('offline_judge:exam_edit', exam.pk) }}" class="button">
+                        <i class="fa fa-plus"></i> {{ _('Thêm / Xóa / Kéo thả thứ tự bài') }}
+                    </a>
+                {% endif %}
+            </div>
+            <p class="helptext" style="margin-top: 0;">
+                {{ _('Mọi chỉnh sửa Mã bài, Điểm tối đa, File INP/OUT ở đây được đồng bộ 2 chiều trực tiếp với kỳ chấm Offline — sau khi thi xong bạn chỉ cần upload ZIP bài làm thí sinh để chấm ngay.') }}
+            </p>
+
+            {% if audit.problem_reports %}
+                <div class="h-scrollable-table">
+                    <table class="table striped">
+                        <thead>
+                            <tr>
+                                <th style="width: 45px;">{{ _('Bài') }}</th>
+                                <th style="min-width: 115px;">{{ _('Mã bài / Thư mục Test') }}</th>
+                                <th style="min-width: 170px;">{{ _('Tiêu đề trên đề') }}</th>
+                                <th style="width: 65px;">{{ _('Điểm') }}</th>
+                                <th style="min-width: 120px;">{{ _('File Input') }}</th>
+                                <th style="min-width: 120px;">{{ _('File Output') }}</th>
+                                <th style="width: 75px;">{{ _('TL (s)') }}</th>
+                                <th style="width: 80px;">{{ _('ML (MB)') }}</th>
+                                <th style="width: 70px;">{{ _('Số Test') }}</th>
+                                <th style="min-width: 210px;">{{ _('Code chuẩn 100%% (AC)') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rep in audit.problem_reports %}
+                                {% set ep = rep.ep %}
+                                <tr>
+                                    <td style="text-align: center; font-weight: bold;">
+                                        Bài {{ loop.index }}
+                                        {% if rep.is_public %}
+                                            <div title="Đang công khai trên CSOJ!"><span class="oj-sec-badge oj-sec-danger" style="font-size: 10px;">Public!</span></div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <input type="text" name="ep_{{ ep.pk }}_custom_code" value="{{ ep.custom_code }}" placeholder="{{ ep.problem.code }}" style="width: 105px; font-family: monospace; font-weight: bold;">
+                                        <div style="font-size: 11px; color: #666;">CSOJ: <code>{{ ep.problem.code }}</code></div>
+                                    </td>
+                                    <td>
+                                        <input type="text" name="ep_{{ ep.pk }}_custom_title" value="{{ ep.custom_title }}" placeholder="{{ ep.problem.name }}" style="width: 100%;">
+                                        {% if rep.has_editorial %}
+                                            <div style="font-size: 11px; color: #176c3a;"><i class="fa fa-book"></i> Có lời giải (Editorial)</div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0" name="ep_{{ ep.pk }}_max_points" value="{{ ep.max_points }}" style="width: 62px;">
+                                    </td>
+                                    <td>
+                                        <input type="text" name="ep_{{ ep.pk }}_input_file" value="{{ ep.input_file }}" placeholder="{{ ep.effective_input_file }}" style="width: 115px; font-family: monospace;">
+                                    </td>
+                                    <td>
+                                        <input type="text" name="ep_{{ ep.pk }}_output_file" value="{{ ep.output_file }}" placeholder="{{ ep.effective_output_file }}" style="width: 115px; font-family: monospace;">
+                                    </td>
+                                    <td>
+                                        <input type="number" step="any" min="0.1" name="ep_{{ ep.pk }}_custom_time_limit" value="{{ ep.custom_time_limit if ep.custom_time_limit is not none else '' }}" placeholder="{{ ep.problem.time_limit }}" style="width: 65px;">
+                                    </td>
+                                    <td>
+                                        <input type="number" step="1" min="1" name="ep_{{ ep.pk }}_custom_memory_limit" value="{{ ep.custom_memory_limit if ep.custom_memory_limit is not none else '' }}" placeholder="{{ ep.effective_memory_mb }}" style="width: 72px;">
+                                    </td>
+                                    <td style="text-align: center;">
+                                        {% if rep.testcase_count > 0 %}
+                                            <span class="oj-sec-badge oj-sec-ok">{{ rep.testcase_count }}</span>
+                                        {% else %}
+                                            <span class="oj-sec-badge oj-sec-danger">0</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div style="display: flex; gap: 4px; align-items: center;">
+                                            <select id="select-sub-{{ ep.pk }}" name="ep_{{ ep.pk }}_solution_submission" style="max-width: 175px; font-size: 12px;">
+                                                <option value="">
+                                                    -- Tự chọn {% if rep.chosen_sub %}(#{{ rep.chosen_sub.id }} {{ rep.chosen_sub.language.key }}){% else %}(Chưa có){% endif %} --
+                                                </option>
+                                                {% for cand in rep.ac_candidates %}
+                                                    <option value="{{ cand.id }}" {% if ep.solution_submission_id == cand.id %}selected{% endif %}>
+                                                        #{{ cand.id }} | {{ cand.user.username }}{% if cand.user.user.is_staff or cand.user.user.is_superuser %} ★{% endif %} | {{ cand.language.key }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                            <button type="button" class="button btn-preview-ac"
+                                                    data-ep-id="{{ ep.pk }}"
+                                                    data-default-sub="{{ rep.chosen_sub.id if rep.chosen_sub else '' }}"
+                                                    title="Xem nhanh mã nguồn 100% AC">
+                                                <i class="fa fa-code"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-warning">
+                    {{ _('Chưa có bài tập nào trong kỳ thi này.') }}
+                    <a href="{{ url('offline_judge:exam_edit', exam.pk) }}" class="button">{{ _('Thêm bài tập ngay') }}</a>
+                </div>
+            {% endif %}
+
+            <div style="margin-top: 12px;">
+                <button type="submit" class="button" style="font-weight: bold;">
+                    <i class="fa fa-save"></i> {{ _('Lưu cấu hình đề thi & bảng bài tập') }}
+                </button>
+            </div>
+        </div>
+    </form>
+
+    {# === 4. BUILD & DOWNLOAD ENCRYPTED EXAM PACKAGE === #}
+    <div id="pkg-section" class="oj-paper-section" style="border-left: 4px solid #2980b9;">
+        <h3><i class="fa fa-archive"></i> {{ _('4. Đóng gói & Tải xuống Gói đề (Word + PDF + Code chuẩn + Bộ Test)') }}</h3>
+
+        <form method="post" action="{{ url('offline_judge:exam_paper_build', exam.pk) }}" style="margin-bottom: 14px;">
+            {% csrf_token %}
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; background: #f5f8fb; padding: 12px; border-radius: 4px; border: 1px solid #d9e2ec;">
+                <div>
+                    <label for="id_zip_password" style="display: block; font-weight: bold; font-size: 12.5px;">
+                        <i class="fa fa-key"></i> {{ _('Mật khẩu bảo vệ AES-256 cho ZIP, Word (.docx) & PDF (tùy chọn):') }}
+                    </label>
+                    <input type="password" id="id_zip_password" name="zip_password" autocomplete="new-password"
+                           placeholder="Để trống nếu không đặt mật khẩu" style="width: 260px;">
+                </div>
+                <div>
+                    <label for="id_zip_password_confirm" style="display: block; font-weight: bold; font-size: 12.5px;">
+                        {{ _('Nhập lại mật khẩu:') }}
+                    </label>
+                    <input type="password" id="id_zip_password_confirm" name="zip_password_confirm" autocomplete="new-password"
+                           placeholder="Xác nhận mật khẩu" style="width: 200px;">
+                </div>
+                <div>
+                    <button type="submit" class="button" style="background: #2b7a3d; color: #fff; border-color: #1f5f2e; font-weight: bold; padding: 7px 14px;"
+                            {% if not audit.problem_reports %}disabled{% endif %}>
+                        <i class="fa fa-cogs"></i> {{ _('Đóng gói Đề Word + PDF + Code + Bộ Test (.zip)') }}
+                    </button>
+                </div>
+            </div>
+            <div class="helptext" style="margin-top: 5px;">
+                {{ _('Nếu nhập mật khẩu, hệ thống sẽ tự động khóa AES-256 cho cả 2 gói ZIP lẫn từng file Word (.docx) và PDF (kể cả khi tải lẻ). Mật khẩu KHÔNG bao giờ lưu vào CSDL hay nhật ký — hãy ghi lại trước khi đóng gói.') }}
+            </div>
+        </form>
+
+        {# Live build progress bar #}
+        <div id="pkg-progress-box" style="{% if paper.last_build_status != 'RUNNING' %}display: none;{% endif %} margin-bottom: 12px;">
+            <div style="font-weight: bold; color: #2b547e;">
+                <i class="fa fa-spinner fa-spin"></i> <span id="pkg-progress-stage">{{ paper.last_build_message or 'Đang đóng gói...' }}</span>
+            </div>
+            <div class="oj-progress-wrap">
+                <div id="pkg-progress-bar" class="oj-progress-bar" style="width: {{ progress.percent if progress else 10 }}%;">
+                    {{ progress.percent if progress else 10 }}%
+                </div>
+            </div>
+        </div>
+
+        {% if paper.last_build_status == 'FAILED' %}
+            <div class="alert alert-danger">
+                <strong><i class="fa fa-times-circle"></i> {{ _('Lần đóng gói gần nhất thất bại:') }}</strong> {{ paper.last_build_message }}
+            </div>
+        {% elif paper.last_build_status == 'SUCCESS' %}
+            <div class="alert alert-info" style="margin-bottom: 10px;">
+                <strong><i class="fa fa-check-circle"></i> {{ _('Kết quả đóng gói gần nhất:') }}</strong> {{ paper.last_build_message }}
+                {% if paper.last_build_at %}
+                    ({{ paper.last_build_at|date("d/m/Y H:i:s") }}{% if paper.last_build_by %} — {{ paper.last_build_by.username }}{% endif %})
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if artifacts.full_zip.exists or artifacts.paper_zip.exists %}
+            <div class="oj-dl-grid">
+                {% if artifacts.full_zip.exists %}
+                    <div class="oj-dl-card" style="border-color: #2b7a3d; background: #f3fbf5;">
+                        <div>
+                            <div style="font-weight: bold; color: #176c3a;">
+                                <i class="fa fa-file-archive-o"></i> {{ _('Gói Hội đồng (Đầy đủ)') }}
+                                {% if paper.last_full_zip_encrypted %}<span class="oj-sec-badge oj-sec-ok">AES-256</span>{% endif %}
+                            </div>
+                            <div style="font-size: 12px; color: #555; margin-top: 4px;">
+                                Đề Word + PDF, Đáp án (nếu có), <code>02_Code_Chuan/</code>, <code>03_Bo_Test/&lt;MA&gt;/Test001...</code>
+                            </div>
+                            <div style="font-size: 11.5px; color: #666; margin-top: 3px;">
+                                <code>{{ artifacts.full_zip.name }}</code> ({{ artifacts.full_zip.size_label }})
+                            </div>
+                        </div>
+                        <a href="{{ url('offline_judge:exam_paper_download', exam.pk, 'full_zip') }}" class="button" style="text-align: center; font-weight: bold;">
+                            <i class="fa fa-download"></i> {{ _('Tải ZIP Đầy đủ') }}
+                        </a>
+                    </div>
+                {% endif %}
+
+                {% if artifacts.paper_zip.exists %}
+                    <div class="oj-dl-card" style="border-color: #2980b9; background: #f4f9fd;">
+                        <div>
+                            <div style="font-weight: bold; color: #1f618d;">
+                                <i class="fa fa-print"></i> {{ _('Gói Phát đề (In sao)') }}
+                                {% if paper.last_full_zip_encrypted %}<span class="oj-sec-badge oj-sec-ok">AES-256</span>{% endif %}
+                            </div>
+                            <div style="font-size: 12px; color: #555; margin-top: 4px;">
+                                <strong>CHỈ chứa Đề Word + Đề PDF</strong> (không kèm đáp án, code, test — an toàn tuyệt đối khi gửi phòng in sao).
+                            </div>
+                            <div style="font-size: 11.5px; color: #666; margin-top: 3px;">
+                                <code>{{ artifacts.paper_zip.name }}</code> ({{ artifacts.paper_zip.size_label }})
+                            </div>
+                        </div>
+                        <a href="{{ url('offline_judge:exam_paper_download', exam.pk, 'paper_zip') }}" class="button" style="text-align: center;">
+                            <i class="fa fa-download"></i> {{ _('Tải Gói Phát đề') }}
+                        </a>
+                    </div>
+                {% endif %}
+
+                {% if artifacts.docx.exists or artifacts.pdf.exists %}
+                    <div class="oj-dl-card">
+                        <div>
+                            <div style="font-weight: bold;">
+                                <i class="fa fa-file-text-o"></i> {{ _('Tải lẻ Đề thi để kiểm tra') }}
+                                {% if paper.last_full_zip_encrypted %}<span class="oj-sec-badge oj-sec-ok">AES-256</span>{% endif %}
+                            </div>
+                            <div style="font-size: 12px; color: #555; margin-top: 4px;">
+                                Mở nhanh file Word (.docx với công thức Equation) hoặc PDF để rà soát trước khi in.
+                                {% if paper.last_full_zip_encrypted %}<br><em>({{ _('Cả file Word và PDF đều yêu cầu mật khẩu khi mở') }})</em>{% endif %}
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            {% if artifacts.docx.exists %}
+                                <a href="{{ url('offline_judge:exam_paper_download', exam.pk, 'docx') }}" class="button">
+                                    <i class="fa fa-file-word-o"></i> Word ({{ artifacts.docx.size_label }})
+                                </a>
+                            {% endif %}
+                            {% if artifacts.pdf.exists %}
+                                <a href="{{ url('offline_judge:exam_paper_download', exam.pk, 'pdf') }}" class="button">
+                                    <i class="fa fa-file-pdf-o"></i> PDF ({{ artifacts.pdf.size_label }})
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <form method="post" action="{{ url('offline_judge:exam_paper_purge', exam.pk) }}"
+                      onsubmit="return confirm('Xóa toàn bộ file gói đề (Word, PDF, ZIP) đang lưu trên ổ cứng server? (Cấu hình đề thi và dữ liệu bài chấm vẫn giữ nguyên)');">
+                    {% csrf_token %}
+                    <button type="submit" class="button" style="color: #a91e1e;">
+                        <i class="fa fa-trash"></i> {{ _('Xóa ngay file gói đề trên server (Bảo mật sau khi tải)') }}
+                    </button>
+                </form>
+
+                <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}" class="button" style="font-weight: bold;">
+                    <i class="fa fa-arrow-right"></i> {{ _('Bước tiếp theo: Upload bài làm & Chấm bài Offline') }}
+                </a>
+            </div>
+        {% else %}
+            <div style="font-size: 13px; color: #666;">
+                {{ _('Chưa có file gói đề nào đang lưu trên server. Hãy kiểm tra cấu hình phía trên rồi bấm nút Đóng gói.') }}
+            </div>
+        {% endif %}
+    </div>
+
+    {# === 5. SECURITY AUDIT LOG === #}
+    <div class="oj-paper-section">
+        <h3><i class="fa fa-history"></i> {{ _('5. Nhật ký bảo mật gói đề (Audit Log)') }}</h3>
+        {% if logs %}
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <thead>
+                        <tr>
+                            <th style="width: 145px;">{{ _('Thời gian') }}</th>
+                            <th style="width: 185px;">{{ _('Hành động') }}</th>
+                            <th style="width: 120px;">{{ _('Người thực hiện') }}</th>
+                            <th style="width: 125px;">{{ _('Địa chỉ IP') }}</th>
+                            <th>{{ _('Chi tiết') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lg in logs %}
+                            <tr>
+                                <td>{{ lg.created_at|date("d/m/Y H:i:s") }}</td>
+                                <td>
+                                    {% if lg.action == 'ACCESS_DENIED' or lg.action == 'BUILD_FAIL' %}
+                                        <span class="oj-sec-badge oj-sec-danger">{{ lg.get_action_display() }}</span>
+                                    {% elif lg.action.startswith('DOWNLOAD_') %}
+                                        <span class="oj-sec-badge oj-sec-warn">{{ lg.get_action_display() }}</span>
+                                    {% else %}
+                                        <span class="oj-sec-badge oj-sec-ok">{{ lg.get_action_display() }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ lg.actor.username if lg.actor else 'system' }}</td>
+                                <td><code>{{ lg.ip_address or '—' }}</code></td>
+                                <td>{{ lg.detail }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="helptext">{{ _('Chưa có hoạt động đóng gói/tải xuống nào được ghi nhận.') }}</div>
+        {% endif %}
+    </div>
+
+    {# AC Code Quick Preview Modal #}
+    <div id="ac-preview-modal" class="oj-modal-overlay">
+        <div class="oj-modal-box">
+            <div class="oj-modal-head">
+                <strong id="ac-modal-title">{{ _('Xem trước Code chuẩn 100%%') }}</strong>
+                <button type="button" id="ac-modal-close" class="button" style="padding: 2px 8px;">✕</button>
+            </div>
+            <div id="ac-modal-code" class="oj-modal-body"></div>
+        </div>
+    </div>
+{% endblock %}

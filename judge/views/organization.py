@@ -1069,7 +1069,10 @@ class OrganizationStorageDashboard(LoginRequiredMixin, TitleMixin, AdminOrganiza
 
         # Annotate with the latest submission date
 
-        last_sub_query = Submission.objects.filter(problem=OuterRef('pk')).order_by('-date').values('date')[:1]
+        from offline_judge.bot import exclude_offline_submissions
+        last_sub_query = exclude_offline_submissions(
+            Submission.objects.filter(problem=OuterRef('pk'))
+        ).order_by('-date').values('date')[:1]
         queryset = queryset.annotate(last_submission_date=Subquery(last_sub_query))
 
         # Filter by author
@@ -1121,9 +1124,10 @@ class OrganizationStorageDashboard(LoginRequiredMixin, TitleMixin, AdminOrganiza
             all_problems = Problem.available.filter(organization=org).annotate(
                 data_size=Coalesce(F('data_files__zipfile_size'), Value(0)),
             )
-            last_sub_qs = Submission.objects.filter(
+            from offline_judge.bot import exclude_offline_submissions
+            last_sub_qs = exclude_offline_submissions(Submission.objects.filter(
                 problem=OuterRef('pk'),
-            ).order_by('-date').values('date')[:1]
+            )).order_by('-date').values('date')[:1]
             all_problems = all_problems.annotate(last_submission_date=Subquery(last_sub_qs))
 
             raw = []
@@ -1234,7 +1238,10 @@ class OrganizationArchivedProblems(LoginRequiredMixin, TitleMixin, AdminOrganiza
         if self.problem_filter:
             queryset = queryset.filter(code=self.problem_filter)
 
-        last_sub_query = Submission.objects.filter(problem=OuterRef('pk')).order_by('-date').values('date')[:1]
+        from offline_judge.bot import exclude_offline_submissions
+        last_sub_query = exclude_offline_submissions(
+            Submission.objects.filter(problem=OuterRef('pk'))
+        ).order_by('-date').values('date')[:1]
         queryset = queryset.annotate(
             last_submission_date=Subquery(last_sub_query),
             archived_size=Coalesce(F('data_files__archived_size'), Value(0)),

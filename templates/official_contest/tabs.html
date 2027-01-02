@@ -1,0 +1,15 @@
+{% extends "tabs-base.html" %}
+
+{% block tabs %}
+    {% if config is defined and config and config.pk %}
+        {{ make_tab('list', 'fa-list', url('official_contest:list'), _('Danh sách')) }}
+        {{ make_tab('contest_page', 'fa-external-link', url('contest_view', config.contest.key), _('Trang Contest')) }}
+        {{ make_tab('export', 'fa-download', url('official_contest:export', config.contest.key), _('Biên bản & Xuất')) }}
+        {{ make_tab('accounts', 'fa-users', url('official_contest:accounts', config.contest.key), _('Tài khoản thi')) }}
+        {{ make_tab('proctor', 'fa-shield', url('official_contest:proctor', config.contest.key), _('Giám thị & Log')) }}
+        {{ make_tab('config', 'fa-cog', url('official_contest:config', config.contest.key), _('Cấu hình & Link')) }}
+    {% else %}
+        {{ make_tab('create', 'fa-plus', url('official_contest:create'), _('Thiết lập kỳ thi mới')) }}
+        {{ make_tab('list', 'fa-list', url('official_contest:list'), _('Danh sách Kỳ thi chính thức')) }}
+    {% endif %}
+{% endblock %}

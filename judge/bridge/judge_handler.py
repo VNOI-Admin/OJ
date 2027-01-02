@@ -653,6 +653,10 @@ class JudgeHandler(ZlibPacketHandler):
 
     def _post_update_submission(self, id, state, done=False):
         data = self._get_submission_cache(id)
+        from offline_judge.bot import get_offline_bot_profile_id
+        bot_id = get_offline_bot_profile_id()
+        if bot_id is not None and data['user_id'] == bot_id:
+            return
         if data['problem__is_public']:
             event.post('submissions', {
                 'type': 'done-submission' if done else 'update-submission',

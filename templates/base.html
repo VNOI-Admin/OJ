@@ -340,6 +340,12 @@
                             {% if request.user.is_staff or request.user.is_superuser %}
                                 <li><a href="{{ url('admin:index') }}">{{ _('Admin') }}</a></li>
                             {% endif %}
+                            {% if request.user.is_staff or request.user.is_superuser or request.user.has_perm('offline_judge.manage_exam') or request.user.has_perm('offline_judge.build_exam_package') %}
+                                <li><a href="{{ url('offline_judge:exam_list') }}">{{ _('Chấm bài Offline') }}</a></li>
+                            {% endif %}
+                            {% if request.user.is_superuser or request.user.has_perm('official_contest.manage_official_contest') %}
+                                <li><a href="{{ url('official_contest:list') }}">{{ _('Kỳ thi chính thức') }}</a></li>
+                            {% endif %}
                             <li><a href="{{ url('user_edit_profile') }}">{{ _('Edit profile') }}</a></li>
                             {% if request.user.is_impersonate %}
                                 <li><a href="{{ url('impersonate-stop') }}">{{ _('Stop impersonating') }}</a></li>
@@ -424,6 +430,36 @@
     {% endif %}
 
     {% block bodyend %}{% endblock %}
+    {% if request.official_telemetry_enabled is defined and request.official_telemetry_enabled and request.official_exam_config %}
+        <script type="text/javascript">
+            (function () {
+                var telemetryUrl = '{{ url("official_contest:telemetry") }}';
+                var csrfToken = '{{ csrf_token }}';
+                var pasteLimit = {{ request.official_exam_config.paste_threshold_chars|default(200) }};
+                function sendTelemetry(eventName, detail) {
+                    try {
+                        fetch(telemetryUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                            body: JSON.stringify({ event: eventName, detail: detail, path: window.location.pathname }),
+                            keepalive: true
+                        });
+                    } catch (e) {}
+                }
+                document.addEventListener('visibilitychange', function () {
+                    if (document.hidden) {
+                        sendTelemetry('TAB_SWITCH', 'Thí sinh chuyển tab hoặc thu nhỏ cửa sổ trình duyệt.');
+                    }
+                });
+                document.addEventListener('paste', function (e) {
+                    var txt = (e.clipboardData || window.clipboardData) ? (e.clipboardData || window.clipboardData).getData('text') : '';
+                    if (txt && txt.length >= pasteLimit) {
+                        sendTelemetry('LONG_PASTE', 'Dán văn bản dài ' + txt.length + ' ký tự (ngưỡng ' + pasteLimit + ').');
+                    }
+                });
+            })();
+        </script>
+    {% endif %}
 
     <footer>
         <span id="footer-content">

@@ -15,6 +15,9 @@ size_pack = struct.Struct('!I')
 
 
 def _post_update_submission(submission, done=False):
+    from offline_judge.bot import is_offline_submission
+    if is_offline_submission(submission):
+        return
     if submission.problem.is_public:
         event.post('submissions', {'type': 'done-submission' if done else 'update-submission',
                                    'id': submission.id,
@@ -53,7 +56,7 @@ def judge_request(packet, reply=True):
         return result
 
 
-def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=None):
+def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=None, extra_banned_judges=None):
     from .models import ContestSubmission, Submission, SubmissionTestCase
 
     updates = {'time': None, 'memory': None, 'points': None, 'result': None, 'case_points': 0, 'case_total': 0,
@@ -89,6 +92,9 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
         participation = contest.participation
         if participation.live or participation.spectate:
             banned_judges = list(participation.contest.banned_judges.values_list('name', flat=True))
+
+    if extra_banned_judges:
+        banned_judges = list(dict.fromkeys(list(banned_judges) + list(extra_banned_judges)))
 
     try:
         response = judge_request({

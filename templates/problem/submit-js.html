@@ -1,4 +1,5 @@
 <script type="text/javascript" src="{{ ACE_URL }}/ace.js"></script>
+<script type="text/javascript" src="{{ ACE_URL }}/ext-language_tools.js"></script>
 {{ form.media.js }}
 {% compress js %}
     <script type="text/javascript">
@@ -110,6 +111,67 @@
                 editor.getSession().setUseWrapMode(true);
                 editor.setFontSize(14);
                 editor.setPrintMarginColumn(100);
+
+                if (window.ace && ace.require) {
+                    try {
+                        var langTools = ace.require('ace/ext/language_tools');
+                        if (langTools) {
+                            editor.setOptions({
+                                enableBasicAutocompletion: true,
+                                enableLiveAutocompletion: true,
+                                enableSnippets: false
+                            });
+                            var cppWords = [
+                                'bits/stdc++.h', 'iostream', 'algorithm', 'vector', 'string', 'pair',
+                                'map', 'unordered_map', 'set', 'unordered_set', 'multiset',
+                                'queue', 'priority_queue', 'stack', 'deque', 'bitset', 'tuple',
+                                'push_back', 'emplace_back', 'pop_back', 'push_front', 'pop_front',
+                                'begin()', 'end()', 'rbegin()', 'rend()', 'size()', 'empty()', 'clear()',
+                                'lower_bound', 'upper_bound', 'binary_search', 'sort', 'stable_sort',
+                                'reverse', 'next_permutation', 'min_element', 'max_element', 'unique',
+                                'memset', 'memcpy', 'freopen', 'getline', 'printf', 'scanf',
+                                'ios_base::sync_with_stdio(false);', 'cin.tie(NULL);',
+                                'long long', 'unsigned long long', 'INT_MAX', 'INT_MIN', 'LLONG_MAX',
+                                'make_pair', 'first', 'second', 'insert', 'erase', 'find', 'count'
+                            ];
+                            var pyWords = [
+                                'sys.stdin.readline', 'sys.stdout.write', 'sys.setrecursionlimit',
+                                'collections', 'deque', 'Counter', 'defaultdict', 'heapq',
+                                'heappush', 'heappop', 'bisect_left', 'bisect_right',
+                                'math.gcd', 'math.lcm', 'math.isqrt', 'itertools', 'functools',
+                                'enumerate', 'append', 'extend', 'sorted', 'reversed'
+                            ];
+                            langTools.addCompleter({
+                                getCompletions: function (ed, session, pos, prefix, callback) {
+                                    if (!prefix || prefix.length < 1) {
+                                        callback(null, []);
+                                        return;
+                                    }
+                                    var modeId = (session.getMode && session.getMode().$id) || '';
+                                    var list = [];
+                                    if (modeId.indexOf('c_cpp') !== -1) list = cppWords;
+                                    else if (modeId.indexOf('python') !== -1) list = pyWords;
+                                    var lower = prefix.toLowerCase();
+                                    var results = [];
+                                    for (var i = 0; i < list.length; i++) {
+                                        if (list[i].toLowerCase().indexOf(lower) !== -1) {
+                                            results.push({
+                                                caption: list[i],
+                                                value: list[i],
+                                                meta: modeId.indexOf('c_cpp') !== -1 ? 'C++' : 'Python',
+                                                score: 1000
+                                            });
+                                        }
+                                    }
+                                    callback(null, results);
+                                }
+                            });
+                        }
+                    } catch (err) {
+                        // Keep editor functional even if language_tools fails to load
+                    }
+                }
+
                 editor.focus();
 
                 $(editor.container).on('dragover', function (e) {

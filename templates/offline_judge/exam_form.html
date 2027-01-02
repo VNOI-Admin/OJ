@@ -1,0 +1,634 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <link rel="stylesheet" href="/static/vnoj/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="{{ static('vnoj/jquery-ui/jquery-ui.min.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ static('select2-dmoj.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
+    <style>
+        #problem-table.dragdrop-mode td.order-column {
+            cursor: move;
+        }
+        #problem-table tr.ui-sortable-placeholder {
+            visibility: visible !important;
+            background: rgba(255, 200, 0, 0.2) !important;
+            height: 40px;
+        }
+        span.order-badge {
+            display: inline-block;
+            min-width: 22px;
+            font-weight: bold;
+            margin-left: 4px;
+        }
+        .oj-section-box {
+            margin-top: 18px;
+            margin-bottom: 18px;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    {% include "leave-warning.html" %}
+    <script src="/static/vnoj/flatpickr/flatpickr.js"></script>
+    <script src="{{ static('vnoj/jquery.formset.js') }}"></script>
+    <script src="{{ static('vnoj/jquery-ui/jquery-ui.min.js') }}"></script>
+    <script type="text/javascript">
+        $(function () {
+            // 1. Flatpickr date picker
+            flatpickr('.datefield', {
+                enableTime: false,
+                dateFormat: 'Y-m-d',
+                allowInput: true,
+            });
+
+            // 2. Select2 for allowed_languages & council collaborators
+            $('#id_allowed_languages').select2({
+                theme: 'dmoj',
+                width: '100%',
+                placeholder: {{ _('Chọn các ngôn ngữ được phép chấm...')|tojson }},
+            });
+            $('#id_collaborators').select2({
+                theme: 'dmoj',
+                width: '100%',
+                placeholder: {{ _('Chọn giáo viên / cán bộ Hội đồng cùng quản lý đề thi này...')|tojson }},
+            });
+
+            // 3. Visual extension mapping editor synced with hidden ext_mapping JSON input
+            var enabledLanguages = {{ enabled_languages_json|safe }};
+            var defaultExtMap = {
+                '.cpp': 'CPP14',
+                '.cc': 'CPP14',
+                '.cxx': 'CPP14',
+                '.c': 'C11',
+                '.py': 'PY3',
+                '.pas': 'PAS',
+                '.pp': 'PAS',
+                '.java': 'JAVA',
+            };
+
+            function buildLangOptions(selectedKey) {
+                var html = '<option value="">-- Chọn ngôn ngữ --</option>';
+                for (var i = 0; i < enabledLanguages.length; i++) {
+                    var lang = enabledLanguages[i];
+                    var sel = (lang.key === selectedKey) ? ' selected' : '';
+                    html += '<option value="' + lang.key + '"' + sel + '>' + lang.key + ' - ' + $('<div>').text(lang.name).html() + '</option>';
+                }
+                return html;
+            }
+
+            function addExtRow(ext, langKey) {
+                var $tr = $('<tr>');
+                $tr.append($('<td>').append(
+                    $('<input>', {
+                        type: 'text',
+                        'class': 'ext-map-ext',
+                        value: ext || '',
+                        placeholder: '.cpp',
+                        style: 'width: 110px;',
+                    })
+                ));
+                $tr.append($('<td>').append(
+                    $('<select>', {
+                        'class': 'ext-map-lang',
+                        style: 'width: 100%;',
+                    }).html(buildLangOptions(langKey || ''))
+                ));
+                $tr.append($('<td>').append(
+                    $('<button>', {
+                        type: 'button',
+                        'class': 'button ext-map-remove',
+                        title: 'Xóa dòng',
+                    }).html('<i class="fa fa-trash"></i>')
+                ));
+                $('#ext-mapping-body').append($tr);
+            }
+
+            function syncExtMappingToInput() {
+                var mapping = {};
+                $('#ext-mapping-body tr').each(function () {
+                    var ext = ($(this).find('.ext-map-ext').val() || '').trim().toLowerCase();
+                    var lang = ($(this).find('.ext-map-lang').val() || '').trim();
+                    if (ext && lang) {
+                        if (ext.charAt(0) !== '.') ext = '.' + ext;
+                        mapping[ext] = lang;
+                    }
+                });
+                $('#id_ext_mapping').val(JSON.stringify(mapping));
+            }
+
+            function loadExtMappingFromInput() {
+                $('#ext-mapping-body').empty();
+                var raw = ($('#id_ext_mapping').val() || '').trim();
+                var parsed = {};
+                if (raw) {
+                    try {
+                        parsed = JSON.parse(raw);
+                    } catch (e) {
+                        parsed = defaultExtMap;
+                    }
+                }
+                var keys = Object.keys(parsed);
+                if (!keys.length) {
+                    addExtRow('.cpp', 'CPP14');
+                } else {
+                    for (var i = 0; i < keys.length; i++) {
+                        addExtRow(keys[i], parsed[keys[i]]);
+                    }
+                }
+                syncExtMappingToInput();
+            }
+
+            loadExtMappingFromInput();
+
+            $('#btn-add-ext-row').on('click', function () {
+                addExtRow('', '');
+                syncExtMappingToInput();
+            });
+
+            $('#btn-reset-ext-map').on('click', function () {
+                $('#id_ext_mapping').val(JSON.stringify(defaultExtMap));
+                loadExtMappingFromInput();
+            });
+
+            $('#ext-mapping-body').on('input change', '.ext-map-ext, .ext-map-lang', syncExtMappingToInput);
+            $('#ext-mapping-body').on('click', '.ext-map-remove', function () {
+                $(this).closest('tr').remove();
+                syncExtMappingToInput();
+            });
+
+            // 4. Judge selection quick buttons
+            $('#btn-select-online-judges').on('click', function () {
+                $('input.judge-checkbox').each(function () {
+                    $(this).prop('checked', $(this).data('online') === 1);
+                });
+            });
+            $('#btn-clear-judges').on('click', function () {
+                $('input.judge-checkbox').prop('checked', false);
+            });
+
+            // 5. Problem picker Select2 + dynamic formset + drag-and-drop sorting
+            var problemSearchUrl = {{ url('offline_judge:problem_search')|tojson }};
+            var dragDropMode = true;
+
+            function _initProblemPicker(selectEl) {
+                var $sel = $(selectEl);
+                if ($sel.data('select2')) {
+                    $sel.select2('destroy');
+                }
+                $sel.select2({
+                    theme: 'dmoj',
+                    width: '100%',
+                    placeholder: {{ _('Tìm bài tập theo mã hoặc tên...')|tojson }},
+                    allowClear: true,
+                    minimumInputLength: 0,
+                    ajax: {
+                        url: problemSearchUrl,
+                        delay: 250,
+                        data: function (params) {
+                            return { term: params.term || '', page: params.page || 1 };
+                        },
+                        processResults: function (data) {
+                            return {
+                                results: data.results,
+                                pagination: { more: data.more },
+                            };
+                        },
+                    },
+                });
+
+                $sel.on('select2:select', function (e) {
+                    var data = e.params.data || {};
+                    var $row = $sel.closest('tr.dynamic-form');
+                    var $pts = $row.find('input[id$="-max_points"]');
+                    if (!$pts.val()) {
+                        $pts.val(100);
+                    }
+                    var $ioCell = $row.find('.csoj-io-cell');
+                    if (data.io_label) {
+                        $ioCell.text(data.io_label);
+                    }
+                    _renumberOrders();
+                });
+            }
+
+            function _renumberOrders() {
+                var idx = 1;
+                $('#form_set tr.dynamic-form:visible').each(function () {
+                    var $row = $(this);
+                    if ($row.find('input[id$="-DELETE"]').is(':checked')) {
+                        return;
+                    }
+                    $row.find('input[id$="-order"]').val(idx);
+                    $row.find('span.order-badge').text(idx);
+                    idx++;
+                });
+            }
+
+            function _applyDragModeUI() {
+                if (dragDropMode) {
+                    $('#problem-table').addClass('dragdrop-mode');
+                    $('#form_set tr.dynamic-form').each(function () {
+                        var $order = $(this).find('input[id$="-order"]');
+                        $order.attr('type', 'hidden');
+                        if (!$(this).find('.drag-handle').length) {
+                            $order.after(
+                                $('<span class="drag-handle" title="Kéo để sắp xếp"><i class="fa fa-bars"></i><span class="order-badge">' + ($order.val() || '') + '</span></span>')
+                            );
+                        }
+                    });
+                    $('#form_set').sortable('enable');
+                    $('#order-mode-toggle').html('<i class="fa fa-sort-numeric-asc"></i> {{ _("Chuyển sang nhập số thứ tự") }}');
+                    _renumberOrders();
+                } else {
+                    $('#problem-table').removeClass('dragdrop-mode');
+                    $('#form_set').sortable('disable');
+                    $('#form_set tr.dynamic-form').each(function () {
+                        $(this).find('input[id$="-order"]').attr('type', 'number');
+                        $(this).find('.drag-handle').remove();
+                    });
+                    $('#order-mode-toggle').html('<i class="fa fa-arrows"></i> {{ _("Chuyển sang chế độ kéo thả") }}');
+                }
+            }
+
+            var formPrefix = '{{ problem_formset.prefix }}';
+            var $totalForms = $('#id_' + formPrefix + '-TOTAL_FORMS');
+
+            function _setupDeleteCell($row) {
+                var $del = $row.find('input[id$="-DELETE"]');
+                if ($del.length) {
+                    $del.hide();
+                    if ($del.is(':checked')) {
+                        $row.hide();
+                    }
+                }
+            }
+
+            $('#form_set tr.dynamic-form').each(function () {
+                _setupDeleteCell($(this));
+            });
+
+            $('#btn-add-problem-row').on('click', function () {
+                var idx = parseInt($totalForms.val(), 10) || 0;
+                var tplHtml = $('#empty-problem-row-template').html().replace(/__prefix__/g, idx);
+                var $row = $(tplHtml);
+                $('#form_set').append($row);
+                $totalForms.val(idx + 1);
+                _setupDeleteCell($row);
+                $row.find('input[id$="-max_points"]').val(100);
+                _initProblemPicker($row.find('select[id$="-problem"]')[0]);
+                _applyDragModeUI();
+            });
+
+            $('#form_set').on('click', '.btn-delete-problem-row', function (e) {
+                e.preventDefault();
+                var $row = $(this).closest('tr.dynamic-form');
+                var $del = $row.find('input[id$="-DELETE"]');
+                var hasId = !!$row.find('input[id$="-id"]').val();
+                if (hasId && $del.length) {
+                    $del.prop('checked', true);
+                    $row.hide();
+                } else {
+                    if ($del.length) {
+                        $del.prop('checked', true);
+                        $row.find('select[id$="-problem"]').val(null);
+                        $row.hide();
+                    } else {
+                        $row.remove();
+                    }
+                }
+                _renumberOrders();
+            });
+
+            $('#form_set').sortable({
+                handle: 'td.order-column',
+                items: '> tr.dynamic-form',
+                placeholder: 'ui-sortable-placeholder',
+                axis: 'y',
+                stop: function () {
+                    _renumberOrders();
+                },
+            });
+
+            $('#form_set select[id$="-problem"]').each(function () {
+                _initProblemPicker(this);
+            });
+
+            $('#order-mode-toggle').on('click', function () {
+                dragDropMode = !dragDropMode;
+                _applyDragModeUI();
+            });
+
+            _applyDragModeUI();
+
+            $('#offline-exam-form').on('submit', function () {
+                syncExtMappingToInput();
+                // Clear auto-filled order on completely empty trailing rows so formset ignores them
+                $('#form_set tr.dynamic-form').each(function () {
+                    var $row = $(this);
+                    var hasProblem = !!$row.find('select[id$="-problem"]').val();
+                    var hasId = !!$row.find('input[id$="-id"]').val();
+                    if (!hasProblem && !hasId) {
+                        $row.find('input[id$="-order"]').val('');
+                        $row.find('input[id$="-max_points"]').val('');
+                    }
+                });
+            });
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {% if is_edit and exam.is_locked %}
+        <div class="alert alert-danger">
+            <i class="fa fa-lock"></i>
+            {{ _('Kỳ thi này đang bị khóa (LOCKED). Bạn không thể lưu thay đổi cho đến khi mở khóa ở trang Tổng quan.') }}
+        </div>
+    {% endif %}
+
+    {% if form.errors or problem_formset.errors or problem_formset.non_form_errors() %}
+        <div class="alert alert-danger">
+            <strong>{{ _('Vui lòng kiểm tra lại các lỗi bên dưới:') }}</strong>
+            {{ form.non_field_errors() }}
+            {{ problem_formset.non_form_errors() }}
+        </div>
+    {% endif %}
+
+    <form id="offline-exam-form" action="" method="post" class="form-area" style="display: flex; flex-direction: column;">
+        {% csrf_token %}
+        {{ form.ext_mapping }}
+
+        <h3><i class="fa fa-info-circle"></i> {{ _('1. Thông tin chung kỳ thi') }}</h3>
+        <table class="django-as-table">
+            <tr>
+                <th><label for="{{ form.name.id_for_label }}">{{ form.name.label }}:</label></th>
+                <td>{{ form.name.errors }}{{ form.name }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.exam_date.id_for_label }}">{{ form.exam_date.label }}:</label></th>
+                <td>{{ form.exam_date.errors }}{{ form.exam_date }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.status.id_for_label }}">{{ form.status.label }}:</label></th>
+                <td>{{ form.status.errors }}{{ form.status }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.description.id_for_label }}">{{ form.description.label }}:</label></th>
+                <td>{{ form.description.errors }}{{ form.description }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.auto_strip_freopen.id_for_label }}">{{ form.auto_strip_freopen.label }}:</label></th>
+                <td>
+                    {{ form.auto_strip_freopen.errors }}
+                    <label>{{ form.auto_strip_freopen }} {{ form.auto_strip_freopen.help_text }}</label>
+                </td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.allowed_languages.id_for_label }}">{{ form.allowed_languages.label }}:</label></th>
+                <td>
+                    {{ form.allowed_languages.errors }}
+                    {{ form.allowed_languages }}
+                    <div class="helptext">{{ _('Các ngôn ngữ trong bảng ánh xạ đuôi file bên dưới sẽ tự động được thêm vào danh sách này.') }}</div>
+                </td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.restrict_to_council.id_for_label }}"><i class="fa fa-shield"></i> {{ form.restrict_to_council.label }}:</label></th>
+                <td>
+                    {{ form.restrict_to_council.errors }}
+                    <label>{{ form.restrict_to_council }} {{ form.restrict_to_council.help_text }}</label>
+                </td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.collaborators.id_for_label }}"><i class="fa fa-users"></i> {{ form.collaborators.label }}:</label></th>
+                <td>
+                    {{ form.collaborators.errors }}
+                    {{ form.collaborators }}
+                    <div class="helptext">{{ form.collaborators.help_text }}</div>
+                </td>
+            </tr>
+        </table>
+
+        <hr>
+
+        <div class="oj-section-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0;"><i class="fa fa-code"></i> {{ _('2. Ánh xạ đuôi file sang ngôn ngữ CSOJ') }}</h3>
+                <div>
+                    <button type="button" id="btn-add-ext-row" class="button"><i class="fa fa-plus"></i> {{ _('Thêm đuôi file') }}</button>
+                    <button type="button" id="btn-reset-ext-map" class="button"><i class="fa fa-undo"></i> {{ _('Mặc định') }}</button>
+                </div>
+            </div>
+            {{ form.ext_mapping.errors }}
+            <div class="h-scrollable-table">
+                <table class="table striped" style="max-width: 650px; margin-left: 0;">
+                    <thead>
+                        <tr>
+                            <th style="width: 140px;">{{ _('Đuôi file') }}</th>
+                            <th>{{ _('Ngôn ngữ CSOJ') }}</th>
+                            <th style="width: 70px;">{{ _('Xóa') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ext-mapping-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="oj-section-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0;"><i class="fa fa-server"></i> {{ _('3. Máy chấm được chỉ định (Selected Judges)') }}</h3>
+                <div>
+                    <button type="button" id="btn-select-online-judges" class="button"><i class="fa fa-check-square-o"></i> {{ _('Chọn tất cả máy Online') }}</button>
+                    <button type="button" id="btn-clear-judges" class="button"><i class="fa fa-square-o"></i> {{ _('Bỏ chọn (dùng mọi máy Online)') }}</button>
+                </div>
+            </div>
+            <p class="helptext" style="margin-top: 0;">
+                {{ _('Tích chọn các máy chấm Docker được phép dùng cho kỳ thi này. Nếu không tích chọn máy nào, hệ thống sẽ tự động phân phối lên toàn bộ máy chấm đang Online.') }}
+            </p>
+            {{ form.selected_judges.errors }}
+            {% set chosen_judge_ids = form['selected_judges'].value() or [] %}
+            {% set chosen_judge_id_strs = chosen_judge_ids|map('string')|list %}
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <thead>
+                        <tr>
+                            <th style="width: 55px;">{{ _('Chọn') }}</th>
+                            <th style="text-align: left;">{{ _('Tên máy chấm') }}</th>
+                            <th style="width: 110px;">{{ _('Trạng thái') }}</th>
+                            <th style="width: 70px;">{{ _('Tier') }}</th>
+                            <th style="width: 90px;">{{ _('Tải (Load)') }}</th>
+                            <th style="width: 100px;">{{ _('Ngôn ngữ') }}</th>
+                            <th style="width: 130px;">{{ _('IP gần nhất') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for j in all_judges %}
+                            <tr>
+                                <td>
+                                    <input type="checkbox"
+                                           class="judge-checkbox"
+                                           name="selected_judges"
+                                           value="{{ j.pk }}"
+                                           data-online="{{ 1 if (j.online and not j.is_disabled) else 0 }}"
+                                           {% if (j.pk|string) in chosen_judge_id_strs %}checked{% endif %}>
+                                </td>
+                                <td style="text-align: left;"><strong>{{ j.name }}</strong></td>
+                                <td>
+                                    {% if j.is_disabled %}
+                                        <span class="TLE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Disabled</span>
+                                    {% elif j.online %}
+                                        <span class="AC" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;"><i class="fa fa-circle"></i> Online</span>
+                                    {% else %}
+                                        <span class="IE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold; color: #fff;"><i class="fa fa-circle-o"></i> Offline</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ j.tier }}</td>
+                                <td>{{ '%.2f'|format(j.load) if j.load is not none else '—' }}</td>
+                                <td>{{ j.runtime_count }}</td>
+                                <td>{{ j.last_ip or '—' }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="7">{{ _('Chưa có máy chấm nào trong hệ thống.') }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="oj-section-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <h3 style="margin: 0;"><i class="fa fa-tasks"></i> {{ _('4. Danh sách bài thi (kéo thả để sắp xếp thứ tự)') }}</h3>
+                <button type="button" id="order-mode-toggle" class="button">
+                    <i class="fa fa-sort-numeric-asc"></i> {{ _('Chuyển sang nhập số thứ tự') }}
+                </button>
+            </div>
+
+            {{ problem_formset.management_form }}
+
+            <div class="h-scrollable-table">
+                <table class="table" id="problem-table">
+                    <thead>
+                        <tr>
+                            <th class="order-column" style="width: 75px;">{{ _('Thứ tự') }}</th>
+                            <th style="min-width: 260px;">{{ _('Bài tập trên CSOJ') }}</th>
+                            <th style="width: 130px;">{{ _('Mã bài tùy biến') }}</th>
+                            <th style="width: 100px;">{{ _('Điểm tối đa') }}</th>
+                            <th style="width: 135px;">{{ _('File Input (.INP)') }}</th>
+                            <th style="width: 135px;">{{ _('File Output (.OUT)') }}</th>
+                            <th style="width: 170px;">{{ _('I/O gốc CSOJ') }}</th>
+                            <th style="width: 55px;">{{ _('Xóa') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="form_set">
+                        {% for pform in problem_formset %}
+                            <tr class="dynamic-form">
+                                <td class="order-column">
+                                    {{ pform.id }}
+                                    {{ pform.order.errors }}
+                                    {{ pform.order }}
+                                </td>
+                                <td style="text-align: left;">
+                                    {{ pform.problem.errors }}
+                                    {% set current_prob = pform.instance.problem if pform.instance.problem_id else None %}
+                                    <select name="{{ pform.problem.html_name }}" id="{{ pform.problem.auto_id }}" style="width: 100%;">
+                                        {% if current_prob %}
+                                            <option value="{{ current_prob.pk }}" selected>[{{ current_prob.code }}] {{ current_prob.name }}</option>
+                                        {% elif pform.problem.value() %}
+                                            <option value="{{ pform.problem.value() }}" selected>Problem #{{ pform.problem.value() }}</option>
+                                        {% endif %}
+                                    </select>
+                                </td>
+                                <td>{{ pform.custom_code.errors }}{{ pform.custom_code }}</td>
+                                <td>{{ pform.max_points.errors }}{{ pform.max_points }}</td>
+                                <td>{{ pform.input_file.errors }}{{ pform.input_file }}</td>
+                                <td>{{ pform.output_file.errors }}{{ pform.output_file }}</td>
+                                <td class="csoj-io-cell" style="font-size: 0.85em;">
+                                    {% if current_prob %}
+                                        {% set io = current_prob.io_method %}
+                                        {% if io.method == 'file' %}
+                                            File: {{ io.input }} / {{ io.output }}
+                                        {% elif io.method == 'standard' %}
+                                            Standard I/O
+                                        {% else %}
+                                            Không xác định
+                                        {% endif %}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if problem_formset.can_delete %}
+                                        {{ pform.DELETE }}
+                                    {% endif %}
+                                    <a href="javascript:void(0)" class="btn-delete-problem-row" title="{{ _('Xóa bài thi này') }}">
+                                        <i class="fa fa-trash" aria-hidden="true"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="8">
+                                <button type="button" id="btn-add-problem-row" class="button" style="width: 100%;">
+                                    <i class="fa fa-plus"></i> {{ _('Thêm bài thi') }}
+                                </button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <script type="text/template" id="empty-problem-row-template">
+                {% set ef = problem_formset.empty_form %}
+                <tr class="dynamic-form">
+                    <td class="order-column">
+                        {{ ef.id }}
+                        {{ ef.order }}
+                    </td>
+                    <td style="text-align: left;">
+                        <select name="{{ ef.problem.html_name }}" id="{{ ef.problem.auto_id }}" style="width: 100%;"></select>
+                    </td>
+                    <td>{{ ef.custom_code }}</td>
+                    <td>{{ ef.max_points }}</td>
+                    <td>{{ ef.input_file }}</td>
+                    <td>{{ ef.output_file }}</td>
+                    <td class="csoj-io-cell" style="font-size: 0.85em;">—</td>
+                    <td>
+                        {% if problem_formset.can_delete %}
+                            {{ ef.DELETE }}
+                        {% endif %}
+                        <a href="javascript:void(0)" class="btn-delete-problem-row" title="{{ _('Xóa bài thi này') }}">
+                            <i class="fa fa-trash" aria-hidden="true"></i>
+                        </a>
+                    </td>
+                </tr>
+            </script>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 15px;">
+            {% if is_edit %}
+                <a href="{{ url('offline_judge:exam_detail', exam.pk) }}" class="button">{{ _('Hủy') }}</a>
+                {% if not exam.is_locked %}
+                    <a href="{{ url('offline_judge:exam_delete', exam.pk) }}" class="button btn-danger">{{ _('Xóa kỳ thi') }}</a>
+                    <button type="submit" class="submit-bar">{{ _('Lưu cấu hình') }}</button>
+                {% endif %}
+            {% else %}
+                <a href="{{ url('offline_judge:exam_list') }}" class="button">{{ _('Hủy') }}</a>
+                <button type="submit" class="submit-bar">{{ _('Tạo kỳ thi') }}</button>
+            {% endif %}
+        </div>
+    </form>
+{% endblock %}

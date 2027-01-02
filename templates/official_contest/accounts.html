@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "official_contest/tabs.html" %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div style="border: 1px solid rgba(128,128,128,0.25); padding: 12px 14px; margin-bottom: 14px; border-radius: 3px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-file-excel-o"></i> {{ _('1. Tạo tài khoản hàng loạt từ file Excel danh sách thí sinh') }}</h3>
+        <form method="post" action="" enctype="multipart/form-data" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="excel">
+            <input type="file" name="excel_file" accept=".xlsx" required>
+            <input type="text" name="prefix" value="{{ config.contest.key[:12] }}" placeholder="{{ _('Tiền tố username (VD: hsg26)') }}" style="width: 170px; padding: 5px 8px;">
+            <button type="submit" class="button" style="font-weight: bold;"><i class="fa fa-upload"></i> {{ _('Nhập Excel & Tạo tài khoản') }}</button>
+            <a href="{{ url('official_contest:account_template', config.contest.key) }}" class="button"><i class="fa fa-download"></i> {{ _('Tải file mẫu Excel') }}</a>
+        </form>
+        <div style="font-size: 0.85em; opacity: 0.8; margin-top: 6px;">
+            {{ _('Tài khoản sinh tự động được đặt is_unlisted=True (không ảnh hưởng BXH chung CSOJ), tự động đưa vào danh sách thí sinh riêng của kỳ thi.') }}
+        </div>
+    </div>
+
+    <div style="border: 1px solid rgba(128,128,128,0.25); padding: 12px 14px; margin-bottom: 14px; border-radius: 3px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-bolt"></i> {{ _('2. Tạo nhanh theo số lượng (không cần Excel)') }}</h3>
+        <form method="post" action="" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="quick">
+            <label>{{ _('Tiền tố:') }} <input type="text" name="prefix" value="{{ config.contest.key[:12] }}" style="width: 130px; padding: 5px 8px;" required></label>
+            <label>{{ _('Số lượng:') }} <input type="number" name="count" value="20" min="1" max="500" style="width: 75px; padding: 5px 8px;" required></label>
+            <label>{{ _('Bắt đầu từ số:') }} <input type="number" name="start_number" value="1" min="1" style="width: 75px; padding: 5px 8px;" required></label>
+            <label>{{ _('Đơn vị/Phòng:') }} <input type="text" name="class_school" placeholder="VD: Phòng thi 01" style="width: 150px; padding: 5px 8px;"></label>
+            <button type="submit" class="button"><i class="fa fa-plus"></i> {{ _('Tạo nhanh') }}</button>
+        </form>
+    </div>
+
+    {% if last_creds %}
+        <div class="alert alert-warning" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <i class="fa fa-key"></i>
+                <strong>{{ _('Danh sách mật khẩu vừa tạo (chỉ hiển thị một lần trong phiên này):') }}</strong>
+                {{ last_creds|length }} {{ _('tài khoản') }}
+            </div>
+            <a href="{{ url('official_contest:download_credentials', config.contest.key) }}" class="button" style="font-weight: bold;">
+                <i class="fa fa-file-excel-o"></i> {{ _('Tải phiếu tài khoản Excel (.xlsx)') }}
+            </a>
+        </div>
+        <div class="h-scrollable-table" style="margin-bottom: 18px;">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th>STT</th>
+                        <th>SBD</th>
+                        <th>Username</th>
+                        <th>Mật khẩu</th>
+                        <th style="text-align: left;">Họ và tên</th>
+                        <th style="text-align: left;">Lớp / Trường</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in last_creds %}
+                        <tr>
+                            <td>{{ loop.index }}</td>
+                            <td><code>{{ r.student_code }}</code></td>
+                            <td><strong><code>{{ r.username }}</code></strong></td>
+                            <td><strong><code>{{ r.password }}</code></strong></td>
+                            <td style="text-align: left;">{{ r.full_name }}</td>
+                            <td style="text-align: left;">{{ r.class_school }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+        <h3 style="margin: 0;">
+            <i class="fa fa-users"></i> {{ _('Tài khoản sinh tự động của kỳ thi') }}
+            ({{ active_gen_count }} {{ _('đang mở') }} / {{ generated_participants|length }} {{ _('tổng') }})
+        </h3>
+        {% if generated_participants %}
+            <div style="display: flex; gap: 8px;">
+                <form method="post" action="" style="display: inline;" onsubmit="return confirm('Khóa đăng nhập tất cả {{ generated_participants|length }} tài khoản sinh tự động?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="mode" value="lock_generated">
+                    <button type="submit" class="button"><i class="fa fa-lock"></i> {{ _('Khóa toàn bộ tài khoản này') }}</button>
+                </form>
+                <form method="post" action="" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="mode" value="unlock_generated">
+                    <button type="submit" class="button"><i class="fa fa-unlock"></i> {{ _('Mở khóa toàn bộ') }}</button>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if generated_participants %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th>STT</th>
+                        <th>SBD</th>
+                        <th>Username</th>
+                        <th style="text-align: left;">Họ và tên</th>
+                        <th style="text-align: left;">Lớp / Trường</th>
+                        <th>Trạng thái tài khoản</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for gp in generated_participants %}
+                        <tr>
+                            <td>{{ loop.index }}</td>
+                            <td><code>{{ gp.student_code or '—' }}</code></td>
+                            <td><code>{{ gp.profile.username }}</code></td>
+                            <td style="text-align: left;">{{ gp.full_name or '—' }}</td>
+                            <td style="text-align: left;">{{ gp.class_school or '—' }}</td>
+                            <td>
+                                {% if gp.profile.user.is_active %}
+                                    <span class="AC" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Đang mở</span>
+                                {% else %}
+                                    <span class="CE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Đã khóa</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-info">{{ _('Chưa có tài khoản sinh tự động nào cho kỳ thi này.') }}</div>
+    {% endif %}
+{% endblock %}

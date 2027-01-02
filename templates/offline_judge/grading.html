@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('featherlight.css') }}">
+    <style>
+        .oj-box {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            border-radius: 3px;
+        }
+        .oj-bar-wrap {
+            width: 100%;
+            height: 22px;
+            background: rgba(128, 128, 128, 0.2);
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        .oj-bar-fill {
+            height: 100%;
+            background: #27ae60;
+            color: #fff;
+            font-size: 0.85em;
+            font-weight: bold;
+            line-height: 22px;
+            text-align: center;
+            transition: width 0.3s ease;
+            white-space: nowrap;
+        }
+        .oj-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 0.85em;
+            white-space: nowrap;
+        }
+        .oj-flex {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .featherlight .featherlight-content {
+            max-width: 900px;
+            width: 90%;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script src="{{ static('libs/featherlight/featherlight.min.js') }}"></script>
+    <script type="text/javascript">
+        $(function () {
+            var progressUrl = {{ url('offline_judge:exam_grading_progress', exam.pk)|tojson }};
+            var visibleIds = {{ visible_sub_ids|tojson }};
+            var pollTimer = null;
+
+            // Source preview modal
+            $(document).on('click', '.btn-preview-source', function (e) {
+                e.preventDefault();
+                $.featherlight({ ajax: $(this).data('preview-url') });
+            });
+
+            function formatScore(val) {
+                if (val === null || val === undefined) return '0';
+                return parseFloat(val.toFixed(3)).toString();
+            }
+
+            function renderStatusBadge(row) {
+                if (!row.has_dmoj) {
+                    return '<span class="oj-badge" style="background: rgba(128,128,128,0.18);">Chưa chấm</span>';
+                }
+                if (row.in_progress) {
+                    var extra = row.status === 'G' && row.current_testcase > 0 ? (' #' + row.current_testcase) : '';
+                    return '<span class="oj-badge ' + row.status + '"><i class="fa fa-spinner fa-pulse"></i> ' + row.short_status + extra + '</span>';
+                }
+                var cls = row.result_class || row.status || '';
+                var extraStyle = cls === 'IE' ? ' style="color:#fff;"' : '';
+                return '<span class="oj-badge ' + cls + '"' + extraStyle + ' title="' + $('<div>').text(row.long_status).html() + '">' + row.short_status + '</span>';
+            }
+
+            function applyProgress(data) {
+                if (!data || !data.ok) return;
+                var s = data.summary;
+                $('#p-percent').text(s.percent + '%');
+                $('#p-bar').css('width', s.percent + '%').text(s.percent > 6 ? (s.percent + '%') : '');
+                $('#p-completed').text(s.completed);
+                $('#p-total').text(s.total);
+                $('#p-in-progress').text(s.in_progress);
+                $('#p-not-judged').text(s.not_judged);
+                $('#p-ac').text(s.ac);
+                $('#p-pac').text(s.pac);
+                $('#p-wa').text(s.wa);
+                $('#p-tle').text(s.tle_mle);
+                $('#p-ce').text(s.ce);
+                $('#p-ie').text(s.ie);
+
+                if (data.judges) {
+                    var jHtml = '';
+                    for (var i = 0; i < data.judges.length; i++) {
+                        var j = data.judges[i];
+                        var cls = j.online ? 'AC' : 'IE';
+                        var st = j.online ? '' : 'color:#fff;';
+                        var loadTxt = (j.load !== null && j.load !== undefined) ? (' (' + j.load.toFixed(2) + ')') : '';
+                        jHtml += '<span class="oj-badge ' + cls + '" style="margin-right:4px;' + st + '">' +
+                            $('<div>').text(j.name).html() + loadTxt + '</span>';
+                    }
+                    $('#live-judges-list').html(jHtml || '—');
+                }
+
+                if (data.rows) {
+                    for (var k = 0; k < data.rows.length; k++) {
+                        var r = data.rows[k];
+                        var $tr = $('tr[data-sub-id="' + r.id + '"]');
+                        if (!$tr.length) continue;
+
+                        $tr.find('.cell-status').html(renderStatusBadge(r));
+
+                        if (r.has_dmoj && r.is_graded) {
+                            var caseHtml = '<div style="font-size:0.8em; opacity:0.75;">' + formatScore(r.case_points) + ' / ' + formatScore(r.case_total) + ' test</div>';
+                            $tr.find('.cell-score').html('<strong>' + formatScore(r.score) + '</strong> / ' + formatScore(r.max_points) + caseHtml);
+                        } else if (r.has_dmoj) {
+                            $tr.find('.cell-score').html('<i class="fa fa-spinner fa-pulse"></i>');
+                        }
+
+                        var timeTxt = (r.time !== null && r.time !== undefined) ? (r.time.toFixed(3) + 's') : '—';
+                        var memTxt = (r.memory !== null && r.memory !== undefined) ? (r.memory.toFixed(2) + ' MB') : '—';
+                        $tr.find('.cell-usage').html(timeTxt + '<div style="font-size:0.82em; opacity:0.75;">' + memTxt + '</div>');
+                        $tr.find('.cell-judge').text(r.judged_on || '—');
+
+                        if (r.has_dmoj) {
+                            $tr.find('.cell-dmoj-links').html(
+                                '<a href="' + r.status_url + '" target="_blank" class="button" style="padding:2px 6px;" title="Xem chi tiết test case & log biên dịch"><i class="fa fa-list-ol"></i> #' + r.dmoj_id + '</a> ' +
+                                '<a href="' + r.source_url + '" target="_blank" class="button" style="padding:2px 6px;" title="Xem mã nguồn đã gửi chấm trên CSOJ"><i class="fa fa-file-code-o"></i></a>'
+                            );
+                        }
+                    }
+                }
+
+                if (s.queued > 0) {
+                    $('#btn-recover-queued-form').show();
+                    $('#p-queued-btn-cnt').text(s.queued);
+                } else {
+                    $('#btn-recover-queued-form').hide();
+                }
+
+                if (s.in_progress > 0) {
+                    $('#poll-indicator').html('<i class="fa fa-spinner fa-pulse"></i> Đang tự động cập nhật mỗi 2 giây (' + s.in_progress + ' bài đang chấm)...');
+                    schedulePoll();
+                } else {
+                    $('#poll-indicator').html('<i class="fa fa-check" style="color: green;"></i> Đã đồng bộ mới nhất.');
+                }
+            }
+
+            function pollOnce() {
+                $.ajax({
+                    url: progressUrl,
+                    method: 'GET',
+                    data: { ids: visibleIds },
+                }).done(applyProgress).fail(function () {
+                    $('#poll-indicator').text('Lỗi kết nối khi cập nhật tiến độ.');
+                });
+            }
+
+            function schedulePoll() {
+                if (pollTimer) clearTimeout(pollTimer);
+                pollTimer = setTimeout(pollOnce, 2000);
+            }
+
+            $('#btn-refresh-progress').on('click', function () {
+                $('#poll-indicator').html('<i class="fa fa-spinner fa-pulse"></i> Đang làm mới...');
+                pollOnce();
+            });
+
+            if ({{ summary.in_progress }} > 0) {
+                schedulePoll();
+            }
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {% if exam.is_locked %}
+        <div class="alert alert-warning">
+            <i class="fa fa-lock"></i>
+            {{ _('Kỳ thi đang ở trạng thái Đã khóa (LOCKED). Không thể đẩy chấm, chấm lại hoặc tính lại điểm.') }}
+        </div>
+    {% endif %}
+
+    {% if unmatched_issues_count > 0 %}
+        <div class="alert alert-warning">
+            <i class="fa fa-exclamation-triangle"></i>
+            {{ _('Hiện còn') }} <strong>{{ unmatched_issues_count }}</strong> {{ _('file chưa khớp / trùng lặp / lỗi ở mục') }}
+            <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}?status=ISSUES"><strong>{{ _('Upload & Rà soát') }}</strong></a>.
+            {{ _('Chỉ các bài ở trạng thái Khớp hợp lệ & File chính mới được đẩy đi chấm.') }}
+        </div>
+    {% endif %}
+
+    {# 1. Realtime Progress & Judge Status Panel #}
+    <div class="oj-box">
+        <div class="oj-flex" style="justify-content: space-between;">
+            <h3 style="margin: 0;">
+                <i class="fa fa-tachometer"></i> {{ _('Tiến độ chấm bài') }}:
+                <span id="p-completed">{{ summary.completed }}</span> / <span id="p-total">{{ summary.total }}</span>
+                (<span id="p-percent">{{ summary.percent }}%</span>)
+            </h3>
+            <div class="oj-flex">
+                <span id="poll-indicator" style="font-size: 0.88em; opacity: 0.85;">
+                    {% if summary.in_progress > 0 %}
+                        <i class="fa fa-spinner fa-pulse"></i> {{ _('Đang tự động cập nhật mỗi 2 giây...') }}
+                    {% else %}
+                        <i class="fa fa-check" style="color: green;"></i> {{ _('Sẵn sàng') }}
+                    {% endif %}
+                </span>
+                <button type="button" id="btn-refresh-progress" class="button">
+                    <i class="fa fa-refresh"></i> {{ _('Làm mới') }}
+                </button>
+                <a href="{{ url('offline_judge:exam_history', exam.pk) }}" class="button">
+                    <i class="fa fa-history"></i> {{ _('Lịch sử chấm') }} ({{ history_count }})
+                </a>
+            </div>
+        </div>
+
+        <div class="oj-bar-wrap">
+            <div id="p-bar" class="oj-bar-fill" style="width: {{ summary.percent }}%;">
+                {% if summary.percent > 6 %}{{ summary.percent }}%{% endif %}
+            </div>
+        </div>
+
+        <div class="oj-flex" style="margin-top: 8px; font-size: 0.9em;">
+            <span><strong>{{ _('Chưa chấm:') }}</strong> <span id="p-not-judged">{{ summary.not_judged }}</span></span>
+            <span>|</span>
+            <span><strong>{{ _('Đang chấm / Hàng đợi:') }}</strong> <span id="p-in-progress">{{ summary.in_progress }}</span></span>
+            <span>|</span>
+            <span class="oj-badge AC">AC: <span id="p-ac">{{ summary.ac }}</span></span>
+            <span class="oj-badge _AC">PAC: <span id="p-pac">{{ summary.pac }}</span></span>
+            <span class="oj-badge WA">WA: <span id="p-wa">{{ summary.wa }}</span></span>
+            <span class="oj-badge TLE">TLE/MLE: <span id="p-tle">{{ summary.tle_mle }}</span></span>
+            <span class="oj-badge CE">CE: <span id="p-ce">{{ summary.ce }}</span></span>
+            <span class="oj-badge IE" style="color:#fff;">IE: <span id="p-ie">{{ summary.ie }}</span></span>
+        </div>
+
+        <div style="margin-top: 8px; font-size: 0.88em;">
+            <strong>{{ _('Máy chấm áp dụng') }}{% if not has_selected_judges %} {{ _('(tất cả máy Online)') }}{% endif %}:</strong>
+            <span id="live-judges-list">
+                {% for j in effective_judges %}
+                    <span class="oj-badge {{ 'AC' if (j.online and not j.is_disabled) else 'IE' }}"
+                          style="margin-right: 4px;{% if not (j.online and not j.is_disabled) %} color:#fff;{% endif %}">
+                        {{ j.name }}{% if j.load is not none %} ({{ '%.2f'|format(j.load) }}){% endif %}
+                    </span>
+                {% else %}
+                    <span>—</span>
+                {% endfor %}
+            </span>
+        </div>
+    </div>
+
+    {# 2. Action Controls #}
+    {% if not exam.is_locked %}
+        <div class="oj-box">
+            <div class="oj-flex" style="justify-content: space-between; row-gap: 10px;">
+                <div class="oj-flex">
+                    <form method="post" action="{{ url('offline_judge:exam_judge_all', exam.pk) }}" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="mode" value="unjudged">
+                        <button type="submit" class="button" style="font-weight: bold;">
+                            <i class="fa fa-play"></i> {{ _('Chấm các bài chưa chấm / lỗi IE') }}
+                        </button>
+                    </form>
+                    <form method="post" action="{{ url('offline_judge:exam_judge_all', exam.pk) }}" style="display: inline;"
+                          onsubmit="return confirm('Đẩy chấm lại TOÀN BỘ {{ summary.total }} bài hợp lệ trong kỳ thi?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="mode" value="all">
+                        <button type="submit" class="button">
+                            <i class="fa fa-repeat"></i> {{ _('Chấm lại toàn bộ') }}
+                        </button>
+                    </form>
+                    <form id="btn-recover-queued-form" method="post" action="{{ url('offline_judge:exam_recover_queued', exam.pk) }}"
+                          style="display: {% if summary.queued > 0 %}inline{% else %}none{% endif %};"
+                          onsubmit="return confirm('Hủy và đẩy chấm lại tất cả các bài đang kẹt ở trạng thái chờ (QU)? Chỉ dùng nếu bài chờ quá lâu hoặc sau khi restart dịch vụ.');">
+                        {% csrf_token %}
+                        <button type="submit" class="button" title="{{ _('Dùng để phục hồi các bài bị kẹt ở hàng đợi QU') }}">
+                            <i class="fa fa-life-ring"></i> {{ _('Đẩy lại bài kẹt QU') }} (<span id="p-queued-btn-cnt">{{ summary.queued }}</span>)
+                        </button>
+                    </form>
+                </div>
+
+                <form method="post" action="{{ url('offline_judge:exam_rejudge_problem', exam.pk) }}" class="oj-flex">
+                    {% csrf_token %}
+                    <select name="exam_problem" style="padding: 5px 8px;" required>
+                        <option value="">{{ _('-- Chấm lại theo bài thi --') }}</option>
+                        {% for ep in exam_problems %}
+                            <option value="{{ ep.pk }}">{{ ep.effective_code }} ({{ ep.problem.code }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="button" onclick="return confirm('Chấm lại bài đã chọn cho toàn bộ thí sinh?');">
+                        <i class="fa fa-refresh"></i> {{ _('Chấm lại bài này') }}
+                    </button>
+                </form>
+
+                <form method="post" action="{{ url('offline_judge:exam_recalculate', exam.pk) }}" class="oj-flex">
+                    {% csrf_token %}
+                    <select name="exam_problem" style="padding: 5px 8px;">
+                        <option value="">{{ _('Toàn bộ kỳ thi') }}</option>
+                        {% for ep in exam_problems %}
+                            <option value="{{ ep.pk }}">{{ ep.effective_code }} (Max: {{ ep.max_points|floatformat(-2) }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="button" title="{{ _('Quy đổi lại điểm theo max_points hiện tại mà không cần chấm lại code') }}">
+                        <i class="fa fa-calculator"></i> {{ _('Tính lại điểm (Recalculate)') }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
+    {# 3. Filter Bar #}
+    <form method="get" action="" class="oj-flex" style="margin-bottom: 10px;">
+        <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm thí sinh, SBD, tên file...') }}" style="min-width: 220px; padding: 5px 8px;">
+        <select name="exam_problem" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả bài thi --') }}</option>
+            {% for ep in exam_problems %}
+                <option value="{{ ep.pk }}"{% if problem_filter == (ep.pk|string) %} selected{% endif %}>{{ ep.effective_code }} ({{ ep.problem.code }})</option>
+            {% endfor %}
+        </select>
+        <select name="verdict" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả kết quả --') }}</option>
+            <option value="NOT_JUDGED"{% if verdict_filter == 'NOT_JUDGED' %} selected{% endif %}>{{ _('Chưa chấm') }}</option>
+            <option value="IN_PROGRESS"{% if verdict_filter == 'IN_PROGRESS' %} selected{% endif %}>{{ _('Đang chấm / Hàng đợi') }}</option>
+            <option value="AC"{% if verdict_filter == 'AC' %} selected{% endif %}>AC (Accepted)</option>
+            <option value="PAC"{% if verdict_filter == 'PAC' %} selected{% endif %}>PAC (Partial AC)</option>
+            <option value="WA"{% if verdict_filter == 'WA' %} selected{% endif %}>WA (Wrong Answer)</option>
+            <option value="TLE"{% if verdict_filter == 'TLE' %} selected{% endif %}>TLE (Time Limit)</option>
+            <option value="MLE"{% if verdict_filter == 'MLE' %} selected{% endif %}>MLE (Memory Limit)</option>
+            <option value="RTE"{% if verdict_filter == 'RTE' %} selected{% endif %}>RTE (Runtime Error)</option>
+            <option value="CE"{% if verdict_filter == 'CE' %} selected{% endif %}>CE (Compile Error)</option>
+            <option value="IE"{% if verdict_filter == 'IE' %} selected{% endif %}>IE (Internal Error)</option>
+            <option value="ERRORS"{% if verdict_filter == 'ERRORS' %} selected{% endif %}>{{ _('Mọi lỗi CE / IE / AB') }}</option>
+        </select>
+        <button type="submit" class="button"><i class="fa fa-filter"></i> {{ _('Lọc') }}</button>
+        {% if problem_filter or verdict_filter or search_q %}
+            <a href="{{ url('offline_judge:exam_grading', exam.pk) }}" class="button">{{ _('Xóa lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {# 4. Submissions Grading Table #}
+    {% if submissions %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="text-align: left;">{{ _('Thí sinh') }}</th>
+                        <th style="width: 110px;">{{ _('Bài thi') }}</th>
+                        <th style="text-align: left;">{{ _('File & Ngôn ngữ') }}</th>
+                        <th style="width: 110px;">{{ _('Trạng thái') }}</th>
+                        <th style="width: 130px;">{{ _('Điểm quy đổi') }}</th>
+                        <th style="width: 105px;">{{ _('Thời gian / RAM') }}</th>
+                        <th style="width: 95px;">{{ _('Máy chấm') }}</th>
+                        <th style="width: 145px;">{{ _('Chi tiết CSOJ') }}</th>
+                        <th style="width: 105px;">{{ _('Thao tác') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sub in submissions %}
+                        {% set dmoj = sub.dmoj_submission %}
+                        <tr data-sub-id="{{ sub.pk }}">
+                            <td style="text-align: left;">
+                                <strong>{{ sub.student.folder_name }}</strong>
+                                {% if sub.student.full_name %}
+                                    <div style="font-size: 0.82em; opacity: 0.75;">{{ sub.student.full_name }}</div>
+                                {% endif %}
+                            </td>
+                            <td><code>{{ sub.exam_problem.effective_code }}</code></td>
+                            <td style="text-align: left;">
+                                <code>{{ sub.original_filename }}</code>
+                                <div style="font-size: 0.82em; opacity: 0.75;">{{ sub.language.short_display_name if sub.language else '—' }}</div>
+                            </td>
+                            <td class="cell-status">
+                                {% if dmoj %}
+                                    {% if not dmoj.is_graded %}
+                                        <span class="oj-badge {{ dmoj.status }}">
+                                            <i class="fa fa-spinner fa-pulse"></i>
+                                            {{ dmoj.short_status }}{% if dmoj.status == 'G' and dmoj.current_testcase %} #{{ dmoj.current_testcase }}{% endif %}
+                                        </span>
+                                    {% else %}
+                                        <span class="oj-badge {{ dmoj.result_class or dmoj.status }}"
+                                              {% if (dmoj.result_class or dmoj.status) == 'IE' %}style="color:#fff;"{% endif %}
+                                              title="{{ dmoj.long_status }}">
+                                            {{ dmoj.short_status }}
+                                        </span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="oj-badge" style="background: rgba(128,128,128,0.18);">{{ _('Chưa chấm') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="cell-score">
+                                {% if dmoj and dmoj.is_graded %}
+                                    <strong>{{ sub.score|floatformat(-3) }}</strong> / {{ sub.exam_problem.max_points|floatformat(-2) }}
+                                    <div style="font-size: 0.8em; opacity: 0.75;">
+                                        {{ dmoj.case_points|floatformat(-3) }} / {{ dmoj.case_total|floatformat(0) }} test
+                                        <form id="btn-recover-queued-form" method="post" action="{{ url('offline_judge:exam_recover_queued', exam.pk) }}"
+                          style="display: {% if summary.queued > 0 %}inline{% else %}none{% endif %};"
+                          onsubmit="return confirm('Hủy và đẩy chấm lại tất cả các bài đang kẹt ở trạng thái chờ (QU)? Chỉ dùng nếu bài chờ quá lâu hoặc sau khi restart dịch vụ.');">
+                        {% csrf_token %}
+                        <button type="submit" class="button" title="{{ _('Dùng để phục hồi các bài bị kẹt ở hàng đợi QU') }}">
+                            <i class="fa fa-life-ring"></i> {{ _('Đẩy lại bài kẹt QU') }} (<span id="p-queued-btn-cnt">{{ summary.queued }}</span>)
+                        </button>
+                    </form>
+                </div>
+                                {% elif dmoj %}
+                                    <i class="fa fa-spinner fa-pulse"></i>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td class="cell-usage" style="font-size: 0.9em;">
+                                {% if dmoj and dmoj.time is not none %}
+                                    {{ '%.3f'|format(dmoj.time) }}s
+                                    <div style="font-size: 0.82em; opacity: 0.75;">
+                                        {{ '%.2f'|format(dmoj.memory / 1024.0) if dmoj.memory is not none else '—' }} MB
+                                        <form id="btn-recover-queued-form" method="post" action="{{ url('offline_judge:exam_recover_queued', exam.pk) }}"
+                          style="display: {% if summary.queued > 0 %}inline{% else %}none{% endif %};"
+                          onsubmit="return confirm('Hủy và đẩy chấm lại tất cả các bài đang kẹt ở trạng thái chờ (QU)? Chỉ dùng nếu bài chờ quá lâu hoặc sau khi restart dịch vụ.');">
+                        {% csrf_token %}
+                        <button type="submit" class="button" title="{{ _('Dùng để phục hồi các bài bị kẹt ở hàng đợi QU') }}">
+                            <i class="fa fa-life-ring"></i> {{ _('Đẩy lại bài kẹt QU') }} (<span id="p-queued-btn-cnt">{{ summary.queued }}</span>)
+                        </button>
+                    </form>
+                </div>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td class="cell-judge" style="font-size: 0.88em;">
+                                {{ dmoj.judged_on.name if (dmoj and dmoj.judged_on) else '—' }}
+                            </td>
+                            <td class="cell-dmoj-links" style="white-space: nowrap;">
+                                {% if dmoj %}
+                                    <a href="{{ url('submission_status', dmoj.pk) }}" target="_blank" class="button" style="padding: 2px 6px;" title="{{ _('Xem chi tiết từng test case & log biên dịch') }}">
+                                        <i class="fa fa-list-ol"></i> #{{ dmoj.pk }}
+                                    </a>
+                                    <a href="{{ url('submission_source', dmoj.pk) }}" target="_blank" class="button" style="padding: 2px 6px;" title="{{ _('Xem mã nguồn gửi chấm trên CSOJ') }}">
+                                        <i class="fa fa-file-code-o"></i>
+                                    </a>
+                                {% else %}
+                                    <span style="opacity: 0.6;">—</span>
+                                {% endif %}
+                            </td>
+                            <td style="white-space: nowrap;">
+                                <a href="#"
+                                   class="button btn-preview-source"
+                                   data-preview-url="{{ url('offline_judge:submission_source_preview', exam.pk, sub.pk) }}"
+                                   style="padding: 2px 6px;"
+                                   title="{{ _('Xem nhanh mã nguồn gốc của thí sinh') }}">
+                                    <i class="fa fa-code"></i>
+                                </a>
+                                {% if not exam.is_locked %}
+                                    {% if dmoj and not dmoj.is_graded %}
+                                        <form method="post" action="{{ url('offline_judge:submission_abort', exam.pk, sub.pk) }}" style="display: inline;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Hủy chấm') }}">
+                                                <i class="fa fa-stop"></i>
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <form method="post" action="{{ url('offline_judge:submission_rejudge_single', exam.pk, sub.pk) }}" style="display: inline;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="button" style="padding: 2px 6px;" title="{{ _('Chấm / Chấm lại bài này') }}">
+                                                <i class="fa fa-refresh"></i>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if is_paginated %}
+            <div style="display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap;">
+                {% if page_obj.has_previous() %}
+                    <a class="button" href="?page={{ page_obj.previous_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">&laquo; {{ _('Trước') }}</a>
+                {% endif %}
+                <span style="padding: 5px 10px;">{{ _('Trang') }} <strong>{{ page_obj.number }}</strong> / {{ paginator.num_pages }} ({{ paginator.count }} {{ _('bài') }})</span>
+                {% if page_obj.has_next() %}
+                    <a class="button" href="?page={{ page_obj.next_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">{{ _('Sau') }} &raquo;</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="alert alert-info">
+            {{ _('Chưa có bài nộp hợp lệ nào sẵn sàng để chấm.') }}
+            <a href="{{ url('offline_judge:exam_upload_review', exam.pk) }}"><strong>{{ _('Tới trang Upload & Rà soát') }}</strong></a>.
+        </div>
+    {% endif %}
+{% endblock %}

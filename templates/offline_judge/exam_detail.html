@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <link rel="stylesheet" href="{{ static('vnoj/jquery-ui/jquery-ui.min.css') }}">
+    <style>
+        .drag-order-cell { cursor: move; }
+        #detail-problem-body tr.ui-sortable-placeholder {
+            visibility: visible !important;
+            background: rgba(255, 200, 0, 0.2) !important;
+            height: 36px;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    {% if not exam.is_locked and problem_rows|length > 1 %}
+        <script src="{{ static('vnoj/jquery-ui/jquery-ui.min.js') }}"></script>
+        <script type="text/javascript">
+            $(function () {
+                var reorderUrl = {{ url('offline_judge:exam_reorder_problems', exam.pk)|tojson }};
+                var csrfToken = '{{ csrf_token }}';
+                $('#detail-problem-body').sortable({
+                    handle: '.drag-order-cell',
+                    axis: 'y',
+                    placeholder: 'ui-sortable-placeholder',
+                    stop: function () {
+                        var ids = [];
+                        $('#detail-problem-body tr').each(function (idx) {
+                            ids.push($(this).data('ep-id'));
+                            $(this).find('.ep-order-num').text(idx + 1);
+                        });
+                        $.ajax({
+                            url: reorderUrl,
+                            method: 'POST',
+                            contentType: 'application/json',
+                            headers: { 'X-CSRFToken': csrfToken },
+                            data: JSON.stringify({ order: ids }),
+                        }).done(function () {
+                            $('#reorder-feedback').text('Đã lưu thứ tự bài thi.').fadeIn().delay(2000).fadeOut();
+                        }).fail(function () {
+                            alert('Không thể lưu thứ tự bài thi. Vui lòng thử lại.');
+                        });
+                    },
+                });
+            });
+        </script>
+    {% endif %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div class="alert {% if exam.is_locked %}alert-warning{% else %}alert-info{% endif %}" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+            <strong>{{ _('Trạng thái:') }}</strong>
+            {% if exam.status == 'LOCKED' %}
+                <span class="CE" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-lock"></i> {{ _('Đã khóa (LOCKED)') }}</span>
+            {% elif exam.status == 'GRADING' %}
+                <span class="AC" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-cogs"></i> {{ _('Đang chấm (GRADING)') }}</span>
+            {% else %}
+                <span class="TLE" style="padding: 2px 8px; border-radius: 3px; font-weight: bold;"><i class="fa fa-pencil"></i> {{ _('Nháp (DRAFT)') }}</span>
+            {% endif %}
+            &nbsp;|&nbsp;
+            <strong>{{ _('Ngày thi:') }}</strong> {{ exam.exam_date.strftime("%Y-%m-%d") if exam.exam_date else '—' }}
+            &nbsp;|&nbsp;
+            <strong>{{ _('Tự động xử lý freopen:') }}</strong> {{ _('Bật') if exam.auto_strip_freopen else _('Tắt') }}
+        </div>
+        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+            <a href="{{ url('offline_judge:exam_paper', exam.pk) }}" class="button" style="font-weight: bold;"><i class="fa fa-file-word-o"></i> {{ _('Soạn & Đóng gói đề') }}</a>
+            {% if exam.is_locked %}
+                <form method="post" action="{{ url('offline_judge:exam_toggle_status', exam.pk) }}" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="GRADING">
+                    <button type="submit" class="button"><i class="fa fa-unlock"></i> {{ _('Mở khóa (về Đang chấm)') }}</button>
+                </form>
+            {% else %}
+                {% if exam.status == 'DRAFT' %}
+                    <form method="post" action="{{ url('offline_judge:exam_toggle_status', exam.pk) }}" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="GRADING">
+                        <button type="submit" class="button"><i class="fa fa-play"></i> {{ _('Chuyển sang Đang chấm') }}</button>
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ url('offline_judge:exam_toggle_status', exam.pk) }}" style="display: inline;"
+                      onsubmit="return confirm('Khóa kỳ thi sẽ ngăn mọi chỉnh sửa và chấm lại. Tiếp tục?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="LOCKED">
+                    <button type="submit" class="button"><i class="fa fa-lock"></i> {{ _('Chốt & Khóa kỳ thi') }}</button>
+                </form>
+                <a href="{{ url('offline_judge:exam_edit', exam.pk) }}" class="button"><i class="fa fa-pencil"></i> {{ _('Sửa cấu hình') }}</a>
+                <a href="{{ url('offline_judge:exam_delete', exam.pk) }}" class="button"><i class="fa fa-trash"></i> {{ _('Xóa') }}</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if exam.description %}
+        <div style="margin-bottom: 12px;">
+            <strong>{{ _('Ghi chú:') }}</strong> {{ exam.description }}
+        </div>
+    {% endif %}
+
+    <div class="h-scrollable-table" style="margin-bottom: 16px;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>{{ _('Số bài thi') }}</th>
+                    <th>{{ _('Tổng điểm tối đa') }}</th>
+                    <th>{{ _('Số thí sinh') }}</th>
+                    <th>{{ _('Bài nộp hợp lệ / Tổng') }}</th>
+                    <th>{{ _('File tạm trên đĩa') }}</th>
+                    <th>{{ _('Người tạo') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>{{ problem_rows|length }}</strong></td>
+                    <td><strong>{{ problem_rows|map(attribute='obj.max_points')|sum|floatformat(-2) }}</strong></td>
+                    <td><strong>{{ student_count }}</strong></td>
+                    <td><strong>{{ active_submissions }}</strong> / {{ total_submissions }}</td>
+                    <td>{{ _('Đang lưu') if temp_dir_exists else _('Trống / Đã dọn') }}</td>
+                    <td>{{ exam.created_by.username if exam.created_by else '—' }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3><i class="fa fa-tasks"></i> {{ _('Danh sách bài thi') }}</h3>
+        <span id="reorder-feedback" style="display: none; color: green; font-weight: bold;"></span>
+    </div>
+    {% if problem_rows %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="width: 65px;">{{ _('STT') }}</th>
+                        <th style="width: 120px;">{{ _('Mã đối chiếu') }}</th>
+                        <th style="text-align: left;">{{ _('Bài tập CSOJ') }}</th>
+                        <th style="width: 90px;">{{ _('Điểm tối đa') }}</th>
+                        <th style="width: 170px;">{{ _('I/O gốc trên CSOJ') }}</th>
+                        <th style="width: 170px;">{{ _('I/O tùy biến kỳ thi') }}</th>
+                        <th style="width: 90px;">{{ _('Bài nộp') }}</th>
+                    </tr>
+                </thead>
+                <tbody id="detail-problem-body">
+                    {% for row in problem_rows %}
+                        {% set ep = row.obj %}
+                        <tr data-ep-id="{{ ep.pk }}">
+                            <td class="{% if not exam.is_locked and problem_rows|length > 1 %}drag-order-cell{% endif %}" title="{% if not exam.is_locked %}Kéo để đổi thứ tự{% endif %}">
+                                {% if not exam.is_locked and problem_rows|length > 1 %}<i class="fa fa-bars" style="margin-right: 4px; opacity: 0.6;"></i>{% endif %}
+                                <span class="ep-order-num">{{ ep.order }}</span>
+                            </td>
+                            <td><code>{{ ep.effective_code }}</code></td>
+                            <td style="text-align: left;">
+                                <a href="{{ url('problem_detail', ep.problem.code) }}" target="_blank">
+                                    <strong>[{{ ep.problem.code }}]</strong> {{ ep.problem.name }}
+                                </a>
+                            </td>
+                            <td><strong>{{ ep.max_points|floatformat(-2) }}</strong></td>
+                            <td style="font-size: 0.9em;">{{ row.csoj_io_label }}</td>
+                            <td style="font-size: 0.9em;">
+                                {% if ep.input_file or ep.output_file %}
+                                    <code>{{ ep.input_file or '—' }}</code> / <code>{{ ep.output_file or '—' }}</code>
+                                    {% if row.io_mismatch %}
+                                        <div style="color: #b45309; font-size: 0.85em;" title="Hệ thống sẽ tự động chuẩn hóa tên file hoặc xử lý freopen trên bản sao mã gửi chấm">
+                                            <i class="fa fa-exclamation-triangle"></i> {{ _('Khác I/O gốc (tự xử lý khi chấm)') }}
+                                        </div>
+                                    {% endif %}
+                                {% else %}
+                                    <span style="opacity: 0.6;">{{ _('Theo bài gốc') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ ep.submission_count }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="alert alert-warning">
+            {{ _('Kỳ thi chưa có bài tập nào.') }}
+            {% if not exam.is_locked %}
+                <a href="{{ url('offline_judge:exam_edit', exam.pk) }}">{{ _('Thêm bài thi ngay') }}</a>.
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <h3><i class="fa fa-server"></i> {{ _('Máy chấm áp dụng') }}</h3>
+    {% if not selected_judges %}
+        <p style="margin-top: 0; opacity: 0.8;"><em>{{ _('Chưa chỉ định riêng máy chấm — mặc định sử dụng tất cả máy chấm đang Online bên dưới:') }}</em></p>
+    {% endif %}
+    <div class="h-scrollable-table">
+        <table class="table striped">
+            <thead>
+                <tr>
+                    <th style="text-align: left;">{{ _('Tên máy chấm') }}</th>
+                    <th style="width: 120px;">{{ _('Trạng thái') }}</th>
+                    <th style="width: 80px;">{{ _('Tier') }}</th>
+                    <th style="width: 100px;">{{ _('Tải (Load)') }}</th>
+                    <th style="width: 150px;">{{ _('IP gần nhất') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for j in effective_judges %}
+                    <tr>
+                        <td style="text-align: left;"><strong>{{ j.name }}</strong></td>
+                        <td>
+                            {% if j.is_disabled %}
+                                <span class="TLE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;">Disabled</span>
+                            {% elif j.online %}
+                                <span class="AC" style="padding: 2px 7px; border-radius: 3px; font-weight: bold;"><i class="fa fa-circle"></i> Online</span>
+                            {% else %}
+                                <span class="IE" style="padding: 2px 7px; border-radius: 3px; font-weight: bold; color: #fff;"><i class="fa fa-circle-o"></i> Offline</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ j.tier }}</td>
+                        <td>{{ '%.2f'|format(j.load) if j.load is not none else '—' }}</td>
+                        <td>{{ j.last_ip or '—' }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5">{{ _('Không có máy chấm nào khả dụng.') }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h3><i class="fa fa-code"></i> {{ _('Ngôn ngữ & Ánh xạ đuôi file') }}</h3>
+    <div style="margin-bottom: 8px;">
+        <strong>{{ _('Ngôn ngữ cho phép:') }}</strong>
+        {% for lang in exam.allowed_languages.all() %}
+            <code style="margin-right: 4px;">{{ lang.key }}</code>
+        {% else %}
+            <span>{{ _('Chưa chọn ngôn ngữ nào') }}</span>
+        {% endfor %}
+    </div>
+    <div>
+        <strong>{{ _('Ánh xạ đuôi file:') }}</strong>
+        {% for ext, lang_key in ext_mapping_items %}
+            <code style="margin-right: 8px;">{{ ext }} &rarr; {{ lang_key }}</code>
+        {% else %}
+            <span>{{ _('Chưa cấu hình ánh xạ đuôi file') }}</span>
+        {% endfor %}
+    </div>
+{% endblock %}

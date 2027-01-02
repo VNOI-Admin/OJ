@@ -148,6 +148,9 @@ class Submission(models.Model):
     def can_see_detail(self, user):
         if not user.is_authenticated:
             return False
+        from offline_judge.bot import can_manage_offline_judge, is_offline_submission
+        if is_offline_submission(self):
+            return can_manage_offline_judge(user)
         profile = user.profile
         source_visibility = self.problem.submission_source_visibility
         if self.problem.is_editable_by(user):

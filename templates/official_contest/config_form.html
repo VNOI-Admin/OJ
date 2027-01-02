@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "official_contest/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('select2-dmoj.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
+    <style>
+        .oc-section {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            border-radius: 3px;
+        }
+        .oc-section h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script type="text/javascript">
+        $(function () {
+            if ($('#id_contest').length) {
+                $('#id_contest').select2({ theme: 'dmoj', width: '100%' });
+            }
+            function updateSlugPreview() {
+                var slug = ($('#id_public_ranking_slug').val() || '').trim();
+                var $prev = $('#live-link-preview');
+                if (slug) {
+                    var full = window.location.origin + '/live/' + slug + '/';
+                    $prev.html('<a href="/live/' + encodeURIComponent(slug) + '/" target="_blank"><code>' + full + '</code></a>');
+                } else {
+                    $prev.text('(Chưa nhập đường dẫn)');
+                }
+            }
+            $('#id_public_ranking_slug').on('input change', updateSlugPreview);
+            updateSlugPreview();
+
+            $('#btn-random-slug').on('click', function () {
+                var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+                var s = 'live_';
+                for (var i = 0; i < 10; i++) {
+                    s += chars.charAt(Math.floor(Math.random() * chars.length));
+                }
+                $('#id_public_ranking_slug').val(s).trigger('change');
+            });
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {% if form.errors %}
+        <div class="alert alert-danger">
+            <strong>{{ _('Vui lòng kiểm tra lại các lỗi bên dưới:') }}</strong>
+            {{ form.non_field_errors() }}
+        </div>
+    {% endif %}
+
+    {% if is_edit %}
+        <div class="alert alert-info" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <div>
+                <strong>{{ _('Contest CSOJ gốc:') }}</strong>
+                <a href="{{ url('contest_view', config.contest.key) }}" target="_blank"><strong>[{{ config.contest.key }}] {{ config.contest.name }}</strong></a>
+                ({{ config.contest.start_time|date("Y-m-d H:i") }} &rarr; {{ config.contest.end_time|date("Y-m-d H:i") }})
+            </div>
+            <div>
+                <a href="{{ url('contest_edit', config.contest.key) }}" class="button"><i class="fa fa-pencil"></i> {{ _('Sửa đề / thời gian Contest gốc') }}</a>
+            </div>
+        </div>
+    {% endif %}
+
+    <form method="post" action="" class="form-area" style="display: flex; flex-direction: column;">
+        {% csrf_token %}
+
+        <div class="oc-section">
+            <h3><i class="fa fa-lock"></i> {{ _('1. Kích hoạt & Khóa tra cứu trong giờ thi (Lockdown)') }}</h3>
+            <table class="django-as-table">
+                {% if not is_edit %}
+                    <tr>
+                        <th><label for="{{ form.contest.id_for_label }}">{{ form.contest.label }}:</label></th>
+                        <td>
+                            {{ form.contest.errors }}{{ form.contest }}
+                            <div class="helptext">
+                                {{ _('Chọn một Contest đã tạo trên CSOJ để bật chế độ Kỳ thi chính thức. Chưa có Contest?') }}
+                                <a href="{{ url('contest_new') }}" target="_blank">{{ _('Tạo Contest mới tại đây') }}</a>.
+                            </div>
+                        </td>
+                    </tr>
+                {% endif %}
+                <tr>
+                    <th><label for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}:</label></th>
+                    <td>{{ form.is_active.errors }}<label>{{ form.is_active }} {{ _('Áp dụng toàn bộ quy tắc bảo mật cho thí sinh của kỳ thi này') }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.enforce_lockdown.id_for_label }}">{{ form.enforce_lockdown.label }}:</label></th>
+                    <td>{{ form.enforce_lockdown.errors }}<label>{{ form.enforce_lockdown }} {{ form.enforce_lockdown.help_text }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.auto_join_contest.id_for_label }}">{{ form.auto_join_contest.label }}:</label></th>
+                    <td>{{ form.auto_join_contest.errors }}<label>{{ form.auto_join_contest }} {{ form.auto_join_contest.help_text }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.lock_before_minutes.id_for_label }}">{{ form.lock_before_minutes.label }}:</label></th>
+                    <td>{{ form.lock_before_minutes.errors }}{{ form.lock_before_minutes }} <span class="helptext">{{ form.lock_before_minutes.help_text }}</span></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.disable_abort_and_profile_edit.id_for_label }}">{{ form.disable_abort_and_profile_edit.label }}:</label></th>
+                    <td>{{ form.disable_abort_and_profile_edit.errors }}<label>{{ form.disable_abort_and_profile_edit }} {{ form.disable_abort_and_profile_edit.help_text }}</label></td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="oc-section">
+            <h3><i class="fa fa-shield"></i> {{ _('2. Chống thi hộ, Khóa IP, Giám sát & Safe Exam Browser (SEB)') }}</h3>
+            <table class="django-as-table">
+                <tr>
+                    <th><label for="{{ form.single_session_mode.id_for_label }}">{{ form.single_session_mode.label }}:</label></th>
+                    <td>{{ form.single_session_mode.errors }}{{ form.single_session_mode }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.ip_binding_mode.id_for_label }}">{{ form.ip_binding_mode.label }}:</label></th>
+                    <td>{{ form.ip_binding_mode.errors }}{{ form.ip_binding_mode }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.allowed_ip_cidrs.id_for_label }}">{{ form.allowed_ip_cidrs.label }}:</label></th>
+                    <td>
+                        {{ form.allowed_ip_cidrs.errors }}{{ form.allowed_ip_cidrs }}
+                        <div class="helptext">{{ form.allowed_ip_cidrs.help_text }}</div>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.enable_soft_telemetry.id_for_label }}">{{ form.enable_soft_telemetry.label }}:</label></th>
+                    <td>
+                        {{ form.enable_soft_telemetry.errors }}
+                        <label>{{ form.enable_soft_telemetry }} {{ form.enable_soft_telemetry.help_text }}</label>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.paste_threshold_chars.id_for_label }}">{{ form.paste_threshold_chars.label }}:</label></th>
+                    <td>{{ form.paste_threshold_chars.errors }}{{ form.paste_threshold_chars }} {{ _('ký tự') }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.require_seb.id_for_label }}">{{ form.require_seb.label }}:</label></th>
+                    <td>{{ form.require_seb.errors }}<label>{{ form.require_seb }} {{ form.require_seb.help_text }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.seb_browser_exam_key.id_for_label }}">{{ form.seb_browser_exam_key.label }}:</label></th>
+                    <td>
+                        {{ form.seb_browser_exam_key.errors }}{{ form.seb_browser_exam_key }}
+                        <div class="helptext">{{ form.seb_browser_exam_key.help_text }}</div>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.auto_lock_generated_accounts.id_for_label }}">{{ form.auto_lock_generated_accounts.label }}:</label></th>
+                    <td>{{ form.auto_lock_generated_accounts.errors }}<label>{{ form.auto_lock_generated_accounts }} {{ _('Khóa tự động các tài khoản do kỳ thi sinh ra sau khi kết thúc giờ thi') }}</label></td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="oc-section">
+            <h3><i class="fa fa-television"></i> {{ _('3. Đường link Ranking công khai (Chiếu hội trường / Theo dõi trực tuyến)') }}</h3>
+            <table class="django-as-table">
+                <tr>
+                    <th><label for="{{ form.is_ranking_published.id_for_label }}">{{ form.is_ranking_published.label }}:</label></th>
+                    <td>
+                        {{ form.is_ranking_published.errors }}
+                        <label>{{ form.is_ranking_published }} <strong>{{ _('Hiện công khai') }}</strong> ({{ _('bỏ tích để Ẩn ngay lập tức với người ngoài') }})</label>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.public_ranking_slug.id_for_label }}">{{ form.public_ranking_slug.label }}:</label></th>
+                    <td>
+                        {{ form.public_ranking_slug.errors }}
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <code>/live/</code>
+                            {{ form.public_ranking_slug }}
+                            <code>/</code>
+                            <button type="button" id="btn-random-slug" class="button"><i class="fa fa-random"></i> {{ _('Sinh mã bí mật') }}</button>
+                        </div>
+                        <div style="margin-top: 4px; font-size: 0.9em;">
+                            {{ _('Link truy cập:') }} <span id="live-link-preview"></span>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.public_ranking_title.id_for_label }}">{{ form.public_ranking_title.label }}:</label></th>
+                    <td>{{ form.public_ranking_title.errors }}{{ form.public_ranking_title }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.public_ranking_subtitle.id_for_label }}">{{ form.public_ranking_subtitle.label }}:</label></th>
+                    <td>{{ form.public_ranking_subtitle.errors }}{{ form.public_ranking_subtitle }}</td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.show_real_name_public.id_for_label }}">{{ form.show_real_name_public.label }}:</label></th>
+                    <td>{{ form.show_real_name_public.errors }}<label>{{ form.show_real_name_public }} {{ _('Hiển thị cột Họ và tên (bỏ tích nếu chỉ muốn chiếu SBD / Tài khoản)') }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.show_organization_public.id_for_label }}">{{ form.show_organization_public.label }}:</label></th>
+                    <td>{{ form.show_organization_public.errors }}<label>{{ form.show_organization_public }} {{ _('Hiển thị cột Trường/Lớp & bộ lọc theo đơn vị') }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.respect_freeze_public.id_for_label }}">{{ form.respect_freeze_public.label }}:</label></th>
+                    <td>{{ form.respect_freeze_public.errors }}<label>{{ form.respect_freeze_public }} {{ _('Tự động đóng băng hiển thị ở các phút cuối theo cấu hình Frozen của Contest') }}</label></td>
+                </tr>
+                <tr>
+                    <th><label for="{{ form.public_refresh_seconds.id_for_label }}">{{ form.public_refresh_seconds.label }}:</label></th>
+                    <td>{{ form.public_refresh_seconds.errors }}{{ form.public_refresh_seconds }} {{ _('giây') }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; align-items: center;">
+            {% if is_edit %}
+                <a href="{{ url('official_contest:proctor', config.contest.key) }}" class="button">{{ _('Bảng Giám thị') }}</a>
+                <button type="submit" class="submit-bar">{{ _('Lưu cấu hình') }}</button>
+            {% else %}
+                <a href="{{ url('official_contest:list') }}" class="button">{{ _('Hủy') }}</a>
+                <button type="submit" class="submit-bar">{{ _('Kích hoạt Kỳ thi chính thức') }}</button>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if is_edit %}
+        <hr style="margin-top: 24px;">
+        <form method="post" action="{{ url('official_contest:delete', config.contest.key) }}"
+              onsubmit="return confirm('Gỡ cấu hình Kỳ thi chính thức này? Contest gốc trên CSOJ vẫn được giữ nguyên.');">
+            {% csrf_token %}
+            <button type="submit" class="button" style="background: #c0392b; color: #fff;">
+                <i class="fa fa-trash"></i> {{ _('Gỡ chế độ Kỳ thi chính thức') }}
+            </button>
+        </form>
+    {% endif %}
+{% endblock %}

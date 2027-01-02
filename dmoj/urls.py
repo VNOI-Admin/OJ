@@ -108,6 +108,13 @@ urlpatterns = [
     # URL Shortener management (on main domain)
     path('shorteners/', include('urlshortener.urls')),
 
+    # Offline Judge management
+    path('offline-judge/', include('offline_judge.urls')),
+
+    # Official Contest management & Public Live Scoreboard
+    path('official-contest/', include('official_contest.urls')),
+    path('live/', include('official_contest.urls_live')),
+
     path('problems', include([
         path('/', problem.ProblemList.as_view(), name='problem_list'),
         path('/random/', problem.RandomProblem.as_view(), name='problem_random'),

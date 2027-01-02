@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block media %}
+    <style>
+        .oj-moss-box {
+            margin-bottom: 16px;
+            padding: 14px 16px;
+            border: 1px solid #d7dce2;
+            border-radius: 4px;
+            background: #fff;
+        }
+        .oj-moss-box h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #eceff3;
+            padding-bottom: 6px;
+        }
+        .oj-moss-progress-wrap {
+            width: 100%;
+            height: 22px;
+            background: #e9edf2;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        .oj-moss-progress-bar {
+            height: 100%;
+            background: #2b7a3d;
+            color: #fff;
+            font-size: 12px;
+            font-weight: bold;
+            line-height: 22px;
+            text-align: center;
+            transition: width 0.35s ease;
+        }
+        .oj-moss-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .oj-moss-ok { background: #e6f6ec; color: #176c3a; border: 1px solid #a7dfbc; }
+        .oj-moss-muted { background: #f2f4f7; color: #666; border: 1px solid #d7dce2; }
+        .oj-moss-err { background: #fdeaea; color: #a91e1e; border: 1px solid #f1b0b0; }
+    </style>
+{% endblock %}
+
+{% block js_media %}
+    <script type="text/javascript">
+        $(function () {
+            var progressUrl = {{ url('offline_judge:exam_moss_progress', exam.pk)|tojson }};
+            var isRunning = {{ 'true' if is_running else 'false' }};
+            var pollTimer = null;
+
+            function pollMoss() {
+                $.ajax({
+                    url: progressUrl,
+                    method: 'GET',
+                    dataType: 'json',
+                    cache: false,
+                }).done(function (data) {
+                    if (!data || !data.ok) return;
+                    $('#moss-progress-box').show();
+                    var pct = Math.max(0, Math.min(100, parseInt(data.percent || 0, 10)));
+                    $('#moss-progress-bar').css('width', pct + '%').text(pct + '%');
+                    $('#moss-progress-stage').text(data.stage || data.message || '');
+                    if (data.status === 'SUCCESS' || data.status === 'FAILED') {
+                        if (pollTimer) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                        }
+                        $('#moss-progress-bar').css('width', '100%').text('100%');
+                        setTimeout(function () {
+                            window.location.replace(window.location.pathname + '?t=' + Date.now());
+                        }, 450);
+                    }
+                });
+            }
+
+            if (isRunning) {
+                pollMoss();
+                pollTimer = setInterval(pollMoss, 1200);
+            }
+        });
+    </script>
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    {% if not has_moss_api_key %}
+        <div class="alert alert-danger">
+            <strong><i class="fa fa-exclamation-triangle"></i> {{ _('Chưa cấu hình MOSS_API_KEY') }}:</strong>
+            {{ _('Vui lòng khai báo MOSS_API_KEY (dạng số nguyên) trong local_settings.py và khởi động lại site + celery để dùng tính năng kiểm tra đạo văn.') }}
+        </div>
+    {% endif %}
+
+    {# === 1. MOSS RUN CONTROLS === #}
+    <div class="oj-moss-box" style="border-left: 4px solid #2980b9;">
+        <h3><i class="fa fa-gavel"></i> {{ _('Kiểm tra đạo văn bài làm Offline (Stanford MOSS)') }}</h3>
+
+        <form method="post" action="{{ url('offline_judge:exam_moss_run', exam.pk) }}"
+              onsubmit="return confirm('Gửi các bài làm hợp lệ sang hệ thống Stanford MOSS để kiểm tra trùng lặp mã nguồn?');">
+            {% csrf_token %}
+            <div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; background: #f5f8fb; padding: 12px; border-radius: 4px; border: 1px solid #d9e2ec;">
+                <div>
+                    <label for="id_moss_problem" style="display: block; font-weight: bold; font-size: 12.5px;">{{ _('Phạm vi quét:') }}</label>
+                    <select id="id_moss_problem" name="exam_problem_id" style="min-width: 210px;">
+                        <option value="">{{ _('Tất cả các bài trong kỳ thi') }}</option>
+                        {% for ep in exam_problems %}
+                            <option value="{{ ep.pk }}">Bài {{ loop.index }}: [{{ ep.effective_code_upper }}] {{ ep.effective_title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="id_moss_sensitivity" style="display: block; font-weight: bold; font-size: 12.5px;">
+                        {{ _('Bỏ qua đoạn trùng > M bài (-m):') }}
+                    </label>
+                    <input type="number" id="id_moss_sensitivity" name="sensitivity" value="10" min="2" max="500" style="width: 90px;">
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12.5px;">
+                        <input type="checkbox" name="anonymize_names" value="1" checked>
+                        <strong>{{ _('Ẩn danh tên thí sinh') }}</strong> ({{ _('chỉ gửi SBD / Mã phách / Tên thư mục') }})
+                    </label>
+                    <label style="font-size: 12.5px;">
+                        <input type="checkbox" name="only_positive_score" value="1">
+                        {{ _('Chỉ quét các bài có điểm > 0') }}
+                    </label>
+                </div>
+
+                <div>
+                    <button type="submit" class="button"
+                            style="background: #2b7a3d; color: #fff; border-color: #1f5f2e; font-weight: bold; padding: 7px 14px;"
+                            {% if not has_moss_api_key or total_eligible_pairs == 0 %}disabled{% endif %}>
+                        <i class="fa fa-gavel"></i>
+                        {% if has_results %}{{ _('Chạy lại MOSS') }}{% else %}{{ _('Chạy kiểm tra MOSS') }}{% endif %}
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <div class="helptext" style="margin-top: 8px;">
+            <i class="fa fa-shield"></i>
+            {{ _('Lưu ý bảo mật & sử dụng: MOSS chỉ so sánh các cặp (Bài thi, Ngôn ngữ) có từ 2 bài nộp hợp lệ trở lên. Link báo cáo trên moss.stanford.edu tự động hết hạn sau khoảng 14 ngày. Khuyến nghị giữ bật chế độ Ẩn danh để không gửi họ tên thật của thí sinh ra ngoài.') }}
+        </div>
+
+        {# Live progress bar #}
+        <div id="moss-progress-box" style="{% if not is_running %}display: none;{% endif %} margin-top: 10px;">
+            <div style="font-weight: bold; color: #2b547e;">
+                <i class="fa fa-spinner fa-spin"></i>
+                <span id="moss-progress-stage">{{ progress.stage if progress else 'Đang gửi bài lên Stanford MOSS...' }}</span>
+            </div>
+            <div class="oj-moss-progress-wrap">
+                <div id="moss-progress-bar" class="oj-moss-progress-bar" style="width: {{ progress.percent if progress else 10 }}%;">
+                    {{ progress.percent if progress else 10 }}%
+                </div>
+            </div>
+        </div>
+
+        {% if progress and progress.status == 'FAILED' and progress.message %}
+            <div class="alert alert-danger" style="margin-top: 10px;">
+                <i class="fa fa-times-circle"></i> {{ progress.message }}
+            </div>
+        {% elif latest_run %}
+            <div class="alert alert-info" style="margin-top: 10px; margin-bottom: 0;">
+                <i class="fa fa-clock-o"></i>
+                {{ _('Lần quét gần nhất:') }} <strong>{{ latest_run.created_at|date("d/m/Y H:i:s") }}</strong>
+                {% if latest_run.triggered_by %} — {{ _('Người chạy:') }} <strong>{{ latest_run.triggered_by.username }}</strong>{% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    {# === 2. RESULTS MATRIX === #}
+    <div class="oj-moss-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <h3 style="margin: 0; border: none; padding: 0;">
+                <i class="fa fa-table"></i> {{ _('Bảng kết quả so khớp mã nguồn theo Bài & Ngôn ngữ') }}
+            </h3>
+            {% if has_results %}
+                <form method="post" action="{{ url('offline_judge:exam_moss_delete', exam.pk) }}"
+                      onsubmit="return confirm('Xóa toàn bộ link kết quả MOSS của kỳ thi này khỏi CSOJ?');">
+                    {% csrf_token %}
+                    <button type="submit" class="button" style="color: #a91e1e;">
+                        <i class="fa fa-trash"></i> {{ _('Xóa kết quả MOSS') }}
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+
+        {% if matrix_rows %}
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <thead>
+                        <tr>
+                            <th style="width: 55px;">{{ _('Bài') }}</th>
+                            <th style="text-align: left; min-width: 180px;">{{ _('Tên bài / Mã bài') }}</th>
+                            {% for lg in languages %}
+                                <th style="text-align: center; min-width: 135px;">{{ lg }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in matrix_rows %}
+                            {% set ep = row.ep %}
+                            <tr>
+                                <td style="text-align: center; font-weight: bold;">Bài {{ loop.index }}</td>
+                                <td>
+                                    <strong>[{{ ep.effective_code_upper }}]</strong> {{ ep.effective_title }}
+                                    <div style="font-size: 11px; color: #666;">CSOJ: <code>{{ ep.problem.code }}</code></div>
+                                </td>
+                                {% for cell in row.cells %}
+                                    <td style="text-align: center;">
+                                        {% if cell.result and cell.result.url %}
+                                            <a href="{{ cell.result.url }}" target="_blank" rel="noopener noreferrer"
+                                               class="oj-moss-badge oj-moss-ok" style="text-decoration: none;">
+                                                <i class="fa fa-external-link"></i>
+                                                {{ cell.result.submission_count }} {{ _('bài nộp') }}
+                                            </a>
+                                        {% elif cell.result and cell.result.error_message %}
+                                            <span class="oj-moss-badge oj-moss-err" title="{{ cell.result.error_message }}">
+                                                <i class="fa fa-exclamation-triangle"></i> {{ _('Lỗi MOSS') }}
+                                            </span>
+                                        {% elif cell.available >= 2 %}
+                                            <span class="oj-moss-badge oj-moss-muted">
+                                                {{ cell.available }} {{ _('bài (chưa quét)') }}
+                                            </span>
+                                        {% elif cell.available == 1 %}
+                                            <span style="color: #888; font-size: 12px;">1 {{ _('bài (< 2)') }}</span>
+                                        {% else %}
+                                            <span style="color: #bbb;">—</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="alert alert-warning">{{ _('Kỳ thi chưa có bài tập nào.') }}</div>
+        {% endif %}
+    </div>
+{% endblock %}

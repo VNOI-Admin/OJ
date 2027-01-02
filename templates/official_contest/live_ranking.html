@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - Live Scoreboard</title>
+    <link rel="icon" type="image/png" href="{{ static('icons/favicon-32x32.png') }}" sizes="32x32">
+    <link rel="stylesheet" href="{{ static('libs/fontawesome/font-awesome.css') }}">
+    <link rel="stylesheet" href="{{ static('source_sans_pro.css') }}">
+    <script src="{{ static('libs/jquery-3.4.1.min.js') }}"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-alt: #162032;
+            --border: #334155;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --ac-bg: rgba(34, 197, 94, 0.22);
+            --ac-fg: #4ade80;
+            --pac-bg: rgba(234, 179, 8, 0.22);
+            --pac-fg: #facc15;
+            --fail-bg: rgba(239, 68, 68, 0.2);
+            --fail-fg: #f87171;
+            --frz-bg: rgba(56, 189, 248, 0.22);
+            --frz-fg: #7dd3fc;
+        }
+        body.light-mode {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --surface-alt: #f8fafc;
+            --border: #cbd5e1;
+            --text: #0f172a;
+            --muted: #475569;
+            --accent: #0284c7;
+            --ac-bg: #dcfce7;
+            --ac-fg: #15803d;
+            --pac-bg: #fef9c3;
+            --pac-fg: #a16207;
+            --fail-bg: #fee2e2;
+            --fail-fg: #b91c1c;
+            --frz-bg: #e0f2fe;
+            --frz-fg: #0369a1;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Source Sans Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        .preview-banner {
+            background: #b45309;
+            color: #fff;
+            text-align: center;
+            padding: 8px 14px;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+        .topbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 14px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .title-block h1 {
+            margin: 0;
+            font-size: 1.55rem;
+            line-height: 1.25;
+        }
+        .title-block .subtitle {
+            color: var(--muted);
+            font-size: 0.95rem;
+            margin-top: 2px;
+        }
+        .status-block {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .phase-pill {
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.04em;
+        }
+        .phase-RUNNING { background: #16a34a; color: #fff; }
+        .phase-FROZEN { background: #0284c7; color: #fff; }
+        .phase-UPCOMING { background: #d97706; color: #fff; }
+        .phase-ENDED { background: #475569; color: #fff; }
+        .clock-box {
+            font-family: monospace;
+            font-size: 1.65rem;
+            font-weight: 700;
+            color: var(--accent);
+            min-width: 115px;
+            text-align: center;
+        }
+        .controls-bar {
+            padding: 10px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: var(--surface-alt);
+            border-bottom: 1px solid var(--border);
+        }
+        .controls-bar input, .controls-bar select {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 0.92rem;
+        }
+        .btn-icon {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 11px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .btn-icon:hover { border-color: var(--accent); }
+        .board-wrap {
+            padding: 16px 20px 32px;
+            overflow-x: auto;
+        }
+        table.live-board {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 0.96rem;
+        }
+        table.live-board th, table.live-board td {
+            border: 1px solid var(--border);
+            padding: 9px 10px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        table.live-board thead th {
+            background: var(--surface-alt);
+            font-weight: 700;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        table.live-board tbody tr:nth-child(even) {
+            background: var(--surface-alt);
+        }
+        .col-left { text-align: left !important; }
+        .rank-1 { color: #facc15; font-size: 1.15rem; }
+        .rank-2 { color: #cbd5e1; font-size: 1.1rem; }
+        .rank-3 { color: #fb923c; font-size: 1.05rem; }
+        .cell-AC { background: var(--ac-bg); color: var(--ac-fg); font-weight: 700; }
+        .cell-PAC { background: var(--pac-bg); color: var(--pac-fg); font-weight: 700; }
+        .cell-FAIL { background: var(--fail-bg); color: var(--fail-fg); }
+        .cell-FROZEN { background: var(--frz-bg); color: var(--frz-fg); font-weight: 700; }
+        .cell-sub { font-size: 0.76rem; font-weight: 400; opacity: 0.85; }
+        .total-score { font-size: 1.1rem; font-weight: 800; color: var(--accent); }
+        .meta-footer { color: var(--muted); font-size: 0.88rem; }
+    </style>
+</head>
+<body>
+    {% if is_preview %}
+        <div class="preview-banner">
+            <i class="fa fa-eye-slash"></i>
+            CHẾ ĐỘ XEM TRƯỚC CỦA QUẢN TRỊ VIÊN — Đường link này hiện đang ẨN với công chúng.
+        </div>
+    {% endif %}
+
+    <header class="topbar">
+        <div class="title-block">
+            <h1 id="lb-title">{{ initial_data.title }}</h1>
+            <div class="subtitle" id="lb-subtitle">
+                {{ initial_data.subtitle or (initial_data.start_time ~ ' → ' ~ initial_data.end_time) }}
+            </div>
+        </div>
+        <div class="status-block">
+            <span id="lb-phase" class="phase-pill phase-{{ initial_data.phase }}"></span>
+            <div id="lb-clock" class="clock-box">--:--:--</div>
+            <button type="button" class="btn-icon" id="btn-theme" title="Đổi giao diện Sáng / Tối"><i class="fa fa-adjust"></i></button>
+            <button type="button" class="btn-icon" id="btn-fullscreen" title="Toàn màn hình"><i class="fa fa-expand"></i></button>
+        </div>
+    </header>
+
+    <div class="controls-bar">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="filter-search" placeholder="Tìm SBD, tài khoản, họ tên..." style="min-width: 230px;">
+            {% if initial_data.show_organization %}
+                <select id="filter-org">
+                    <option value="">-- Tất cả Trường / Lớp --</option>
+                </select>
+            {% endif %}
+        </div>
+        <div class="meta-footer">
+            Thí sinh: <strong id="lb-participants">{{ initial_data.total_participants }}</strong> |
+            Lượt nộp: <strong id="lb-submissions">{{ initial_data.total_submissions }}</strong> |
+            Cập nhật: <strong id="lb-updated">{{ initial_data.updated_at }}</strong>
+            <button type="button" class="btn-icon" id="btn-refresh" style="margin-left: 8px;" title="Làm mới ngay"><i class="fa fa-refresh"></i></button>
+        </div>
+    </div>
+
+    <main class="board-wrap">
+        <table class="live-board">
+            <thead id="lb-thead"></thead>
+            <tbody id="lb-tbody"></tbody>
+        </table>
+    </main>
+
+    <script type="text/javascript">
+        (function () {
+            var dataUrl = {{ data_url|tojson }};
+            var refreshSec = {{ config.public_refresh_seconds }};
+            var currentData = {{ initial_data_json|safe }};
+            var secondsLeft = currentData.seconds_left || 0;
+
+            var phaseLabels = {
+                'RUNNING': '● TRỰC TIẾP',
+                'FROZEN': '❄ ĐANG ĐÓNG BĂNG',
+                'UPCOMING': '◷ SẮP DIỄN RA',
+                'ENDED': '✓ ĐÃ KẾT THÚC'
+            };
+
+            function esc(s) {
+                return $('<div>').text(s === null || s === undefined ? '' : String(s)).html();
+            }
+
+            function fmtClock(sec) {
+                sec = Math.max(0, Math.floor(sec));
+                var h = Math.floor(sec / 3600);
+                var m = Math.floor((sec % 3600) / 60);
+                var s = sec % 60;
+                return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+            }
+
+            function renderOrgs(orgs) {
+                var $sel = $('#filter-org');
+                if (!$sel.length) return;
+                var prev = $sel.val() || '';
+                var html = '<option value="">-- Tất cả Trường / Lớp --</option>';
+                for (var i = 0; i < orgs.length; i++) {
+                    var selAttr = orgs[i] === prev ? ' selected' : '';
+                    html += '<option value="' + esc(orgs[i]) + '"' + selAttr + '>' + esc(orgs[i]) + '</option>';
+                }
+                $sel.html(html);
+            }
+
+            function renderBoard() {
+                var d = currentData;
+                $('#lb-phase')
+                    .attr('class', 'phase-pill phase-' + d.phase)
+                    .text(phaseLabels[d.phase] || d.phase);
+                $('#lb-participants').text(d.total_participants);
+                $('#lb-submissions').text(d.total_submissions);
+                $('#lb-updated').text(d.updated_at);
+                $('#lb-clock').text(d.phase === 'ENDED' ? '00:00:00' : fmtClock(secondsLeft));
+
+                // Header
+                var th = '<tr><th style="width:62px;">Hạng</th><th class="col-left">Thí sinh</th>';
+                if (d.show_organization) th += '<th class="col-left">Trường / Lớp</th>';
+                th += '<th style="width:90px;">Tổng điểm</th><th style="width:82px;">Thời gian</th>';
+                for (var i = 0; i < d.problems.length; i++) {
+                    var p = d.problems[i];
+                    th += '<th title="' + esc(p.name) + '">' + esc(p.label) + '<div class="cell-sub">(' + esc(p.max_points) + ')</div></th>';
+                }
+                th += '</tr>';
+                $('#lb-thead').html(th);
+
+                var q = ($('#filter-search').val() || '').trim().toLowerCase();
+                var orgFilter = $('#filter-org').length ? ($('#filter-org').val() || '') : '';
+
+                var tb = '';
+                var shown = 0;
+                for (var rIdx = 0; rIdx < d.rows.length; rIdx++) {
+                    var r = d.rows[rIdx];
+                    if (orgFilter && r.class_school !== orgFilter) continue;
+                    if (q) {
+                        var hay = (r.student_code + ' ' + r.username + ' ' + r.full_name + ' ' + r.class_school).toLowerCase();
+                        if (hay.indexOf(q) === -1) continue;
+                    }
+                    shown++;
+                    var rankHtml = esc(r.rank);
+                    if (r.rank === 1) rankHtml = '<span class="rank-1"><i class="fa fa-trophy"></i> 1</span>';
+                    else if (r.rank === 2) rankHtml = '<span class="rank-2"><i class="fa fa-trophy"></i> 2</span>';
+                    else if (r.rank === 3) rankHtml = '<span class="rank-3"><i class="fa fa-trophy"></i> 3</span>';
+
+                    var namePrimary = r.full_name || r.student_code || r.username;
+                    var subId = r.student_code ? (r.student_code + ' · ' + r.username) : r.username;
+                    var nameHtml = '<strong>' + esc(namePrimary) + '</strong>';
+                    if (namePrimary !== r.username) {
+                        nameHtml += '<div class="cell-sub">' + esc(subId) + '</div>';
+                    }
+
+                    tb += '<tr><td>' + rankHtml + '</td><td class="col-left">' + nameHtml + '</td>';
+                    if (d.show_organization) tb += '<td class="col-left">' + esc(r.class_school || '—') + '</td>';
+                    tb += '<td class="total-score">' + esc(r.score) + '</td>';
+                    tb += '<td>' + esc(r.cumtime_formatted) + '</td>';
+
+                    for (var cIdx = 0; cIdx < r.cells.length; cIdx++) {
+                        var c = r.cells[cIdx];
+                        if (c.state === 'NONE') {
+                            tb += '<td style="opacity:0.35;">—</td>';
+                        } else if (c.state === 'FROZEN') {
+                            var pre = c.points !== null ? (esc(c.points) + ' + ') : '';
+                            tb += '<td class="cell-FROZEN">' + pre + '?<div class="cell-sub">+' + c.frozen_attempts + ' frozen</div></td>';
+                        } else {
+                            var att = c.attempts > 0 ? ('<div class="cell-sub">' + c.attempts + ' lần</div>') : '';
+                            tb += '<td class="cell-' + c.state + '">' + esc(c.points) + att + '</td>';
+                        }
+                    }
+                    tb += '</tr>';
+                }
+
+                if (shown === 0) {
+                    var colspan = 4 + (d.show_organization ? 1 : 0) + d.problems.length;
+                    tb = '<tr><td colspan="' + colspan + '" style="padding:24px; opacity:0.7;">Chưa có dữ liệu thí sinh phù hợp.</td></tr>';
+                }
+                $('#lb-tbody').html(tb);
+            }
+
+            function fetchLive() {
+                $.getJSON(dataUrl).done(function (d) {
+                    currentData = d;
+                    secondsLeft = d.seconds_left || 0;
+                    renderOrgs(d.organizations || []);
+                    renderBoard();
+                });
+            }
+
+            // Theme toggle persisted in localStorage
+            if (localStorage.getItem('oc_live_theme') === 'light') {
+                $('body').addClass('light-mode');
+            }
+            $('#btn-theme').on('click', function () {
+                $('body').toggleClass('light-mode');
+                localStorage.setItem('oc_live_theme', $('body').hasClass('light-mode') ? 'light' : 'dark');
+            });
+
+            $('#btn-fullscreen').on('click', function () {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+                } else {
+                    document.exitFullscreen && document.exitFullscreen();
+                }
+            });
+
+            $('#filter-search, #filter-org').on('input change', renderBoard);
+            $('#btn-refresh').on('click', fetchLive);
+
+            renderOrgs(currentData.organizations || []);
+            renderBoard();
+
+            setInterval(function () {
+                if (secondsLeft > 0) {
+                    secondsLeft--;
+                    $('#lb-clock').text(fmtClock(secondsLeft));
+                }
+            }, 1000);
+
+            setInterval(fetchLive, Math.max(3, refreshSec) * 1000);
+        })();
+    </script>
+</body>
+</html>

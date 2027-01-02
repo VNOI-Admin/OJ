@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block body %}
+    <div class="alert alert-danger">
+        <i class="fa fa-exclamation-triangle"></i>
+        <strong>{{ _('Cảnh báo:') }}</strong>
+        {{ _('Bạn có chắc chắn muốn xóa vĩnh viễn kỳ thi offline') }} <strong>"{{ exam.name }}"</strong>?
+    </div>
+
+    <p>{{ _('Thao tác này sẽ xóa toàn bộ dữ liệu liên quan trong phân hệ Chấm bài Offline (không xóa bài tập gốc trên CSOJ):') }}</p>
+    <ul>
+        <li>{{ _('Số bài thi cấu hình:') }} <strong>{{ problem_count }}</strong></li>
+        <li>{{ _('Số thí sinh:') }} <strong>{{ student_count }}</strong></li>
+        <li>{{ _('Số bài nộp offline:') }} <strong>{{ submission_count }}</strong></li>
+        <li>{{ _('Thư mục file tạm giải nén trên ổ cứng (nếu còn).') }}</li>
+    </ul>
+
+    <form method="post" action="" style="display: flex; gap: 10px; align-items: center; margin-top: 15px;">
+        {% csrf_token %}
+        <button type="submit" class="button" style="background-color: #c0392b; color: #fff;">
+            <i class="fa fa-trash"></i> {{ _('Xác nhận xóa vĩnh viễn') }}
+        </button>
+        <a href="{{ url('offline_judge:exam_detail', exam.pk) }}" class="button">{{ _('Hủy bỏ') }}</a>
+    </form>
+{% endblock %}

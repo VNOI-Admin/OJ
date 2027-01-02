@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "offline_judge/tabs.html" %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+        <h3 style="margin: 0;"><i class="fa fa-history"></i> {{ _('Lịch sử chấm bài & tính lại điểm') }}</h3>
+        <a href="{{ url('offline_judge:exam_grading', exam.pk) }}" class="button">
+            <i class="fa fa-arrow-left"></i> {{ _('Quay lại bảng điều khiển chấm bài') }}
+        </a>
+    </div>
+
+    <form method="get" action="" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;">
+        <input type="text" name="q" value="{{ search_q }}" placeholder="{{ _('Tìm thí sinh, tên file, ghi chú...') }}" style="min-width: 220px; padding: 5px 8px;">
+        <select name="action" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả thao tác --') }}</option>
+            {% for val, label in action_choices %}
+                <option value="{{ val }}"{% if action_filter == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="exam_problem" style="padding: 5px 8px;">
+            <option value="">{{ _('-- Tất cả bài thi --') }}</option>
+            {% for ep in exam_problems %}
+                <option value="{{ ep.pk }}"{% if problem_filter == (ep.pk|string) %} selected{% endif %}>{{ ep.effective_code }} ({{ ep.problem.code }})</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button"><i class="fa fa-filter"></i> {{ _('Lọc') }}</button>
+        {% if action_filter or problem_filter or search_q %}
+            <a href="{{ url('offline_judge:exam_history', exam.pk) }}" class="button">{{ _('Xóa lọc') }}</a>
+        {% endif %}
+    </form>
+
+    {% if histories %}
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <thead>
+                    <tr>
+                        <th style="width: 145px;">{{ _('Thời gian') }}</th>
+                        <th style="text-align: left;">{{ _('Thí sinh') }}</th>
+                        <th style="text-align: left;">{{ _('Bài thi / File') }}</th>
+                        <th style="width: 150px;">{{ _('Thao tác') }}</th>
+                        <th style="width: 120px;">{{ _('Điểm cũ &rarr; Mới') }}</th>
+                        <th style="width: 90px;">{{ _('Kết quả') }}</th>
+                        <th style="width: 100px;">{{ _('Submission') }}</th>
+                        <th style="text-align: left;">{{ _('Ghi chú') }}</th>
+                        <th style="width: 110px;">{{ _('Người thực hiện') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in histories %}
+                        {% set sub = h.offline_submission %}
+                        <tr>
+                            <td style="font-size: 0.88em;">{{ h.created_at|date("Y-m-d H:i:s") }}</td>
+                            <td style="text-align: left;">
+                                <strong>{{ sub.student.folder_name }}</strong>
+                            </td>
+                            <td style="text-align: left;">
+                                <strong>{{ sub.exam_problem.effective_code if sub.exam_problem else '—' }}</strong>
+                                <div style="font-size: 0.82em; opacity: 0.75;"><code>{{ sub.original_filename }}</code></div>
+                            </td>
+                            <td>{{ h.get_action_display() }}</td>
+                            <td>
+                                {{ h.old_score|floatformat(-3) if h.old_score is not none else '—' }}
+                                &rarr;
+                                <strong>{{ h.new_score|floatformat(-3) if h.new_score is not none else '—' }}</strong>
+                            </td>
+                            <td>
+                                {% set cls = '_AC' if h.status_result == 'PAC' else h.status_result %}
+                                {% if h.status_result %}
+                                    <span class="{{ cls }}" style="padding: 2px 7px; border-radius: 3px; font-weight: bold; font-size: 0.85em;{% if cls == 'IE' %} color:#fff;{% endif %}">
+                                        {{ h.status_result }}
+                                    </span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if h.dmoj_submission_id %}
+                                    <a href="{{ url('submission_status', h.dmoj_submission_id) }}" target="_blank">
+                                        #{{ h.dmoj_submission_id }}
+                                    </a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td style="text-align: left; font-size: 0.85em;">{{ h.note or '—' }}</td>
+                            <td>{{ h.triggered_by.username if h.triggered_by else '—' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if is_paginated %}
+            <div style="display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap;">
+                {% if page_obj.has_previous() %}
+                    <a class="button" href="?page={{ page_obj.previous_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">&laquo; {{ _('Trước') }}</a>
+                {% endif %}
+                <span style="padding: 5px 10px;">{{ _('Trang') }} <strong>{{ page_obj.number }}</strong> / {{ paginator.num_pages }} ({{ paginator.count }} {{ _('bản ghi') }})</span>
+                {% if page_obj.has_next() %}
+                    <a class="button" href="?page={{ page_obj.next_page_number() }}{% if query_string %}&{{ query_string }}{% endif %}">{{ _('Sau') }} &raquo;</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="alert alert-info">{{ _('Chưa có lịch sử chấm bài nào.') }}</div>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title_ruler %}{% endblock %}
+
+{% block title_row %}
+    {% include "official_contest/tabs.html" %}
+{% endblock %}
+
+{% block body %}
+    {% include "messages.html" %}
+
+    <div class="h-scrollable-table" style="margin-bottom: 16px;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>{{ _('Số bài thi') }}</th>
+                    <th>{{ _('Số thí sinh đã dự thi') }}</th>
+                    <th>{{ _('Tổng lượt nộp') }}</th>
+                    <th>{{ _('Cảnh báo bảo mật') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>{{ summary.problems|length }}</strong></td>
+                    <td><strong>{{ summary.total_participants }}</strong></td>
+                    <td><strong>{{ summary.total_submissions }}</strong></td>
+                    <td><strong style="color: {{ '#c0392b' if warning_count > 0 else 'inherit' }};">{{ warning_count }}</strong></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div style="border: 1px solid rgba(128,128,128,0.25); padding: 14px 16px; border-radius: 3px; margin-bottom: 14px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-file-excel-o"></i> {{ _('1. Xuất biên bản kết quả Excel (.xlsx - 2 sheet)') }}</h3>
+        <p style="margin-top: 0; opacity: 0.85;">
+            {{ _('Gồm Sheet 1 (Bảng điểm chính thức đầy đủ hạng, SBD, họ tên, đơn vị, điểm từng bài, tổng điểm, trạng thái DQ, số cảnh báo) và Sheet 2 (Thống kê từng bài & Nhật ký bảo mật bất thường) để hội đồng thi ký duyệt.') }}
+        </p>
+        <a href="{{ url('official_contest:export_excel', config.contest.key) }}" class="button" style="font-weight: bold;">
+            <i class="fa fa-download"></i> {{ _('Tải biên bản kết quả Excel (.xlsx)') }}
+        </a>
+    </div>
+
+    <div style="border: 1px solid rgba(128,128,128,0.25); padding: 14px 16px; border-radius: 3px; margin-bottom: 14px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-file-archive-o"></i> {{ _('2. Xuất gói mã nguồn bài làm tốt nhất (.zip)') }}</h3>
+        <p style="margin-top: 0; opacity: 0.85;">
+            {{ _('Đóng gói toàn bộ mã nguồn đạt điểm cao nhất cho từng (Thí sinh × Bài thi) theo cấu trúc thư mục SBD/Tên_bài kèm file manifest.txt phục vụ lưu trữ hậu kiểm.') }}
+        </p>
+        <a href="{{ url('official_contest:export_sources_zip', config.contest.key) }}" class="button">
+            <i class="fa fa-download"></i> {{ _('Tải gói mã nguồn (.zip)') }}
+        </a>
+    </div>
+
+    <div style="border: 1px solid rgba(128,128,128,0.25); padding: 14px 16px; border-radius: 3px;">
+        <h3 style="margin-top: 0;"><i class="fa fa-search-plus"></i> {{ _('3. Kiểm tra đạo văn (MOSS)') }}</h3>
+        <p style="margin-top: 0; opacity: 0.85;">
+            {{ _('Sử dụng công cụ MOSS tích hợp sẵn trên CSOJ để quét tương đồng mã nguồn sau kỳ thi.') }}
+        </p>
+        <a href="{{ url('contest_moss', config.contest.key) }}" target="_blank" class="button">
+            <i class="fa fa-external-link"></i> {{ _('Mở trang kiểm tra MOSS') }}
+        </a>
+    </div>
+{% endblock %}
