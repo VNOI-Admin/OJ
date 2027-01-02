@@ -12,22 +12,22 @@
                 <span>
                     <i class="fa fa-chevron-right lms-fold-chevron"></i>
                     <i class="fa fa-television" style="color:#0891b2;"></i>
-                    Xem trước nội dung bài giảng / Mô phỏng tương tác
+                    {{ _('Xem trước nội dung bài giảng / Mô phỏng tương tác') }}
                 </span>
-                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">{{ _('(Bấm để mở/ẩn)') }}</span>
             </summary>
             <div class="lms-staff-preview-body">
                 {% if has_html_demo %}
                     <div id="lms-lesson-demo-stage" class="lms-card" style="padding:0; overflow:hidden; margin-bottom:14px; background:#0f172a;">
                         <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#1e293b; color:#f8fafc;">
                             <span style="font-size:0.9em; font-weight:600;">
-                                <i class="fa fa-play-circle" style="color:#38bdf8;"></i> Slide bài giảng / Mô phỏng tương tác
+                                <i class="fa fa-play-circle" style="color:#38bdf8;"></i> {{ _('Slide bài giảng / Mô phỏng tương tác') }}
                             </span>
                             <div class="lms-action-row">
-                                <button type="button" class="lms-btn lms-btn-icon" onclick="var i=document.getElementById('lms-lesson-iframe'); if(i && i.contentWindow) i.contentWindow.location.reload();" style="background:#334155 !important; color:#fff !important; border-color:#475569 !important;" title="Tải lại">
+                                <button type="button" class="lms-btn lms-btn-icon" onclick="var i=document.getElementById('lms-lesson-iframe'); if(i && i.contentWindow) i.contentWindow.location.reload();" style="background:#334155 !important; color:#fff !important; border-color:#475569 !important;" title="{{ _('Tải lại') }}">
                                     <i class="fa fa-refresh"></i>
                                 </button>
-                                <button type="button" class="lms-btn lms-btn-icon lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')" title="Trình chiếu toàn màn hình">
+                                <button type="button" class="lms-btn lms-btn-icon lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')" title="{{ _('Trình chiếu toàn màn hình') }}">
                                     <i class="fa fa-arrows-alt"></i>
                                 </button>
                             </div>
@@ -45,7 +45,7 @@
                 {% endif %}
                 {% if linked_res %}
                     <div class="lms-card" style="border-left:4px solid #0891b2; background:var(--lms-surface); margin-bottom:0;">
-                        <strong><i class="fa fa-link" style="color:#0891b2;"></i> Học liệu tích hợp: {{ linked_res.title }}</strong>
+                        <strong><i class="fa fa-link" style="color:#0891b2;"></i> {{ _('Học liệu tích hợp: %(title)s', title=linked_res.title) }}</strong>
                         {% if linked_demo_url %}
                             <div id="lms-linked-demo-stage" style="border:1px solid var(--lms-border); border-radius:8px; overflow:hidden; background:#fff; margin-top:8px;">
                                 <iframe data-lazy-src="{{ linked_demo_url }}" src="about:blank" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"
@@ -85,28 +85,28 @@
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; margin-bottom:12px; border:1px solid #a5f3fc; border-radius:8px; background:#ecfeff;">
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <span class="lms-badge" style="background:#0891b2; color:#fff;">
-                <i class="fa fa-television"></i> Học liệu bài giảng / Chuyên cần (Không chấm điểm)
+                <i class="fa fa-television"></i> {{ _('Học liệu bài giảng / Chuyên cần (Không chấm điểm)') }}
             </span>
             {% if not is_staff_view and not preview_mode %}
                 <span id="lms-lesson-status-badge" class="lms-badge {% if is_studied %}lms-badge-success{% elif reading_log %}lms-badge-info{% else %}lms-badge-warning{% endif %}">
-                    {% if is_studied %}<i class="fa fa-check-circle"></i> Đã học
-                    {% elif reading_log %}<i class="fa fa-clock-o"></i> Đang học
-                    {% else %}<i class="fa fa-circle-o"></i> Bắt đầu học{% endif %}
+                    {% if is_studied %}<i class="fa fa-check-circle"></i> {{ _('Đã học') }}
+                    {% elif reading_log %}<i class="fa fa-clock-o"></i> {{ _('Đang học') }}
+                    {% else %}<i class="fa fa-circle-o"></i> {{ _('Bắt đầu học') }}{% endif %}
                 </span>
                 <span class="lms-badge">
-                    <i class="fa fa-hourglass-half"></i> Thời gian online thực:
+                    <i class="fa fa-hourglass-half"></i> {{ _('Thời gian online thực:') }}
                     <strong id="lms-reading-time">
-                        {% if reading_log %}{{ reading_log.active_seconds // 60 }}p {{ reading_log.active_seconds % 60 }}s{% else %}0p 0s{% endif %}
+                        {% if reading_log %}{{ _('%(mins)sp %(secs)ss', mins=(reading_log.active_seconds // 60), secs=(reading_log.active_seconds % 60)) }}{% else %}{{ _('%(mins)sp %(secs)ss', mins=0, secs=0) }}{% endif %}
                     </strong>
                 </span>
                 {% if min_study_minutes %}
-                    <span class="lms-muted" style="font-size:0.86em;">(Mốc chuyên cần: ≥ {{ min_study_minutes }} phút)</span>
+                    <span class="lms-muted" style="font-size:0.86em;">{{ _('(Mốc chuyên cần: ≥ %(mins)s phút)', mins=min_study_minutes) }}</span>
                 {% endif %}
             {% endif %}
         </div>
         {% if has_html_demo %}
             <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')">
-                <i class="fa fa-arrows-alt"></i> Trình chiếu toàn màn hình
+                <i class="fa fa-arrows-alt"></i> {{ _('Trình chiếu toàn màn hình') }}
             </button>
         {% endif %}
     </div>
@@ -116,14 +116,14 @@
         <div id="lms-lesson-demo-stage" class="lms-card" style="padding:0; overflow:hidden; margin-bottom:14px; background:#0f172a;">
             <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#1e293b; color:#f8fafc;">
                 <span style="font-size:0.9em; font-weight:600;">
-                    <i class="fa fa-play-circle" style="color:#38bdf8;"></i> Slide bài giảng / Mô phỏng tương tác
+                    <i class="fa fa-play-circle" style="color:#38bdf8;"></i> {{ _('Slide bài giảng / Mô phỏng tương tác') }}
                 </span>
                 <div style="display:flex; gap:6px;">
                     <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-lesson-iframe').contentWindow.location.reload()" style="background:#334155; color:#fff; border-color:#475569;">
-                        <i class="fa fa-refresh"></i> Tải lại
+                        <i class="fa fa-refresh"></i> {{ _('Tải lại') }}
                     </button>
                     <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="lmsToggleLessonFullscreen('lms-lesson-demo-stage')">
-                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                        <i class="fa fa-arrows-alt"></i> {{ _('Toàn màn hình') }}
                     </button>
                 </div>
             </div>
@@ -147,12 +147,12 @@
         <div class="lms-card" style="border-left:4px solid #0891b2; background:var(--lms-surface);">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <div>
-                    <strong><i class="fa fa-link" style="color:#0891b2;"></i> Học liệu tích hợp: {{ linked_res.title }}</strong>
+                    <strong><i class="fa fa-link" style="color:#0891b2;"></i> {{ _('Học liệu tích hợp: %(title)s', title=linked_res.title) }}</strong>
                     <span class="lms-badge">{{ linked_res.handler_code }}</span>
                 </div>
                 {% if linked_demo_url %}
                     <button type="button" class="lms-btn lms-btn-sm" onclick="lmsToggleLessonFullscreen('lms-linked-demo-stage')">
-                        <i class="fa fa-arrows-alt"></i> Toàn màn hình
+                        <i class="fa fa-arrows-alt"></i> {{ _('Toàn màn hình') }}
                     </button>
                 {% endif %}
             </div>
@@ -183,23 +183,23 @@
         <div class="lms-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                 <div>
-                    <h4 style="margin:0;"><i class="fa fa-calendar-check-o" style="color:#0891b2;"></i> Thống kê Chuyên cần học bài ({{ attendance_summary.studied }}/{{ attendance_summary.total }} HS đã học)</h4>
+                    <h4 style="margin:0;"><i class="fa fa-calendar-check-o" style="color:#0891b2;"></i> {{ _('Thống kê Chuyên cần học bài (%(studied)s/%(total)s HS đã học)', studied=attendance_summary.studied, total=attendance_summary.total) }}</h4>
                     <div class="lms-muted" style="font-size:0.86em;">
-                        Học liệu chuyên cần không chấm điểm · Trung bình thời gian học: <strong>{{ attendance_summary.avg_minutes }} phút</strong>
-                        {% if min_study_minutes %} · Mốc đạt: ≥ {{ min_study_minutes }} phút{% endif %}
+                        {{ _('Học liệu chuyên cần không chấm điểm · Trung bình thời gian học:') }} <strong>{{ _('%(mins)s phút', mins=attendance_summary.avg_minutes) }}</strong>
+                        {% if min_study_minutes %} · {{ _('Mốc đạt: ≥ %(mins)s phút', mins=min_study_minutes) }}{% endif %}
                     </div>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <span class="lms-badge lms-badge-success">Đã học: {{ attendance_summary.studied }}</span>
-                    <span class="lms-badge lms-badge-info">Đang học: {{ attendance_summary.in_progress }}</span>
-                    <span class="lms-badge">Chưa học: {{ attendance_summary.not_started }}</span>
+                    <span class="lms-badge lms-badge-success">{{ _('Đã học:') }} {{ attendance_summary.studied }}</span>
+                    <span class="lms-badge lms-badge-info">{{ _('Đang học:') }} {{ attendance_summary.in_progress }}</span>
+                    <span class="lms-badge">{{ _('Chưa học:') }} {{ attendance_summary.not_started }}</span>
                 </div>
             </div>
 
             {% if attendance_rows %}
                 <div class="lms-table-wrap">
                     <table class="lms-table">
-                        <thead><tr><th>#</th><th>Học sinh</th><th>Trạng thái chuyên cần</th><th>Thời gian online thực</th><th>Hoạt động gần nhất</th></tr></thead>
+                        <thead><tr><th>#</th><th>{{ _('Học sinh') }}</th><th>{{ _('Trạng thái chuyên cần') }}</th><th>{{ _('Thời gian online thực') }}</th><th>{{ _('Hoạt động gần nhất') }}</th></tr></thead>
                         <tbody>
                             {% for r in attendance_rows %}
                                 <tr>
@@ -210,11 +210,11 @@
                                     </td>
                                     <td>
                                         {% if r.status == 'studied' %}
-                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã học</span>
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> {{ _('Đã học') }}</span>
                                         {% elif r.status == 'in_progress' %}
-                                            <span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> Đang học</span>
+                                            <span class="lms-badge lms-badge-info"><i class="fa fa-clock-o"></i> {{ _('Đang học') }}</span>
                                         {% else %}
-                                            <span class="lms-muted">Chưa học</span>
+                                            <span class="lms-muted">{{ _('Chưa học') }}</span>
                                         {% endif %}
                                     </td>
                                     <td><strong>{{ r.minutes_display }}</strong></td>
@@ -225,7 +225,7 @@
                     </table>
                 </div>
             {% else %}
-                <p class="lms-muted">Lớp chưa có học sinh nào.</p>
+                <p class="lms-muted">{{ _('Lớp chưa có học sinh nào.') }}</p>
             {% endif %}
         </div>
     {% endif %}

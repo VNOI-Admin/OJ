@@ -1,166 +1,307 @@
 {% extends "lms/base_lms.html" %}
 
 {% block lms_body %}
-<div class="lms-page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-    <div>
-        <h2 style="margin:0;"><i class="fa fa-sliders" style="color:#2563eb;"></i> Quản trị hiệu năng &amp; Bật/Tắt Chạy thử Monaco IDE</h2>
-        <div class="lms-muted" style="font-size:0.9em; margin-top:4px;">
-            Điều khiển tập trung chức năng <strong>Chạy thử (F9)</strong> cho toàn bộ CSOJ &amp; LMS — áp dụng tức thì không cần khởi động lại máy chủ.
-        </div>
-    </div>
+<style>
+.lms-ide-cfg-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.lms-ide-cfg-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.lms-ide-cfg-kpi {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 15px !important;
+    margin: 0 !important;
+    min-width: 0;
+}
+.lms-ide-cfg-kpi-lbl {
+    font-size: 0.78em;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--lms-muted, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.lms-ide-cfg-kpi-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.lms-ide-cfg-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.lms-ide-cfg-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: end;
+}
+.lms-ide-cfg-row-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: end;
+}
+.lms-ide-cfg-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border: 1px solid var(--lms-border, #e2e8f0);
+    border-radius: 8px;
+    background: var(--lms-surface, #f8fafc);
+    cursor: pointer;
+    font-weight: 600;
+    margin: 0 !important;
+    min-height: 44px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+.lms-ide-cfg-toggle input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 0;
+}
+.lms-ide-cfg-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.lms-ide-cfg-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+.lms-ide-cfg-field label {
+    margin: 0 !important;
+    font-weight: 600;
+    font-size: 0.9em;
+    line-height: 1.3;
+}
+.lms-ide-cfg-hint-tag {
+    font-size: 0.76em;
+    font-weight: 600;
+    color: var(--lms-muted, #64748b);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.lms-ide-cfg-field input,
+.lms-ide-cfg-field select {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 38px;
+}
+.lms-ide-cfg-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 14px;
+    margin-top: 4px;
+    border-top: 1px solid var(--lms-border, #e2e8f0);
+}
+@media (max-width: 1024px) {
+    .lms-ide-cfg-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 720px) {
+    .lms-ide-cfg-kpis,
+    .lms-ide-cfg-row-2,
+    .lms-ide-cfg-row-3 {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<div class="lms-ide-cfg-head">
+    <h2 style="margin:0; font-size:1.35em;">
+        <i class="fa fa-sliders" style="color:var(--lms-primary, #2563eb);"></i> {{ _('Cấu hình Chạy thử IDE') }}
+    </h2>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <a href="{{ url('lms:ide_runner_settings') }}?refresh=1" class="lms-btn lms-btn-sm">
-            <i class="fa fa-refresh"></i> Kiểm tra lại Celery
+            <i class="fa fa-refresh"></i> {{ _('Kiểm tra Celery') }}
         </a>
         <a href="{{ url('lms:ide_playground') }}" class="lms-btn lms-btn-primary lms-btn-sm">
-            <i class="fa fa-code"></i> Mở Monaco IDE Playground
+            <i class="fa fa-code"></i> {{ _('IDE Playground') }}
         </a>
     </div>
 </div>
 
-{# Live Telemetry & 1-Click Quick Switches #}
-<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:16px;">
-    <div class="lms-card" style="padding:14px; margin:0;">
-        <div class="lms-muted" style="font-size:0.84em; font-weight:600;">TRẠNG THÁI CHẠY THỬ (F9)</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px;">
+{# Live Status & Quick Controls #}
+<div class="lms-ide-cfg-kpis">
+    <div class="lms-card lms-ide-cfg-kpi">
+        <div class="lms-ide-cfg-kpi-lbl">{{ _('Chạy thử (F9)') }}</div>
+        <div class="lms-ide-cfg-kpi-row">
             {% if cfg.enabled %}
-                <span class="lms-badge lms-badge-success" style="font-size:0.95em;"><i class="fa fa-check-circle"></i> Đang BẬT</span>
+                <span class="lms-badge lms-badge-success"><i class="fa fa-check-circle"></i> {{ _('Đang bật') }}</span>
             {% else %}
-                <span class="lms-badge lms-badge-danger" style="font-size:0.95em;"><i class="fa fa-lock"></i> Đang TẮT</span>
+                <span class="lms-badge lms-badge-danger"><i class="fa fa-lock"></i> {{ _('Đang tắt') }}</span>
             {% endif %}
             <form method="post" style="margin:0;">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_enabled">
                 <button type="submit" class="lms-btn lms-btn-sm {% if cfg.enabled %}lms-btn-danger{% else %}lms-btn-success{% endif %}">
-                    {% if cfg.enabled %}<i class="fa fa-power-off"></i> Tắt nhanh{% else %}<i class="fa fa-play"></i> Bật nhanh{% endif %}
+                    {% if cfg.enabled %}<i class="fa fa-power-off"></i> {{ _('Tắt') }}{% else %}<i class="fa fa-play"></i> {{ _('Bật') }}{% endif %}
                 </button>
             </form>
         </div>
     </div>
 
-    <div class="lms-card" style="padding:14px; margin:0;">
-        <div class="lms-muted" style="font-size:0.84em; font-weight:600;">KHÓA TRONG GIỜ THI CONTEST CSOJ</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px;">
+    <div class="lms-card lms-ide-cfg-kpi">
+        <div class="lms-ide-cfg-kpi-lbl">{{ _('Trong Contest CSOJ') }}</div>
+        <div class="lms-ide-cfg-kpi-row">
             {% if cfg.disable_in_contest %}
-                <span class="lms-badge lms-badge-warning" style="font-size:0.92em;"><i class="fa fa-shield"></i> Tự khóa khi thi</span>
+                <span class="lms-badge lms-badge-warning"><i class="fa fa-shield"></i> {{ _('Tự khóa') }}</span>
             {% else %}
-                <span class="lms-badge" style="font-size:0.92em;"><i class="fa fa-unlock"></i> Cho chạy trong thi</span>
+                <span class="lms-badge"><i class="fa fa-unlock"></i> {{ _('Cho phép') }}</span>
             {% endif %}
             <form method="post" style="margin:0;">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_contest">
                 <button type="submit" class="lms-btn lms-btn-sm">
-                    {% if cfg.disable_in_contest %}Mở khi thi{% else %}Bật tự khóa{% endif %}
+                    {% if cfg.disable_in_contest %}{{ _('Mở') }}{% else %}{{ _('Khóa') }}{% endif %}
                 </button>
             </form>
         </div>
     </div>
 
-    <div class="lms-card" style="padding:14px; margin:0;">
-        <div class="lms-muted" style="font-size:0.84em; font-weight:600;">CELERY WORKER (BẤT ĐỒNG BỘ)</div>
-        <div style="margin-top:8px;">
+    <div class="lms-card lms-ide-cfg-kpi">
+        <div class="lms-ide-cfg-kpi-lbl">{{ _('Celery Worker') }}</div>
+        <div class="lms-ide-cfg-kpi-row">
             {% if celery_online %}
-                <span class="lms-badge lms-badge-success" style="font-size:0.92em;"><i class="fa fa-bolt"></i> Online — không chiếm uWSGI</span>
+                <span class="lms-badge lms-badge-success" title="{{ _('Thực thi bất đồng bộ qua Celery, không chiếm uWSGI') }}">
+                    <i class="fa fa-bolt"></i> {{ _('Online') }}
+                </span>
             {% else %}
-                <span class="lms-badge lms-badge-warning" style="font-size:0.92em;"><i class="fa fa-exclamation-triangle"></i> Offline — đang dùng fallback có giới hạn slot</span>
+                <span class="lms-badge lms-badge-warning" title="{{ _('Đang dùng fallback đồng bộ có giới hạn luồng') }}">
+                    <i class="fa fa-exclamation-triangle"></i> {{ _('Offline') }}
+                </span>
             {% endif %}
+            <span class="lms-muted" style="font-size:0.8em;">{{ _('Bất đồng bộ') if cfg.execution_mode == 'celery' else _('Đồng bộ') }}</span>
         </div>
     </div>
 
-    <div class="lms-card" style="padding:14px; margin:0;">
-        <div class="lms-muted" style="font-size:0.84em; font-weight:600;">TẢI ĐỒNG THỜI HIỆN TẠI</div>
-        <div style="margin-top:8px; font-size:1.2em; font-weight:700; color:#1e293b;">
-            {{ active_slots }} / {{ cfg.max_concurrent }} <span class="lms-muted" style="font-size:0.75em; font-weight:500;">luồng · {{ cfg.cpp_opt_level }} · {{ cfg.max_time_limit_sec }}s</span>
+    <div class="lms-card lms-ide-cfg-kpi">
+        <div class="lms-ide-cfg-kpi-lbl">{{ _('Tải hiện tại') }}</div>
+        <div class="lms-ide-cfg-kpi-row">
+            <strong style="font-size:1.15em; color:var(--lms-text);">{{ active_slots }} / {{ cfg.max_concurrent }}</strong>
+            <span class="lms-muted" style="font-size:0.82em; white-space:nowrap;">{{ _('luồng') }} · {{ cfg.cpp_opt_level }} · {{ cfg.max_time_limit_sec }}s</span>
         </div>
     </div>
 </div>
 
-{# Full Parameter Form #}
+{# Structured Settings Form #}
 <div class="lms-card" style="padding:18px;">
-    <h3 style="margin-top:0; border-bottom:1px solid var(--lms-border); padding-bottom:8px;">
-        <i class="fa fa-cogs"></i> Tham số hiệu năng &amp; Giới hạn tải máy chủ
+    <h3 style="margin:0 0 14px 0; padding-bottom:10px; border-bottom:1px solid var(--lms-border); font-size:1.05em;">
+        <i class="fa fa-cogs"></i> {{ _('Tham số vận hành') }}
     </h3>
-    <form method="post" class="lms-form">
+
+    <form method="post" class="lms-form lms-ide-cfg-section">
         {% csrf_token %}
         <input type="hidden" name="action" value="save">
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px;">
-            <div class="lms-field">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
-                    <input type="checkbox" name="enabled" {% if cfg.enabled %}checked{% endif %}>
-                    Bật chức năng Chạy thử (F9) toàn hệ thống
-                </label>
-                <div class="lms-muted" style="font-size:0.84em; margin-top:4px;">
-                    Nếu tắt, toàn bộ học sinh trên CSOJ &amp; LMS vẫn soạn code bình thường (có gợi ý code) và bấm Nộp bài chấm như cũ.
-                </div>
-            </div>
+        {# Row 1: Global Toggles (2 equal columns) #}
+        <div class="lms-ide-cfg-row-2">
+            <label class="lms-ide-cfg-toggle" title="{{ _('Tắt để khóa Chạy thử (F9) trên toàn CSOJ & LMS; học sinh vẫn soạn code và Nộp bài bình thường') }}">
+                <input type="checkbox" name="enabled" {% if cfg.enabled %}checked{% endif %}>
+                <span>{{ _('Bật Chạy thử (F9) toàn hệ thống') }}</span>
+            </label>
+            <label class="lms-ide-cfg-toggle" title="{{ _('Tự động khóa Chạy thử phía máy chủ khi học sinh đang thi Contest CSOJ') }}">
+                <input type="checkbox" name="disable_in_contest" {% if cfg.disable_in_contest %}checked{% endif %}>
+                <span>{{ _('Tự khóa khi thi Contest CSOJ') }}</span>
+            </label>
+        </div>
 
-            <div class="lms-field">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
-                    <input type="checkbox" name="disable_in_contest" {% if cfg.disable_in_contest %}checked{% endif %}>
-                    Tự động khóa Chạy thử khi HS đang thi Contest CSOJ
-                </label>
-                <div class="lms-muted" style="font-size:0.84em; margin-top:4px;">
-                    Kiểm tra chặt phía server (<code>request.in_contest</code>), chống học sinh lách qua DevTools trong giờ thi chính thức.
+        {# Row 2: Execution Mode & Compiler Flag (2 equal columns) #}
+        <div class="lms-ide-cfg-row-2">
+            <div class="lms-ide-cfg-field">
+                <div class="lms-ide-cfg-field-head">
+                    <label for="id_execution_mode">{{ _('Chế độ thực thi') }}</label>
                 </div>
-            </div>
-
-            <div class="lms-field">
-                <label for="id_execution_mode"><strong>Chế độ thực thi:</strong></label>
                 <select id="id_execution_mode" name="execution_mode" data-lms-no-search="1">
-                    {% for val, lbl in execution_mode_choices %}
-                        <option value="{{ val }}" {% if cfg.execution_mode == val %}selected{% endif %}>{{ lbl }}</option>
-                    {% endfor %}
+                    <option value="celery" {% if cfg.execution_mode == 'celery' %}selected{% endif %}>{{ _('Celery Worker (Bất đồng bộ)') }}</option>
+                    <option value="sync" {% if cfg.execution_mode == 'sync' %}selected{% endif %}>{{ _('Web Worker (Đồng bộ)') }}</option>
                 </select>
             </div>
 
-            <div class="lms-field">
-                <label for="id_cpp_opt_level"><strong>Cờ biên dịch C/C++ khi Chạy thử:</strong></label>
+            <div class="lms-ide-cfg-field">
+                <div class="lms-ide-cfg-field-head">
+                    <label for="id_cpp_opt_level">{{ _('Cờ biên dịch C/C++') }}</label>
+                    <span class="lms-ide-cfg-hint-tag">{{ _('Chỉ áp dụng Chạy thử') }}</span>
+                </div>
                 <select id="id_cpp_opt_level" name="cpp_opt_level" data-lms-no-search="1">
-                    {% for val, lbl in cpp_opt_choices %}
-                        <option value="{{ val }}" {% if cfg.cpp_opt_level == val %}selected{% endif %}>{{ lbl }}</option>
-                    {% endfor %}
+                    <option value="-O0" {% if cfg.cpp_opt_level == '-O0' %}selected{% endif %}>{{ _('-O0 (Nhanh nhất)') }}</option>
+                    <option value="-O1" {% if cfg.cpp_opt_level == '-O1' %}selected{% endif %}>{{ _('-O1 (Cân bằng)') }}</option>
+                    <option value="-O2" {% if cfg.cpp_opt_level == '-O2' %}selected{% endif %}>{{ _('-O2 (Tối ưu cao)') }}</option>
                 </select>
-                <div class="lms-muted" style="font-size:0.82em; margin-top:3px;">
-                    <code>-O0</code> biên dịch nhanh gấp 2–3 lần &amp; tốn ít RAM hơn 50%. Khi bấm <strong>Nộp bài</strong>, máy chấm CSOJ vẫn dùng <code>-O2</code> chuẩn.
-                </div>
-            </div>
-
-            <div class="lms-field">
-                <label for="id_max_concurrent"><strong>Số luồng chạy thử đồng thời tối đa (1–16):</strong></label>
-                <input id="id_max_concurrent" type="number" name="max_concurrent" min="1" max="16" value="{{ cfg.max_concurrent }}">
-                <div class="lms-muted" style="font-size:0.82em; margin-top:3px;">
-                    Khuyến nghị <strong>3–4</strong> trên server 8 CPU / 7 uWSGI workers để luôn chừa tài nguyên phục vụ web mượt mà.
-                </div>
-            </div>
-
-            <div class="lms-field">
-                <label for="id_max_time_limit_sec"><strong>Trần thời gian chạy thử tối đa (giây, 0.5–5.0):</strong></label>
-                <input id="id_max_time_limit_sec" type="number" step="0.5" min="0.5" max="5.0" name="max_time_limit_sec" value="{{ cfg.max_time_limit_sec }}">
-                <div class="lms-muted" style="font-size:0.82em; margin-top:3px;">
-                    Khuyến nghị <strong>2.0s</strong> để cắt nhanh các bài dính vòng lặp vô hạn (TLE).
-                </div>
-            </div>
-
-            <div class="lms-field">
-                <label for="id_rate_limit_per_min"><strong>Giới hạn lượt chạy thử / phút / người dùng:</strong></label>
-                <input id="id_rate_limit_per_min" type="number" min="3" max="120" name="rate_limit_per_min" value="{{ cfg.rate_limit_per_min }}">
-            </div>
-
-            <div class="lms-field">
-                <label for="id_disabled_message"><strong>Thông báo hiển thị khi Chạy thử đang tắt:</strong></label>
-                <input id="id_disabled_message" type="text" name="disabled_message" maxlength="255" value="{{ cfg.disabled_message }}">
             </div>
         </div>
 
-        <div style="margin-top:16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        {# Row 3: Numeric Limits (3 equal columns, baseline-aligned) #}
+        <div class="lms-ide-cfg-row-3">
+            <div class="lms-ide-cfg-field">
+                <div class="lms-ide-cfg-field-head">
+                    <label for="id_max_concurrent">{{ _('Luồng chạy đồng thời') }}</label>
+                    <span class="lms-ide-cfg-hint-tag">1–16</span>
+                </div>
+                <input id="id_max_concurrent" type="number" name="max_concurrent" min="1" max="16" value="{{ cfg.max_concurrent }}">
+            </div>
+
+            <div class="lms-ide-cfg-field">
+                <div class="lms-ide-cfg-field-head">
+                    <label for="id_max_time_limit_sec">{{ _('Thời gian tối đa (giây)') }}</label>
+                    <span class="lms-ide-cfg-hint-tag">0.5–5.0s</span>
+                </div>
+                <input id="id_max_time_limit_sec" type="number" step="0.5" min="0.5" max="5.0" name="max_time_limit_sec" value="{{ cfg.max_time_limit_sec }}">
+            </div>
+
+            <div class="lms-ide-cfg-field">
+                <div class="lms-ide-cfg-field-head">
+                    <label for="id_rate_limit_per_min">{{ _('Giới hạn lượt / phút') }}</label>
+                    <span class="lms-ide-cfg-hint-tag">3–120</span>
+                </div>
+                <input id="id_rate_limit_per_min" type="number" min="3" max="120" name="rate_limit_per_min" value="{{ cfg.rate_limit_per_min }}">
+            </div>
+        </div>
+
+        {# Row 4: Full-Width Disabled Notice #}
+        <div class="lms-ide-cfg-field">
+            <div class="lms-ide-cfg-field-head">
+                <label for="id_disabled_message">{{ _('Thông báo khi tắt Chạy thử') }}</label>
+            </div>
+            <input id="id_disabled_message" type="text" name="disabled_message" maxlength="255" value="{{ cfg.disabled_message }}">
+        </div>
+
+        <div class="lms-ide-cfg-foot">
             <button type="submit" class="lms-btn lms-btn-primary">
-                <i class="fa fa-save"></i> Lưu cấu hình
+                <i class="fa fa-save"></i> {{ _('Lưu cấu hình') }}
             </button>
             {% if cfg.updated_at %}
                 <span class="lms-muted" style="font-size:0.84em;">
-                    Cập nhật lần cuối: {{ cfg.updated_at|date('d/m/Y H:i') }}
-                    {% if cfg.updated_by %} bởi <strong>{{ cfg.updated_by.username }}</strong>{% endif %}
+                    {{ _('Cập nhật:') }} {{ cfg.updated_at|lms_dt('%d/%m/%Y %H:%M') }}
+                    {% if cfg.updated_by %} · <strong>{{ cfg.updated_by.username }}</strong>{% endif %}
                 </span>
             {% endif %}
         </div>

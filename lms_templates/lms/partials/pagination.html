@@ -2,16 +2,16 @@
 {% if pagination and pagination['total_count'] > 0 %}
 <div class="lms-pagination">
     <div class="lms-pagination-info">
-        Hiển thị <strong>{{ pagination['start_index'] }}–{{ pagination['end_index'] }}</strong> / <strong>{{ pagination['total_count'] }}</strong> mục
+        {{ _('Hiển thị %(range)s / %(total)s mục', range=safe('<strong>' ~ pagination['start_index'] ~ '–' ~ pagination['end_index'] ~ '</strong>'), total=safe('<strong>' ~ pagination['total_count'] ~ '</strong>')) }}
     </div>
 
     <div class="lms-pagination-controls">
         {% if pagination['paginator'].num_pages > 1 %}
-            <div class="lms-page-links" role="navigation" aria-label="Phân trang">
+            <div class="lms-page-links" role="navigation" aria-label="{{ _('Phân trang') }}">
                 {% set p_param = pagination['page_param'] %}
                 {% set b_qs = pagination['base_qs'] %}
                 {% if pagination['page_obj'].has_previous() %}
-                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].previous_page_number() }}" aria-label="Trang trước">&laquo;</a>
+                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].previous_page_number() }}" aria-label="{{ _('Trang trước') }}">&laquo;</a>
                 {% else %}
                     <span class="lms-page-btn disabled">&laquo;</span>
                 {% endif %}
@@ -27,7 +27,7 @@
                 {% endfor %}
 
                 {% if pagination['page_obj'].has_next() %}
-                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].next_page_number() }}" aria-label="Trang sau">&raquo;</a>
+                    <a class="lms-page-btn" href="?{% if b_qs %}{{ b_qs }}&{% endif %}{{ p_param }}={{ pagination['page_obj'].next_page_number() }}" aria-label="{{ _('Trang sau') }}">&raquo;</a>
                 {% else %}
                     <span class="lms-page-btn disabled">&raquo;</span>
                 {% endif %}
@@ -40,10 +40,10 @@
                     <input type="hidden" name="{{ k }}" value="{{ v }}">
                 {% endif %}
             {% endfor %}
-            <label class="lms-muted" style="font-size:0.84em; white-space:nowrap;">Hiển thị:</label>
+            <label class="lms-muted" style="font-size:0.84em; white-space:nowrap;">{{ _('Hiển thị:') }}</label>
             <select name="{{ pagination['per_page_param'] }}" onchange="this.form.submit()" class="lms-perpage-select">
                 {% for pp in pagination['allowed_per_page'] %}
-                    <option value="{{ pp }}" {% if pagination['per_page'] == pp %}selected{% endif %}>{{ pp }} / trang</option>
+                    <option value="{{ pp }}" {% if pagination['per_page'] == pp %}selected{% endif %}>{{ _('%(count)s / trang', count=pp) }}</option>
                 {% endfor %}
             </select>
         </form>

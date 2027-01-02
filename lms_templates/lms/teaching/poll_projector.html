@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,28 +24,28 @@
 <body>
     <div class="top">
         <div>
-            <span style="background:#2563eb; padding:3px 10px; border-radius:999px; font-size:0.85em; font-weight:700;">KHẢO SÁT NHANH LIVE</span>
+            <span style="background:#2563eb; padding:3px 10px; border-radius:999px; font-size:0.85em; font-weight:700;">{{ _('KHẢO SÁT NHANH LIVE') }}</span>
             <strong style="margin-left:10px; font-size:1.2em;">{{ poll.question_text }}</strong>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <form action="{{ url('lms:quick_poll_toggle', poll.id) }}" method="post" style="margin:0;">
                 {% csrf_token %}
                 <button type="submit" class="btn {% if poll.is_active %}btn-warn{% else %}btn-primary{% endif %}">
-                    {% if poll.is_active %}Tạm đóng bình chọn{% else %}Mở lại bình chọn{% endif %}
+                    {% if poll.is_active %}{{ _('Tạm đóng bình chọn') }}{% else %}{{ _('Mở lại bình chọn') }}{% endif %}
                 </button>
             </form>
-            <button type="button" class="btn btn-primary" onclick="document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()">Toàn màn hình</button>
+            <button type="button" class="btn btn-primary" onclick="document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()">{{ _('Toàn màn hình') }}</button>
             {% if classroom %}
-                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="btn">Về bảng dạy học</a>
+                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="btn">{{ _('Về bảng dạy học') }}</a>
             {% else %}
-                <a href="{{ url('lms:assessment_hub') }}" class="btn">Về LMS</a>
+                <a href="{{ url('lms:assessment_hub') }}" class="btn">{{ _('Về LMS') }}</a>
             {% endif %}
         </div>
     </div>
 
     <div class="main">
         <div class="qr-panel">
-            <div style="font-weight:700; margin-bottom:8px;">Quét QR để trả lời ngay (5 giây)</div>
+            <div style="font-weight:700; margin-bottom:8px;">{{ _('Quét QR để trả lời ngay (5 giây)') }}</div>
             <div class="qr-svg">{{ qr_svg|safe }}</div>
             <div class="code-pill">{{ poll.code }}</div>
             <div style="margin-top:10px; font-size:0.86em; color:#475569; word-break:break-all;">{{ vote_url }}</div>

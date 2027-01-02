@@ -1,0 +1,6030 @@
+# Vietnamese translations for CSOJ LMS.
+# Copyright (C) 2027 ORGANIZATION
+# This file is distributed under the same license as the CSOJ LMS project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: CSOJ LMS VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2027-01-02 07:39+0700\n"
+"PO-Revision-Date: 2027-01-01 09:43+0700\n"
+"Last-Translator: CSOJ LMS\n"
+"Language-Team: vi\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Generated-By: Babel 2.10.3\n"
+
+#: lms/i18n_extra.py:12
+msgid "Khóa học"
+msgstr ""
+
+#: lms/i18n_extra.py:15
+msgid "Chức năng Chạy thử (F9) đang tạm khóa."
+msgstr ""
+
+#: lms/i18n_extra.py:16
+msgid "Chức năng Chạy thử (F9) đang tạm khóa. Bạn vẫn có thể soạn code và bấm Nộp bài trực tiếp."
+msgstr ""
+
+#: lms/i18n_extra.py:19
+msgid "Chào buổi sáng"
+msgstr ""
+
+#: lms/i18n_extra.py:20
+msgid "Chào buổi chiều"
+msgstr ""
+
+#: lms/i18n_extra.py:21
+msgid "Chào buổi tối"
+msgstr ""
+
+#: lms/i18n_extra.py:24
+msgid "Bài tập nộp tệp / Dự án"
+msgstr ""
+
+#: lms/i18n_extra.py:25
+msgid "Bài tập Lập trình nhanh (LMS IDE)"
+msgstr ""
+
+#: lms/i18n_extra.py:26
+msgid "Tài liệu PDF / Word / PPTX"
+msgstr ""
+
+#: lms/i18n_extra.py:27
+msgid "Nhúng liên kết ngoài (Zero-Code)"
+msgstr ""
+
+#: lms/i18n_extra.py:28
+msgid "Bài thi / Luyện Nghe nhiều Part (Tiếng Anh)"
+msgstr ""
+
+#: lms/i18n_extra.py:29
+msgid "Bài thi / Luyện Nói (Tiếng Anh)"
+msgstr ""
+
+#: lms/i18n_extra.py:30
+msgid "Học liệu tương tác HTML+JS (AI)"
+msgstr ""
+
+#: lms/i18n_extra.py:31
+msgid "Bài giảng / Demo tương tác (HTML AI & Markdown)"
+msgstr ""
+
+#: lms/i18n_extra.py:32
+msgid "Đề kiểm tra / Trắc nghiệm (CT 2018)"
+msgstr ""
+
+#: lms/i18n_extra.py:33
+msgid "Kỳ thi CSOJ (Contest)"
+msgstr ""
+
+#: lms/i18n_extra.py:34
+msgid "Bài tập lập trình CSOJ (Problem)"
+msgstr ""
+
+#: lms/i18n_extra.py:35
+msgid "Bài tập Thiết kế Web (HTML/CSS/JS)"
+msgstr ""
+
+#: lms/i18n_extra.py:39 lms_templates/lms/classroom_roster.html:40
+#: lms_templates/lms/organization_hub.html:466
+msgid "Giáo viên"
+msgstr ""
+
+#: lms/i18n_extra.py:40 lms_templates/lms/classroom_roster.html:39
+msgid "Trợ giảng"
+msgstr ""
+
+#: lms/i18n_extra.py:41 lms_templates/lms/classroom_roster.html:38
+#: lms_templates/lms/players/code_exercise.html:313
+#: lms_templates/lms/players/html_ai.html:241
+#: lms_templates/lms/players/interactive_lesson.html:202
+#: lms_templates/lms/players/quiz.html:202
+#: lms_templates/lms/players/web_project.html:317
+msgid "Học sinh"
+msgstr ""
+
+#: lms/i18n_extra.py:44
+#: lms_templates/lms/open_access/partials/live_stats.html:8
+msgid "Đang làm bài"
+msgstr ""
+
+#: lms/i18n_extra.py:45 lms_templates/lms/classroom_detail.html:250
+msgid "Đã nộp"
+msgstr ""
+
+#: lms/i18n_extra.py:46
+msgid "Đã nộp (chờ chấm)"
+msgstr ""
+
+#: lms/i18n_extra.py:47
+msgid "Đã chấm điểm"
+msgstr ""
+
+#: lms/i18n_extra.py:48
+msgid "Hết giờ"
+msgstr ""
+
+#: lms/i18n_extra.py:49
+msgid "Bị khóa (vi phạm)"
+msgstr ""
+
+#: lms/i18n_extra.py:52
+msgid "IOI (Tổng điểm cao nhất từng bài)"
+msgstr ""
+
+#: lms/i18n_extra.py:53
+msgid "ICPC (Số bài AC + phạt thời gian)"
+msgstr ""
+
+#: lms/i18n_extra.py:56
+msgid "Lũy tiến CT 2018 (1 ý=10%, 2 ý=25%, 3 ý=50%, 4 ý=100%)"
+msgstr ""
+
+#: lms/i18n_extra.py:57
+msgid "Chấm đều (mỗi ý đúng 25%)"
+msgstr ""
+
+#: lms/i18n_extra.py:58
+msgid "Tùy chỉnh theo số ý đúng (1, 2, 3, 4 ý)"
+msgstr ""
+
+#: lms/i18n_extra.py:59
+msgid "Điểm riêng từng ý a, b, c, d (theo câu / ma trận)"
+msgstr ""
+
+#: lms/models/ide.py:154
+msgid "Đang trong kỳ thi Contest CSOJ: chức năng Chạy thử (F9) được tự động khóa. Hãy bấm Nộp bài để chấm."
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:195
+msgid "Tổng quan LMS"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:200 lms/templatetags/lms_tags.py:202
+#: lms_templates/lms/base_lms.html:71 lms_templates/lms/base_lms.html:115
+msgid "Vào bằng mã"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:205
+#: lms_templates/lms/partials/quiz_exam_room.html:26
+#: lms_templates/lms/partials/quiz_exam_room.html:346
+#: lms_templates/lms/players/quiz.html:225
+#, python-format
+msgid "Mã %(code)s"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:206
+#: lms_templates/lms/players/english_listening.html:115
+#: lms_templates/lms/players/html_ai.html:134
+msgid "Kết quả"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:210
+msgid "Học liệu mở"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:213 lms/templatetags/lms_tags.py:215
+#: lms_templates/lms/base_lms.html:68
+msgid "Học liệu mở & QR"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:219
+msgid "Chi tiết phiên mở"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:222 lms/templatetags/lms_tags.py:224
+#: lms/templatetags/lms_tags.py:245 lms/templatetags/lms_tags.py:255
+#: lms/templatetags/lms_tags.py:289 lms/templatetags/lms_tags.py:296
+#: lms/templatetags/lms_tags.py:325 lms_templates/lms/base_lms.html:42
+msgid "Lớp học"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:232
+msgid "Sổ điểm tổng hợp"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:234
+msgid "Dạy học trực tiếp"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:236 lms_templates/lms/classroom_detail.html:58
+msgid "Thành viên & Nhóm"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:238 lms_templates/lms/classroom_detail.html:70
+msgid "Sửa thông tin lớp"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:240 lms_templates/lms/players/html_ai.html:248
+msgid "Chi tiết"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:242 lms_templates/lms/classroom_create.html:6
+msgid "Tạo lớp học mới"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:247 lms/templatetags/lms_tags.py:252
+#: lms_templates/lms/classroom_detail.html:44
+msgid "Soạn nội dung"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:249 lms_templates/lms/base_lms.html:63
+msgid "Khóa mẫu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:257
+msgid "Bài học"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:260 lms/templatetags/lms_tags.py:262
+#: lms_templates/lms/base_lms.html:60 lms_templates/lms/dashboard.html:46
+msgid "Kho học liệu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:265
+msgid "Chi tiết học liệu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:268 lms/templatetags/lms_tags.py:270
+#: lms_templates/lms/dashboard.html:55
+msgid "Ngân hàng câu hỏi"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:271
+msgid "Biên tập câu hỏi"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:274 lms/templatetags/lms_tags.py:276
+msgid "Đề kiểm tra"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:277
+msgid "Chi tiết đề"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:280 lms/templatetags/lms_tags.py:282
+msgid "Rubric"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:283
+msgid "Chi tiết Rubric"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:286 lms/templatetags/lms_tags.py:292
+#: lms_templates/lms/classroom_detail.html:144
+msgid "Chấm chéo"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:293
+msgid "Đánh giá chéo"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:298
+msgid "Xem & Chấm bài nộp"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:301 lms/templatetags/lms_tags.py:303
+msgid "Khóa học mẫu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:304
+msgid "Biên tập khóa mẫu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:307 lms/templatetags/lms_tags.py:309
+#: lms_templates/lms/base_lms.html:100
+msgid "Danh mục LMS"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:310
+msgid "Cập nhật danh mục"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:313 lms/templatetags/lms_tags.py:315
+msgid "Nhập / Xuất dữ liệu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:316
+msgid "Nhập dữ liệu"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:319 lms/templatetags/lms_tags.py:321
+#: lms_templates/lms/base_lms.html:48
+msgid "Kiểm tra & Đánh giá"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:322
+msgid "Công cụ đánh giá"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:327
+msgid "Khảo sát nhanh"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:330 lms/templatetags/lms_tags.py:332
+msgid "Quản lý Prompt AI"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:333
+msgid "Chỉnh sửa Prompt AI"
+msgstr ""
+
+#: lms/templatetags/lms_tags.py:335 lms_templates/lms/classroom_detail.html:64
+#: lms_templates/lms/players/base_shell.html:32
+#: lms_templates/lms/players/vnoj_problem.html:19
+msgid "Xem như học sinh"
+msgstr ""
+
+#: lms/views/organization.py:167
+msgid "Nhánh"
+msgstr ""
+
+#: lms/views/organization.py:316 lms_templates/lms/organization_hub.html:316
+msgid "Quản trị Danh mục LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:21
+msgid "Điều hướng LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:23
+msgid "Quay lại hệ thống chấm bài CSOJ"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:24
+msgid "Về CSOJ"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:26
+msgid "Mở / Đóng danh sách menu LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:27
+msgid "Menu LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:36
+msgid "Tổng quan"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:42
+#, python-format
+msgid "Bạn có %(count)s bài chấm chéo chờ thực hiện trong lớp"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:54
+msgid "Kho học liệu, Khóa mẫu, Học liệu mở & QR"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:55
+msgid "Học liệu & QR"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:58
+msgid "Biên soạn & Lưu trữ"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:66
+msgid "Chia sẻ nhanh"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:78
+#: lms_templates/lms/classroom_detail.html:25
+msgid "Phòng máy"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:84
+msgid "Công cụ AI, Danh mục, Nhập/Xuất & Cấu hình"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:85
+msgid "AI & Quản trị"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:88
+msgid "Trợ lý AI"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:90
+msgid "AI Studio"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:94
+msgid "Prompt AI"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:98
+msgid "Hệ thống & Dữ liệu"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:103
+msgid "Nhập / Xuất"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:107
+msgid "Cấu hình IDE"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:118
+msgid "Lịch sử Thực hành"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:123
+#: lms_templates/lms/open_access/code_portal.html:8
+msgid "Vào Học liệu mở bằng mã"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:130
+msgid "Các mục menu khác"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:131
+msgid "Thêm"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:135
+msgid "Thu gọn menu chỉ hiện icon"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:138
+msgid "Ẩn thanh menu LMS để mở rộng không gian làm việc"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:155
+msgid "Vị trí hiện tại"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:157
+msgid "Hiện lại thanh menu LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:158
+msgid "Hiện Menu LMS"
+msgstr ""
+
+#: lms_templates/lms/base_lms.html:174
+#, python-format
+msgid "Quay lại %(label)s"
+msgstr ""
+
+#: lms_templates/lms/catalog_edit.html:7
+#: lms_templates/lms/classroom_create.html:7
+msgid "Quay lại"
+msgstr ""
+
+#: lms_templates/lms/catalog_edit.html:14
+msgid "Lưu thay đổi"
+msgstr ""
+
+#: lms_templates/lms/catalog_edit.html:15
+#: lms_templates/lms/classroom_create.html:14
+#: lms_templates/lms/players/assignment.html:495
+msgid "Hủy"
+msgstr ""
+
+#: lms_templates/lms/classroom_create.html:13
+#: lms_templates/lms/dashboard.html:169 lms_templates/lms/dashboard.html:229
+#: lms_templates/lms/dashboard.html:280
+msgid "Tạo lớp học"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:10
+#, python-format
+msgid "Năm học %(year)s"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:11
+msgid "Tổ:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:18
+msgid "Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:19
+msgid "Dạy học trên lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:24
+msgid "Thực hành, Kiểm tra & Nhật ký phòng máy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:28
+msgid "Hoạt động phòng máy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:29
+msgid "Tạo buổi học thực hành Offline tại phòng máy, đồng bộ CSRoom, đánh giá hàng loạt & chấm nhóm"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:30
+msgid "Thực hành phòng máy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:32
+msgid "Tổ chức kiểm tra Trắc nghiệm, HTML/AI, Lập trình có cô lập AI/Internet/LAN & giám sát màn hình CSRoom"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:33
+msgid "Kiểm tra phòng máy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:36
+msgid "Xem Sổ Nhật ký phòng máy, phiên đăng nhập máy trạm, lịch sử thực hành & vi phạm của lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:37
+msgid "Nhật ký phòng máy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:43
+msgid "Thêm/sửa chương mục, bài giảng và bài tập của lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:46
+msgid "Xem, nhập và xuất bảng điểm của lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:47
+#: lms_templates/lms/classroom_list.html:83
+msgid "Sổ điểm"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:52
+msgid "Thành viên, QR vào lớp, xem như học sinh & cài đặt lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:53
+msgid "Quản lý lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:56
+msgid "Học sinh & Tương tác"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:60
+msgid "Chiếu mã QR để học sinh quét vào lớp nhanh"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:61
+msgid "QR Vào lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:63
+msgid "Xem lớp học đúng như học sinh nhìn thấy"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:68
+msgid "Cài đặt lớp học"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:73
+msgid "Thay đổi trạng thái lưu trữ lớp học này?"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:77
+msgid "Khôi phục lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:77
+msgid "Lưu trữ lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:94
+#: lms_templates/lms/dashboard.html:179
+msgid "Tiến độ hoàn thành"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:105
+msgid "Áp dụng từ Khóa học mẫu:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:107
+msgid "-- Tìm khóa học mẫu --"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:108
+msgid "-- Chọn khóa học mẫu --"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:114
+msgid "Sao chép vào lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:123
+msgid "Khảo sát nhanh đang diễn ra trong lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:128
+msgid "Trả lời ngay"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:131
+msgid "Chiếu QR & Kết quả"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:144
+#, python-format
+msgid "Bạn có %(count)s đang chờ chấm trong lớp này — bấm trực tiếp nút %(btn)s nằm ngay cạnh bài tập bên dưới!"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:144
+#, python-format
+msgid "%(n)s bài đánh giá chéo"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:152
+msgid "Thông báo lớp học"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:156
+msgid "+ Đăng thông báo mới"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:160
+msgid "Đăng thông báo"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:172
+msgid "Sửa thông báo"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:177
+msgid "Xóa thông báo này?"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:180
+msgid "Xóa thông báo"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:190
+msgid "Tiêu đề:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:191
+msgid "Nội dung (hỗ trợ Markdown & LaTeX):"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:192
+msgid "Ghim thông báo lên đầu"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:193
+msgid "Lưu thông báo"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:199
+msgid "Chưa có thông báo nào."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:209
+msgid "Đang ẩn"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:211
+#, python-format
+msgid "%(count)s mục"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:232
+#: lms_templates/lms/classroom_detail.html:348
+#: lms_templates/lms/dashboard.html:334
+msgid "Hạn:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:233
+#, python-format
+msgid "Thang điểm: %(max)s (Trọng số %(weight)s)"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:239
+msgid "Điểm bài này đang khóa công bố đối với học sinh"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:239
+msgid "Khóa điểm"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:245
+msgid "Giáo viên đang tạm khóa công bố điểm bài này"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:245
+#: lms_templates/lms/dashboard.html:342
+#: lms_templates/lms/players/assignment.html:284
+#: lms_templates/lms/players/english_listening.html:71
+#: lms_templates/lms/players/english_speaking.html:1157
+#: lms_templates/lms/players/html_ai.html:177
+msgid "Chờ công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:248
+#: lms_templates/lms/players/html_ai.html:247
+msgid "Vi phạm"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:255
+msgid "Chỉnh sửa cấu hình, hạn nộp, thời gian & chống gian lận của hoạt động này"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:256
+#: lms_templates/lms/classroom_list.html:85
+#: lms_templates/lms/classroom_roster.html:144
+#: lms_templates/lms/organization_hub.html:276
+#: lms_templates/lms/organization_hub.html:435
+#: lms_templates/lms/organization_hub.html:519
+#: lms_templates/lms/organization_hub.html:529
+#: lms_templates/lms/organization_hub.html:683
+#: lms_templates/lms/organization_hub.html:763
+msgid "Sửa"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:260
+msgid "Mở & chiếu mã QR truy cập nhanh cho học sinh trong lớp quét vào làm bài"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:265
+#: lms_templates/lms/ide/settings.html:184
+msgid "Mở"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:269
+#: lms_templates/lms/players/assignment.html:89
+#, python-format
+msgid "Bài #%(idx)s"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:272
+msgid "Xem hoặc sửa lại kết quả chấm chéo đã gửi"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:273
+#: lms_templates/lms/players/assignment.html:92
+#: lms_templates/lms/players/code_exercise.html:148
+#, python-format
+msgid "Đã chấm %(label)s (%(score)sđ)"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:277
+msgid "Mở giao diện chia đôi màn hình để xem và chấm chéo bài ẩn danh"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:278
+#, python-format
+msgid "Chấm chéo: %(label)s"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:286
+msgid "Chưa có nội dung trong chương này."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:292
+msgid "Lớp học chưa có chương nào."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:292
+#, python-format
+msgid "Hãy mở %(builder)s để xây dựng bài học."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:292
+msgid "Soạn nội dung (Builder)"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:302
+#: lms_templates/lms/classroom_detail.html:347
+msgid "Mã QR truy cập nhanh"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:308
+msgid "Đang tạo QR..."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:314
+msgid "Chiếu toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:317
+msgid "Chép link"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:320
+msgid "Tải PNG"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:324
+msgid "Học sinh quét QR → tự chuyển đăng nhập CSOJ (nếu chưa) → vào thẳng bài làm trong lớp."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:339
+msgid "Đang tạo mã QR..."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:343
+msgid "Không tải được mã QR."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:352
+msgid "Đã vào:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:352
+msgid "Đã nộp:"
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:357
+msgid "Lỗi kết nối khi tạo QR."
+msgstr ""
+
+#: lms_templates/lms/classroom_detail.html:364
+msgid "Đã chép!"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:7
+msgid "Danh sách lớp học"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:7
+msgid "(Đã lưu trữ)"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:8
+#, python-format
+msgid "Tổng cộng %(count)s lớp học."
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:15
+msgid "Lớp đang hoạt động"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:17
+msgid "Xem lớp đã lưu trữ"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:20
+msgid "Tạo lớp mới"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:26
+msgid "Tìm tên lớp, mã lớp, giáo viên..."
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:27
+#: lms_templates/lms/classroom_list.html:28
+#: lms_templates/lms/dashboard.html:217 lms_templates/lms/dashboard.html:293
+msgid "Tất cả giáo viên"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:31
+#: lms_templates/lms/classroom_list.html:32
+#: lms_templates/lms/organization_hub.html:358
+#: lms_templates/lms/organization_hub.html:359
+msgid "Tất cả môn"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:35
+msgid "Năm học (VD: 2026-2027)"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:37
+#: lms_templates/lms/dashboard.html:223
+#: lms_templates/lms/organization_hub.html:397
+#: lms_templates/lms/organization_hub.html:838
+msgid "Lọc"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:38
+#: lms_templates/lms/dashboard.html:225 lms_templates/lms/dashboard.html:298
+#: lms_templates/lms/organization_hub.html:399
+#: lms_templates/lms/organization_hub.html:840
+msgid "Xóa lọc"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:44
+#: lms_templates/lms/dashboard.html:238
+#: lms_templates/lms/organization_hub.html:439
+msgid "Chưa gắn môn"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:46
+#: lms_templates/lms/dashboard.html:240
+msgid "Chuyên đề / Khác"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:53
+#: lms_templates/lms/dashboard.html:247
+msgid "Chưa phân công"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:65
+#: lms_templates/lms/dashboard.html:259 lms_templates/lms/dashboard.html:311
+msgid "GV:"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:67
+#: lms_templates/lms/classroom_list.html:70
+#: lms_templates/lms/dashboard.html:261 lms_templates/lms/dashboard.html:264
+#, python-format
+msgid "%(count)s học sinh"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:80
+msgid "Mở lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:82
+#: lms_templates/lms/dashboard.html:273
+msgid "Soạn bài"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:84
+msgid "Sửa tên, môn, khối, năm học & mô tả lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_list.html:94
+msgid "Chưa có lớp học nào khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:165
+#: lms_templates/lms/players/base_shell.html:12
+#, python-format
+msgid "Quay lại lớp %(name)s"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:167
+msgid "Mở bài học"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:171
+#: lms_templates/lms/open_access/projector.html:112
+msgid "Sao chép link"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:172
+msgid "Tải thẻ QR (.png)"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:173
+#: lms_templates/lms/open_access/play.html:33
+#: lms_templates/lms/open_access/play.html:121
+#: lms_templates/lms/open_access/play.html:213
+#: lms_templates/lms/open_access/projector.html:89
+#: lms_templates/lms/players/base_shell.html:52
+#: lms_templates/lms/players/doc_pdf.html:103
+#: lms_templates/lms/players/doc_pdf.html:146
+#: lms_templates/lms/players/doc_pdf.html:259
+#: lms_templates/lms/players/doc_pdf.html:260
+#: lms_templates/lms/players/doc_pdf.html:431
+#: lms_templates/lms/players/interactive_lesson.html:126
+#: lms_templates/lms/players/interactive_lesson.html:155
+#: lms_templates/lms/teaching/poll_projector.html:37
+msgid "Toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:184
+msgid "MÃ LỚP:"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:185
+msgid "Hiện/Ẩn mã lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:190
+msgid "QUÉT ĐỂ VÀO BÀI NGAY"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:201
+#: lms_templates/lms/players/vnoj_problem.html:13
+msgid "Hạn nộp:"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:212
+#, python-format
+msgid "Mở %(camera)s hoặc %(zalo)s trên điện thoại / máy tính bảng để quét mã QR."
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:216
+#, python-format
+msgid "%(login)s (nếu trình duyệt chưa đăng nhập — hệ thống tự chuyển thẳng về bài)."
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:216
+msgid "Đăng nhập tài khoản CSOJ"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:221
+#, python-format
+msgid "Tự động tham gia lớp %(name)s ngay lập tức!"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:223
+msgid "Vào làm bài ngay! (Nếu chưa có trong lớp, báo giáo viên cấp quyền tham gia)."
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:232
+msgid "Học sinh đã mở / đang làm"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:236
+msgid "Học sinh đã nộp / hoàn thành"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:243
+msgid "Học sinh hiện có trong lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_qr_projector.html:280
+#: lms_templates/lms/open_access/projector.html:110
+msgid "Đã sao chép!"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:7
+#, python-format
+msgid "Quản lý thành viên & Nhóm: %(name)s"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:11
+#: lms_templates/lms/ide/settings.html:158
+#: lms_templates/lms/organization_hub.html:384
+msgid "Đang bật"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:11
+#: lms_templates/lms/ide/settings.html:160
+#: lms_templates/lms/organization_hub.html:385
+msgid "Đang tắt"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:17
+msgid "Bật/Tắt mã"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:18
+msgid "Đổi mã mới"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:20
+#: lms_templates/lms/players/vnoj_problem.html:47
+msgid "Quay lại lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:26
+msgid "Thêm thành viên hàng loạt (Username / Email)"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:31
+msgid "Danh sách username hoặc email (mỗi dòng hoặc cách nhau bởi dấu phẩy):"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:36
+msgid "Vai trò:"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:44
+msgid "Thêm vào lớp"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:50
+msgid "Đồng bộ 1-click từ Tổ chức CSOJ (Organization)"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:55
+msgid "Chọn Organization CSOJ:"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:56
+msgid "-- Chọn hoặc tìm Tổ chức CSOJ --"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:64
+msgid "Đồng bộ học sinh từ Organization"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:73
+#, python-format
+msgid "Danh sách thành viên (%(count)s)"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+#: lms_templates/lms/players/code_exercise.html:312
+msgid "STT"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+msgid "Tài khoản"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+msgid "Họ tên"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+msgid "Vai trò"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+#: lms_templates/lms/open_access/receipt.html:29
+#: lms_templates/lms/organization_hub.html:518
+#: lms_templates/lms/players/code_exercise.html:242
+#: lms_templates/lms/players/code_exercise.html:315
+#: lms_templates/lms/players/html_ai.html:165
+#: lms_templates/lms/players/html_ai.html:243
+#: lms_templates/lms/players/quiz.html:141
+#: lms_templates/lms/players/quiz.html:202
+msgid "Trạng thái"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:75
+#: lms_templates/lms/organization_hub.html:668
+#: lms_templates/lms/organization_hub.html:753
+#: lms_templates/lms/players/code_exercise.html:318
+#: lms_templates/lms/players/english_listening.html:479
+#: lms_templates/lms/players/html_ai.html:249
+#: lms_templates/lms/players/vnoj_contest.html:105
+msgid "Thao tác"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:85
+msgid "Hoạt động"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:87
+msgid "Chờ duyệt"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:96
+msgid "Duyệt"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:104
+#: lms_templates/lms/organization_hub.html:289
+#: lms_templates/lms/organization_hub.html:688
+#: lms_templates/lms/organization_hub.html:774
+msgid "Xóa"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:115
+msgid "Phân nhóm học sinh (ClassGroup — giao bài phân hóa)"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:119
+#: lms_templates/lms/classroom_roster.html:158
+msgid "Tên nhóm:"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:119
+msgid "Ví dụ: Nhóm Đội tuyển / Nhóm Khá"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:121
+msgid "Chọn học sinh trong nhóm:"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:122
+msgid "Gõ tên/username để chọn nhiều học sinh..."
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:128
+msgid "Lưu nhóm"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:137
+#: lms_templates/lms/organization_hub.html:453
+msgid "Chưa có thành viên"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:141
+#: lms_templates/lms/partials/live_time_control_bar.html:10
+#, python-format
+msgid "%(count)s HS"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:142
+msgid "Sửa tên & thành viên nhóm"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:146
+msgid "Xóa nhóm phân hóa này?"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:150
+msgid "Xóa nhóm"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:160
+msgid "Thành viên nhóm (giữ Ctrl/Cmd hoặc chọn nhiều):"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:161
+msgid "Chọn thành viên trong nhóm..."
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:167
+msgid "Lưu thay đổi nhóm"
+msgstr ""
+
+#: lms_templates/lms/classroom_roster.html:171
+msgid "Chưa tạo nhóm phân hóa nào."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:10
+msgid "Quản trị LMS"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:10 lms_templates/lms/dashboard.html:209
+msgid "Không gian Giáo viên"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:10
+msgid "Không gian Học tập"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:17
+msgid "Tổng quan tình hình giảng dạy, hoạt động học tập và chất lượng kiểm tra đánh giá trên hệ thống CSOJ LMS."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:19
+msgid "Theo dõi tiến độ học tập, lịch nộp bài và kết quả rèn luyện của bạn trên hệ thống CSOJ LMS."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:26
+msgid "Nhập mã tham gia lớp..."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:27
+msgid "Tham gia lớp"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:33
+msgid "Thống kê tổng quan hệ thống"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:37
+msgid "Lớp học đang dạy"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:39
+#, python-format
+msgid "%(count)s học sinh đang theo học"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:48
+#, python-format
+msgid "%(count)s khóa học mẫu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:57
+#, python-format
+msgid "%(count)s đề kiểm tra CT 2018"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:64
+msgid "Lượt làm bài (14 ngày)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:66
+#, python-format
+msgid "%(count)s phiên Học liệu mở QR"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:73
+msgid "Điểm TB (hệ 10)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:79
+#, python-format
+msgid "Trên %(count)s bài đã chấm"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:86
+msgid "Hàng đợi chờ chấm"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:88
+msgid "Bấm để chấm bài ngay"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:88
+msgid "Đã chấm xong toàn bộ"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:94
+msgid "Biểu đồ phân tích dữ liệu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:99
+msgid "Xu hướng hoạt động học tập (14 ngày)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:100
+msgid "Số lượt làm bài mỗi ngày theo giờ Việt Nam (Lớp học & Học liệu mở QR)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:103
+msgid "Trong lớp"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:104
+msgid "QR Mở"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:114
+msgid "Phân bố phổ điểm chuẩn Thông tư 22"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:115
+msgid "Quy đổi về thang điểm 10 từ tất cả các bài đã chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:117
+msgid "Phân tích sâu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:126
+msgid "Cơ cấu Kho học liệu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:127
+msgid "Tỷ trọng các định dạng học liệu hiện có trong hệ thống"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:129
+msgid "Mở kho"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:137
+msgid "Chưa có học liệu nào trong kho. Hãy tạo học liệu đầu tiên!"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:145
+msgid "Sĩ số & Tương tác theo Lớp học"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:146
+msgid "Top lớp đang giảng dạy (sĩ số học sinh & lượt nộp bài)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:148
+msgid "Tất cả lớp"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:159
+#: lms_templates/lms/players/html_ai.html:315
+msgid "HS"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:169
+#, python-format
+msgid "Chưa có lớp học nào. Bấm %(btn)s bên dưới để bắt đầu."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:181
+#, python-format
+msgid "%(done)s / %(total)s nhiệm vụ"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:185
+msgid "Điểm TB đã công bố:"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:187
+#, python-format
+msgid "%(count)s lớp học đang tham gia"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:195
+msgid "Nhịp độ học tập 7 ngày gần nhất"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:196
+msgid "Số lượt làm bài & thực hành của bạn theo từng ngày"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:210
+msgid "Truy cập nhanh các lớp đang giảng dạy, soạn bài và quản lý thành viên"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:216
+msgid "Lọc theo giáo viên"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:230
+msgid "Tạo học liệu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:231
+msgid "Tạo khóa mẫu"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:272
+msgid "Vào lớp"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:274
+msgid "Thành viên"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:280 lms_templates/lms/dashboard.html:320
+msgid "Không có lớp học nào của giáo viên đã chọn."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:280
+#, python-format
+msgid "Bạn chưa tạo lớp học nào. Nhấn %(btn)s để bắt đầu."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:289
+msgid "Lớp học của tôi (Học sinh)"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:316
+msgid "Học ngay"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:320
+msgid "Bạn chưa tham gia lớp học nào. Hãy nhập mã tham gia lớp ở góc trên bên phải."
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:326
+msgid "Việc cần làm & Sắp đến hạn"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:345
+msgid "Quá hạn"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:347
+#: lms_templates/lms/partials/quiz_exam_room.html:498
+msgid "Chưa xong"
+msgstr ""
+
+#: lms_templates/lms/dashboard.html:353
+msgid "Không có bài tập nào sắp đến hạn."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:279
+#: lms_templates/lms/organization_hub.html:765
+msgid "Đưa lên chuẩn Trường/Tổ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:281
+#: lms_templates/lms/organization_hub.html:767
+msgid "Chuẩn hóa"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:286
+#: lms_templates/lms/organization_hub.html:771
+msgid "Xóa chủ đề cá nhân này?"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:286
+#: lms_templates/lms/organization_hub.html:685
+msgid "Xóa chủ đề chuẩn này?"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:320
+msgid "Mở tất cả"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:323
+msgid "Thu gọn tất cả"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:327
+msgid "Nhập / Xuất hệ thống"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:335
+#: lms_templates/lms/organization_hub.html:580
+#: lms_templates/lms/organization_hub.html:591
+#: lms_templates/lms/organization_hub.html:847
+#: lms_templates/lms/organization_hub.html:853
+#: lms_templates/lms/partials/quiz_exam_room.html:67
+#: lms_templates/lms/partials/quiz_exam_room.html:381
+msgid "Tất cả"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:338
+#: lms_templates/lms/organization_hub.html:412
+msgid "Tổ chuyên môn"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:341
+#: lms_templates/lms/organization_hub.html:499
+msgid "Môn học"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:344
+#: lms_templates/lms/organization_hub.html:560
+msgid "Chủ đề CT 2018"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:347
+msgid "Thẻ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:355
+msgid "Tìm tên, mã..."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:368
+#: lms_templates/lms/organization_hub.html:369
+msgid "Tất cả khối"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:376
+msgid "Mọi phạm vi"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:377
+#: lms_templates/lms/organization_hub.html:624
+msgid "Chuẩn Trường / Tổ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:378
+msgid "Cá nhân"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:383
+msgid "Mọi trạng thái"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:390
+#: lms_templates/lms/organization_hub.html:827
+msgid "Mọi nhóm thẻ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:391
+#: lms_templates/lms/organization_hub.html:828
+#: lms_templates/lms/organization_hub.html:847
+#: lms_templates/lms/organization_hub.html:883
+msgid "Chung"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:392
+#: lms_templates/lms/organization_hub.html:829
+#: lms_templates/lms/organization_hub.html:847
+#: lms_templates/lms/organization_hub.html:884
+msgid "Chủ đề"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:393
+#: lms_templates/lms/organization_hub.html:830
+#: lms_templates/lms/organization_hub.html:847
+#: lms_templates/lms/organization_hub.html:885
+msgid "Khối lớp"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:394
+#: lms_templates/lms/organization_hub.html:831
+#: lms_templates/lms/organization_hub.html:847
+#: lms_templates/lms/organization_hub.html:886
+msgid "Mức độ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:420
+#: lms_templates/lms/organization_hub.html:507
+#: lms_templates/lms/organization_hub.html:568
+#: lms_templates/lms/organization_hub.html:630
+#: lms_templates/lms/organization_hub.html:716
+#: lms_templates/lms/organization_hub.html:816
+#: lms_templates/lms/organization_hub.html:901
+msgid "Ẩn"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:420
+#: lms_templates/lms/organization_hub.html:507
+#: lms_templates/lms/organization_hub.html:568
+#: lms_templates/lms/organization_hub.html:630
+#: lms_templates/lms/organization_hub.html:716
+#: lms_templates/lms/organization_hub.html:816
+#: lms_templates/lms/organization_hub.html:900
+msgid "Hiện"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:431
+msgid "Tạm tắt"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:439
+#: lms_templates/lms/organization_hub.html:578
+msgid "Môn:"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:448
+msgid "Gỡ khỏi tổ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:461
+msgid "Tìm giáo viên..."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:462
+msgid "-- Tìm giáo viên --"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:467
+msgid "Tổ trưởng"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:469
+msgid "Thêm / Đổi vai"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:474
+msgid "Chưa có Tổ chuyên môn nào khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:481
+msgid "Tạo Tổ chuyên môn"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:485
+msgid "Lưu tổ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:516
+#: lms_templates/lms/organization_hub.html:666
+#: lms_templates/lms/organization_hub.html:751
+msgid "Mã"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:517
+msgid "Tên môn"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:166
+#: lms_templates/lms/organization_hub.html:527
+msgid "Bật"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:166
+#: lms_templates/lms/organization_hub.html:527
+msgid "Tắt"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:533
+msgid "Chưa có môn học khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:542
+msgid "Thêm môn học"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:546
+msgid "Lưu môn học"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:589
+msgid "Khối:"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:602
+msgid "Cây phân cấp"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:606
+msgid "Bảng"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:609
+msgid "Mở toàn bộ nhánh cây"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:610
+msgid "Mở nhánh"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:612
+msgid "Thu gọn toàn bộ nhánh cây"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:613
+#: lms_templates/lms/partials/quiz_exam_room.html:177
+#: lms_templates/lms/partials/quiz_exam_room.html:509
+msgid "Thu gọn"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:658
+#: lms_templates/lms/organization_hub.html:699
+msgid "Chưa có chủ đề chuẩn nào khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:665
+#: lms_templates/lms/organization_hub.html:750
+msgid "Môn / Khối"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:667
+#: lms_templates/lms/organization_hub.html:752
+msgid "Tên chủ đề"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:710
+msgid "Chủ đề cá nhân"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:743
+#: lms_templates/lms/organization_hub.html:784
+msgid "Chưa có chủ đề cá nhân nào khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:791
+msgid "Thêm chủ đề mới"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:795
+msgid "Lưu chủ đề"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:808
+msgid "Thẻ (Tags)"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:825
+msgid "Tìm tên thẻ..."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:834
+msgid "Mọi loại thẻ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:835
+#: lms_templates/lms/organization_hub.html:853
+#: lms_templates/lms/organization_hub.html:889
+msgid "Nhãn chuẩn"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:836
+#: lms_templates/lms/organization_hub.html:853
+msgid "Thẻ thường"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:846
+msgid "Nhóm:"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:852
+msgid "Loại:"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:864
+msgid "Sửa thẻ"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:866
+msgid "Xóa thẻ này?"
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:874
+msgid "Chưa có thẻ nào khớp bộ lọc."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:881
+msgid "Tên thẻ mới (vd: CT2018, HSG)..."
+msgstr ""
+
+#: lms_templates/lms/organization_hub.html:891
+msgid "Thêm thẻ"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:7
+msgid "Trung tâm Nhập / Xuất dữ liệu dùng chung"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:9
+#, python-format
+msgid "Một công cụ thống nhất cho mọi danh mục & bảng điểm: Nhập bằng %(excel)s, %(json)s hoặc %(ai)s (có kiểm tra trước khi lưu) và Xuất nhanh ra %(exports)s."
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:30
+#: lms_templates/lms/partials/exchange_toolbar.html:6
+msgid "Nhập dữ liệu từ Excel, JSON hoặc Prompt AI"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:31
+#: lms_templates/lms/partials/exchange_toolbar.html:7
+msgid "Nhập"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:35
+#: lms_templates/lms/partials/exchange_toolbar.html:11
+msgid "Xuất file Excel (.xlsx)"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:36
+#: lms_templates/lms/partials/exchange_toolbar.html:14
+msgid "Xuất file CSV (UTF-8)"
+msgstr ""
+
+#: lms_templates/lms/data_exchange/hub.html:37
+#: lms_templates/lms/partials/exchange_toolbar.html:17
+msgid "Xuất tài liệu PDF in ấn"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:140
+msgid "Cấu hình Chạy thử IDE"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:144
+msgid "Kiểm tra Celery"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:147
+msgid "IDE Playground"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:155
+#: lms_templates/lms/partials/monaco_ide_runner.html:76
+msgid "Chạy thử (F9)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:173
+msgid "Trong Contest CSOJ"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:176
+msgid "Tự khóa"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:178
+msgid "Cho phép"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:184
+msgid "Khóa"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:191
+msgid "Celery Worker"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:194
+msgid "Thực thi bất đồng bộ qua Celery, không chiếm uWSGI"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:195
+msgid "Online"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:198
+msgid "Đang dùng fallback đồng bộ có giới hạn luồng"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:199
+msgid "Offline"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:202
+msgid "Bất đồng bộ"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:202
+msgid "Đồng bộ"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:207
+msgid "Tải hiện tại"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:210
+msgid "luồng"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:218
+msgid "Tham số vận hành"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:227
+msgid "Tắt để khóa Chạy thử (F9) trên toàn CSOJ & LMS; học sinh vẫn soạn code và Nộp bài bình thường"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:229
+msgid "Bật Chạy thử (F9) toàn hệ thống"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:231
+msgid "Tự động khóa Chạy thử phía máy chủ khi học sinh đang thi Contest CSOJ"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:233
+msgid "Tự khóa khi thi Contest CSOJ"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:241
+msgid "Chế độ thực thi"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:244
+msgid "Celery Worker (Bất đồng bộ)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:245
+msgid "Web Worker (Đồng bộ)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:251
+msgid "Cờ biên dịch C/C++"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:252
+msgid "Chỉ áp dụng Chạy thử"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:255
+msgid "-O0 (Nhanh nhất)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:256
+msgid "-O1 (Cân bằng)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:257
+msgid "-O2 (Tối ưu cao)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:266
+msgid "Luồng chạy đồng thời"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:274
+msgid "Thời gian tối đa (giây)"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:282
+msgid "Giới hạn lượt / phút"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:292
+msgid "Thông báo khi tắt Chạy thử"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:299
+msgid "Lưu cấu hình"
+msgstr ""
+
+#: lms_templates/lms/ide/settings.html:303
+msgid "Cập nhật:"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:7
+msgid "Mã học liệu:"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:11
+msgid "Giáo viên:"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:12
+#: lms_templates/lms/players/quiz.html:93
+msgid "Thang điểm:"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:13
+#: lms_templates/lms/players/quiz.html:92
+msgid "Thời gian:"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:13
+#: lms_templates/lms/players/interactive_lesson.html:188
+#: lms_templates/lms/players/quiz.html:92
+#: lms_templates/lms/players/vnoj_contest.html:10
+#, python-format
+msgid "%(mins)s phút"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:28
+#, python-format
+msgid "Đang đăng nhập tài khoản CSOJ: %(user)s (kết quả sẽ tự liên kết với tài khoản của bạn)."
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:40
+#: lms_templates/lms/open_access/receipt.html:25
+msgid "Họ và tên"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:42
+msgid "Nhập đầy đủ Họ và tên..."
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:47
+#: lms_templates/lms/open_access/receipt.html:26
+msgid "Lớp"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:57
+msgid "VD: 10A1, 11 Tin..."
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:63
+msgid "Mã học sinh / Số báo danh"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:64
+msgid "VD: HS0123"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:71
+msgid "Trường / Đơn vị"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:72
+msgid "VD: THPT Chuyên NTMK"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:79
+msgid "Đối tượng / Nhóm"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:89
+msgid "VD: Đại trà, Đội tuyển, Khách mời..."
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:96
+msgid "Mật khẩu phòng"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:97
+msgid "Nhập mật khẩu giáo viên cung cấp"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:104
+#, python-format
+msgid "Bài học có bật %(mode)s."
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:104
+msgid "Chế độ Toàn màn hình & Giám sát chống gian lận"
+msgstr ""
+
+#: lms_templates/lms/open_access/checkin.html:109
+msgid "Bắt đầu học / làm bài ngay"
+msgstr ""
+
+#: lms_templates/lms/open_access/code_portal.html:10
+msgid "Nhập mã gồm 6 ký tự giáo viên chiếu trên bảng hoặc quét mã QR trực tiếp bằng điện thoại."
+msgstr ""
+
+#: lms_templates/lms/open_access/code_portal.html:20
+msgid "VD: K7M4P9"
+msgstr ""
+
+#: lms_templates/lms/open_access/code_portal.html:25
+msgid "Tiếp tục vào bài học"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:22
+#: lms_templates/lms/players/base_shell.html:39
+msgid "Đồng hồ chuẩn giờ máy chủ CSOJ LMS — hết giờ hệ thống tự động thu bài"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:24
+#: lms_templates/lms/open_access/play.html:974
+#: lms_templates/lms/players/base_shell.html:41
+#: lms_templates/lms/players/english_listening.html:441
+#: lms_templates/lms/players/quiz.html:92
+#: lms_templates/lms/players/quiz.html:236
+msgid "Không giới hạn"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:28
+msgid "Vi phạm:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:41
+msgid "Giám sát chống gian lận đang bật"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:42
+#: lms_templates/lms/players/english_listening.html:20
+#: lms_templates/lms/players/html_ai.html:18
+#: lms_templates/lms/players/html_ai.html:56
+msgid "Toàn màn hình bắt buộc"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:43
+msgid "Chống sao chép / DevTools"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:44
+#, python-format
+msgid "Khóa tự động sau %(count)s vi phạm"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:79
+#: lms_templates/lms/players/quiz.html:82
+msgid "Nộp bài kiểm tra"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:88
+#: lms_templates/lms/players/doc_pdf.html:7
+msgid "Tiến độ xem:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:89
+msgid "Thời gian xem:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:89
+#: lms_templates/lms/open_access/receipt.html:28
+#: lms_templates/lms/players/doc_pdf.html:11
+#: lms_templates/lms/players/interactive_lesson.html:99
+#, python-format
+msgid "%(mins)sp %(secs)ss"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:93
+#: lms_templates/lms/players/assignment.html:269
+#: lms_templates/lms/players/assignment.html:380
+msgid "Tải tệp gốc"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:95
+#: lms_templates/lms/players/doc_pdf.html:22
+msgid "Chỉ xem trực tuyến (Không cho tải)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:102
+#: lms_templates/lms/players/doc_pdf.html:52
+msgid "Lùi slide"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:104
+#: lms_templates/lms/players/doc_pdf.html:60
+msgid "Slide tiếp"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:109
+msgid "Về slide đầu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:110
+#: lms_templates/lms/open_access/play.html:198
+#: lms_templates/lms/players/doc_pdf.html:75
+#: lms_templates/lms/players/doc_pdf.html:131
+#: lms_templates/lms/players/doc_pdf.html:242
+msgid "Lùi"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:111
+#: lms_templates/lms/players/doc_pdf.html:107
+msgid "Chọn nhanh slide"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:115
+#: lms_templates/lms/open_access/play.html:203
+#: lms_templates/lms/players/doc_pdf.html:84
+#: lms_templates/lms/players/doc_pdf.html:136
+#: lms_templates/lms/players/doc_pdf.html:247
+msgid "Tiếp"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:117
+#, python-format
+msgid "Click slide hoặc %(keys)s để chạy hiệu ứng"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:119
+#: lms_templates/lms/players/doc_pdf.html:93
+msgid "Hiệu ứng"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:120
+msgid "Đổi nền khung chiếu Sáng / Tối"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:124
+#: lms_templates/lms/players/doc_pdf.html:109
+msgid "Chọn nhanh Slide"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:188
+#: lms_templates/lms/open_access/play.html:198
+#: lms_templates/lms/partials/pagination.html:14
+#: lms_templates/lms/partials/quiz_exam_room.html:491
+#: lms_templates/lms/players/doc_pdf.html:121
+#: lms_templates/lms/players/doc_pdf.html:131
+#: lms_templates/lms/players/doc_pdf.html:230
+#: lms_templates/lms/players/doc_pdf.html:242
+msgid "Trang trước"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:190
+#: lms_templates/lms/open_access/play.html:203
+#: lms_templates/lms/partials/pagination.html:30
+#: lms_templates/lms/partials/quiz_exam_room.html:494
+#: lms_templates/lms/players/doc_pdf.html:123
+#: lms_templates/lms/players/doc_pdf.html:136
+#: lms_templates/lms/players/doc_pdf.html:232
+#: lms_templates/lms/players/doc_pdf.html:247
+msgid "Trang sau"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:192
+#: lms_templates/lms/players/doc_pdf.html:125
+#: lms_templates/lms/players/doc_pdf.html:235
+msgid "Bấm lên thanh tiến độ để chuyển nhanh trang"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:197
+#: lms_templates/lms/players/doc_pdf.html:130
+#: lms_templates/lms/players/doc_pdf.html:241
+msgid "Về trang đầu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:199
+msgid "Chọn nhanh trang"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:206
+#: lms_templates/lms/players/doc_pdf.html:139
+#: lms_templates/lms/players/doc_pdf.html:251
+msgid "Thu nhỏ"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:207
+#: lms_templates/lms/players/doc_pdf.html:140
+#: lms_templates/lms/players/doc_pdf.html:252
+#, python-format
+msgid "Vừa chiều rộng (100%%)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:208
+#: lms_templates/lms/players/doc_pdf.html:141
+#: lms_templates/lms/players/doc_pdf.html:253
+msgid "Phóng to"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:212
+#: lms_templates/lms/players/doc_pdf.html:145
+#: lms_templates/lms/players/doc_pdf.html:258
+msgid "Đổi nền khung đọc Sáng / Tối"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:217
+#: lms_templates/lms/players/doc_pdf.html:150
+#: lms_templates/lms/players/doc_pdf.html:266
+msgid "Chọn nhanh Trang"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:225
+msgid "Tài liệu đang xử lý trình chiếu/PDF. Vui lòng tải lại sau ít giây."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:232
+#: lms_templates/lms/players/embed_url.html:7
+msgid "Mở liên kết trong tab mới"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:238
+#: lms_templates/lms/players/embed_url.html:22
+msgid "Xác nhận đã hoàn thành"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:257
+msgid "Nội dung bài làm:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:257
+msgid "Nhập bài làm của bạn..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:260
+msgid "Liên kết sản phẩm (tùy chọn):"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:262
+#: lms_templates/lms/partials/monaco_ide_runner.html:90
+#: lms_templates/lms/partials/quiz_exam_room.html:445
+#: lms_templates/lms/players/assignment.html:250
+#: lms_templates/problem/submit-form.html:99
+msgid "Nộp bài"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:269
+#: lms_templates/lms/players/english_speaking.html:62
+msgid "Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:274
+msgid "Chọn Mã đề / Chủ đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:274
+#, python-format
+msgid "%(count)s đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:306
+msgid "Dàn ý (Outline — tùy chọn):"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:306
+msgid "Ghi nhanh dàn ý bài nói..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:307
+msgid "Chọn tệp ghi âm (.mp3, .m4a, .wav, .ogg, .webm):"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:308
+msgid "Nộp tệp ghi âm"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:316
+msgid "Bước 1: Chuẩn bị Micro, Khuếch đại & Khử nhiễu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:318
+#: lms_templates/lms/players/english_speaking.html:197
+#, python-format
+msgid "Chuẩn bị: %(sec)ss"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:319
+#, python-format
+msgid "Nói: %(sec)ss"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:325
+msgid "1. Micro, Gain & Khử nhiễu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:327
+msgid "Bật Micro"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:330
+#: lms_templates/lms/players/english_speaking.html:220
+msgid "Chưa kết nối Micro."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:333
+msgid "Mức âm lượng thu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:334
+#: lms_templates/lms/open_access/play.html:411
+msgid "⚠ Hơi lớn"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:338
+msgid "Khuếch đại (Gain):"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:343
+msgid "Khử nhiễu + Lọc ù quạt + Chống rè"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:348
+msgid "2. Ghi âm thử & Nghe lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:350
+#: lms_templates/lms/players/english_speaking.html:251
+msgid "Ghi âm thử"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:351
+#: lms_templates/lms/open_access/play.html:725
+#: lms_templates/lms/open_access/play.html:740
+#: lms_templates/lms/players/english_speaking.html:254
+#: lms_templates/lms/players/english_speaking.html:453
+msgid "Nghe lại bản thử"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:359
+#: lms_templates/lms/players/english_speaking.html:281
+msgid "Tiếp tục sang bước Chọn Mã đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:359
+#: lms_templates/lms/players/english_speaking.html:281
+msgid "Bắt đầu thi Nói (Toàn màn hình)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:359
+#: lms_templates/lms/players/english_speaking.html:281
+msgid "Tiếp tục sang bước Bốc thăm đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:365
+msgid "Bước 2: Bốc thăm đề nói"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:366
+#, python-format
+msgid "Sẵn sàng bốc thăm từ %(count)s phiếu đề..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:368
+#: lms_templates/lms/players/english_speaking.html:294
+msgid "BỐC THĂM ĐỀ NGAY (Toàn màn hình)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:373
+#: lms_templates/lms/players/english_speaking.html:300
+msgid "Bước 2: Chọn Mã đề thi Nói"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:379
+#: lms_templates/lms/players/english_speaking.html:308
+msgid "Tìm nhanh mã đề (VD: DE15 hoặc 15)..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:381
+#: lms_templates/lms/open_access/play.html:793
+#: lms_templates/lms/players/english_speaking.html:310
+#, python-format
+msgid "Hiển thị %(vis)s / %(total)s mã đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:391
+#: lms_templates/lms/players/english_speaking.html:320
+msgid "Không tìm thấy mã đề nào khớp với từ khóa."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:395
+#: lms_templates/lms/players/english_speaking.html:324
+msgid "Chưa chọn mã đề nào"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:398
+#: lms_templates/lms/players/english_speaking.html:327
+msgid "XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:405
+#: lms_templates/lms/players/english_speaking.html:336
+msgid "THỜI GIAN CHUẨN BỊ"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:410
+#: lms_templates/lms/open_access/play.html:863
+#: lms_templates/lms/players/english_speaking.html:472
+msgid "ĐANG GHI ÂM BÀI NÓI"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:411
+#: lms_templates/lms/players/english_speaking.html:348
+msgid "Mức thu:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:415
+msgid "Âm lượng thu:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:427
+#: lms_templates/lms/players/english_speaking.html:370
+msgid "Dàn ý nhanh (Speaking Outline)"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:428
+#: lms_templates/lms/players/english_speaking.html:373
+msgid "0 từ"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:430
+msgid "Ghi nhanh các ý chính khi chuẩn bị (tự lưu gửi kèm bài nói cho giáo viên)..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:434
+#: lms_templates/lms/players/english_speaking.html:382
+msgid "Bắt đầu ghi âm ngay"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:435
+#: lms_templates/lms/open_access/play.html:870
+msgid "Dừng ghi âm & Nghe lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:440
+msgid "Nghe lại & Nộp bài"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:441
+msgid "Đang lưu bản ghi âm..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:443
+msgid "Thử tải lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:448
+#: lms_templates/lms/open_access/play.html:901
+#: lms_templates/lms/players/english_speaking.html:477
+msgid "Nghe lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:451
+#: lms_templates/lms/players/english_speaking.html:263
+#: lms_templates/lms/players/english_speaking.html:413
+msgid "Âm lượng phát lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:458
+#: lms_templates/lms/players/english_speaking.html:421
+msgid "NỘP BÀI & KẾT THÚC"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:470
+msgid "Đã trả lời:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:470
+#: lms_templates/lms/partials/quiz_exam_room.html:489
+#: lms_templates/lms/players/english_listening.html:89
+msgid "câu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:472
+#: lms_templates/lms/open_access/play.html:1024
+#: lms_templates/lms/open_access/play.html:1043
+#: lms_templates/lms/players/english_listening.html:42
+#: lms_templates/lms/players/english_listening.html:104
+msgid "Nộp bài Nghe & Xem điểm"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:482
+#: lms_templates/lms/players/base_shell.html:77
+msgid "Bài học yêu cầu chế độ Toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:484
+msgid "Vui lòng bấm nút bên dưới để vào chế độ Toàn màn hình (Fullscreen Lockdown) và bắt đầu làm bài."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:485
+#, python-format
+msgid "Hệ thống tự động khóa bài sau %(count)s lần vi phạm."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:488
+#: lms_templates/lms/players/base_shell.html:85
+msgid "Bắt đầu Toàn màn hình ngay"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:496
+#: lms_templates/lms/players/base_shell.html:94
+msgid "Cảnh báo: Bạn vừa thoát Toàn màn hình!"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:497
+msgid "Hành vi này đã được ghi nhận vào hệ thống giám sát của giáo viên."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:499
+#: lms_templates/lms/players/base_shell.html:99
+msgid "Quay lại Toàn màn hình ngay"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:616
+msgid "Đang lưu..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:625
+#: lms_templates/lms/players/quiz.html:357
+msgid "Đã lưu nháp ✓"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:627
+#: lms_templates/lms/players/quiz.html:359
+msgid "Hết phiên"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:636
+#: lms_templates/lms/players/quiz.html:368
+msgid "Lưu tạm trên máy"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:683
+#: lms_templates/lms/players/english_speaking.html:449
+msgid "từ"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:719
+msgid "Lỗi Micro:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:732
+msgid "Ghi thử lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:733
+#, python-format
+msgid "Đã ghi thử (%(sec)ss)."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:736
+#: lms_templates/lms/players/english_speaking.html:1354
+msgid "Dừng"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:739
+#: lms_templates/lms/open_access/play.html:903
+#: lms_templates/lms/open_access/play.html:999
+#: lms_templates/lms/open_access/play.html:1006
+#: lms_templates/lms/players/english_listening.html:99
+#: lms_templates/lms/players/english_speaking.html:460
+msgid "Tạm dừng"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:739
+#: lms_templates/lms/open_access/play.html:903
+#: lms_templates/lms/open_access/play.html:998
+#: lms_templates/lms/players/english_listening.html:98
+#: lms_templates/lms/players/english_speaking.html:461
+msgid "Tiếp tục"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:745
+msgid "Lỗi chọn đề"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:776
+#: lms_templates/lms/players/english_speaking.html:466
+msgid "Đã chọn Mã đề:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:884
+#: lms_templates/lms/players/english_speaking.html:474
+msgid "Đang bắt đầu ghi âm..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:894
+msgid "✓ Đã lưu bản ghi âm!"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:919
+#: lms_templates/lms/players/english_speaking.html:462
+msgid "Lỗi:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:920
+msgid "Lỗi mạng — bấm Thử tải lại."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:971
+#: lms_templates/lms/players/english_listening.html:92
+msgid "Phát file nghe"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:974
+#: lms_templates/lms/open_access/play.html:1004
+msgid "Lượt:"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:978
+#: lms_templates/lms/partials/quiz_exam_room.html:482
+#: lms_templates/lms/players/english_listening.html:94
+#: lms_templates/lms/players/english_listening.html:111
+msgid "Câu"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:985
+msgid "Nhập đáp án..."
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:996
+#: lms_templates/lms/players/english_listening.html:97
+msgid "Phát lại"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:1002
+msgid "Hết lượt nghe"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:1018
+#: lms_templates/lms/players/english_listening.html:103
+msgid "Bấm lần nữa để xác nhận nộp bài"
+msgstr ""
+
+#: lms_templates/lms/open_access/play.html:1031
+msgid "Đang nộp bài..."
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:75
+msgid "● ĐANG MỞ NHẬN BÀI"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:75
+msgid "■ ĐANG TẠM ĐÓNG"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:84
+msgid "Tạm đóng phòng"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:84
+msgid "Mở lại phòng"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:87
+msgid "Tải ảnh QR (.png)"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:91
+msgid "Quản lý điểm"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:99
+msgid "Quét mã QR bằng Camera điện thoại để vào ngay"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:104
+#, python-format
+msgid "Hoặc truy cập %(url)s và nhập mã:"
+msgstr ""
+
+#: lms_templates/lms/open_access/projector.html:118
+msgid "Mật khẩu phòng:"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:13
+msgid "Bài làm đã bị khóa do vi phạm quy chế"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:16
+msgid "Đã ghi nhận bài làm thành công!"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:20
+msgid "Mã biên nhận:"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:27
+msgid "Mã HS / SBD"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:28
+#: lms_templates/lms/players/html_ai.html:165
+msgid "Thời gian làm"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:32
+msgid "Điểm số"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:40
+msgid "Tóm tắt kết quả:"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:44
+#, python-format
+msgid "%(locked)s cho phiên học liệu mở %(code)s. Hãy lưu lại đường dẫn hoặc Mã biên nhận %(receipt)s để xem điểm ngay khi giáo viên công bố."
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:44
+msgid "Giáo viên đang tạm khóa công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:50
+msgid "Xem lại bài làm & đáp án đã chọn"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:76
+#: lms_templates/lms/players/html_ai.html:134
+msgid "Câu / Mục"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:76
+#: lms_templates/lms/players/html_ai.html:134
+msgid "Bạn đã chọn"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:76
+#: lms_templates/lms/players/english_listening.html:114
+#: lms_templates/lms/players/html_ai.html:134
+#: lms_templates/lms/teaching/partials/poll_results.html:15
+msgid "Đáp án đúng"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:76
+msgid "KQ"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:76
+#: lms_templates/lms/players/assignment.html:258
+#: lms_templates/lms/players/assignment.html:427
+#: lms_templates/lms/players/code_exercise.html:242
+#: lms_templates/lms/players/code_exercise.html:316
+#: lms_templates/lms/players/code_exercise.html:359
+#: lms_templates/lms/players/english_listening.html:54
+#: lms_templates/lms/players/english_listening.html:479
+#: lms_templates/lms/players/english_speaking.html:1137
+#: lms_templates/lms/players/english_speaking.html:1369
+#: lms_templates/lms/players/html_ai.html:134
+#: lms_templates/lms/players/html_ai.html:165
+#: lms_templates/lms/players/html_ai.html:244
+#: lms_templates/lms/players/quiz.html:141
+#: lms_templates/lms/players/quiz.html:202
+#: lms_templates/lms/players/web_project.html:243
+#: lms_templates/lms/players/web_project.html:317
+msgid "Điểm"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:83
+#: lms_templates/lms/partials/quiz_exam_room.html:226
+#: lms_templates/lms/partials/quiz_exam_room.html:270
+#: lms_templates/lms/players/english_listening.html:116
+#: lms_templates/lms/players/html_ai.html:143
+msgid "Đúng"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:83
+#: lms_templates/lms/partials/quiz_exam_room.html:226
+#: lms_templates/lms/partials/quiz_exam_room.html:270
+#: lms_templates/lms/players/english_listening.html:117
+#: lms_templates/lms/players/html_ai.html:145
+msgid "Sai"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:98
+msgid "Xem lại chi tiết bài làm"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:115
+#: lms_templates/lms/players/quiz.html:174
+msgid "Quay lại xem sau khi giáo viên công bố"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:123
+#: lms_templates/lms/players/html_ai.html:85
+#: lms_templates/lms/players/quiz.html:111
+msgid "Làm lượt mới"
+msgstr ""
+
+#: lms_templates/lms/open_access/receipt.html:127
+msgid "Nhập mã học liệu khác"
+msgstr ""
+
+#: lms_templates/lms/open_access/partials/live_stats.html:12
+msgid "Đã nộp bài"
+msgstr ""
+
+#: lms_templates/lms/open_access/partials/live_stats.html:16
+msgid "Điểm trung bình"
+msgstr ""
+
+#: lms_templates/lms/open_access/partials/live_stats.html:23
+msgid "Hoạt động mới nhất (tự cập nhật mỗi 5 giây)"
+msgstr ""
+
+#: lms_templates/lms/partials/exchange_toolbar.html:10
+msgid "Xuất dữ liệu"
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:4
+msgid "Mã lớp:"
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:8
+#: lms_templates/lms/partials/join_code_reveal.html:34
+msgid "Hiện mã tham gia lớp (chỉ hiển thị cho giáo viên)"
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:9
+msgid "Hiện mã tham gia lớp"
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:15
+#: lms_templates/lms/partials/join_code_reveal.html:16
+msgid "Sao chép mã lớp"
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:48
+msgid "Không có quyền xem mã lớp này."
+msgstr ""
+
+#: lms_templates/lms/partials/join_code_reveal.html:55
+msgid "Ẩn mã tham gia lớp"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:7
+msgid "Điều khiển Thời gian thi trực tiếp (Tự đồng bộ xuống HS không cần F5)"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:9
+msgid "Nguồn áp dụng:"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:9
+msgid "Đồng hồ máy chủ"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:10
+msgid "Đang làm bài:"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:11
+msgid "Hạn đóng:"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:17
+#, python-format
+msgid "Cộng thêm +%(mins)s phút cho TẤT CẢ học sinh đang làm bài? (Tự đồng bộ ngay sang máy học sinh)"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:23
+#, python-format
+msgid "Cộng +%(mins)s phút cho tất cả học sinh đang thi và học sinh vào sau"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:24
+#, python-format
+msgid "+%(mins)s phút"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:33
+msgid "Tùy chọn gia hạn nâng cao (số phút bất kỳ / mở lại bài vừa hết giờ)"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:39
+msgid "Thêm (phút):"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:42
+msgid "Lý do (tùy chọn, VD: Lỗi mạng phòng máy)..."
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:45
+msgid "Mở lại bài vừa hết giờ (15p gần đây)"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:48
+msgid "Áp dụng cho HS vào sau"
+msgstr ""
+
+#: lms_templates/lms/partials/live_time_control_bar.html:51
+msgid "Gia hạn ngay"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:47
+msgid "Nhập hoặc dán mã nguồn tại đây..."
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:66
+msgid "Thêm bộ dữ liệu chạy thử tùy chọn"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:67
+msgid "Thêm test"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:71
+msgid "Giới hạn thời gian và bộ nhớ"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:75
+msgid "Chạy thử test đang chọn (phím tắt F9)"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:78
+msgid "Chạy toàn bộ các test mẫu / test tùy chọn"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:79
+msgid "Chạy tất cả test mẫu"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:83
+msgid "Chạy thử (F9) đang tạm khóa"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:88
+msgid "Nộp bài chấm ngay lên máy chấm CSOJ"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:102
+msgid "I/O chạy thử:"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:116
+msgid "Dữ liệu vào (Input)"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:117
+msgid "Sao chép"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:119
+msgid "Nhập dữ liệu đầu vào (Input)..."
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:122
+msgid "Đáp án mẫu (Expected Output):"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:124
+msgid "(Tùy chọn) Dán output mong muốn để tự so sánh AC/WA..."
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:131
+msgid "Kết quả chạy"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:132
+msgid "Chưa chạy"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:134
+msgid "Hiện/Ẩn ô đáp án mẫu để so sánh AC/WA"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:134
+msgid "So sánh mẫu"
+msgstr ""
+
+#: lms_templates/lms/partials/monaco_ide_runner.html:136
+msgid "(Chưa có output)"
+msgstr ""
+
+#: lms_templates/lms/partials/pagination.html:5
+#, python-format
+msgid "Hiển thị %(range)s / %(total)s mục"
+msgstr ""
+
+#: lms_templates/lms/partials/pagination.html:10
+msgid "Phân trang"
+msgstr ""
+
+#: lms_templates/lms/partials/pagination.html:43
+msgid "Hiển thị:"
+msgstr ""
+
+#: lms_templates/lms/partials/pagination.html:46
+#, python-format
+msgid "%(count)s / trang"
+msgstr ""
+
+#: lms_templates/lms/partials/preview_banner.html:8
+msgid "CHẾ ĐỘ XEM NHƯ HỌC SINH"
+msgstr ""
+
+#: lms_templates/lms/partials/preview_banner.html:10
+msgid "Đang hiển thị đúng giao diện thật của học sinh."
+msgstr ""
+
+#: lms_templates/lms/partials/preview_banner.html:11
+msgid "(Thao tác nộp bài/lưu điểm chỉ mô phỏng, không ghi vào sổ điểm hay hàng đợi chấm.)"
+msgstr ""
+
+#: lms_templates/lms/partials/preview_banner.html:16
+msgid "Thoát xem như học sinh"
+msgstr ""
+
+#: lms_templates/lms/partials/preview_banner.html:24
+msgid "Đang ở chế độ Xem như học sinh: thao tác nộp bài chỉ mô phỏng để kiểm tra giao diện và không lưu vào cơ sở dữ liệu."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:21
+#: lms_templates/lms/partials/quiz_exam_room.html:357
+msgid "Thời gian còn lại"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:23
+#: lms_templates/lms/partials/quiz_exam_room.html:361
+msgid "Không GH"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:52
+#: lms_templates/lms/partials/quiz_exam_room.html:119
+#, python-format
+msgid "%(count)s câu · %(pts)sđ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:54
+#, python-format
+msgid "Mã đề: %(code)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:56
+msgid "Xem trước"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:56
+msgid "Đã sẵn sàng"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:59
+msgid "Phím tắt nhanh khi không gõ văn bản"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:60
+msgid "chuyển câu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:61
+msgid "chọn"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:62
+msgid "gắn cờ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:65
+msgid "Chế độ hiển thị câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:70
+#, python-format
+msgid "Phân trang (%(n)s câu)"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:70
+msgid "Theo phần"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:73
+msgid "Từng câu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:81
+msgid "Chọn nhóm câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:86
+#: lms_templates/lms/partials/quiz_exam_room.html:305
+#: lms_templates/lms/partials/quiz_exam_room.html:493
+msgid "Câu trước"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:88
+#: lms_templates/lms/partials/quiz_exam_room.html:307
+#, python-format
+msgid "Câu %(cur)s / %(total)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:90
+#: lms_templates/lms/partials/quiz_exam_room.html:309
+#: lms_templates/lms/partials/quiz_exam_room.html:496
+msgid "Câu sau"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:98
+#: lms_templates/lms/partials/quiz_exam_room.html:507
+msgid "Đang xem trước đề kiểm tra: giao diện học sinh hoạt động bình thường, bài làm không ghi vào CSDL."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:139
+#, python-format
+msgid "Bài đọc hiểu · Câu %(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:141
+#, python-format
+msgid "Câu hỏi chùm · Câu %(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:143
+#, python-format
+msgid "Câu %(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:146
+#: lms_templates/lms/partials/quiz_exam_room.html:207
+#: lms_templates/lms/players/english_speaking.html:1177
+#, python-format
+msgid "%(pts)sđ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:152
+msgid "Đánh dấu câu này để xem lại trước khi nộp bài (phím F)"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:153
+#: lms_templates/lms/partials/quiz_exam_room.html:487
+#: lms_templates/lms/players/code_exercise.html:242
+#: lms_templates/lms/players/html_ai.html:190
+#: lms_templates/lms/players/quiz.html:141
+#: lms_templates/lms/players/web_project.html:243
+msgid "Xem lại"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:164
+msgid "Bài đọc hiểu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:164
+msgid "Dữ kiện chung"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:167
+msgid "Giảm cỡ chữ bài đọc"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:169
+msgid "Tăng cỡ chữ bài đọc"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:171
+msgid "Chuyển bố cục Chia đôi / Xếp dọc"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:175
+msgid "Thu gọn / Mở rộng ngữ liệu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:188
+msgid "Câu con:"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:207
+#, python-format
+msgid "Câu %(q)s.%(sq)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:226
+#: lms_templates/lms/partials/quiz_exam_room.html:270
+msgid "Phát biểu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:240
+#: lms_templates/lms/partials/quiz_exam_room.html:285
+msgid "Nhập câu trả lời ngắn..."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:244
+msgid "Nhập câu trả lời tự luận..."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:290
+msgid "Nhập bài làm tự luận / mã nguồn (hỗ trợ Markdown & LaTeX)..."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:294
+msgid "Đính kèm ảnh chụp / tệp bài làm (tùy chọn):"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:327
+msgid "Bảng thông tin và chuyển câu nhanh"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:329
+msgid "Bảng điều hướng câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:331
+#: lms_templates/lms/partials/quiz_exam_room.html:455
+msgid "Đóng"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:345
+#, python-format
+msgid "Lần #%(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:348
+msgid "Xem thử"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:355
+msgid "Đồng hồ chuẩn giờ máy chủ CSOJ LMS — tự cập nhật khi giáo viên gia hạn, hết giờ tự động nộp bài"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:358
+msgid "Chuẩn giờ máy chủ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:368
+msgid "Đã làm:"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:377
+msgid "Chuyển nhanh câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:382
+#: lms_templates/lms/partials/quiz_exam_room.html:425
+msgid "Chưa làm"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:383
+#: lms_templates/lms/partials/quiz_exam_room.html:426
+msgid "Gắn cờ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:390
+#, python-format
+msgid "Phần %(roman)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:391
+#, python-format
+msgid "%(n)s câu"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:400
+#, python-format
+msgid "Phần %(roman)s · Câu %(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:414
+#, python-format
+msgid "Đi tới Câu %(n)s"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:423
+msgid "Đã làm"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:424
+msgid "Làm dở"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:441
+msgid "Câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:454
+msgid "Rà soát trước khi nộp bài"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:462
+msgid "Quay lại kiểm tra"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:466
+#: lms_templates/lms/partials/quiz_exam_room.html:505
+msgid "Xác nhận nộp bài"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:480
+msgid "Phần"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:481
+msgid "Nhóm"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:483
+msgid "Trang"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:484
+msgid "Mất kết nối mạng! Bài làm đang được lưu tạm an toàn trên thiết bị này — không đóng trình duyệt; hệ thống sẽ tự đồng bộ khi có mạng lại."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:485
+msgid "Đã khôi phục kết nối mạng và đồng bộ lại bài làm thành công ✓"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:486
+msgid "Đã gắn cờ"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:488
+msgid "Còn"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:490
+#, python-format
+msgid "Đủ 100%%"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:492
+msgid "Phần trước"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:495
+msgid "Phần sau"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:497
+msgid "Đã hoàn thành"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:499
+msgid "Gắn cờ xem lại"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:500
+msgid "Câu chưa trả lời"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:501
+msgid "Câu mới làm một phần"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:502
+msgid "Câu bạn đã gắn cờ xem lại"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:503
+msgid "Bạn đã hoàn thành toàn bộ __N__ câu hỏi và không còn câu gắn cờ. Sẵn sàng nộp bài!"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:504
+msgid "Bấm vào số câu bất kỳ ở trên để quay lại bổ sung, hoặc bấm"
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:506
+msgid "để kết thúc ngay."
+msgstr ""
+
+#: lms_templates/lms/partials/quiz_exam_room.html:508
+msgid "Mở ngữ liệu"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:11
+msgid "Xem lại đề bài / Yêu cầu bài tập"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:13
+#: lms_templates/lms/players/code_exercise.html:19
+#: lms_templates/lms/players/english_listening.html:434
+#: lms_templates/lms/players/html_ai.html:20
+#: lms_templates/lms/players/interactive_lesson.html:17
+#: lms_templates/lms/players/web_project.html:13
+msgid "(Bấm để mở/ẩn)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:19
+msgid "Đề bài / Yêu cầu"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:30
+#: lms_templates/lms/players/web_project.html:84
+#, python-format
+msgid "Bảng tiêu chí chấm điểm (Rubric): %(title)s"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:31
+#, python-format
+msgid "Tổng %(max)s điểm · %(count)s tiêu chí"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:34
+msgid "Xem kỹ từng tiêu chí và các mức độ quy đổi điểm dưới đây trước khi hoàn thiện và nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:40
+#: lms_templates/lms/players/web_project.html:91
+msgid "Tiêu chí đánh giá"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:83
+msgid "Nhiệm vụ Chấm chéo của bạn cho bài tập này"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:85
+#, python-format
+msgid "Bấm vào bài ẩn danh bên dưới để mở giao diện %(split)s."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:85
+msgid "chia đôi màn hình (Trái: Xem bài nộp · Phải: Chấm Rubric)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:96
+#: lms_templates/lms/players/code_exercise.html:148
+#, python-format
+msgid "Chấm ngay: %(label)s"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:106
+msgid "Nộp bài tập của bạn"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:109
+#: lms_templates/lms/players/code_exercise.html:159
+#: lms_templates/lms/players/web_project.html:166
+msgid "Số lượt nộp:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:116
+#: lms_templates/lms/players/code_exercise.html:166
+#: lms_templates/lms/players/web_project.html:173
+msgid "Điểm hiện tại:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:120
+msgid "Bài làm đã được chấm/ghi nhận. Giáo viên đang tạm khóa công bố điểm cho bài này."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:128
+#, python-format
+msgid "Bạn đã hoàn thành đủ %(max)s lượt nộp bài cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:140
+msgid "Nội dung bài làm / Mã nguồn:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:144
+#: lms_templates/lms/players/assignment.html:167
+#: lms_templates/lms/players/assignment.html:205
+msgid "Web Studio (HTML + CSS + Xem trước)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:153
+msgid "Nhập câu trả lời hoặc dán mã nguồn..."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:190
+msgid "Đóng Web Studio"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:224
+msgid "Quay lại ô văn bản thường"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:239
+msgid "Liên kết sản phẩm (GitHub, Drive, Slides...):"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:245
+msgid "Tệp đính kèm (tối đa 20MB):"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:250
+#: lms_templates/lms/players/quiz.html:82
+#, python-format
+msgid "Nộp bài đại diện cho %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:256
+msgid "Lịch sử nộp bài"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:258
+#: lms_templates/lms/players/code_exercise.html:242
+#: lms_templates/lms/players/english_listening.html:54
+#: lms_templates/lms/players/english_listening.html:479
+#: lms_templates/lms/players/english_speaking.html:1137
+#: lms_templates/lms/players/html_ai.html:165
+#: lms_templates/lms/players/html_ai.html:242
+#: lms_templates/lms/players/quiz.html:141
+#: lms_templates/lms/players/quiz.html:202
+#: lms_templates/lms/players/web_project.html:243
+#: lms_templates/lms/players/web_project.html:317
+msgid "Lần"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:258
+#: lms_templates/lms/players/html_ai.html:246
+msgid "Thời gian"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:258
+msgid "Tệp / Liên kết"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:258
+#: lms_templates/lms/players/code_exercise.html:242
+msgid "Nhận xét GV"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:266
+msgid "Xem trước trực tiếp bài nộp"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:278
+msgid "Xem bài văn bản/code"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:288
+#: lms_templates/lms/players/english_speaking.html:1423
+#: lms_templates/lms/players/web_project.html:256
+#: lms_templates/lms/players/web_project.html:343
+msgid "Chờ chấm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:301
+#, python-format
+msgid "Phản hồi Đánh giá chéo bạn nhận được (%(count)s lượt)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:305
+#, python-format
+msgid "Lượt đánh giá ẩn danh #%(idx)s"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:306
+msgid "Tổng điểm:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:320
+msgid "Nhận xét chung:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:329
+#, python-format
+msgid "Danh sách bài nộp của học sinh (%(count)s)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:331
+#: lms_templates/lms/players/html_ai.html:208
+#: lms_templates/lms/players/quiz.html:16
+#, python-format
+msgid "%(count)s nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:333
+#: lms_templates/lms/players/html_ai.html:209
+#: lms_templates/lms/players/quiz.html:17
+#, python-format
+msgid "%(count)s vắng"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:336
+#: lms_templates/lms/players/html_ai.html:210
+#: lms_templates/lms/players/quiz.html:18
+#, python-format
+msgid "%(count)s chờ hậu kiểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:343
+#: lms_templates/lms/players/code_exercise.html:291
+#: lms_templates/lms/players/web_project.html:285
+msgid "Quản lý Nhóm & Điểm danh vắng"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:343
+#: lms_templates/lms/players/code_exercise.html:291
+msgid "Bật chế độ Bài tập Nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:347
+msgid "Cấu hình Rubric & Đánh giá chéo"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:353
+#: lms_templates/lms/players/english_listening.html:479
+#: lms_templates/lms/players/english_speaking.html:1365
+msgid "Học sinh / Nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:353
+msgid "Lần nộp"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:353
+msgid "Nội dung / Tệp"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:353
+msgid "Chấm điểm & Hậu kiểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:363
+#: lms_templates/lms/players/code_exercise.html:332
+#: lms_templates/lms/players/english_listening.html:489
+#: lms_templates/lms/players/english_speaking.html:1393
+#: lms_templates/lms/players/html_ai.html:261
+#: lms_templates/lms/players/quiz.html:213
+#: lms_templates/lms/players/web_project.html:327
+msgid "Đã hậu kiểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:365
+#: lms_templates/lms/players/assignment.html:420
+#: lms_templates/lms/players/code_exercise.html:334
+#: lms_templates/lms/players/english_listening.html:491
+#: lms_templates/lms/players/english_speaking.html:1395
+#: lms_templates/lms/players/html_ai.html:263
+#: lms_templates/lms/players/quiz.html:215
+#: lms_templates/lms/players/web_project.html:329
+msgid "Chờ hậu kiểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:370
+msgid "(đại diện)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:377
+msgid "Mở Review & Chấm 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:395
+#, python-format
+msgid "Review & Hậu kiểm thành viên %(name)s"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:395
+msgid "Mở Review & Chấm điểm 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:396
+msgid "Review và chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:402
+msgid "Chấm nhanh theo Ma trận Rubric tại chỗ"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:403
+msgid "Chấm Rubric"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:409
+#, python-format
+msgid "Tải tệp bài nộp gốc (%(filename)s)"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:410
+msgid "Tải tệp"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:418
+msgid "Điểm nhóm:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:431
+#: lms_templates/lms/players/code_exercise.html:360
+msgid "Nhận xét..."
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:433
+#: lms_templates/lms/players/code_exercise.html:361
+msgid "Lưu điểm & nhận xét"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:433
+#: lms_templates/lms/players/code_exercise.html:361
+msgid "Lưu điểm"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:449
+msgid "Chấm nhanh bằng Ma trận Rubric"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:450
+msgid "Đóng ✕"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:456
+#: lms_templates/lms/players/code_exercise.html:110
+#: lms_templates/lms/players/english_speaking.html:19
+msgid "Tiêu chí"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:468
+#, python-format
+msgid "Tối đa %(pts)sđ"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:489
+msgid "Tổng điểm Rubric:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:491
+#, python-format
+msgid "Quy đổi về thang %(max)s:"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:496
+msgid "Áp dụng điểm & nhận xét"
+msgstr ""
+
+#: lms_templates/lms/players/assignment.html:568
+msgid "Chưa có học sinh nào nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:7
+#, python-format
+msgid "Xem trước bài nộp: %(title)s"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:10
+msgid "Học sinh:"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:12
+msgid "Bài nộp ẩn danh"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:14
+#, python-format
+msgid "Lần nộp #%(num)s"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:16
+#: lms_templates/lms/players/html_ai.html:97
+msgid "Điểm:"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:22
+msgid "Mở giao diện Chấm điểm 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:26
+msgid "Mở giao diện Chấm chéo 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/attempt_review.html:30
+msgid "Quay lại bài tập"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:26
+msgid "Chiếu mã QR toàn màn hình để học sinh quét vào bài này ngay"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:27
+msgid "Chiếu QR"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:31
+msgid "Chuyển sang đúng giao diện học sinh nhìn thấy"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:36
+#, python-format
+msgid "Lần #%(num)s"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:45
+msgid "Vi phạm: 0"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:48
+msgid "Sẵn sàng"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:79
+#, python-format
+msgid "Bài này được kích hoạt chế độ giám sát Toàn màn hình (Fullscreen Lockdown). Trong quá trình làm bài, vui lòng %(no_exit)s, không chuyển tab và không mở công cụ kiểm tra mã nguồn."
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:79
+msgid "không thoát toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:81
+#, python-format
+msgid "Hệ thống ghi nhận mọi vi phạm và sẽ tự khóa bài sau %(count)s lần vi phạm."
+msgstr ""
+
+#: lms_templates/lms/players/base_shell.html:96
+msgid "Hành vi thoát chế độ toàn màn hình đã được ghi nhận vào nhật ký giám sát của giáo viên. Vui lòng quay lại chế độ Toàn màn hình để tiếp tục làm bài."
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:15
+#, python-format
+msgid "Xem lại đề bài lập trình & Test mẫu (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:18
+#: lms_templates/lms/players/code_exercise.html:57
+msgid "(Cố định)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:26
+#: lms_templates/lms/players/code_exercise.html:74
+#, python-format
+msgid "Test mẫu (%(n)s):"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:31
+#: lms_templates/lms/players/code_exercise.html:79
+#, python-format
+msgid "Sample %(n)s"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:35
+#: lms_templates/lms/players/code_exercise.html:83
+msgid "Input:"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:36
+#: lms_templates/lms/players/code_exercise.html:40
+#: lms_templates/lms/players/code_exercise.html:84
+#: lms_templates/lms/players/code_exercise.html:88
+msgid "(Trống)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:39
+#: lms_templates/lms/players/code_exercise.html:87
+msgid "Output dự kiến:"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:53
+msgid "Đề bài lập trình"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:56
+#: lms_templates/problem/submit-js.html:36
+msgid "Ngôn ngữ:"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:64
+msgid "Bài nộp lưu trực tiếp vào LMS để giáo viên xem/chấm, không gửi sang máy chấm CSOJ"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:65
+msgid "Nộp trực tiếp LMS"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:104
+#, python-format
+msgid "Bảng tiêu chí chấm bài (Rubric): %(title)s (%(total)sđ)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:144
+msgid "Nhiệm vụ Chấm chéo của bạn cho bài lập trình này"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:148
+#, python-format
+msgid "Bài #%(n)s"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:157
+#, python-format
+msgid "Trình soạn thảo mã nguồn (%(lang)s)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:170
+msgid "Bài làm đã được chấm. Giáo viên đang tạm khóa công bố điểm cho bài này."
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:178
+msgid "Bạn đã hoàn thành đủ số lần nộp bài cho phép (hoặc lượt làm đã bị khóa)."
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:186
+msgid "Chế độ xem thử: trình soạn thảo & chạy thử hoạt động đầy đủ nhưng không lưu bài nộp vào CSDL."
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:193
+msgid "Ngôn ngữ lập trình:"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:218
+#: lms_templates/lms/players/code_exercise.html:230
+msgid "Nộp bài về LMS"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:219
+msgid "Lưu mã nguồn trực tiếp vào LMS để giáo viên xem và chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:227
+msgid "Ghi chú ngắn cho giáo viên (tùy chọn)..."
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:230
+#, python-format
+msgid "Nộp bài cho %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:239
+#, python-format
+msgid "Lịch sử các lần nộp bài của bạn (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:242
+msgid "Ngôn ngữ"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:242
+#: lms_templates/lms/players/english_listening.html:54
+#: lms_templates/lms/players/web_project.html:243
+msgid "Thời gian nộp"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:253
+#: lms_templates/lms/players/quiz.html:155
+#: lms_templates/lms/players/web_project.html:255
+msgid "Chờ công bố"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:262
+msgid "Xem code"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:281
+#, python-format
+msgid "Bài nộp lập trình của học sinh (%(n)s lượt)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:283
+#: lms_templates/lms/players/english_listening.html:451
+#: lms_templates/lms/players/english_speaking.html:1323
+#: lms_templates/lms/players/web_project.html:277
+#, python-format
+msgid "%(n)s nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:284
+#: lms_templates/lms/players/english_listening.html:452
+#: lms_templates/lms/players/english_speaking.html:1324
+#: lms_templates/lms/players/web_project.html:278
+#, python-format
+msgid "%(n)s vắng"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:285
+#: lms_templates/lms/players/english_listening.html:453
+#: lms_templates/lms/players/english_speaking.html:1325
+#: lms_templates/lms/players/web_project.html:279
+#, python-format
+msgid "%(n)s chờ hậu kiểm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:294
+msgid "Rubric & Chấm chéo"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:300
+#: lms_templates/lms/players/html_ai.html:230
+msgid "Đang công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:300
+#: lms_templates/lms/players/english_speaking.html:1346
+#: lms_templates/lms/players/html_ai.html:230
+msgid "Đang khóa điểm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:314
+msgid "Lần / Ngôn ngữ"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:317
+msgid "Chấm nhanh"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:344
+#, python-format
+msgid "%(n)s dòng"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:355
+msgid "Chấm & duyệt ở khung Hậu kiểm →"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:371
+#, python-format
+msgid "Xem & Hậu kiểm nhóm %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:371
+msgid "Xem & Chấm 2 khung (code tô màu cú pháp & Rubric)"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:372
+msgid "Xem và chấm 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:381
+msgid "Cộng riêng +5 phút cho học sinh này"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:381
+msgid "+5p"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:385
+#, python-format
+msgid "Xóa lượt nộp #%(num)s của %(user)s để học sinh làm lại?"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:388
+msgid "Xóa bài làm để HS làm lại"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:388
+#: lms_templates/lms/players/english_listening.html:519
+#: lms_templates/lms/players/html_ai.html:379
+#: lms_templates/lms/players/quiz.html:279
+msgid "Xóa bài làm"
+msgstr ""
+
+#: lms_templates/lms/players/code_exercise.html:398
+msgid "Chưa có học sinh nào nộp bài lập trình này."
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:10
+msgid "Thời gian học thực:"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:15
+#, python-format
+msgid "(Yêu cầu ≥ %(mins)s phút, ≥ %(pct)s%% trang/slide)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:21
+msgid "Học sinh không được tải tệp gốc về máy"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:22
+msgid "HS bị chặn tải về"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:27
+#, python-format
+msgid "Tải tệp gốc (%(filename)s)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:34
+#: lms_templates/lms/players/doc_pdf.html:163
+msgid "Chuyển đổi trình chiếu hiệu ứng"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:34
+msgid "Thử chuyển đổi PDF lại"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:43
+msgid "Chưa có tệp tài liệu."
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:46
+msgid "Đang xử lý tài liệu trên máy chủ bằng LibreOffice. Vui lòng tải lại trang sau vài giây."
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:52
+#: lms_templates/lms/players/doc_pdf.html:74
+msgid "Lùi hiệu ứng / Slide trước (←)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:60
+msgid "Hiệu ứng tiếp / Slide sau (→)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:65
+msgid "Bấm lên thanh tiến độ để chuyển nhanh slide"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:71
+msgid "Về slide đầu (Home)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:77
+msgid "Bấm để mở lưới chọn nhanh slide"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:83
+msgid "Chạy hiệu ứng tiếp / Slide sau (→ hoặc Space)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:89
+#, python-format
+msgid "Bấm trực tiếp lên slide hoặc phím %(keys)s để chạy từng hiệu ứng"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:94
+msgid "Đổi nền khung chiếu Sáng / Tối phù hợp màu slide"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:98
+msgid "Chuyển xem thêm bản PDF tĩnh"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:102
+#: lms_templates/lms/players/interactive_lesson.html:30
+#: lms_templates/lms/players/interactive_lesson.html:109
+msgid "Trình chiếu toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:132
+#: lms_templates/lms/players/doc_pdf.html:243
+msgid "Bấm để chọn nhanh trang"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:148
+#: lms_templates/lms/players/doc_pdf.html:264
+msgid "Chọn nhanh trang PDF"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:163
+#, python-format
+msgid "%(mode)s. Bấm %(btn)s để tạo trình chiếu đầy đủ hiệu ứng."
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:163
+#, python-format
+msgid "Đang hiển thị ở chế độ Slide dự phòng (%(count)s slide)"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:167
+msgid "Slide trước"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:173
+msgid "Slide sau"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:217
+msgid "(Slide trình bày bằng đồ họa/hình khối)."
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:224
+msgid "Không thể chuyển đổi tài liệu:"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:430
+msgid "Thoát"
+msgstr ""
+
+#: lms_templates/lms/players/doc_pdf.html:476
+msgid "Ẩn PDF"
+msgstr ""
+
+#: lms_templates/lms/players/embed_url.html:12
+#, python-format
+msgid "Đã hoàn thành (%(score)s/%(max)s)"
+msgstr ""
+
+#: lms_templates/lms/players/embed_url.html:14
+msgid "Đã hoàn thành · Chờ công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/players/embed_url.html:19
+msgid "Đang xem như học sinh: nút xác nhận hoàn thành hoạt động bình thường (không ghi sổ điểm)."
+msgstr ""
+
+#: lms_templates/lms/players/embed_url.html:38
+msgid "Chưa cấu hình đường dẫn nhúng."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:9
+#, python-format
+msgid "Bài thi / Luyện Nghe Tiếng Anh (%(n)s Part)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:13
+#: lms_templates/lms/players/english_listening.html:439
+#, python-format
+msgid "%(n)s câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:14
+#, python-format
+msgid "Giới hạn %(n)s lượt nghe"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:14
+msgid "Không giới hạn lượt nghe"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:20
+#, python-format
+msgid "Bài thi bật %(fs)s — chế độ sẽ kích hoạt ngay khi bạn bấm Bắt đầu và tự thoát khi nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:25
+#, python-format
+msgid "Bắt đầu làm bài Nghe (%(group)s)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:25
+msgid "Bắt đầu làm bài Nghe"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:28
+#, python-format
+msgid "Bạn đã hoàn thành đủ %(n)s lượt làm bài cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:39
+msgid "Tiến độ trả lời:"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:39
+msgid "câu hỏi"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:52
+msgid "Lịch sử các lần làm bài Nghe"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:54
+#: lms_templates/lms/players/english_listening.html:479
+msgid "Đúng / Tổng"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:90
+msgid "Lượt nghe đã dùng:"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:91
+msgid "Nghe không giới hạn lượt"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:93
+msgid "Part này chưa gắn tệp âm thanh."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:95
+msgid "đ"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:96
+msgid "Nhập câu trả lời bạn nghe được..."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:100
+msgid "Đã hết lượt nghe cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:101
+msgid "Không thể bắt đầu bài nghe."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:102
+msgid "Chế độ xem thử của giáo viên: Nút nộp bài đã bị khóa để không ghi điểm vào DB."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:105
+msgid "Đang chấm bài..."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:106
+msgid "Lỗi nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:107
+msgid "Đã nộp bài nghe thành công! Điểm sẽ hiển thị khi giáo viên công bố."
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:108
+msgid "Kết quả bài Nghe:"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:109
+msgid "điểm"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:110
+msgid "câu đúng"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:112
+msgid "Nội dung"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:113
+msgid "Bài làm"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:118
+msgid "Lời thoại bài nghe (Transcript) để ôn tập"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:432
+#, python-format
+msgid "Xem cấu trúc Đề Nghe (%(n)s Part)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:440
+msgid "Chưa có file nghe"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:441
+msgid "Lượt nghe:"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:449
+#, python-format
+msgid "Kết quả làm bài của học sinh (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:460
+msgid "Mở giao diện 2 khung rà soát từng câu nghe & chấm lại / hậu kiểm nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:461
+#: lms_templates/lms/players/html_ai.html:218
+#: lms_templates/lms/players/quiz.html:25
+msgid "Rà soát & Chấm lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:465
+#: lms_templates/lms/players/english_speaking.html:1339
+#, python-format
+msgid "Nhóm (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:465
+#: lms_templates/lms/players/english_speaking.html:1339
+#: lms_templates/lms/players/html_ai.html:223
+#: lms_templates/lms/players/quiz.html:35
+msgid "Bài nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:471
+msgid "Đang công bố"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:471
+msgid "Đang khóa"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:479
+#: lms_templates/lms/players/html_ai.html:165
+#: lms_templates/lms/players/quiz.html:141
+#: lms_templates/lms/players/web_project.html:317
+msgid "Nộp lúc"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:504
+#, python-format
+msgid "Điểm gốc: %(score)sđ · GV đã chấm lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:504
+#: lms_templates/lms/players/html_ai.html:282
+#: lms_templates/lms/players/quiz.html:241
+msgid "Đã sửa"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:511
+#, python-format
+msgid "Rà soát & Hậu kiểm điểm %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:511
+msgid "Rà soát câu nghe & Chấm lại (2 khung)"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:512
+#: lms_templates/lms/players/html_ai.html:345
+#: lms_templates/lms/players/quiz.html:251
+msgid "Rà soát và chấm lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:516
+#, python-format
+msgid "Xóa lượt làm bài Nghe #%(num)s của %(user)s để học sinh làm lại?"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:519
+#: lms_templates/lms/players/quiz.html:279
+msgid "Xóa bài làm để học sinh làm lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_listening.html:530
+msgid "Chưa có học sinh nào nộp bài Nghe."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:13
+#, python-format
+msgid "Tiêu chí chấm điểm Nói (Rubric: %(title)s) — %(total)sđ"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:47
+msgid "Số lượt làm bài:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:55
+#, python-format
+msgid "Bạn đã hoàn thành đủ %(max)s / %(max)s lượt làm bài thi Nói cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:56
+msgid "Xem lại trạng thái và điểm bài đã nộp ở bảng lịch sử bên dưới."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:63
+msgid "Hỗ trợ .mp3, .m4a, .wav, .ogg, .webm (tối đa 25MB)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:70
+msgid "Chọn Mã đề / Chủ đề bạn thực hiện"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:70
+#, python-format
+msgid "%(n)s đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:75
+msgid "Lọc mã đề / chủ đề..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:87
+msgid "Chọn Mã đề / Chủ đề bạn thực hiện:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:118
+msgid "Dàn ý (Speaking Outline — tùy chọn, gửi kèm cho giáo viên xem):"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:119
+msgid "Ghi tóm tắt dàn ý bài nói của bạn..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:122
+msgid "Chọn tệp ghi âm bài nói (*):"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:127
+msgid "Nghe thử tệp đã chọn trước khi nộp:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:131
+msgid "Nộp tệp ghi âm bài Nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:195
+msgid "Bước 1: Chuẩn bị máy & Kiểm tra Micro"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:198
+#, python-format
+msgid "Ghi âm: %(sec)ss"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:200
+#, python-format
+msgid "Chọn mã đề (%(n)s mã)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:202
+msgid "Đề chung"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:204
+#, python-format
+msgid "Bốc thăm (%(n)s phiếu)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:213
+msgid "1. Micro, Khuếch đại (Gain) & Khử nhiễu"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:216
+msgid "Bật Micro & Kiểm tra"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:224
+msgid "Mức âm lượng thu (sau khuếch đại & lọc ồn)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:225
+msgid "Hơi lớn, nên giảm nhẹ Gain"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:230
+msgid "Khuếch đại âm lượng (Gain):"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:235
+msgid "1.0x (Gốc)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:235
+msgid "4.0x (Rất to)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:239
+msgid "Khử nhiễu & Chống vang + Lọc tiếng ù quạt (<95Hz)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:239
+msgid "+ chống rè tự động"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:245
+msgid "2. Ghi âm thử & Nghe lại (tối đa 10s)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:247
+msgid "Thử ghi âm ngắn rồi nghe lại để chắc chắn mic thu rõ tiếng, không rè. (Bước này chưa cần toàn màn hình.)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+#, python-format
+msgid "Khi micro đã sẵn sàng, bấm nút bên dưới để sang bước %(step)s (chỉ bật Toàn màn hình khi bạn xác nhận mở đề)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+msgid "Chọn Mã đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+#, python-format
+msgid "Khi micro đã sẵn sàng, bấm nút bên dưới để sang bước %(step)s (sẽ bật Toàn màn hình)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+msgid "Bắt đầu thi Nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+#, python-format
+msgid "Khi micro đã sẵn sàng, bấm nút bên dưới để sang bước %(step)s (chỉ bật Toàn màn hình khi bạn nhấn Bốc thăm)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:277
+msgid "Bốc thăm đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:288
+msgid "Bước 2: Bốc thăm phiếu đề nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:289
+msgid "Nhấn nút bên dưới để bốc thăm đề bài và vào Toàn màn hình"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:291
+#, python-format
+msgid "Sẵn sàng bốc thăm từ %(n)s phiếu đề..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:301
+msgid "Hãy chọn đúng Mã đề của bạn rồi bấm Xác nhận"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:302
+msgid "Lưu ý: Khi bấm Xác nhận mở mã đề, hệ thống sẽ chuyển Toàn màn hình, chốt cố định mã đề này và bắt đầu đếm ngược chuẩn bị."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:345
+msgid "ĐANG GHI ÂM BÀI NÓI — Hãy nói to, rõ ràng!"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:349
+msgid "Hơi lớn"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:354
+msgid "Âm lượng thu (Gain):"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:371
+#: lms_templates/lms/players/english_speaking.html:469
+msgid "— Ghi ý chính khi chuẩn bị; tự lưu kèm bài nói gửi giáo viên"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:376
+msgid "Ghi nhanh các ý chính, từ khóa, ví dụ, cấu trúc câu bạn dự định trình bày..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:385
+#: lms_templates/lms/players/english_speaking.html:473
+msgid "Dừng ghi âm & Chuyển sang nghe lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:392
+msgid "Hoàn tất ghi âm — Nghe lại & Nộp bài"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:393
+msgid "Đang lưu bản ghi âm an toàn lên máy chủ..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:396
+msgid "Thử tải bản ghi lên máy chủ lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:402
+msgid "Nghe lại bài ghi âm của bạn (chức năng tải xuống đã được khóa để đảm bảo bảo mật kỳ thi)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:407
+#: lms_templates/lms/players/english_speaking.html:478
+msgid "Nghe lại bài ghi âm"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:428
+msgid "Đã nộp bài thi Nói thành công!"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:429
+msgid "Bài ghi âm của bạn đã được lưu an toàn và chuyển tới giáo viên chấm điểm."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:431
+msgid "Xem lịch sử bài nộp"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:448
+msgid "Cảnh báo trình duyệt / kết nối:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:450
+msgid "Đang khởi tạo Micro & bộ lọc âm thanh..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:451
+msgid "Đã kết nối:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:452
+msgid "Không thể mở Micro:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:454
+msgid "Ghi âm thử lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:455
+msgid "Chưa thu được tín hiệu âm thanh (0 byte). Hãy nói ít nhất 1–2 giây rồi mới bấm Dừng, hoặc bấm \"Bật / Chọn Micro\" lại."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:456
+msgid "Đã ghi thử xong (__SEC__s · __KB__ KB)! Bấm \"Nghe lại bản thử\" để kiểm tra."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:457
+msgid "Dừng ghi thử"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:458
+msgid "Đang ghi âm thử (tự dừng sau 10 giây)..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:459
+msgid "Lỗi ghi âm thử:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:463
+msgid "Không thể nhận đề."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:464
+msgid "Lỗi kết nối máy chủ."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:465
+msgid "Đang xáo phiếu bốc thăm #"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:467
+msgid "Hiển thị __VIS__ / __TOTAL__ mã đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:468
+msgid "Phiếu đề Speaking"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:470
+msgid "THỜI GIAN CHUẨN BỊ DÀN Ý"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:471
+msgid "— Chế độ xem dàn ý để nói (đã khóa chỉnh sửa)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:475
+msgid "Đã lưu bản ghi âm an toàn lên máy chủ!"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:476
+msgid "Đang chuẩn bị..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:479
+msgid "Lỗi: Không thu được dữ liệu âm thanh (0 byte)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:480
+msgid "Đang tải bản ghi âm (__KB__ KB) lên máy chủ..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:481
+msgid "Lỗi lưu ghi âm:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:482
+msgid "Mất kết nối mạng tạm thời — bản ghi vẫn giữ an toàn. Bấm Thử tải lại!"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:483
+msgid "Chế độ xem thử của giáo viên: Hoàn tất quy trình thi Nói (không ghi DB)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:484
+msgid "Không thể nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:485
+msgid "Lỗi kết nối khi nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1135
+msgid "Lịch sử bài thi Nói đã nộp"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1137
+#: lms_templates/lms/players/english_speaking.html:1366
+msgid "Mã đề / Chủ đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1137
+msgid "Thời lượng / Tệp"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1137
+msgid "Nhận xét & Chi tiết"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1147
+msgid "Bài nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1150
+msgid "Tệp ghi âm"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1152
+#: lms_templates/lms/players/english_speaking.html:1407
+#, python-format
+msgid "%(sec)s giây"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1161
+msgid "Chờ GV chấm"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1171
+msgid "Xem chi tiết Rubric & Góp ý bài nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1174
+msgid "Kết quả từng tiêu chí Rubric:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1177
+#, python-format
+msgid "Tiêu chí #%(id)s"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1182
+msgid "Ước lượng trình độ:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1184
+msgid "Bản chép lời bài nói:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1187
+msgid "Điểm mạnh:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1190
+msgid "Cần cải thiện:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1193
+#, python-format
+msgid "Các lỗi cần lưu ý sửa (%(n)s):"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1207
+msgid "Chờ giáo viên công bố"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1222
+#, python-format
+msgid "Bài thi Nói (%(n)s phiếu)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1224
+msgid "Hình thức:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1225
+msgid "Học sinh chọn Mã đề (Fullscreen)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1226
+msgid "Ghi âm bên ngoài & Tự nộp file"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1227
+msgid "Đề cố định chung (Fullscreen)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1228
+msgid "Bốc thăm ngẫu nhiên (Fullscreen)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1229
+#, python-format
+msgid "Chuẩn bị %(prep)ss · Nói %(speak)ss"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1235
+msgid "-- Chưa gắn Rubric chấm Nói --"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1240
+msgid "Gắn Rubric"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1242
+msgid "+ Rubric Nói CT 2018"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1247
+#, python-format
+msgid "Xem danh sách %(n)s phiếu / mã đề"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1268
+#, python-format
+msgid "Bài thi Nói \"%(title)s\" đang có %(total)s bài làm đã chấm / đã chấm AI (%(graded)s bài có điểm, %(ai)s bài đã nhận dạng AI lần 1)."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1269
+msgid "Cảnh báo đổi Rubric bài thi Nói"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1270
+#, python-format
+msgid "Xác nhận lần cuối: Đổi Rubric mới cho bài thi Nói này sẽ %(reset)s để chấm lại từ đầu. Bạn chắc chắn muốn thực hiện?"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1270
+msgid "RESET toàn bộ điểm số, ô chọn Rubric & kết quả nhận dạng AI lần 1"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1321
+#, python-format
+msgid "Danh sách bài nộp Nói của học sinh (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1330
+msgid "Tự động chạy AI chép lời & chấm gợi ý lần 1 cho tất cả bài chưa chạy AI"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1331
+msgid "Chạy AI lần 1 (tất cả chưa chấm AI)"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1333
+msgid "Chạy AI lần 1 cho các bài đang được tích chọn"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1334
+msgid "Chạy AI các bài đã chọn"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1346
+msgid "Đang công bố điểm & nhận xét"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1353
+msgid "Đang chạy AI hàng loạt..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1364
+msgid "Chọn tất cả"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1367
+msgid "Hình thức / Thời lượng"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1368
+msgid "Trạng thái AI"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1370
+msgid "Chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1405
+msgid "Nộp file ngoài"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1409
+msgid "Có Outline"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1415
+#, python-format
+msgid "Gợi ý: %(score)s/10đ"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1418
+msgid "Chưa chạy AI"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1428
+#, python-format
+msgid "Nghe bài nói & Hậu kiểm nhóm %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1428
+msgid "Nghe bài nói & Chấm Rubric 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1429
+msgid "Nghe và chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1433
+#, python-format
+msgid "Xóa lượt nộp Nói #%(num)s của %(user)s để học sinh thi lại?"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1436
+#: lms_templates/lms/players/web_project.html:356
+msgid "Xóa bài nộp để học sinh làm lại"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1436
+#: lms_templates/lms/players/web_project.html:356
+msgid "Xóa bài nộp"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1458
+msgid "Không có bài nộp nào chưa chạy AI phù hợp để chạy."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1459
+msgid "⏹ Đã dừng:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1460
+msgid "✓ Hoàn tất:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1461
+msgid "bài thành công"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1462
+msgid "lỗi"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1463
+msgid "Đang chạy AI bài"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1464
+msgid "Đang chấm..."
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1465
+#: lms_templates/lms/players/html_ai.html:292
+msgid "Gợi ý:"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1466
+msgid "/10đ"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1467
+msgid "Lỗi"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1468
+msgid "Lỗi AI"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1469
+msgid "Lỗi mạng"
+msgstr ""
+
+#: lms_templates/lms/players/english_speaking.html:1562
+msgid "Chưa có học sinh nào nộp bài thi Nói."
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:15
+#, python-format
+msgid "Xem trước nội dung bài học HTML+JS (v%(ver)s)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:19
+#: lms_templates/lms/players/html_ai.html:57
+msgid "Chống xem mã nguồn"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:48
+#: lms_templates/lms/players/html_ai.html:158
+msgid "Học liệu chưa có tệp HTML+JS."
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:55
+#, python-format
+msgid "Học liệu chạy cô lập trong iframe sandbox an toàn (v%(ver)s)."
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:77
+msgid "Bạn đã hoàn thành bài làm này!"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:80
+msgid "Nội dung đề bài đã được đóng lại để đảm bảo tính bảo mật sau khi nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:88
+#, python-format
+msgid "Đã sử dụng hết %(used)s / %(max)s lượt làm bài"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:95
+#, python-format
+msgid "Xem lại bài làm & đáp án đã chọn (Lần #%(num)s)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:103
+#, python-format
+msgid "Giao diện HTML đang ở chế độ %(mode)s — hệ thống tự gửi lại đáp án bạn đã chọn vào bài tương tác."
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:103
+msgid "Xem lại (chỉ đọc)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:131
+msgid "Chi tiết đáp án đã chọn từng câu/bước:"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:163
+msgid "Lịch sử làm bài của bạn"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:165
+msgid "Tóm tắt"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:206
+#, python-format
+msgid "Kết quả chi tiết & Nhật ký giám sát học sinh (%(count)s lượt)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:217
+msgid "Mở giao diện 2 khung rà soát từng câu & chấm điểm lại cho cả lớp"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:222
+#: lms_templates/lms/players/quiz.html:34
+msgid "Cấu hình bài tập nhóm & điểm danh học sinh vắng"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:223
+#: lms_templates/lms/players/quiz.html:35
+#, python-format
+msgid "Nhóm (%(count)s)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:229
+msgid "Bấm để khóa điểm bài này cho học sinh"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:229
+msgid "Bấm để công bố điểm bài này cho học sinh"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:245
+msgid "Độ chính xác / Tóm tắt"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:281
+#, python-format
+msgid "Điểm gốc máy chấm: %(score)sđ · Giáo viên đã chấm lại"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:293
+msgid "Tự thu hết giờ"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:305
+msgid "Xem chi tiết câu trả lời & nhật ký giám sát"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:305
+msgid "Xem chi tiết"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:310
+msgid "Chi tiết từng câu/bước:"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:316
+msgid "Đáp án"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:323
+msgid "Dữ liệu câu trả lời (JSON):"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:329
+#, python-format
+msgid "Nhật ký chống gian lận (%(count)s):"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:344
+#: lms_templates/lms/players/quiz.html:250
+#, python-format
+msgid "Rà soát & Sửa hậu kiểm cho %(name)s"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:344
+#: lms_templates/lms/players/quiz.html:250
+#, python-format
+msgid "Rà soát & Hậu kiểm điểm cho %(name)s"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:344
+msgid "Rà soát chi tiết bài làm & Chấm điểm lại (2 khung)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:355
+#, python-format
+msgid "Cộng riêng +%(mins)s phút cho học sinh này (tự đồng bộ không cần F5)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:363
+msgid "Xác nhận lỗi kỹ thuật: xóa toàn bộ cảnh báo vi phạm và MỞ KHÓA cho học sinh làm lại?"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:363
+msgid "Xác nhận lỗi kỹ thuật: xóa toàn bộ cảnh báo vi phạm?"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:367
+msgid "Xóa vi phạm & Mở khóa (cho phép học sinh làm lại)"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:367
+msgid "Xóa cảnh báo vi phạm do lỗi kỹ thuật"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:368
+msgid "Xóa vi phạm"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:374
+#, python-format
+msgid "Xóa lượt làm #%(num)s của %(user)s để học sinh được phép làm lại từ đầu?"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:378
+msgid "Xóa bài làm này và đồng bộ lại Sổ điểm để học sinh làm lại"
+msgstr ""
+
+#: lms_templates/lms/players/html_ai.html:391
+msgid "Chưa có học sinh nào bắt đầu hoặc nộp bài học liệu này."
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:15
+msgid "Xem trước nội dung bài giảng / Mô phỏng tương tác"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:24
+#: lms_templates/lms/players/interactive_lesson.html:119
+msgid "Slide bài giảng / Mô phỏng tương tác"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:27
+#: lms_templates/lms/players/interactive_lesson.html:123
+msgid "Tải lại"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:48
+#: lms_templates/lms/players/interactive_lesson.html:150
+#, python-format
+msgid "Học liệu tích hợp: %(title)s"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:88
+msgid "Học liệu bài giảng / Chuyên cần (Không chấm điểm)"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:92
+#: lms_templates/lms/players/interactive_lesson.html:213
+msgid "Đã học"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:93
+#: lms_templates/lms/players/interactive_lesson.html:215
+msgid "Đang học"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:94
+msgid "Bắt đầu học"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:97
+msgid "Thời gian online thực:"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:103
+#, python-format
+msgid "(Mốc chuyên cần: ≥ %(mins)s phút)"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:186
+#, python-format
+msgid "Thống kê Chuyên cần học bài (%(studied)s/%(total)s HS đã học)"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:188
+msgid "Học liệu chuyên cần không chấm điểm · Trung bình thời gian học:"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:189
+#, python-format
+msgid "Mốc đạt: ≥ %(mins)s phút"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:193
+msgid "Đã học:"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:194
+msgid "Đang học:"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:195
+msgid "Chưa học:"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:202
+msgid "Trạng thái chuyên cần"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:202
+msgid "Thời gian online thực"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:202
+msgid "Hoạt động gần nhất"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:217
+msgid "Chưa học"
+msgstr ""
+
+#: lms_templates/lms/players/interactive_lesson.html:228
+msgid "Lớp chưa có học sinh nào."
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:14
+msgid "Đề:"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:24
+msgid "Mở giao diện 2 khung rà soát từng câu & chấm lại / hậu kiểm nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:29
+msgid "Chấm Tự luận & Regrade"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:43
+msgid "Đổi chế độ công bố điểm & đáp án độc lập cho riêng lớp này (không ảnh hưởng Đề gốc hay lớp khác)"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:44
+msgid "🔒 Khóa điểm & đáp án"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:45
+msgid "🔢 Chỉ công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:46
+msgid "⏰ Điểm ngay · Đáp án sau hạn"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:47
+msgid "✅ Công bố điểm & đáp án"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:50
+msgid "Đang dùng chế độ công bố ghi đè riêng của lớp này"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:50
+msgid "Riêng lớp này"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:55
+msgid "Phân tích tỷ lệ đúng/sai từng câu & phương án nhiễu"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:56
+msgid "Phân tích đề"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:58
+msgid "Xuất đề giấy Word/PDF kèm mã đề"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:59
+msgid "Xuất Word/PDF"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:61
+msgid "Sửa đề"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:98
+#, python-format
+msgid "%(mode)s Sau khi bấm %(start)s, phòng thi sẽ kích hoạt chế độ toàn màn hình và tự động thoát khi bạn nộp bài."
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:98
+msgid "Chế độ Toàn màn hình bắt buộc:"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:98
+#: lms_templates/lms/players/quiz.html:115
+msgid "Bắt đầu làm bài"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:100
+#, python-format
+msgid "(Tự động khóa sau %(count)s lần vi phạm.)"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:106
+msgid "Bài làm trước của bạn đã bị khóa do vi phạm quy chế chống gian lận. Vui lòng liên hệ giáo viên nếu cần mở khóa."
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:120
+#, python-format
+msgid "Bạn đã hoàn thành đủ %(max)s lượt làm bài cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:124
+msgid "Chưa liên kết đề kiểm tra cho bài học này."
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:132
+#, python-format
+msgid "Lịch sử các lần làm bài (%(count)s)"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:135
+msgid "Giáo viên chưa công bố đáp án chi tiết"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:165
+msgid "Ẩn bài làm"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:169
+msgid "Xem"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:189
+msgid "Đóng xem lại"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:198
+#, python-format
+msgid "Giám sát phiên làm bài & Gia hạn riêng từng học sinh (%(count)s lượt)"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:202
+msgid "Hết giờ lúc"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:202
+msgid "Thao tác trực tiếp"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:241
+#, python-format
+msgid "Điểm gốc: %(score)sđ · Giáo viên đã chấm lại"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:250
+msgid "Rà soát chi tiết từng câu & Chấm điểm lại (2 khung)"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:261
+#, python-format
+msgid "Cộng riêng +%(mins)s phút cho học sinh này"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:270
+msgid "Xóa vi phạm & Mở khóa cho phép làm lại"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:270
+msgid "Mở khóa"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:276
+#, python-format
+msgid "Xóa lượt làm #%(num)s của %(user)s để học sinh làm lại?"
+msgstr ""
+
+#: lms_templates/lms/players/quiz.html:348
+msgid "Đang lưu nháp..."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:7
+msgid "Chế độ:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:9
+msgid "Hạn chót lớp:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:10
+msgid "Thời gian làm bài:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:16
+#: lms_templates/lms/players/vnoj_problem.html:25
+msgid "Điểm LMS:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:17
+msgid "Thô:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:20
+#: lms_templates/lms/players/vnoj_problem.html:28
+msgid "Chờ GV công bố điểm"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:25
+msgid "Bảng xếp hạng lớp"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:33
+#: lms_templates/lms/players/vnoj_problem.html:36
+msgid "Tính lại điểm lớp"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:38
+msgid "Mở Contest gốc CSOJ"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:50
+msgid "Contest gốc CSOJ:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:51
+msgid "Private trên CSOJ"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:52
+#, python-format
+msgid "Lịch gốc CSOJ (%(start)s → %(end)s) %(kept)s; học sinh lớp này thi độc lập theo lịch & đồng hồ LMS."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:52
+#, python-format
+msgid "được giữ nguyên 100%%"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:59
+#, python-format
+msgid "Kỳ thi có giới hạn thời gian (%(mins)s phút)"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:61
+#, python-format
+msgid "Kỳ thi gồm %(count)s bài lập trình. Đồng hồ máy chủ sẽ bắt đầu đếm ngược ngay khi bạn bấm nút bên dưới."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:65
+msgid "Trạng thái lượt trước:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:72
+msgid "Bắt đầu làm bài ngay"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:77
+msgid "Bạn đã hết lượt làm bài cho kỳ thi này."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:84
+#, python-format
+msgid "Bạn đang trong phiên làm bài #%(num)s. Chọn một bài bên dưới để xem đề và nộp code."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:86
+msgid "Kết thúc phiên làm bài ngay bây giờ? Bạn sẽ không thể nộp thêm trong phiên này."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:90
+msgid "Kết thúc bài thi"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:96
+#, python-format
+msgid "Danh sách bài thi (%(count)s bài)"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:101
+msgid "Bài"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:102
+msgid "Tên bài tập"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:103
+msgid "Điểm tối đa"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:104
+msgid "Kết quả của bạn"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:123
+msgid "Ẩn trên CSOJ"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:129
+#, python-format
+msgid "AC (%(score)sđ)"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:131
+#, python-format
+msgid "%(score)sđ (%(count)s lần nộp)"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:133
+msgid "Chưa nộp"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:138
+msgid "Mở đề & Nộp bài"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:146
+msgid "Contest gốc trên CSOJ chưa có bài tập nào."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:151
+msgid "Bài nộp gần đây trong kỳ thi"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:156
+msgid "Của tôi"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:159
+msgid "Toàn lớp"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_contest.html:166
+msgid "Không tìm thấy Contest liên kết trên CSOJ."
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:11
+msgid "Lớp:"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:18
+msgid "Xem bài tập này đúng như học sinh nhìn thấy"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:41
+msgid "Mở bài gốc CSOJ"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:67
+msgid "Lịch sử nộp bài qua LMS Alias"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:72
+msgid "Bài nộp của tôi"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:75
+msgid "Tất cả bài nộp trong lớp"
+msgstr ""
+
+#: lms_templates/lms/players/vnoj_problem.html:81
+msgid "Không tìm thấy Problem liên kết trên CSOJ."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:11
+#, python-format
+msgid "Xem lại yêu cầu bài tập Thiết kế Web & %(n)s hình mẫu"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:11
+msgid "Xem lại yêu cầu bài tập Thiết kế Web"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:19
+msgid "Quản lý Hình mẫu & Tài nguyên"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:43
+msgid "Yêu cầu bài tập Thiết kế Web"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:47
+msgid "Phòng trưng bày lớp"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:60
+msgid "Hình mẫu tham khảo (bấm vào ảnh để phóng to):"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:85
+#, python-format
+msgid "Tổng %(total)s điểm · %(count)s tiêu chí"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:134
+msgid "Nhiệm vụ Chấm chéo của bạn cho dự án này"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:140
+msgid "Đã chấm"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:140
+msgid "Chấm ngay:"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:141
+#, python-format
+msgid "Dự án #%(n)s"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:142
+#, python-format
+msgid "%(score)sđ"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:153
+msgid "Trình soạn thảo Thiết kế Web"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:155
+#, python-format
+msgid "Bấm nút %(assets_btn)s trên thanh công cụ để xem ảnh/âm thanh giáo viên cung cấp (%(shared_path)s)"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:155
+msgid "Tài nguyên"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:158
+#, python-format
+msgid "hoặc tải ảnh/âm thanh riêng (tối đa %(max_mb)s MB/tệp, tổng %(total_mb)s MB) để chèn vào web."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:160
+#, python-format
+msgid "hoặc tải ảnh riêng (tối đa %(max_mb)s MB/tệp, tổng %(total_mb)s MB) để chèn vào web."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:177
+msgid "Dự án đã được chấm. Giáo viên đang tạm khóa công bố điểm."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:185
+#, python-format
+msgid "Bạn đã hoàn thành đủ %(count)s lượt nộp dự án cho phép."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:199
+msgid "Ghi chú nộp bài (tùy chọn):"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:200
+msgid "Mô tả ngắn ý tưởng thiết kế hoặc điểm nổi bật trong trang web của bạn..."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:206
+#, python-format
+msgid "Nộp dự án Web đại diện cho %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:206
+msgid "Nộp dự án Web (đóng gói kèm ảnh/âm thanh)"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:241
+msgid "Lịch sử các lần nộp dự án"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:243
+#: lms_templates/lms/players/web_project.html:317
+msgid "Gói dự án"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:251
+#, python-format
+msgid "%(n)s tài nguyên"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:260
+msgid "Xem Web & Code"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:275
+#, python-format
+msgid "Bài nộp dự án của học sinh (%(n)s)"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:285
+msgid "Bật Bài tập Nhóm"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:292
+msgid "Phòng trưng bày lớp: ĐANG MỞ"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:292
+msgid "Mở Phòng trưng bày lớp"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:300
+msgid "Đang cho xem Code"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:300
+msgid "Đang ẩn Code bạn bè"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:304
+msgid "Xem Phòng trưng bày"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:308
+msgid "Cấu hình Chấm chéo & Rubric"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:317
+msgid "Chấm điểm (Split-screen)"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:340
+#, python-format
+msgid "%(n)s media"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:348
+#, python-format
+msgid "Xem Web & Hậu kiểm nhóm %(group)s"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:348
+msgid "Xem Web + Chấm Rubric 2 khung"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:349
+msgid "Xem Web và chấm điểm"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:353
+#, python-format
+msgid "Xóa lượt nộp #%(num)s của %(user)s để học sinh nộp lại?"
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:368
+msgid "Chưa có học sinh nào nộp dự án web."
+msgstr ""
+
+#: lms_templates/lms/players/web_project.html:377
+#: lms_templates/lms/players/web_project.html:391
+msgid "Hình mẫu tham khảo"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:27
+msgid "KHẢO SÁT NHANH LIVE"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:34
+msgid "Tạm đóng bình chọn"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:34
+msgid "Mở lại bình chọn"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:39
+msgid "Về bảng dạy học"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:41
+msgid "Về LMS"
+msgstr ""
+
+#: lms_templates/lms/teaching/poll_projector.html:48
+msgid "Quét QR để trả lời ngay (5 giây)"
+msgstr ""
+
+#: lms_templates/lms/teaching/partials/poll_results.html:3
+msgid "Kết quả trực tiếp"
+msgstr ""
+
+#: lms_templates/lms/teaching/partials/poll_results.html:5
+#, python-format
+msgid "%(count)s phản hồi"
+msgstr ""
+
+#: lms_templates/lms/teaching/partials/poll_results.html:39
+msgid "Đang chờ học sinh quét QR bình chọn... (tự cập nhật mỗi 3 giây)"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:6
+msgid "Archived problem"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:7
+msgid "This problem has been archived because it has had no submissions in the past 6 months."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:9
+msgid "You can restore it"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:10
+msgid "here"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:12
+msgid "Please contact your organization admin to restore it."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:21
+msgid "Warning!"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:22
+#, python-format
+msgid "Your default language, %(language)s, is unavailable for this problem and has been deselected."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:30
+#, python-format
+msgid "You have %(left)s submission left"
+msgid_plural "You have %(left)s submissions left"
+msgstr[0] ""
+
+#: lms_templates/problem/submit-form.html:39
+msgid "You have 0 submissions left"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:74
+msgid "Nạp mã nguồn từ tệp (hoặc kéo-thả vào khung code)"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:110
+msgid "You can only submit file for this language."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:118
+msgid "Submit!"
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:127
+msgid "This problem does not have test data."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:131
+msgid "No judge is available for this problem."
+msgstr ""
+
+#: lms_templates/problem/submit-form.html:136
+#, python-format
+msgid "Phím tắt: %(f9)s chạy thử · %(ctrl_space)s gợi ý code · %(ctrl_s)s lưu mẫu ngôn ngữ · %(ctrl_o)s nạp tệp."
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:35
+msgid "Trình biên dịch:"
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:94
+#, python-format
+msgid "Chỉ chấp nhận \"%(ext)s\". Dung lượng tối đa %(size)sMB."
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:98
+msgid "Click to select a file or drag a file into this box"
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:142
+msgid "File name"
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:143
+msgid "File size"
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:238
+msgid "Your source code must contain at most 65536 characters."
+msgstr ""
+
+#: lms_templates/problem/submit-js.html:246
+#, python-format
+msgid "Dung lượng tệp tối đa là %(size)sMB."
+msgstr ""
+
+#: lms_templates/submission/source.html:19
+msgid "View status"
+msgstr ""
+
+#: lms_templates/submission/source.html:22
+msgid "View raw source"
+msgstr ""
+
+#: lms_templates/submission/source.html:26
+msgid "Resubmit"
+msgstr ""
+
+#: lms_templates/submission/source.html:36
+msgid "Rejudge"
+msgstr ""

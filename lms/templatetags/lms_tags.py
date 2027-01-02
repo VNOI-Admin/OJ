@@ -8,6 +8,7 @@ from django import template
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django_jinja import library
 
 from lms.permissions import is_lms_admin, is_lms_teacher
@@ -44,6 +45,15 @@ def format_vn_datetime(value, fmt='%d/%m/%Y %H:%M', empty=''):
 def lms_dt(value, fmt='%d/%m/%Y %H:%M', empty=''):
     """Template filter: always render datetimes in Asia/Ho_Chi_Minh (+07:00), never raw UTC."""
     return format_vn_datetime(value, fmt=fmt, empty=empty)
+
+
+@library.filter
+@register.filter(name='lms_t')
+def lms_t(value):
+    """Translate a dynamic DB/choice string via Django gettext without Jinja2 %-formatting."""
+    if not value:
+        return value
+    return _(str(value))
 
 
 @library.global_function
@@ -182,36 +192,36 @@ def lms_breadcrumbs(
 
     if path == '/lms/' or path == '/lms':
         crumbs[-1]['url'] = None
-        crumbs[-1]['label'] = 'Tổng quan LMS'
+        crumbs[-1]['label'] = _('Tổng quan LMS')
         return {'crumbs': crumbs, 'parent_url': '/', 'parent_label': 'CSOJ'}
 
     # Map top-level LMS sections automatically by URL prefix
     if path.startswith('/lms/go'):
-        crumbs.append({'label': 'Vào bằng mã', 'url': None})
+        crumbs.append({'label': _('Vào bằng mã'), 'url': None})
     elif path.startswith('/lms/open/'):
-        crumbs.append({'label': 'Vào bằng mã', 'url': reverse('lms:open_code_portal')})
+        crumbs.append({'label': _('Vào bằng mã'), 'url': reverse('lms:open_code_portal')})
         if share is not None:
             if '/play/' in path or '/receipt/' in path:
-                crumbs.append({'label': f'Mã {share.access_code}', 'url': reverse('lms:open_share_checkin', args=[share.access_code])})
-                crumbs.append({'label': 'Kết quả' if '/receipt/' in path else share.display_title, 'url': None})
+                crumbs.append({'label': _('Mã %(code)s') % {'code': share.access_code}, 'url': reverse('lms:open_share_checkin', args=[share.access_code])})
+                crumbs.append({'label': _('Kết quả') if '/receipt/' in path else share.display_title, 'url': None})
             else:
                 crumbs.append({'label': f'{share.display_title} ({share.access_code})', 'url': None})
         else:
-            crumbs.append({'label': title or 'Học liệu mở', 'url': None})
+            crumbs.append({'label': title or _('Học liệu mở'), 'url': None})
     elif path.startswith('/lms/open-manage/'):
         if path == '/lms/open-manage/':
-            crumbs.append({'label': 'Học liệu mở & QR', 'url': None})
+            crumbs.append({'label': _('Học liệu mở & QR'), 'url': None})
         else:
-            crumbs.append({'label': 'Học liệu mở & QR', 'url': reverse('lms:open_manage_dashboard')})
+            crumbs.append({'label': _('Học liệu mở & QR'), 'url': reverse('lms:open_manage_dashboard')})
             if share is not None:
                 crumbs.append({'label': f'[{share.access_code}] {share.display_title}', 'url': None})
             else:
-                crumbs.append({'label': title or 'Chi tiết phiên mở', 'url': None})
+                crumbs.append({'label': title or _('Chi tiết phiên mở'), 'url': None})
     elif path.startswith('/lms/classes/'):
         if path == '/lms/classes/':
-            crumbs.append({'label': 'Lớp học', 'url': None})
+            crumbs.append({'label': _('Lớp học'), 'url': None})
         else:
-            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
             if classroom is not None:
                 cls_url = reverse('lms:classroom_detail', args=[classroom.code])
                 if path == cls_url:
@@ -219,110 +229,110 @@ def lms_breadcrumbs(
                 else:
                     crumbs.append({'label': classroom.name, 'url': cls_url})
                     if '/gradebook/' in path:
-                        crumbs.append({'label': 'Sổ điểm tổng hợp', 'url': None})
+                        crumbs.append({'label': _('Sổ điểm tổng hợp'), 'url': None})
                     elif '/live-teach/' in path:
-                        crumbs.append({'label': 'Dạy học trực tiếp', 'url': None})
+                        crumbs.append({'label': _('Dạy học trực tiếp'), 'url': None})
                     elif '/roster/' in path:
-                        crumbs.append({'label': 'Thành viên & Nhóm', 'url': None})
+                        crumbs.append({'label': _('Thành viên & Nhóm'), 'url': None})
                     elif '/edit/' in path:
-                        crumbs.append({'label': 'Sửa thông tin lớp', 'url': None})
+                        crumbs.append({'label': _('Sửa thông tin lớp'), 'url': None})
                     else:
-                        crumbs.append({'label': title or 'Chi tiết', 'url': None})
+                        crumbs.append({'label': title or _('Chi tiết'), 'url': None})
             else:
-                crumbs.append({'label': title or 'Tạo lớp học mới', 'url': None})
+                crumbs.append({'label': title or _('Tạo lớp học mới'), 'url': None})
     elif path.startswith('/lms/builder/'):
         if classroom is not None:
-            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
             crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
-            crumbs.append({'label': 'Soạn nội dung', 'url': None})
+            crumbs.append({'label': _('Soạn nội dung'), 'url': None})
         elif course is not None and getattr(course, 'is_blueprint', False):
-            crumbs.append({'label': 'Khóa mẫu', 'url': reverse('lms:blueprint_list')})
+            crumbs.append({'label': _('Khóa mẫu'), 'url': reverse('lms:blueprint_list')})
             crumbs.append({'label': course.title, 'url': None})
         else:
-            crumbs.append({'label': 'Soạn nội dung', 'url': None})
+            crumbs.append({'label': _('Soạn nội dung'), 'url': None})
     elif path.startswith('/lms/play/') or path.startswith('/lms/a/'):
         if classroom is not None:
-            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
             crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
-        crumbs.append({'label': title or 'Bài học', 'url': None})
+        crumbs.append({'label': title or _('Bài học'), 'url': None})
     elif path.startswith('/lms/library/'):
         if path == '/lms/library/':
-            crumbs.append({'label': 'Kho học liệu', 'url': None})
+            crumbs.append({'label': _('Kho học liệu'), 'url': None})
         else:
-            crumbs.append({'label': 'Kho học liệu', 'url': reverse('lms:library_list')})
+            crumbs.append({'label': _('Kho học liệu'), 'url': reverse('lms:library_list')})
             if resource is not None and path != reverse('lms:library_detail', args=[resource.id]):
                 crumbs.append({'label': resource.title, 'url': reverse('lms:library_detail', args=[resource.id])})
-            crumbs.append({'label': title or 'Chi tiết học liệu', 'url': None})
+            crumbs.append({'label': title or _('Chi tiết học liệu'), 'url': None})
     elif path.startswith('/lms/questions/'):
         if path == '/lms/questions/':
-            crumbs.append({'label': 'Ngân hàng câu hỏi', 'url': None})
+            crumbs.append({'label': _('Ngân hàng câu hỏi'), 'url': None})
         else:
-            crumbs.append({'label': 'Ngân hàng câu hỏi', 'url': reverse('lms:question_bank_list')})
-            crumbs.append({'label': title or 'Biên tập câu hỏi', 'url': None})
+            crumbs.append({'label': _('Ngân hàng câu hỏi'), 'url': reverse('lms:question_bank_list')})
+            crumbs.append({'label': title or _('Biên tập câu hỏi'), 'url': None})
     elif path.startswith('/lms/quizzes/') or path.startswith('/lms/quiz/'):
         if path == '/lms/quizzes/':
-            crumbs.append({'label': 'Đề kiểm tra', 'url': None})
+            crumbs.append({'label': _('Đề kiểm tra'), 'url': None})
         else:
-            crumbs.append({'label': 'Đề kiểm tra', 'url': reverse('lms:quiz_list')})
-            crumbs.append({'label': (quiz.title if quiz is not None else title) or 'Chi tiết đề', 'url': None})
+            crumbs.append({'label': _('Đề kiểm tra'), 'url': reverse('lms:quiz_list')})
+            crumbs.append({'label': (quiz.title if quiz is not None else title) or _('Chi tiết đề'), 'url': None})
     elif path.startswith('/lms/rubrics/'):
         if path == '/lms/rubrics/':
-            crumbs.append({'label': 'Rubric', 'url': None})
+            crumbs.append({'label': _('Rubric'), 'url': None})
         else:
-            crumbs.append({'label': 'Rubric', 'url': reverse('lms:rubric_list')})
-            crumbs.append({'label': (rubric.title if rubric is not None else title) or 'Chi tiết Rubric', 'url': None})
+            crumbs.append({'label': _('Rubric'), 'url': reverse('lms:rubric_list')})
+            crumbs.append({'label': (rubric.title if rubric is not None else title) or _('Chi tiết Rubric'), 'url': None})
     elif path.startswith('/lms/peer-review/'):
         if path == '/lms/peer-review/inbox/':
-            crumbs.append({'label': 'Chấm chéo', 'url': None})
+            crumbs.append({'label': _('Chấm chéo'), 'url': None})
         else:
             if classroom is not None:
-                crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+                crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
                 crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
             else:
-                crumbs.append({'label': 'Chấm chéo', 'url': reverse('lms:peer_review_inbox')})
-            crumbs.append({'label': title or 'Đánh giá chéo', 'url': None})
+                crumbs.append({'label': _('Chấm chéo'), 'url': reverse('lms:peer_review_inbox')})
+            crumbs.append({'label': title or _('Đánh giá chéo'), 'url': None})
     elif path.startswith('/lms/attempts/') or path.startswith('/lms/assignments/'):
         if classroom is not None:
-            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
             crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
-        crumbs.append({'label': title or 'Xem & Chấm bài nộp', 'url': None})
+        crumbs.append({'label': title or _('Xem & Chấm bài nộp'), 'url': None})
     elif path.startswith('/lms/blueprints/'):
         if path == '/lms/blueprints/':
-            crumbs.append({'label': 'Khóa học mẫu', 'url': None})
+            crumbs.append({'label': _('Khóa học mẫu'), 'url': None})
         else:
-            crumbs.append({'label': 'Khóa học mẫu', 'url': reverse('lms:blueprint_list')})
-            crumbs.append({'label': title or 'Biên tập khóa mẫu', 'url': None})
+            crumbs.append({'label': _('Khóa học mẫu'), 'url': reverse('lms:blueprint_list')})
+            crumbs.append({'label': title or _('Biên tập khóa mẫu'), 'url': None})
     elif path.startswith('/lms/org-hub/'):
         if path == '/lms/org-hub/':
-            crumbs.append({'label': 'Danh mục LMS', 'url': None})
+            crumbs.append({'label': _('Danh mục LMS'), 'url': None})
         else:
-            crumbs.append({'label': 'Danh mục LMS', 'url': reverse('lms:organization_hub')})
-            crumbs.append({'label': title or 'Cập nhật danh mục', 'url': None})
+            crumbs.append({'label': _('Danh mục LMS'), 'url': reverse('lms:organization_hub')})
+            crumbs.append({'label': title or _('Cập nhật danh mục'), 'url': None})
     elif path.startswith('/lms/data/'):
         if path == '/lms/data/':
-            crumbs.append({'label': 'Nhập / Xuất dữ liệu', 'url': None})
+            crumbs.append({'label': _('Nhập / Xuất dữ liệu'), 'url': None})
         else:
-            crumbs.append({'label': 'Nhập / Xuất dữ liệu', 'url': reverse('lms:data_exchange_hub')})
-            crumbs.append({'label': title or 'Nhập dữ liệu', 'url': None})
+            crumbs.append({'label': _('Nhập / Xuất dữ liệu'), 'url': reverse('lms:data_exchange_hub')})
+            crumbs.append({'label': title or _('Nhập dữ liệu'), 'url': None})
     elif path.startswith('/lms/assessment/'):
         if path == '/lms/assessment/':
-            crumbs.append({'label': 'Kiểm tra & Đánh giá', 'url': None})
+            crumbs.append({'label': _('Kiểm tra & Đánh giá'), 'url': None})
         else:
-            crumbs.append({'label': 'Kiểm tra & Đánh giá', 'url': reverse('lms:assessment_hub')})
-            crumbs.append({'label': title or 'Công cụ đánh giá', 'url': None})
+            crumbs.append({'label': _('Kiểm tra & Đánh giá'), 'url': reverse('lms:assessment_hub')})
+            crumbs.append({'label': title or _('Công cụ đánh giá'), 'url': None})
     elif path.startswith('/lms/poll/') or path.startswith('/lms/polls/'):
         if classroom is not None:
-            crumbs.append({'label': 'Lớp học', 'url': reverse('lms:classroom_list')})
+            crumbs.append({'label': _('Lớp học'), 'url': reverse('lms:classroom_list')})
             crumbs.append({'label': classroom.name, 'url': reverse('lms:classroom_detail', args=[classroom.code])})
-        crumbs.append({'label': title or 'Khảo sát nhanh', 'url': None})
+        crumbs.append({'label': title or _('Khảo sát nhanh'), 'url': None})
     elif path.startswith('/lms/ai-prompts/'):
         if path == '/lms/ai-prompts/':
-            crumbs.append({'label': 'Quản lý Prompt AI', 'url': None})
+            crumbs.append({'label': _('Quản lý Prompt AI'), 'url': None})
         else:
-            crumbs.append({'label': 'Quản lý Prompt AI', 'url': reverse('lms:ai_prompt_list')})
-            crumbs.append({'label': title or 'Chỉnh sửa Prompt AI', 'url': None})
+            crumbs.append({'label': _('Quản lý Prompt AI'), 'url': reverse('lms:ai_prompt_list')})
+            crumbs.append({'label': title or _('Chỉnh sửa Prompt AI'), 'url': None})
     elif path.startswith('/lms/preview/'):
-        crumbs.append({'label': title or 'Xem như học sinh', 'url': None})
+        crumbs.append({'label': title or _('Xem như học sinh'), 'url': None})
     else:
         crumbs.append({'label': title or 'LMS', 'url': None})
 

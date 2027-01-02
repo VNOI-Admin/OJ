@@ -298,7 +298,8 @@ urlpatterns = [
     path('api/markdown/upload-image/', ide.api_markdown_upload_image, name='api_markdown_upload_image'),
     path('media/md/<int:year>/<int:month>/<str:filename>', ide.serve_markdown_upload_image, name='serve_markdown_upload_image'),
 
-    # Phase 22, 23 & 24: Offline Computer-Lab Sessions, Exam Proctoring & Persistent Lab History Logbook
+    # Phase 22, 23, 24 & 25: Offline Computer-Lab Sessions, Exam Proctoring Center & Persistent Lab History Logbook
+    path('labs/exams/', lab_sessions.lab_exam_global_hub, name='lab_exam_global_hub'),
     path('labs/history/', lab_sessions.lab_history_global, name='lab_history_global'),
     path('labs/history/export.xlsx', lab_sessions.lab_history_global_export_xlsx, name='lab_history_global_export_xlsx'),
     path('labs/my-history/', lab_sessions.student_lab_history, name='student_lab_history'),
@@ -306,6 +307,7 @@ urlpatterns = [
     path('classes/<slug:code>/labs/history/', lab_sessions.lab_history_classroom, name='lab_history_classroom'),
     path('classes/<slug:code>/labs/history/export.xlsx', lab_sessions.lab_history_classroom_export_xlsx, name='lab_history_classroom_export_xlsx'),
     path('classes/<slug:code>/labs/exams/', lab_sessions.lab_exam_hub, name='lab_exam_hub'),
+    path('classes/<slug:code>/labs/exam-items/', lab_sessions.api_classroom_exam_items, name='api_classroom_exam_items'),
     path('classes/<slug:code>/labs/create/', lab_sessions.lab_session_create, name='lab_session_create'),
     path('classes/<slug:code>/labs/<int:session_id>/', lab_sessions.lab_session_detail, name='lab_session_detail'),
     path('classes/<slug:code>/labs/<int:session_id>/dashboard/', lab_sessions.lab_session_dashboard, name='lab_session_dashboard'),
@@ -313,7 +315,12 @@ urlpatterns = [
     path('classes/<slug:code>/labs/<int:session_id>/evaluate/', lab_sessions.lab_session_evaluate, name='lab_session_evaluate'),
     path('classes/<slug:code>/labs/<int:session_id>/items/', lab_sessions.lab_session_update_items, name='lab_session_update_items'),
     path('classes/<slug:code>/labs/<int:session_id>/toggle-status/', lab_sessions.lab_session_toggle_status, name='lab_session_toggle_status'),
+    path('classes/<slug:code>/labs/<int:session_id>/delete/', lab_sessions.lab_session_delete, name='lab_session_delete'),
     path('classes/<slug:code>/labs/<int:session_id>/sync-groups/', lab_sessions.lab_session_sync_groups, name='lab_session_sync_groups'),
+    path('classes/<slug:code>/labs/<int:session_id>/extend-time/', lab_sessions.lab_exam_extend_time, name='lab_exam_extend_time'),
+    path('classes/<slug:code>/labs/<int:session_id>/record-violation/', lab_sessions.lab_exam_record_violation, name='lab_exam_record_violation'),
+    path('classes/<slug:code>/labs/<int:session_id>/violations/action/', lab_sessions.lab_exam_violation_action, name='lab_exam_violation_action'),
+    path('classes/<slug:code>/labs/<int:session_id>/exam-report.docx', lab_sessions.lab_exam_export_docx, name='lab_exam_export_docx'),
     path('classes/<slug:code>/labs/<int:session_id>/export.xlsx', lab_sessions.lab_session_export_xlsx, name='lab_session_export_xlsx'),
     path('api/csroom/auth/token/', lab_sessions.api_csroom_auth_token, name='api_csroom_auth_token'),
     path('api/csroom/auth/refresh/', lab_sessions.api_csroom_auth_refresh, name='api_csroom_auth_refresh'),
@@ -322,6 +329,7 @@ urlpatterns = [
     path('api/csroom/teacher-catalog/', lab_sessions.api_csroom_teacher_catalog, name='api_csroom_teacher_catalog'),
     path('api/csroom/sessions/', lab_sessions.api_csroom_sessions, name='api_csroom_sessions'),
     path('api/csroom/sessions/<int:session_id>/sync/', lab_sessions.api_csroom_session_sync, name='api_csroom_session_sync'),
+    path('api/csroom/sessions/<int:session_id>/policy/', lab_sessions.api_csroom_session_policy, name='api_csroom_session_policy'),
     path('api/csroom/sessions/<int:session_id>/close/', lab_sessions.api_csroom_session_close, name='api_csroom_session_close'),
 
     # Google AI Studio Gateway (Per-User Secret Key Vault, Model-Force, Live Model Refresh & Built-in AI APIs)

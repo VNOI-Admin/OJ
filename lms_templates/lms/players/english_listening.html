@@ -6,26 +6,26 @@
         {% include "lms/partials/group_task_student_banner.html" %}
 
         <div id="lms-lst-intro" class="lms-card lms-card-subtle" {% if active_attempt or preview_mode %}style="display:none;"{% endif %}>
-            <h4 style="margin-top:0;"><i class="fa fa-headphones" style="color:#0284c7;"></i> Bài thi / Luyện Nghe Tiếng Anh ({{ safe_parts|length }} Part)</h4>
+            <h4 style="margin-top:0;"><i class="fa fa-headphones" style="color:#0284c7;"></i> {{ _('Bài thi / Luyện Nghe Tiếng Anh (%(n)s Part)', n=safe_parts|length) }}</h4>
             <ul style="margin:6px 0 12px 20px; font-size:0.94em;">
                 {% for p in safe_parts %}
                     <li>
-                        <strong>{{ p['title'] }}</strong> — {{ p['questions']|length }} câu hỏi
-                        {% if p['max_plays'] > 0 %} · Giới hạn <strong>{{ p['max_plays'] }} lượt nghe</strong>{% else %} · Không giới hạn lượt nghe{% endif %}
+                        <strong>{{ p['title'] }}</strong> — {{ _('%(n)s câu hỏi', n=p['questions']|length) }}
+                        {% if p['max_plays'] > 0 %} · {{ _('Giới hạn %(n)s lượt nghe', n=bold(p['max_plays'])) }}{% else %} · {{ _('Không giới hạn lượt nghe') }}{% endif %}
                     </li>
                 {% endfor %}
             </ul>
             {% if item_config.require_fullscreen and can_start_new %}
                 <div class="alert alert-info" style="margin:0 0 12px 0; font-size:0.9em;">
-                    <i class="fa fa-shield"></i> Bài thi bật <strong>Toàn màn hình bắt buộc</strong> — chế độ sẽ kích hoạt ngay khi bạn bấm Bắt đầu và tự thoát khi nộp bài.
+                    <i class="fa fa-shield"></i> {{ _('Bài thi bật %(fs)s — chế độ sẽ kích hoạt ngay khi bạn bấm Bắt đầu và tự thoát khi nộp bài.', fs=bold(_('Toàn màn hình bắt buộc'))) }}
                 </div>
             {% endif %}
             {% if can_start_new %}
                 <button type="button" id="lst-btn-start" class="lms-btn lms-btn-primary" style="padding:10px 22px !important;">
-                    <i class="fa fa-play"></i> {% if is_group_task and task_group %}Bắt đầu làm bài Nghe ({{ task_group.name }}){% else %}Bắt đầu làm bài Nghe{% endif %}
+                    <i class="fa fa-play"></i> {% if is_group_task and task_group %}{{ _('Bắt đầu làm bài Nghe (%(group)s)', group=task_group.name) }}{% else %}{{ _('Bắt đầu làm bài Nghe') }}{% endif %}
                 </button>
             {% elif not group_block_reason %}
-                <div class="lms-alert lms-alert-info">Bạn đã hoàn thành đủ {{ max_attempts }} lượt làm bài cho phép.</div>
+                <div class="lms-alert lms-alert-info">{{ _('Bạn đã hoàn thành đủ %(n)s lượt làm bài cho phép.', n=max_attempts) }}</div>
             {% endif %}
         </div>
 
@@ -36,10 +36,10 @@
 
             <div class="lms-card lms-card-subtle" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
                 <div>
-                    Tiến độ trả lời: <strong id="lst-answered-cnt">0</strong> / <strong id="lst-total-cnt">0</strong> câu hỏi
+                    {{ _('Tiến độ trả lời:') }} <strong id="lst-answered-cnt">0</strong> / <strong id="lst-total-cnt">0</strong> {{ _('câu hỏi') }}
                 </div>
                 <button type="button" id="lst-btn-submit" class="lms-btn lms-btn-success" style="padding:10px 24px !important;">
-                    <i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm
+                    <i class="fa fa-check-circle"></i> {{ _('Nộp bài Nghe & Xem điểm') }}
                 </button>
             </div>
         </div>
@@ -49,9 +49,9 @@
 
         {% if past_attempts %}
             <div id="lms-lst-history" class="lms-card" style="margin-top:14px;{% if active_attempt or preview_mode %} display:none;{% endif %}">
-                <h4 style="margin-top:0;"><i class="fa fa-history"></i> Lịch sử các lần làm bài Nghe</h4>
+                <h4 style="margin-top:0;"><i class="fa fa-history"></i> {{ _('Lịch sử các lần làm bài Nghe') }}</h4>
                 <table class="lms-table">
-                    <thead><tr><th>Lần</th><th>Thời gian nộp</th><th>Đúng / Tổng</th><th>Điểm</th></tr></thead>
+                    <thead><tr><th>{{ _('Lần') }}</th><th>{{ _('Thời gian nộp') }}</th><th>{{ _('Đúng / Tổng') }}</th><th>{{ _('Điểm') }}</th></tr></thead>
                     <tbody>
                         {% for att in past_attempts %}
                             <tr>
@@ -68,7 +68,7 @@
                                     {% if course_item.scores_published %}
                                         <strong>{{ att.score }} / {{ att.max_score }}</strong>
                                     {% else %}
-                                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> {{ _('Chờ công bố điểm') }}</span>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -85,6 +85,38 @@
             if (!cfgEl) return;
             var cfg = JSON.parse(cfgEl.textContent || '{}');
             var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+            var L = {
+                qSuffix: {{ _('câu')|htmltojs }},
+                playsUsedPrefix: {{ _('Lượt nghe đã dùng:')|htmltojs }},
+                unlimitedPlays: {{ _('Nghe không giới hạn lượt')|htmltojs }},
+                playAudio: {{ _('Phát file nghe')|htmltojs }},
+                noAudioInPart: {{ _('Part này chưa gắn tệp âm thanh.')|htmltojs }},
+                questionLabel: {{ _('Câu')|htmltojs }},
+                ptSuffix: {{ _('đ')|htmltojs }},
+                answerPlaceholder: {{ _('Nhập câu trả lời bạn nghe được...')|htmltojs }},
+                replay: {{ _('Phát lại')|htmltojs }},
+                resume: {{ _('Tiếp tục')|htmltojs }},
+                pause: {{ _('Tạm dừng')|htmltojs }},
+                noPlaysLeft: {{ _('Đã hết lượt nghe cho phép.')|htmltojs }},
+                cannotStart: {{ _('Không thể bắt đầu bài nghe.')|htmltojs }},
+                previewBlocked: {{ _('Chế độ xem thử của giáo viên: Nút nộp bài đã bị khóa để không ghi điểm vào DB.')|htmltojs }},
+                clickAgainSubmit: {{ _('Bấm lần nữa để xác nhận nộp bài')|htmltojs }},
+                submitListening: {{ _('Nộp bài Nghe & Xem điểm')|htmltojs }},
+                grading: {{ _('Đang chấm bài...')|htmltojs }},
+                submitError: {{ _('Lỗi nộp bài.')|htmltojs }},
+                submittedHiddenScore: {{ _('Đã nộp bài nghe thành công! Điểm sẽ hiển thị khi giáo viên công bố.')|htmltojs }},
+                resultTitlePrefix: {{ _('Kết quả bài Nghe:')|htmltojs }},
+                pointsWord: {{ _('điểm')|htmltojs }},
+                correctQuestionsWord: {{ _('câu đúng')|htmltojs }},
+                thQ: {{ _('Câu')|htmltojs }},
+                thContent: {{ _('Nội dung')|htmltojs }},
+                thStudentAns: {{ _('Bài làm')|htmltojs }},
+                thCorrectAns: {{ _('Đáp án đúng')|htmltojs }},
+                thResult: {{ _('Kết quả')|htmltojs }},
+                badgeCorrect: {{ _('Đúng')|htmltojs }},
+                badgeWrong: {{ _('Sai')|htmltojs }},
+                transcriptHeading: {{ _('Lời thoại bài nghe (Transcript) để ôn tập')|htmltojs }}
+            };
 
             var parts = cfg.parts || [];
             var attemptId = cfg.active_attempt_id || null;
@@ -122,7 +154,7 @@
                     var btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'lms-btn ' + (idx === activeIdx ? 'lms-btn-primary' : '');
-                    btn.innerHTML = '<i class="fa fa-headphones"></i> ' + esc(p.title) + ' (' + (p.questions || []).length + ' câu)';
+                    btn.innerHTML = '<i class="fa fa-headphones"></i> ' + esc(p.title) + ' (' + (p.questions || []).length + ' ' + esc(L.qSuffix) + ')';
                     btn.addEventListener('click', function () {
                         // Pause currently playing audio when switching parts
                         Object.keys(audioEls).forEach(function (k) { if (audioEls[k] && !audioEls[k].paused) audioEls[k].pause(); });
@@ -141,7 +173,7 @@
                 var pid = p.id;
                 var used = parseInt(playCounts[pid] || 0, 10);
                 var maxP = parseInt(p.max_plays || 0, 10);
-                var remainTxt = maxP > 0 ? ('Lượt nghe đã dùng: ' + used + ' / ' + maxP) : 'Nghe không giới hạn lượt';
+                var remainTxt = maxP > 0 ? (L.playsUsedPrefix + ' ' + used + ' / ' + maxP) : L.unlimitedPlays;
 
                 var html = '<div class="lms-card">';
                 html += '<h4 style="margin-top:0;">' + esc(p.title) + '</h4>';
@@ -152,19 +184,19 @@
                 if (p.has_audio && p.audio_url) {
                     html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;">' +
                         '<button type="button" class="lms-btn lms-btn-primary" id="lst-play-btn-' + esc(pid) + '"' + (maxP > 0 && used >= maxP ? ' disabled' : '') + '>' +
-                        '<i class="fa fa-play"></i> Phát file nghe</button>' +
+                        '<i class="fa fa-play"></i> ' + esc(L.playAudio) + '</button>' +
                         '<input type="range" id="lst-seek-' + esc(pid) + '" min="0" max="100" value="0" step="0.1" style="flex:1; min-width:140px;"' + (p.allow_seek ? '' : ' disabled') + '>' +
                         '<span id="lst-time-' + esc(pid) + '" style="font-family:monospace; font-size:0.9em;">00:00 / 00:00</span>' +
                         '<span class="lms-badge lms-badge-info" id="lst-plays-' + esc(pid) + '">' + esc(remainTxt) + '</span>' +
                         '</div>';
                 } else {
-                    html += '<div class="lms-alert lms-alert-info" style="margin-bottom:12px;">Part này chưa gắn tệp âm thanh.</div>';
+                    html += '<div class="lms-alert lms-alert-info" style="margin-bottom:12px;">' + esc(L.noAudioInPart) + '</div>';
                 }
 
                 (p.questions || []).forEach(function (q) {
                     var curVal = responses[q.id] || '';
                     html += '<div class="lms-lst-q-card">';
-                    html += '<div style="margin-bottom:6px;"><strong>Câu ' + esc(q.number) + '.</strong> <span class="lms-muted">(' + esc(q.points) + 'đ)</span><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
+                    html += '<div style="margin-bottom:6px;"><strong>' + esc(L.questionLabel) + ' ' + esc(q.number) + '.</strong> <span class="lms-muted">(' + esc(q.points) + esc(L.ptSuffix) + ')</span><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
                     if (q.type === 'mcq' || q.type === 'tf' || q.type === 'tfng') {
                         (q.choices || []).forEach(function (ch) {
                             var checked = (String(curVal).toLowerCase() === String(ch.key).toLowerCase()) ? ' checked' : '';
@@ -175,7 +207,7 @@
                                 '</label>';
                         });
                     } else {
-                        html += '<input type="text" class="js-lst-inp" data-qid="' + esc(q.id) + '" value="' + esc(curVal) + '" placeholder="Nhập câu trả lời bạn nghe được..." style="width:100%; max-width:440px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px;">';
+                        html += '<input type="text" class="js-lst-inp" data-qid="' + esc(q.id) + '" value="' + esc(curVal) + '" placeholder="' + esc(L.answerPlaceholder) + '" style="width:100%; max-width:440px; padding:7px 10px; border:1px solid var(--lms-border); border-radius:6px;">';
                     }
                     html += '</div>';
                 });
@@ -219,7 +251,7 @@
                         countedThisPlayback = false;
                         if (playBtn) {
                             var uNow = parseInt(playCounts[pid] || 0, 10);
-                            playBtn.innerHTML = '<i class="fa fa-play"></i> Phát lại';
+                            playBtn.innerHTML = '<i class="fa fa-play"></i> ' + esc(L.replay);
                             if (maxP > 0 && uNow >= maxP) playBtn.disabled = true;
                         }
                     };
@@ -231,12 +263,12 @@
                     playBtn.addEventListener('click', function () {
                         if (!au.paused) {
                             au.pause();
-                            playBtn.innerHTML = '<i class="fa fa-play"></i> Tiếp tục';
+                            playBtn.innerHTML = '<i class="fa fa-play"></i> ' + esc(L.resume);
                             return;
                         }
                         if (countedThisPlayback || cfg.preview_mode || !attemptId) {
                             au.play();
-                            playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                            playBtn.innerHTML = '<i class="fa fa-pause"></i> ' + esc(L.pause);
                             return;
                         }
                         // Record play tick authoritatively on server before starting fresh playback!
@@ -246,19 +278,19 @@
                             body: JSON.stringify({ part_id: pid })
                         }).then(function (r) { return r.json(); }).then(function (data) {
                             if (!data.ok || !data.allowed) {
-                                alert(data.error || 'Đã hết lượt nghe cho phép.');
+                                alert(data.error || L.noPlaysLeft);
                                 playBtn.disabled = true;
                                 return;
                             }
                             playCounts[pid] = data.used;
                             countedThisPlayback = true;
-                            if (playsEl && maxP > 0) playsEl.textContent = 'Lượt nghe đã dùng: ' + data.used + ' / ' + maxP;
+                            if (playsEl && maxP > 0) playsEl.textContent = L.playsUsedPrefix + ' ' + data.used + ' / ' + maxP;
                             if (data.audio_url) {
                                 au.src = data.audio_url;
                             }
                             au.currentTime = 0;
                             au.play();
-                            playBtn.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                            playBtn.innerHTML = '<i class="fa fa-pause"></i> ' + esc(L.pause);
                         });
                     });
                 }
@@ -278,7 +310,7 @@
                     }).then(function (r) { return r.json(); }).then(function (data) {
                         if (!data.ok) {
                             if (window.lmsShell && window.lmsShell.exitFullscreen) window.lmsShell.exitFullscreen();
-                            alert(data.error || 'Không thể bắt đầu bài nghe.');
+                            alert(data.error || L.cannotStart);
                             startBtn.disabled = false;
                             return;
                         }
@@ -304,7 +336,7 @@
             var lstSubmitBtn = document.getElementById('lst-btn-submit');
             if (lstSubmitBtn) lstSubmitBtn.addEventListener('click', function () {
                 if (cfg.preview_mode || !attemptId) {
-                    alert('Chế độ xem thử của giáo viên: Nút nộp bài đã bị khóa để không ghi điểm vào DB.');
+                    alert(L.previewBlocked);
                     return;
                 }
                 var btn = this;
@@ -313,13 +345,13 @@
                     btn.setAttribute('data-confirm-armed', '1');
                     btn.classList.remove('lms-btn-success');
                     btn.classList.add('lms-btn-warning');
-                    btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> Bấm lần nữa để xác nhận nộp bài';
+                    btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> ' + esc(L.clickAgainSubmit);
                     clearTimeout(lstConfirmArmTimer);
                     lstConfirmArmTimer = setTimeout(function () {
                         btn.removeAttribute('data-confirm-armed');
                         btn.classList.remove('lms-btn-warning');
                         btn.classList.add('lms-btn-success');
-                        btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                        btn.innerHTML = '<i class="fa fa-check-circle"></i> ' + esc(L.submitListening);
                     }, 5000);
                     return;
                 }
@@ -327,18 +359,18 @@
                 btn.removeAttribute('data-confirm-armed');
                 Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
                 btn.disabled = true;
-                btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang chấm bài...';
+                btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + esc(L.grading);
                 fetch('/lms/api/listening/attempt/' + attemptId + '/submit/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
                     body: JSON.stringify({ responses: responses })
                 }).then(function (r) { return r.json(); }).then(function (data) {
                     if (!data.ok) {
-                        alert(data.error || 'Lỗi nộp bài.');
+                        alert(data.error || L.submitError);
                         btn.disabled = false;
                         btn.classList.remove('lms-btn-warning');
                         btn.classList.add('lms-btn-success');
-                        btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                        btn.innerHTML = '<i class="fa fa-check-circle"></i> ' + esc(L.submitListening);
                         return;
                     }
                     if (window.lmsShell && window.lmsShell.finishExamSession) {
@@ -354,25 +386,25 @@
                     var resBox = document.getElementById('lms-lst-result');
                     if (data.scores_published === false) {
                         resBox.innerHTML = '<h3 style="margin-top:0; color:#0284c7;"><i class="fa fa-lock"></i> ' +
-                            esc(data.message || 'Đã nộp bài nghe thành công! Điểm sẽ hiển thị khi giáo viên công bố.') + '</h3>';
+                            esc(data.message || L.submittedHiddenScore) + '</h3>';
                         resBox.style.display = 'block';
                         return;
                     }
-                    var html = '<h3 style="margin-top:0; color:#059669;"><i class="fa fa-check-circle"></i> Kết quả bài Nghe: ' +
-                        esc(data.score) + ' / ' + esc(data.max_score) + ' điểm (' + esc(data.correct_count) + '/' + esc(data.total_questions) + ' câu đúng — ' + esc(data.accuracy_pct) + '%)</h3>';
+                    var html = '<h3 style="margin-top:0; color:#059669;"><i class="fa fa-check-circle"></i> ' + esc(L.resultTitlePrefix) + ' ' +
+                        esc(data.score) + ' / ' + esc(data.max_score) + ' ' + esc(L.pointsWord) + ' (' + esc(data.correct_count) + '/' + esc(data.total_questions) + ' ' + esc(L.correctQuestionsWord) + ' — ' + esc(data.accuracy_pct) + '%)</h3>';
                     if (data.items && data.items.length) {
-                        html += '<table class="lms-table" style="margin-bottom:14px;"><thead><tr><th>Câu</th><th>Nội dung</th><th>Bài làm</th><th>Đáp án đúng</th><th>Kết quả</th></tr></thead><tbody>';
+                        html += '<table class="lms-table" style="margin-bottom:14px;"><thead><tr><th>' + esc(L.thQ) + '</th><th>' + esc(L.thContent) + '</th><th>' + esc(L.thStudentAns) + '</th><th>' + esc(L.thCorrectAns) + '</th><th>' + esc(L.thResult) + '</th></tr></thead><tbody>';
                         data.items.forEach(function (it) {
                             html += '<tr><td><strong>#' + esc(it.number) + '</strong></td><td><div class="lms-md-body">' + (it.prompt_html || esc(it.prompt)) + '</div>' +
                                 ((it.explanation_html || it.explanation) ? '<div class="lms-muted lms-md-body" style="font-size:0.84em; margin-top:4px;">' + (it.explanation_html || esc(it.explanation)) + '</div>' : '') + '</td>' +
                                 '<td>' + esc(it.student_answer || '—') + '</td>' +
                                 '<td><strong>' + esc(it.correct_answer) + '</strong></td>' +
-                                '<td>' + (it.is_correct ? '<span class="lms-badge lms-badge-success">Đúng</span>' : '<span class="lms-badge lms-badge-danger">Sai</span>') + '</td></tr>';
+                                '<td>' + (it.is_correct ? '<span class="lms-badge lms-badge-success">' + esc(L.badgeCorrect) + '</span>' : '<span class="lms-badge lms-badge-danger">' + esc(L.badgeWrong) + '</span>') + '</td></tr>';
                         });
                         html += '</tbody></table>';
                     }
                     if (data.transcripts && data.transcripts.length) {
-                        html += '<h4><i class="fa fa-file-text-o"></i> Lời thoại bài nghe (Transcript) để ôn tập</h4>';
+                        html += '<h4><i class="fa fa-file-text-o"></i> ' + esc(L.transcriptHeading) + '</h4>';
                         data.transcripts.forEach(function (tr) {
                             html += '<div class="lms-card lms-card-subtle"><strong>' + esc(tr.title) + '</strong><div class="lms-md-body" style="margin-top:6px;">' + (tr.transcript_html || ('<div style="white-space:pre-line;">' + esc(tr.transcript) + '</div>')) + '</div></div>';
                         });
@@ -397,16 +429,16 @@
                 <span>
                     <i class="fa fa-chevron-right lms-fold-chevron"></i>
                     <i class="fa fa-headphones" style="color:#0284c7;"></i>
-                    Xem cấu trúc Đề Nghe ({{ parts|length }} Part)
+                    {{ _('Xem cấu trúc Đề Nghe (%(n)s Part)', n=parts|length) }}
                 </span>
-                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">{{ _('(Bấm để mở/ẩn)') }}</span>
             </summary>
             <div class="lms-staff-preview-body">
                 {% for p in parts %}
                     <div style="border:1px solid var(--lms-border); border-radius:6px; padding:10px; margin-bottom:8px; background:var(--lms-bg);">
-                        <strong>{{ p.title }}</strong> — {{ p.questions|length }} câu hỏi
-                        {% if p.audio_filename %} · <span class="lms-badge lms-badge-success"><i class="fa fa-music"></i> {{ p.audio_filename }}</span>{% else %} · <span class="lms-badge lms-badge-warning">Chưa có file nghe</span>{% endif %}
-                        · Lượt nghe: {{ p.max_plays if p.max_plays else 'Không giới hạn' }}
+                        <strong>{{ p.title }}</strong> — {{ _('%(n)s câu hỏi', n=p.questions|length) }}
+                        {% if p.audio_filename %} · <span class="lms-badge lms-badge-success"><i class="fa fa-music"></i> {{ p.audio_filename }}</span>{% else %} · <span class="lms-badge lms-badge-warning">{{ _('Chưa có file nghe') }}</span>{% endif %}
+                        · {{ _('Lượt nghe:') }} {{ p.max_plays if p.max_plays else _('Không giới hạn') }}
                     </div>
                 {% endfor %}
             </div>
@@ -414,29 +446,29 @@
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <h4 style="margin:0;">
-                Kết quả làm bài của học sinh ({{ all_submissions|length }})
+                {{ _('Kết quả làm bài của học sinh (%(n)s)', n=all_submissions|length) }}
                 {% if is_group_task and group_audit_summary %}
-                    <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
-                    {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
-                    {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                    <span class="lms-badge lms-badge-primary">{{ _('%(n)s nhóm', n=group_audit_summary.group_count) }}</span>
+                    {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ _('%(n)s vắng', n=group_audit_summary.absent_count) }}</span>{% endif %}
+                    {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ _('%(n)s chờ hậu kiểm', n=group_audit_summary.pending_audit_count) }}</span>{% endif %}
                 {% endif %}
             </h4>
             {% if course_item.id %}
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                     {% if all_submissions %}
                         <a href="{{ url('lms:assignment_grade_split', all_submissions[0].id) }}" class="lms-btn lms-btn-sm lms-btn-primary"
-                           title="Mở giao diện 2 khung rà soát từng câu nghe & chấm lại / hậu kiểm nhóm">
-                            <i class="fa fa-pencil-square-o"></i> Rà soát &amp; Chấm lại
+                           title="{{ _('Mở giao diện 2 khung rà soát từng câu nghe & chấm lại / hậu kiểm nhóm') }}">
+                            <i class="fa fa-pencil-square-o"></i> {{ _('Rà soát & Chấm lại') }}
                         </a>
                     {% endif %}
                     <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
-                        <i class="fa fa-users"></i> {% if is_group_task %}Nhóm ({{ group_audit_summary.group_count if group_audit_summary else 0 }}){% else %}Bài nhóm{% endif %}
+                        <i class="fa fa-users"></i> {% if is_group_task %}{{ _('Nhóm (%(n)s)', n=group_audit_summary.group_count if group_audit_summary else 0) }}{% else %}{{ _('Bài nhóm') }}{% endif %}
                     </a>
                     <form action="{{ url('lms:item_toggle_publish_scores', course_item.id) }}" method="post" style="display:inline;">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path() }}">
                         <button type="submit" class="lms-btn lms-btn-sm {% if course_item.scores_published %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
-                            {% if course_item.scores_published %}<i class="fa fa-unlock"></i> Đang công bố{% else %}<i class="fa fa-lock"></i> Đang khóa{% endif %}
+                            {% if course_item.scores_published %}<i class="fa fa-unlock"></i> {{ _('Đang công bố') }}{% else %}<i class="fa fa-lock"></i> {{ _('Đang khóa') }}{% endif %}
                         </button>
                     </form>
                 </div>
@@ -444,7 +476,7 @@
         </div>
         {% if all_submissions %}
             <table class="lms-table">
-                <thead><tr><th>Học sinh / Nhóm</th><th>Lần</th><th>Nộp lúc</th><th>Đúng / Tổng</th><th>Điểm</th><th style="width:1%; text-align:center;">Thao tác</th></tr></thead>
+                <thead><tr><th>{{ _('Học sinh / Nhóm') }}</th><th>{{ _('Lần') }}</th><th>{{ _('Nộp lúc') }}</th><th>{{ _('Đúng / Tổng') }}</th><th>{{ _('Điểm') }}</th><th style="width:1%; text-align:center;">{{ _('Thao tác') }}</th></tr></thead>
                 <tbody>
                     {% for sub in all_submissions %}
                         {% set sdet = sub.result_detail or {} %}
@@ -454,9 +486,9 @@
                                     <div style="margin-bottom:2px;">
                                         <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ sub.task_group.name }}</span>
                                         {% if sdet.get('group_approved') %}
-                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                            <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> {{ _('Đã hậu kiểm') }}</span>
                                         {% else %}
-                                            <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                            <span class="lms-badge lms-badge-warning">{{ _('Chờ hậu kiểm') }}</span>
                                         {% endif %}
                                     </div>
                                 {% endif %}
@@ -469,21 +501,22 @@
                             <td style="white-space:nowrap;">
                                 <strong>{{ sub.score }} / {{ sub.max_score }}</strong>
                                 {% if sdet.get('regrade_history') %}
-                                    <span class="lms-badge lms-badge-info" style="font-size:0.74em;" title="Điểm gốc: {{ sdet.get('original_auto_score', '—') }}đ · GV đã chấm lại">Đã sửa</span>
+                                    <span class="lms-badge lms-badge-info" style="font-size:0.74em;" title="{{ _('Điểm gốc: %(score)sđ · GV đã chấm lại', score=sdet.get('original_auto_score', '—')) }}">{{ _('Đã sửa') }}</span>
                                 {% endif %}
                             </td>
                             <td style="text-align:center; white-space:nowrap;">
                                 <div class="lms-action-row">
                                     <a href="{{ url('lms:assignment_grade_split', sub.id) }}"
                                        class="lms-btn lms-btn-icon {% if sub.task_group and not sdet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
-                                       title="{% if sub.task_group %}Rà soát &amp; Hậu kiểm điểm {{ sub.task_group.name }}{% else %}Rà soát câu nghe &amp; Chấm lại (2 khung){% endif %}"
-                                       aria-label="Rà soát và chấm lại">
+                                       title="{% if sub.task_group %}{{ _('Rà soát & Hậu kiểm điểm %(group)s', group=sub.task_group.name) }}{% else %}{{ _('Rà soát câu nghe & Chấm lại (2 khung)') }}{% endif %}"
+                                       aria-label="{{ _('Rà soát và chấm lại') }}">
                                         <i class="fa {% if sub.task_group %}fa-gavel{% else %}fa-pencil-square-o{% endif %}"></i>
                                     </a>
                                     <form action="{{ url('lms:attempt_delete', sub.id) }}" method="post" style="display:inline;"
-                                          onsubmit="return confirm('Xóa lượt làm bài Nghe #{{ sub.attempt_number }} của {{ sub.profile.user.username|escapejs }} để học sinh làm lại?');">
+                                          data-confirm="{{ _('Xóa lượt làm bài Nghe #%(num)s của %(user)s để học sinh làm lại?', num=sub.attempt_number, user=sub.profile.user.username) }}"
+                                          onsubmit="return confirm(this.getAttribute('data-confirm'));">
                                         {% csrf_token %}
-                                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài làm để học sinh làm lại" aria-label="Xóa bài làm">
+                                        <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="{{ _('Xóa bài làm để học sinh làm lại') }}" aria-label="{{ _('Xóa bài làm') }}">
                                             <i class="fa fa-trash"></i>
                                         </button>
                                     </form>
@@ -494,7 +527,7 @@
                 </tbody>
             </table>
         {% else %}
-            <p class="lms-muted">Chưa có học sinh nào nộp bài Nghe.</p>
+            <p class="lms-muted">{{ _('Chưa có học sinh nào nộp bài Nghe.') }}</p>
         {% endif %}
     {% endif %}
 {% endblock %}

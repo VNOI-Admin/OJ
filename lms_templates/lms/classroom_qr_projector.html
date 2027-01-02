@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -162,15 +162,15 @@
 <body>
     <div class="proj-topbar">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <a href="{{ back_url }}" class="proj-btn"><i class="fa fa-arrow-left"></i> Quay lại lớp {{ classroom.name }}</a>
+            <a href="{{ back_url }}" class="proj-btn"><i class="fa fa-arrow-left"></i> {{ _('Quay lại lớp %(name)s', name=classroom.name) }}</a>
             {% if play_url %}
-                <a href="{{ play_url }}" class="proj-btn"><i class="fa fa-external-link"></i> Mở bài học</a>
+                <a href="{{ play_url }}" class="proj-btn"><i class="fa fa-external-link"></i> {{ _('Mở bài học') }}</a>
             {% endif %}
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="proj-btn" onclick="copyProjUrl(this)"><i class="fa fa-copy"></i> Sao chép link</button>
-            <a href="{{ png_url }}" class="proj-btn"><i class="fa fa-download"></i> Tải thẻ QR (.png)</a>
-            <button type="button" class="proj-btn proj-btn-primary" onclick="toggleProjFs()"><i class="fa fa-arrows-alt"></i> Toàn màn hình</button>
+            <button type="button" class="proj-btn" onclick="copyProjUrl(this)"><i class="fa fa-copy"></i> {{ _('Sao chép link') }}</button>
+            <a href="{{ png_url }}" class="proj-btn"><i class="fa fa-download"></i> {{ _('Tải thẻ QR (.png)') }}</a>
+            <button type="button" class="proj-btn proj-btn-primary" onclick="toggleProjFs()"><i class="fa fa-arrows-alt"></i> {{ _('Toàn màn hình') }}</button>
         </div>
     </div>
 
@@ -181,13 +181,13 @@
                 <div style="margin-top:12px; color:#0f172a; font-weight:800; font-size:16px; text-align:center;">
                     {% if mode == 'classroom_join' %}
                         <span id="proj-jc-mask" data-url="{{ url('lms:classroom_reveal_join_code', classroom.code) }}" style="display:inline-flex; align-items:center; gap:8px;">
-                            <span>MÃ LỚP: <span id="proj-jc-val" style="color:#1d4ed8; letter-spacing:1.5px;">••••••••</span></span>
-                            <button type="button" onclick="toggleProjJoinCode(this)" style="border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:13px;" title="Hiện/Ẩn mã lớp">
+                            <span>{{ _('MÃ LỚP:') }} <span id="proj-jc-val" style="color:#1d4ed8; letter-spacing:1.5px;">••••••••</span></span>
+                            <button type="button" onclick="toggleProjJoinCode(this)" style="border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:13px;" title="{{ _('Hiện/Ẩn mã lớp') }}">
                                 <i class="fa fa-eye"></i>
                             </button>
                         </span>
                     {% else %}
-                        QUÉT ĐỂ VÀO BÀI NGAY
+                        {{ _('QUÉT ĐỂ VÀO BÀI NGAY') }}
                     {% endif %}
                 </div>
             </div>
@@ -198,7 +198,7 @@
                 <p class="proj-sub">
                     {{ subtitle }}
                     {% if course_item and course_item.due_at %}
-                        · Hạn nộp: <strong style="color:#fbbf24;">{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>
+                        · {{ _('Hạn nộp:') }} <strong style="color:#fbbf24;">{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>
                     {% endif %}
                 </p>
 
@@ -209,18 +209,18 @@
                 <div class="proj-steps">
                     <div class="proj-step">
                         <span class="proj-step-num">1</span>
-                        <span>Mở <strong>Camera</strong> hoặc <strong>Zalo</strong> trên điện thoại / máy tính bảng để quét mã QR.</span>
+                        <span>{{ _('Mở %(camera)s hoặc %(zalo)s trên điện thoại / máy tính bảng để quét mã QR.', camera=safe('<strong>Camera</strong>'), zalo=safe('<strong>Zalo</strong>')) }}</span>
                     </div>
                     <div class="proj-step">
                         <span class="proj-step-num">2</span>
-                        <span><strong>Đăng nhập tài khoản CSOJ</strong> (nếu trình duyệt chưa đăng nhập — hệ thống tự chuyển thẳng về bài).</span>
+                        <span>{{ _('%(login)s (nếu trình duyệt chưa đăng nhập — hệ thống tự chuyển thẳng về bài).', login=safe('<strong>' ~ _('Đăng nhập tài khoản CSOJ') ~ '</strong>')) }}</span>
                     </div>
                     <div class="proj-step">
                         <span class="proj-step-num">3</span>
                         {% if mode == 'classroom_join' %}
-                            <span>Tự động tham gia lớp <strong>{{ classroom.name }}</strong> ngay lập tức!</span>
+                            <span>{{ _('Tự động tham gia lớp %(name)s ngay lập tức!', name=bold(classroom.name)) }}</span>
                         {% else %}
-                            <span>Vào làm bài ngay! (Nếu chưa có trong lớp, báo giáo viên cấp quyền tham gia).</span>
+                            <span>{{ _('Vào làm bài ngay! (Nếu chưa có trong lớp, báo giáo viên cấp quyền tham gia).') }}</span>
                         {% endif %}
                     </div>
                 </div>
@@ -229,18 +229,18 @@
                     <div class="proj-stats">
                         <div class="stat-pill">
                             <div class="num"><span id="stat-entered">{{ stats.entered_count }}</span> / <span id="stat-total">{{ stats.total_students }}</span></div>
-                            <div class="lbl">Học sinh đã mở / đang làm</div>
+                            <div class="lbl">{{ _('Học sinh đã mở / đang làm') }}</div>
                         </div>
                         <div class="stat-pill" style="background:rgba(59, 130, 246, 0.16); border-color:rgba(96, 165, 250, 0.4);">
                             <div class="num" style="color:#60a5fa;"><span id="stat-submitted">{{ stats.submitted_count }}</span> / <span id="stat-total-2">{{ stats.total_students }}</span></div>
-                            <div class="lbl">Học sinh đã nộp / hoàn thành</div>
+                            <div class="lbl">{{ _('Học sinh đã nộp / hoàn thành') }}</div>
                         </div>
                     </div>
                 {% else %}
                     <div class="proj-stats">
                         <div class="stat-pill">
                             <div class="num">{{ stats.total_students }}</div>
-                            <div class="lbl">Học sinh hiện có trong lớp</div>
+                            <div class="lbl">{{ _('Học sinh hiện có trong lớp') }}</div>
                         </div>
                     </div>
                 {% endif %}
@@ -277,7 +277,7 @@
         var txt = document.getElementById('proj-url-text').textContent.trim();
         if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});
         var old = btn.innerHTML;
-        btn.innerHTML = '<i class="fa fa-check"></i> Đã sao chép!';
+        btn.innerHTML = '<i class="fa fa-check"></i> ' + {{ _('Đã sao chép!')|htmltojs }};
         setTimeout(function () { btn.innerHTML = old; }, 1600);
     }
     function toggleProjFs() {

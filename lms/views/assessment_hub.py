@@ -17,6 +17,7 @@ from lms.models import (
     QUESTION_TYPE_CHOICES,
     ExamMatrixTemplate,
     FeedbackCommentTemplate,
+    LabSession,
     OpenAccessShare,
     PaperExamBatch,
     PeerReviewAssignment,
@@ -100,6 +101,9 @@ def assessment_hub(request):
     ).distinct().count() if not request.user.is_superuser else Rubric.objects.count()
     recent_quizzes = visible_quizzes_queryset(request.user).annotate(q_cnt=Count('quiz_questions')).order_by('-updated_at')[:6]
     managed_classrooms = teacher_managed_classrooms_qs(request.user).order_by('-created_at')[:8]
+    managed_cls_ids = list(teacher_managed_classrooms_qs(request.user).values_list('id', flat=True))
+    lab_exam_count = LabSession.objects.filter(classroom_id__in=managed_cls_ids, session_mode='exam').count()
+    active_lab_exam_count = LabSession.objects.filter(classroom_id__in=managed_cls_ids, session_mode='exam', status='active').count()
 
     return render(request, 'lms/assessment/hub.html', {
         'title': 'Trung tâm Kiểm tra & Đánh giá',
@@ -111,6 +115,8 @@ def assessment_hub(request):
             'quizzes': quiz_count,
             'matrices': matrix_count,
             'rubrics': rubric_count,
+            'lab_exams': lab_exam_count,
+            'active_lab_exams': active_lab_exam_count,
         },
         'recent_quizzes': recent_quizzes,
         'managed_classrooms': managed_classrooms,

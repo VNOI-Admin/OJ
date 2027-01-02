@@ -5,15 +5,15 @@
             background:#fef3c7; border:2px solid #f59e0b; color:#78350f;">
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="lms-badge" style="background:#f59e0b; color:#ffffff; border-color:#d97706; font-weight:700;">
-            <i class="fa fa-eye"></i> CHẾ ĐỘ XEM NHƯ HỌC SINH
+            <i class="fa fa-eye"></i> {{ _('CHẾ ĐỘ XEM NHƯ HỌC SINH') }}
         </span>
-        <strong>{{ preview_source_label or 'Đang hiển thị đúng giao diện thật của học sinh.' }}</strong>
-        <span style="font-size:0.88em;">(Thao tác nộp bài/lưu điểm chỉ mô phỏng, không ghi vào sổ điểm hay hàng đợi chấm.)</span>
+        <strong>{{ preview_source_label or _('Đang hiển thị đúng giao diện thật của học sinh.') }}</strong>
+        <span style="font-size:0.88em;">{{ _('(Thao tác nộp bài/lưu điểm chỉ mô phỏng, không ghi vào sổ điểm hay hàng đợi chấm.)') }}</span>
     </div>
     <div style="display:flex; gap:6px; align-items:center;">
         {% if preview_exit_url %}
             <a href="{{ preview_exit_url }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                <i class="fa fa-sign-out"></i> Thoát xem như học sinh
+                <i class="fa fa-sign-out"></i> {{ _('Thoát xem như học sinh') }}
             </a>
         {% endif %}
     </div>
@@ -21,7 +21,7 @@
 <script>
 window.lmsPreviewBlockSubmit = function (evt, customMsg) {
     if (evt) evt.preventDefault();
-    var msg = customMsg || 'Đang ở chế độ Xem như học sinh: thao tác nộp bài chỉ mô phỏng để kiểm tra giao diện và không lưu vào cơ sở dữ liệu.';
+    var msg = customMsg || {{ _('Đang ở chế độ Xem như học sinh: thao tác nộp bài chỉ mô phỏng để kiểm tra giao diện và không lưu vào cơ sở dữ liệu.')|htmltojs }};
     var banner = document.getElementById('lms-preview-toast');
     if (!banner) {
         banner = document.createElement('div');

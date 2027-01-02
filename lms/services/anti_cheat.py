@@ -201,6 +201,41 @@ def inject_html_anti_inspect_guard(raw_html):
     return raw_html + guard_script
 
 
+def inject_html_mobile_gesture_guard(raw_html):
+    """Inject mobile/tablet pull-to-refresh & edge-swipe back prevention inside served HTML+JS exam iframes."""
+    guard_snippet = (
+        '\n<style>html,body{overscroll-behavior:none!important;overscroll-behavior-x:none!important;overscroll-behavior-y:none!important;}</style>'
+        '\n<script>(function(){"use strict";'
+        'var sx=0,sy=0,nearEdge=false,atTop=false;'
+        'function isCtrl(el){return !!(el&&el.closest&&el.closest("button,a,input,label,select,textarea,[role=button],summary"));}'
+        'function allAtTop(el){'
+        'var st=window.scrollY||window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;'
+        'if(st>0)return false;'
+        'var n=el;while(n&&n!==document.body&&n!==document.documentElement){'
+        'if(n.scrollHeight>n.clientHeight+1){var cs=window.getComputedStyle(n);var oy=cs?cs.overflowY:"";'
+        'if((oy==="auto"||oy==="scroll"||oy==="overlay")&&n.scrollTop>0)return false;}'
+        'n=n.parentElement;}return true;}'
+        'document.addEventListener("touchstart",function(e){'
+        'if(!e.touches||e.touches.length!==1)return;'
+        'var t=e.touches[0];sx=t.clientX;sy=t.clientY;'
+        'var vw=window.innerWidth||document.documentElement.clientWidth||0;'
+        'nearEdge=(vw>0&&(sx<=28||sx>=vw-28));atTop=allAtTop(e.target);'
+        'if(nearEdge&&!isCtrl(e.target)&&e.cancelable){e.preventDefault();}'
+        '},{passive:false});'
+        'document.addEventListener("touchmove",function(e){'
+        'if(!e.touches||e.touches.length!==1)return;'
+        'var t=e.touches[0];var dx=t.clientX-sx,dy=t.clientY-sy;'
+        'if(nearEdge&&Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy)&&e.cancelable){e.preventDefault();return;}'
+        'if(dy>0&&Math.abs(dy)>=Math.abs(dx)&&atTop&&allAtTop(e.target)&&e.cancelable){e.preventDefault();}'
+        '},{passive:false});'
+        '})();</script>\n'
+    )
+    idx = raw_html.lower().rfind('</body>')
+    if idx != -1:
+        return raw_html[:idx] + guard_snippet + raw_html[idx:]
+    return raw_html + guard_snippet
+
+
 def sanitize_event_type(raw_event):
     ev = (raw_event or 'tab_switch').strip()
     return ev if ev in VALID_ANTICHEAT_EVENTS else 'tab_switch'

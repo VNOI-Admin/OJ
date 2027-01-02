@@ -34,6 +34,7 @@ from lms.permissions import (
 from lms.services.anti_cheat import (
     fold_vietnamese_identity,
     inject_html_anti_inspect_guard,
+    inject_html_mobile_gesture_guard,
     normalize_open_share_defaults,
     normalize_student_name,
     resolve_open_share_policy,
@@ -574,6 +575,8 @@ def open_html_ai_asset(request, code, asset_path):
             raw_html = fh.read().decode('utf-8', errors='replace')
         origin = f'{request.scheme}://{request.get_host()}'
         processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        if sub.status == 'in_progress':
+            processed = inject_html_mobile_gesture_guard(processed)
         if policy.lockdown_anti_inspect:
             processed = inject_html_anti_inspect_guard(processed)
         response = HttpResponse(processed, content_type='text/html; charset=utf-8')

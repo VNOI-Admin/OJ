@@ -4,6 +4,7 @@ from operator import itemgetter
 from urllib.parse import quote
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import password_validation
 from django.contrib.auth.models import User
 from django.http import HttpResponseRedirect
@@ -117,6 +118,7 @@ def make_profile(backend, user, response, is_new=False, *args, **kwargs):
                     return
         return render(backend.strategy.request, 'registration/profile_creation.html', {
             'title': 'Create your profile', 'form': form,
+            'TIMEZONE_MAP': settings.TIMEZONE_MAP,
         })
 
 

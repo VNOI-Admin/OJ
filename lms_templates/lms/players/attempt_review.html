@@ -4,30 +4,30 @@
 <div class="lms-card">
     <div class="lms-page-header">
         <div>
-            <h3><i class="fa fa-eye"></i> Xem trước bài nộp: {{ course_item.display_title }}</h3>
+            <h3><i class="fa fa-eye"></i> {{ _('Xem trước bài nộp: %(title)s', title=course_item.display_title) }}</h3>
             <div class="lms-muted">
                 {% if show_author %}
-                    Học sinh: <strong>{{ attempt.profile.user.username }}</strong>
+                    {{ _('Học sinh:') }} <strong>{{ attempt.profile.user.username }}</strong>
                 {% else %}
-                    <em>Bài nộp ẩn danh</em>
+                    <em>{{ _('Bài nộp ẩn danh') }}</em>
                 {% endif %}
-                · Lần nộp #{{ attempt.attempt_number }}
+                · {{ _('Lần nộp #%(num)s', num=attempt.attempt_number) }}
                 {% if attempt.submitted_at %} · {{ attempt.submitted_at|lms_dt('%d/%m/%Y %H:%M') }}{% endif %}
-                {% if attempt.score is not none %} · Điểm: <strong>{{ attempt.score }} / {{ attempt.max_score }}</strong>{% endif %}
+                {% if attempt.score is not none %} · {{ _('Điểm:') }} <strong>{{ attempt.score }} / {{ attempt.max_score }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             {% if is_staff %}
                 <a href="{{ url('lms:assignment_grade_split', attempt.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                    <i class="fa fa-columns"></i> Mở giao diện Chấm điểm 2 khung
+                    <i class="fa fa-columns"></i> {{ _('Mở giao diện Chấm điểm 2 khung') }}
                 </a>
             {% elif peer_asg %}
                 <a href="{{ url('lms:peer_review_evaluate', peer_asg.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
-                    <i class="fa fa-columns"></i> Mở giao diện Chấm chéo 2 khung
+                    <i class="fa fa-columns"></i> {{ _('Mở giao diện Chấm chéo 2 khung') }}
                 </a>
             {% endif %}
             <a href="{{ url('lms:course_item_play', course_item.id) }}" class="lms-btn lms-btn-sm">
-                <i class="fa fa-arrow-left"></i> Quay lại bài tập
+                <i class="fa fa-arrow-left"></i> {{ _('Quay lại bài tập') }}
             </a>
         </div>
     </div>

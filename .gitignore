@@ -47,3 +47,12 @@ resources/blog-post.css
 resources/theme-toggle.css
 .DS_Store
 .review/
+
+# CSOJ local backups, settings copies, logs & temp dirs (never commit secrets)
+dmoj/local_settings*.py
+dmoj/local_settings*.py.*
+dmoj/settings copy*.py
+bridge.log
+bridge.log.*
+tmp/
+

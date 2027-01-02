@@ -8,15 +8,15 @@
                 <span>
                     <i class="fa fa-chevron-right lms-fold-chevron"></i>
                     <i class="fa fa-html5" style="color:#ea580c;"></i>
-                    Xem lại yêu cầu bài tập Thiết kế Web{% if ref_assets %} &amp; {{ ref_assets|length }} hình mẫu{% endif %}
+                    {% if ref_assets %}{{ _('Xem lại yêu cầu bài tập Thiết kế Web & %(n)s hình mẫu', n=ref_assets|length) }}{% else %}{{ _('Xem lại yêu cầu bài tập Thiết kế Web') }}{% endif %}
                 </span>
-                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">(Bấm để mở/ẩn)</span>
+                <span class="lms-muted" style="font-size:0.84em; font-weight:normal;">{{ _('(Bấm để mở/ẩn)') }}</span>
             </summary>
             <div class="lms-staff-preview-body">
                 {% if course_item.resource_id %}
                     <div style="margin-bottom:8px;">
                         <a href="{{ url('lms:web_project_manage_assets', course_item.resource_id) }}" class="lms-btn lms-btn-sm">
-                            <i class="fa fa-picture-o"></i> Quản lý Hình mẫu &amp; Tài nguyên
+                            <i class="fa fa-picture-o"></i> {{ _('Quản lý Hình mẫu & Tài nguyên') }}
                         </a>
                     </div>
                 {% endif %}
@@ -40,11 +40,11 @@
     {% else %}
     <div class="lms-card lms-card-subtle">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <h4 style="margin:0;"><i class="fa fa-html5" style="color:#ea580c;"></i> Yêu cầu bài tập Thiết kế Web</h4>
+            <h4 style="margin:0;"><i class="fa fa-html5" style="color:#ea580c;"></i> {{ _('Yêu cầu bài tập Thiết kế Web') }}</h4>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 {% if showcase_enabled and course_item.id %}
                     <a href="{{ url('lms:web_project_showcase', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
-                        <i class="fa fa-th-large"></i> Phòng trưng bày lớp
+                        <i class="fa fa-th-large"></i> {{ _('Phòng trưng bày lớp') }}
                     </a>
                 {% endif %}
             </div>
@@ -57,7 +57,7 @@
         {% if ref_assets %}
             <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
                 <div style="font-weight:700; margin-bottom:8px; color:#9a3412;">
-                    <i class="fa fa-image"></i> Hình mẫu tham khảo (bấm vào ảnh để phóng to):
+                    <i class="fa fa-image"></i> {{ _('Hình mẫu tham khảo (bấm vào ảnh để phóng to):') }}
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
                     {% for ra in ref_assets %}
@@ -81,14 +81,14 @@
         <div class="lms-card">
             <details {% if not is_staff_view %}open{% endif %}>
                 <summary style="cursor:pointer; font-weight:700; font-size:1.02em; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                    <span><i class="fa fa-th"></i> Bảng tiêu chí chấm điểm (Rubric): {{ rubric_matrix['rubric'].title }}</span>
-                    <span class="lms-badge lms-badge-info">Tổng {{ rubric_matrix['total_max'] }} điểm · {{ rubric_matrix['rows']|length }} tiêu chí</span>
+                    <span><i class="fa fa-th"></i> {{ _('Bảng tiêu chí chấm điểm (Rubric): %(title)s', title=rubric_matrix['rubric'].title) }}</span>
+                    <span class="lms-badge lms-badge-info">{{ _('Tổng %(total)s điểm · %(count)s tiêu chí', total=rubric_matrix['total_max'], count=rubric_matrix['rows']|length) }}</span>
                 </summary>
                 <div class="lms-rubric-matrix-wrap" style="margin-top:8px;">
                     <table class="lms-rubric-matrix lms-rm-responsive">
                         <thead>
                             <tr>
-                                <th class="lms-rm-crit-col">Tiêu chí đánh giá</th>
+                                <th class="lms-rm-crit-col">{{ _('Tiêu chí đánh giá') }}</th>
                                 {% for col in rubric_matrix['columns'] %}
                                     <th>
                                         <div>{{ col.label }}</div>
@@ -131,15 +131,15 @@
         {# === Student Peer Review tasks for THIS project === #}
         {% if my_peer_assignments %}
             <div class="lms-card" style="border-left:4px solid var(--lms-warning); background:var(--lms-surface);">
-                <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> Nhiệm vụ Chấm chéo của bạn cho dự án này</h4>
+                <h4 style="margin-top:0;"><i class="fa fa-comments-o"></i> {{ _('Nhiệm vụ Chấm chéo của bạn cho dự án này') }}</h4>
                 <div style="display:flex; flex-wrap:wrap; gap:8px;">
                     {% for pa in my_peer_assignments %}
                         <a href="{{ url('lms:peer_review_evaluate', pa.id) }}"
                            class="lms-btn lms-btn-sm {% if pa.status == 'completed' %}lms-btn-success{% else %}lms-btn-warning{% endif %}">
                             <i class="fa {% if pa.status == 'completed' %}fa-check-circle{% else %}fa-columns{% endif %}"></i>
-                            {% if pa.status == 'completed' %}Đã chấm{% else %}Chấm ngay:{% endif %}
-                            {{ pa.anonymous_label or ('Dự án #' ~ loop.index) }}
-                            {% if pa.status == 'completed' %} ({{ pa.total_score }}đ){% endif %}
+                            {% if pa.status == 'completed' %}{{ _('Đã chấm') }}{% else %}{{ _('Chấm ngay:') }}{% endif %}
+                            {{ pa.anonymous_label or _('Dự án #%(n)s', n=loop.index) }}
+                            {% if pa.status == 'completed' %} ({{ _('%(score)sđ', score=pa.total_score) }}){% endif %}
                         </a>
                     {% endfor %}
                 </div>
@@ -150,27 +150,31 @@
         <div class="lms-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <div>
-                    <h4 style="margin:0;"><i class="fa fa-code" style="color:#2563eb;"></i> Trình soạn thảo Thiết kế Web (HTML / CSS{% if item_config.allow_js is not defined or item_config.allow_js %} / JS{% endif %})</h4>
+                    <h4 style="margin:0;"><i class="fa fa-code" style="color:#2563eb;"></i> {{ _('Trình soạn thảo Thiết kế Web') }} (HTML / CSS{% if item_config.allow_js is not defined or item_config.allow_js %} / JS{% endif %})</h4>
                     <div class="lms-muted" style="font-size:0.86em;">
-                        Bấm nút <strong>Tài nguyên</strong> trên thanh công cụ để xem ảnh/âm thanh giáo viên cung cấp (<code>shared/...</code>)
+                        {{ _('Bấm nút %(assets_btn)s trên thanh công cụ để xem ảnh/âm thanh giáo viên cung cấp (%(shared_path)s)', assets_btn=bold(_('Tài nguyên')), shared_path=safe('<code>shared/...</code>')) }}
                         {% if item_config.allow_student_assets is not defined or item_config.allow_student_assets %}
-                            hoặc tải ảnh{% if item_config.allow_audio_assets is not defined or item_config.allow_audio_assets %}/âm thanh{% endif %} riêng (tối đa {{ item_config.max_asset_mb or 2 }} MB/tệp, tổng {{ item_config.max_total_asset_mb or 10 }} MB) để chèn vào web.
+                            {% if item_config.allow_audio_assets is not defined or item_config.allow_audio_assets %}
+                                {{ _('hoặc tải ảnh/âm thanh riêng (tối đa %(max_mb)s MB/tệp, tổng %(total_mb)s MB) để chèn vào web.', max_mb=item_config.max_asset_mb or 2, total_mb=item_config.max_total_asset_mb or 10) }}
+                            {% else %}
+                                {{ _('hoặc tải ảnh riêng (tối đa %(max_mb)s MB/tệp, tổng %(total_mb)s MB) để chèn vào web.', max_mb=item_config.max_asset_mb or 2, total_mb=item_config.max_total_asset_mb or 10) }}
+                            {% endif %}
                         {% endif %}
                     </div>
                 </div>
                 {% if max_attempts and not preview_mode %}
-                    <span class="lms-badge lms-badge-info">Số lượt nộp: <strong>{{ attempts_used }} / {{ max_attempts }}</strong></span>
+                    <span class="lms-badge lms-badge-info">{{ _('Số lượt nộp:') }} <strong>{{ attempts_used }} / {{ max_attempts }}</strong></span>
                 {% endif %}
             </div>
 
             {% if grade_entry and grade_entry.final_score is not none %}
                 {% if course_item.scores_published %}
                     <div class="lms-alert lms-alert-success" style="margin-bottom:10px;">
-                        Điểm hiện tại: <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
+                        {{ _('Điểm hiện tại:') }} <strong>{{ grade_entry.final_score }} / {{ course_item.max_score }}</strong>
                     </div>
                 {% else %}
                     <div class="lms-alert lms-alert-info" style="margin-bottom:10px;">
-                        <i class="fa fa-lock"></i> Dự án đã được chấm. Giáo viên đang tạm khóa công bố điểm.
+                        <i class="fa fa-lock"></i> {{ _('Dự án đã được chấm. Giáo viên đang tạm khóa công bố điểm.') }}
                     </div>
                 {% endif %}
             {% endif %}
@@ -178,7 +182,7 @@
             {% if not can_submit_new %}
                 {% if not group_block_reason %}
                     <div class="lms-alert lms-alert-info">
-                        <i class="fa fa-check-circle"></i> Bạn đã hoàn thành đủ <strong>{{ max_attempts }} / {{ max_attempts }}</strong> lượt nộp dự án cho phép.
+                        <i class="fa fa-check-circle"></i> {{ _('Bạn đã hoàn thành đủ %(count)s lượt nộp dự án cho phép.', count=bold(max_attempts ~ ' / ' ~ max_attempts)) }}
                     </div>
                 {% endif %}
             {% else %}
@@ -192,14 +196,14 @@
                     <div id="lms-wp-studio-host" style="margin-bottom:12px;"></div>
 
                     <p style="margin-bottom:10px;">
-                        <label>Ghi chú nộp bài (tùy chọn):</label>
-                        <input type="text" name="student_note" placeholder="Mô tả ngắn ý tưởng thiết kế hoặc điểm nổi bật trong trang web của bạn...">
+                        <label>{{ _('Ghi chú nộp bài (tùy chọn):') }}</label>
+                        <input type="text" name="student_note" placeholder="{{ _('Mô tả ngắn ý tưởng thiết kế hoặc điểm nổi bật trong trang web của bạn...') }}">
                     </p>
 
                     {% include "lms/partials/group_task_checkin_fields.html" %}
 
                     <button type="submit" class="lms-btn lms-btn-primary" style="padding:9px 18px !important;">
-                        <i class="fa fa-paper-plane"></i> {% if is_group_task and task_group %}Nộp dự án Web đại diện cho {{ task_group.name }}{% else %}Nộp dự án Web (đóng gói kèm ảnh/âm thanh){% endif %}
+                        <i class="fa fa-paper-plane"></i> {% if is_group_task and task_group %}{{ _('Nộp dự án Web đại diện cho %(group)s', group=task_group.name) }}{% else %}{{ _('Nộp dự án Web (đóng gói kèm ảnh/âm thanh)') }}{% endif %}
                     </button>
                 </form>
 
@@ -234,9 +238,9 @@
 
         {% if my_attempts %}
             <div class="lms-card">
-                <h4 style="margin-top:0;">Lịch sử các lần nộp dự án</h4>
+                <h4 style="margin-top:0;">{{ _('Lịch sử các lần nộp dự án') }}</h4>
                 <table class="lms-table">
-                    <thead><tr><th>Lần</th><th>Thời gian nộp</th><th>Gói dự án</th><th>Điểm</th><th>Xem lại</th></tr></thead>
+                    <thead><tr><th>{{ _('Lần') }}</th><th>{{ _('Thời gian nộp') }}</th><th>{{ _('Gói dự án') }}</th><th>{{ _('Điểm') }}</th><th>{{ _('Xem lại') }}</th></tr></thead>
                     <tbody>
                         {% for att in my_attempts %}
                             <tr>
@@ -244,16 +248,16 @@
                                 <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                                 <td>
                                     <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
-                                    {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} tài nguyên</span>{% endif %}
+                                    {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ _('%(n)s tài nguyên', n=att.answers.asset_count) }}</span>{% endif %}
                                 </td>
                                 <td>
                                     {% if att.score is not none %}
-                                        {% if course_item.scores_published %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-muted">Chờ công bố</span>{% endif %}
-                                    {% else %}<span class="lms-muted">Chờ chấm</span>{% endif %}
+                                        {% if course_item.scores_published %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-muted">{{ _('Chờ công bố') }}</span>{% endif %}
+                                    {% else %}<span class="lms-muted">{{ _('Chờ chấm') }}</span>{% endif %}
                                 </td>
                                 <td>
                                     <a href="{{ url('lms:attempt_review', att.id) }}" class="lms-btn lms-btn-sm">
-                                        <i class="fa fa-eye"></i> Xem Web &amp; Code
+                                        <i class="fa fa-eye"></i> {{ _('Xem Web & Code') }}
                                     </a>
                                 </td>
                             </tr>
@@ -268,24 +272,24 @@
         <div class="lms-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                 <h4 style="margin:0;">
-                    <i class="fa fa-users"></i> Bài nộp dự án của học sinh ({{ all_submissions|length }})
+                    <i class="fa fa-users"></i> {{ _('Bài nộp dự án của học sinh (%(n)s)', n=all_submissions|length) }}
                     {% if is_group_task and group_audit_summary %}
-                        <span class="lms-badge lms-badge-primary">{{ group_audit_summary.group_count }} nhóm</span>
-                        {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ group_audit_summary.absent_count }} vắng</span>{% endif %}
-                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ group_audit_summary.pending_audit_count }} chờ hậu kiểm</span>{% endif %}
+                        <span class="lms-badge lms-badge-primary">{{ _('%(n)s nhóm', n=group_audit_summary.group_count) }}</span>
+                        {% if group_audit_summary.absent_count %}<span class="lms-badge lms-badge-danger">{{ _('%(n)s vắng', n=group_audit_summary.absent_count) }}</span>{% endif %}
+                        {% if group_audit_summary.pending_audit_count %}<span class="lms-badge lms-badge-warning">{{ _('%(n)s chờ hậu kiểm', n=group_audit_summary.pending_audit_count) }}</span>{% endif %}
                     {% endif %}
                 </h4>
                 {% if course_item.id %}
                     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                         <a href="{{ url('lms:item_group_setup', course_item.id) }}" class="lms-btn lms-btn-sm {% if is_group_task %}lms-btn-info{% else %}lms-btn-outline-primary{% endif %}">
-                            <i class="fa fa-users"></i> {% if is_group_task %}Quản lý Nhóm &amp; Điểm danh vắng{% else %}Bật Bài tập Nhóm{% endif %}
+                            <i class="fa fa-users"></i> {% if is_group_task %}{{ _('Quản lý Nhóm & Điểm danh vắng') }}{% else %}{{ _('Bật Bài tập Nhóm') }}{% endif %}
                         </a>
                         <form action="{{ url('lms:web_project_toggle_showcase', course_item.id) }}" method="post" style="display:inline;">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="toggle_showcase">
                             <button type="submit" class="lms-btn lms-btn-sm {% if showcase_enabled %}lms-btn-success{% else %}lms-btn-outline-primary{% endif %}">
                                 <i class="fa fa-th-large"></i>
-                                {% if showcase_enabled %}Phòng trưng bày lớp: ĐANG MỞ{% else %}Mở Phòng trưng bày lớp{% endif %}
+                                {% if showcase_enabled %}{{ _('Phòng trưng bày lớp: ĐANG MỞ') }}{% else %}{{ _('Mở Phòng trưng bày lớp') }}{% endif %}
                             </button>
                         </form>
                         {% if showcase_enabled %}
@@ -293,15 +297,15 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="toggle_code">
                                 <button type="submit" class="lms-btn lms-btn-sm">
-                                    <i class="fa fa-code"></i> {{ 'Đang cho xem Code' if showcase_allow_code else 'Đang ẩn Code bạn bè' }}
+                                    <i class="fa fa-code"></i> {{ _('Đang cho xem Code') if showcase_allow_code else _('Đang ẩn Code bạn bè') }}
                                 </button>
                             </form>
                             <a href="{{ url('lms:web_project_showcase', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                                <i class="fa fa-external-link"></i> Xem Phòng trưng bày
+                                <i class="fa fa-external-link"></i> {{ _('Xem Phòng trưng bày') }}
                             </a>
                         {% endif %}
                         <a href="{{ url('lms:peer_review_manage', course_item.id) }}" class="lms-btn lms-btn-sm lms-btn-warning">
-                            <i class="fa fa-comments"></i> Cấu hình Chấm chéo &amp; Rubric
+                            <i class="fa fa-comments"></i> {{ _('Cấu hình Chấm chéo & Rubric') }}
                         </a>
                     </div>
                 {% endif %}
@@ -310,7 +314,7 @@
             {% if all_submissions %}
                 <div class="lms-table-wrap">
                     <table class="lms-table">
-                        <thead><tr><th>Học sinh</th><th>Lần</th><th>Nộp lúc</th><th>Gói dự án</th><th>Điểm</th><th>Chấm điểm (Split-screen)</th></tr></thead>
+                        <thead><tr><th>{{ _('Học sinh') }}</th><th>{{ _('Lần') }}</th><th>{{ _('Nộp lúc') }}</th><th>{{ _('Gói dự án') }}</th><th>{{ _('Điểm') }}</th><th>{{ _('Chấm điểm (Split-screen)') }}</th></tr></thead>
                         <tbody>
                             {% for att in all_submissions %}
                                 {% set adet = att.result_detail or {} %}
@@ -320,9 +324,9 @@
                                             <div style="margin-bottom:2px;">
                                                 <span class="lms-badge lms-badge-primary"><i class="fa fa-users"></i> {{ att.task_group.name }}</span>
                                                 {% if adet.get('group_approved') %}
-                                                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hậu kiểm</span>
+                                                    <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> {{ _('Đã hậu kiểm') }}</span>
                                                 {% else %}
-                                                    <span class="lms-badge lms-badge-warning">Chờ hậu kiểm</span>
+                                                    <span class="lms-badge lms-badge-warning">{{ _('Chờ hậu kiểm') }}</span>
                                                 {% endif %}
                                             </div>
                                         {% endif %}
@@ -333,22 +337,23 @@
                                     <td>{{ att.submitted_at|lms_dt('%d/%m/%Y %H:%M') if att.submitted_at else '-' }}</td>
                                     <td>
                                         <code>{{ att.answers.original_filename or 'web_project.zip' }}</code>
-                                        {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ att.answers.asset_count }} media</span>{% endif %}
+                                        {% if att.answers.asset_count %}<span class="lms-badge lms-badge-info">{{ _('%(n)s media', n=att.answers.asset_count) }}</span>{% endif %}
                                     </td>
                                     <td>
-                                        {% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">Chờ chấm</span>{% endif %}
+                                        {% if att.score is not none %}<strong>{{ att.score }} / {{ att.max_score }}</strong>{% else %}<span class="lms-badge lms-badge-warning">{{ _('Chờ chấm') }}</span>{% endif %}
                                     </td>
                                     <td style="text-align:center; white-space:nowrap;">
                                         <div class="lms-action-row">
                                             <a href="{{ url('lms:assignment_grade_split', att.id) }}" class="lms-btn lms-btn-icon {% if att.task_group and not adet.get('group_approved') %}lms-btn-warning{% else %}lms-btn-primary{% endif %}"
-                                               title="{% if att.task_group %}Xem Web &amp; Hậu kiểm nhóm {{ att.task_group.name }}{% else %}Xem Web + Chấm Rubric 2 khung{% endif %}"
-                                               aria-label="Xem Web và chấm điểm">
+                                               title="{% if att.task_group %}{{ _('Xem Web & Hậu kiểm nhóm %(group)s', group=att.task_group.name) }}{% else %}{{ _('Xem Web + Chấm Rubric 2 khung') }}{% endif %}"
+                                               aria-label="{{ _('Xem Web và chấm điểm') }}">
                                                 <i class="fa {% if att.task_group %}fa-gavel{% else %}fa-columns{% endif %}"></i>
                                             </a>
                                             <form action="{{ url('lms:attempt_delete', att.id) }}" method="post" style="display:inline;"
-                                                  onsubmit="return confirm('Xóa lượt nộp #{{ att.attempt_number }} của {{ att.profile.user.username|escapejs }} để học sinh nộp lại?');">
+                                                  data-confirm="{{ _('Xóa lượt nộp #%(num)s của %(user)s để học sinh nộp lại?', num=att.attempt_number, user=att.profile.user.username) }}"
+                                                  onsubmit="return confirm(this.getAttribute('data-confirm'));">
                                                 {% csrf_token %}
-                                                <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="Xóa bài nộp để học sinh làm lại" aria-label="Xóa bài nộp">
+                                                <button type="submit" class="lms-btn lms-btn-icon lms-btn-danger" title="{{ _('Xóa bài nộp để học sinh làm lại') }}" aria-label="{{ _('Xóa bài nộp') }}">
                                                     <i class="fa fa-trash"></i>
                                                 </button>
                                             </form>
@@ -360,7 +365,7 @@
                     </table>
                 </div>
             {% else %}
-                <p class="lms-muted">Chưa có học sinh nào nộp dự án web.</p>
+                <p class="lms-muted">{{ _('Chưa có học sinh nào nộp dự án web.') }}</p>
             {% endif %}
         </div>
     {% endif %}
@@ -369,7 +374,7 @@
     <div id="lms-ref-lightbox" class="lms-modal-backdrop" onclick="if (event.target === this) this.classList.remove('open');">
         <div class="lms-modal" style="max-width:92vw; width:960px;">
             <div class="lms-card-header">
-                <h4 id="lms-ref-lb-title" style="margin:0;">Hình mẫu tham khảo</h4>
+                <h4 id="lms-ref-lb-title" style="margin:0;">{{ _('Hình mẫu tham khảo') }}</h4>
                 <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-ref-lightbox').classList.remove('open')">✕</button>
             </div>
             <div style="text-align:center; max-height:78vh; overflow:auto;">
@@ -383,7 +388,7 @@
         var img = document.getElementById('lms-ref-lb-img');
         var title = document.getElementById('lms-ref-lb-title');
         if (img) img.src = url;
-        if (title) title.textContent = caption || 'Hình mẫu tham khảo';
+        if (title) title.textContent = caption || {{ _('Hình mẫu tham khảo')|htmltojs }};
         if (m) m.classList.add('open');
     }
     </script>

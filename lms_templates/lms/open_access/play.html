@@ -19,18 +19,18 @@
         <div class="lms-shell-bar-right">
             {% if sub.status == 'in_progress' %}
                 <span id="lms-timer-pill" class="lms-timer-pill" style="{% if not sub.expires_at %}display:none;{% endif %}"
-                      title="Đồng hồ chuẩn giờ máy chủ CSOJ LMS — hết giờ hệ thống tự động thu bài">
+                      title="{{ _('Đồng hồ chuẩn giờ máy chủ CSOJ LMS — hết giờ hệ thống tự động thu bài') }}">
                     <i class="fa fa-clock-o"></i>
-                    <span id="lms-timer-display">{% if sub.expires_at %}--:--{% else %}Không giới hạn{% endif %}</span>
+                    <span id="lms-timer-display">{% if sub.expires_at %}--:--{% else %}{{ _('Không giới hạn') }}{% endif %}</span>
                 </span>
             {% endif %}
             <span id="lms-violation-badge" class="lms-badge lms-badge-danger" style="display:{% if sub.violation_count %}inline-flex{% else %}none{% endif %};">
-                Vi phạm: {{ sub.violation_count }}{% if policy.max_tab_switches %}/{{ policy.max_tab_switches }}{% endif %}
+                {{ _('Vi phạm:') }} {{ sub.violation_count }}{% if policy.max_tab_switches %}/{{ policy.max_tab_switches }}{% endif %}
             </span>
-            <span id="lms-shell-status" class="lms-badge">{{ sub.get_status_display() }}</span>
+            <span id="lms-shell-status" class="lms-badge">{{ _(sub.get_status_display()) }}</span>
             {% if sub.status == 'in_progress' and handler_code != 'english_speaking' and (handler_code in ('html_ai', 'quiz', 'embed_url', 'assignment', 'english_listening') or policy.require_fullscreen) %}
                 <button type="button" id="lms-fullscreen-btn" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-expand"></i> Toàn màn hình
+                    <i class="fa fa-expand"></i> {{ _('Toàn màn hình') }}
                 </button>
             {% endif %}
         </div>
@@ -38,10 +38,10 @@
 
     {% if policy.require_fullscreen or policy.lockdown_anti_inspect or policy.max_tab_switches %}
     <div class="lms-hide-in-fs" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-        <span class="lms-badge lms-badge-primary"><i class="fa fa-shield"></i> Giám sát chống gian lận đang bật</span>
-        {% if policy.require_fullscreen %}<span class="lms-badge lms-badge-warning">Toàn màn hình bắt buộc</span>{% endif %}
-        {% if policy.lockdown_anti_inspect %}<span class="lms-badge">Chống sao chép / DevTools</span>{% endif %}
-        {% if policy.max_tab_switches %}<span class="lms-badge lms-badge-danger">Khóa tự động sau {{ policy.max_tab_switches }} vi phạm</span>{% endif %}
+        <span class="lms-badge lms-badge-primary"><i class="fa fa-shield"></i> {{ _('Giám sát chống gian lận đang bật') }}</span>
+        {% if policy.require_fullscreen %}<span class="lms-badge lms-badge-warning">{{ _('Toàn màn hình bắt buộc') }}</span>{% endif %}
+        {% if policy.lockdown_anti_inspect %}<span class="lms-badge">{{ _('Chống sao chép / DevTools') }}</span>{% endif %}
+        {% if policy.max_tab_switches %}<span class="lms-badge lms-badge-danger">{{ _('Khóa tự động sau %(count)s vi phạm', count=policy.max_tab_switches) }}</span>{% endif %}
     </div>
     {% endif %}
 
@@ -76,7 +76,7 @@
         {% set qroom_group_label = '' %}
         {% set qroom_attempt_num = sub.attempt_number %}
         {% set qroom_has_timer = true if sub.expires_at else false %}
-        {% set qroom_submit_label = 'Nộp bài kiểm tra' %}
+        {% set qroom_submit_label = _('Nộp bài kiểm tra') %}
         {% set qroom_show_group_checkin = false %}
         {% set qroom_flag_storage_key = 'lms_qflags_open_' ~ sub.id %}
         {% include "lms/partials/quiz_exam_room.html" %}
@@ -85,43 +85,43 @@
     {% elif handler_code == 'doc_pdf' %}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <span class="lms-badge lms-badge-primary">Tiến độ xem: <strong id="lms-reading-pct">{{ sub.progress_pct }}%</strong></span>
-                <span class="lms-badge">Thời gian xem: <strong id="lms-reading-time">{{ sub.reading_seconds // 60 }}p {{ sub.reading_seconds % 60 }}s</strong></span>
+                <span class="lms-badge lms-badge-primary">{{ _('Tiến độ xem:') }} <strong id="lms-reading-pct">{{ sub.progress_pct }}%</strong></span>
+                <span class="lms-badge">{{ _('Thời gian xem:') }} <strong id="lms-reading-time">{{ _('%(mins)sp %(secs)ss', mins=(sub.reading_seconds // 60), secs=(sub.reading_seconds % 60)) }}</strong></span>
             </div>
             {% if version %}
                 {% if can_download_original %}
-                    <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm"><i class="fa fa-download"></i> Tải tệp gốc</a>
+                    <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm"><i class="fa fa-download"></i> {{ _('Tải tệp gốc') }}</a>
                 {% else %}
-                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chỉ xem trực tuyến (Không cho tải)</span>
+                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> {{ _('Chỉ xem trực tuyến (Không cho tải)') }}</span>
                 {% endif %}
             {% endif %}
         </div>
         {% if has_interactive_svg %}
             <div id="open-svg-stage" class="lms-deck-stage">
                 <div class="lms-deck-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-                    <button type="button" id="open-svg-sprev" class="lms-deck-side-nav is-prev" title="Lùi slide"><i class="fa fa-chevron-left"></i></button>
+                    <button type="button" id="open-svg-sprev" class="lms-deck-side-nav is-prev" title="{{ _('Lùi slide') }}"><i class="fa fa-chevron-left"></i></button>
                     <iframe id="open-svg-iframe" class="lms-deck-iframe" src="{{ svg_file_url }}" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-                    <button type="button" id="open-svg-snext" class="lms-deck-side-nav is-next" title="Slide tiếp"><i class="fa fa-chevron-right"></i></button>
+                    <button type="button" id="open-svg-snext" class="lms-deck-side-nav is-next" title="{{ _('Slide tiếp') }}"><i class="fa fa-chevron-right"></i></button>
                 </div>
                 <div id="open-svg-track" class="lms-deck-progress"><div id="open-svg-fill" class="lms-deck-progress-fill"></div></div>
                 <div class="lms-deck-bar">
                     <div class="lms-deck-bar-group">
-                        <button type="button" id="open-svg-first" class="lms-deck-btn is-icon" title="Về slide đầu"><i class="fa fa-step-backward"></i></button>
-                        <button type="button" id="open-svg-prev" class="lms-deck-btn"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
-                        <button type="button" id="open-svg-cnt" class="lms-deck-counter" title="Chọn nhanh slide">
+                        <button type="button" id="open-svg-first" class="lms-deck-btn is-icon" title="{{ _('Về slide đầu') }}"><i class="fa fa-step-backward"></i></button>
+                        <button type="button" id="open-svg-prev" class="lms-deck-btn"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Lùi') }}</span></button>
+                        <button type="button" id="open-svg-cnt" class="lms-deck-counter" title="{{ _('Chọn nhanh slide') }}">
                             <span id="open-svg-cur">1</span><span class="lms-deck-sep">/</span><span id="open-svg-tot">{{ svg_slide_count or version.page_count or 1 }}</span>
                             <i class="fa fa-caret-up" style="font-size:11px; color:#94a3b8; margin-left:2px;"></i>
                         </button>
-                        <button type="button" id="open-svg-next" class="lms-deck-btn is-primary"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                        <button type="button" id="open-svg-next" class="lms-deck-btn is-primary"><span class="lms-deck-lbl-hide-sm">{{ _('Tiếp') }}</span> <i class="fa fa-chevron-right"></i></button>
                     </div>
-                    <div class="lms-deck-hint"><i class="fa fa-hand-pointer-o"></i> Click slide hoặc <code>←</code> <code>→</code> để chạy hiệu ứng</div>
+                    <div class="lms-deck-hint"><i class="fa fa-hand-pointer-o"></i> {{ _('Click slide hoặc %(keys)s để chạy hiệu ứng', keys=safe('<code>←</code> <code>→</code>')) }}</div>
                     <div class="lms-deck-bar-group">
-                        <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> Hiệu ứng</span>
-                        <button type="button" id="open-svg-theme" class="lms-deck-btn is-icon" title="Đổi nền khung chiếu Sáng / Tối"><i class="fa fa-adjust"></i></button>
-                        <button type="button" id="open-svg-fs" class="lms-deck-btn is-primary"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span></button>
+                        <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> {{ _('Hiệu ứng') }}</span>
+                        <button type="button" id="open-svg-theme" class="lms-deck-btn is-icon" title="{{ _('Đổi nền khung chiếu Sáng / Tối') }}"><i class="fa fa-adjust"></i></button>
+                        <button type="button" id="open-svg-fs" class="lms-deck-btn is-primary"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Toàn màn hình') }}</span></button>
                     </div>
                     <div id="open-svg-pop" class="lms-deck-popover">
-                        <div class="lms-deck-pop-head"><span><i class="fa fa-th"></i> Chọn nhanh Slide</span></div>
+                        <div class="lms-deck-pop-head"><span><i class="fa fa-th"></i> {{ _('Chọn nhanh Slide') }}</span></div>
                         <div id="open-svg-grid" class="lms-deck-grid"></div>
                     </div>
                 </div>
@@ -185,36 +185,36 @@
         {% elif version and version.conversion_status == 'ready' %}
             <div id="open-pdf-stage" class="lms-deck-stage">
                 <div class="lms-pdf-viewport js-pdf-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-                    <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="Trang trước"><i class="fa fa-chevron-left"></i></button>
+                    <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i></button>
                     <div class="lms-pdf-pages js-pdf-pages"></div>
-                    <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="Trang sau"><i class="fa fa-chevron-right"></i></button>
+                    <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="{{ _('Trang sau') }}"><i class="fa fa-chevron-right"></i></button>
                 </div>
-                <div class="lms-deck-progress js-pdf-track" title="Bấm lên thanh tiến độ để chuyển nhanh trang">
+                <div class="lms-deck-progress js-pdf-track" title="{{ _('Bấm lên thanh tiến độ để chuyển nhanh trang') }}">
                     <div class="lms-deck-progress-fill js-pdf-fill"></div>
                 </div>
                 <div class="lms-deck-bar">
                     <div class="lms-deck-bar-group">
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="Về trang đầu"><i class="fa fa-step-backward"></i></button>
-                        <button type="button" class="lms-deck-btn js-pdf-prev" title="Trang trước"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
-                        <button type="button" class="lms-deck-counter js-pdf-counter" title="Chọn nhanh trang">
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="{{ _('Về trang đầu') }}"><i class="fa fa-step-backward"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-prev" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Lùi') }}</span></button>
+                        <button type="button" class="lms-deck-counter js-pdf-counter" title="{{ _('Chọn nhanh trang') }}">
                             <span class="js-pdf-cur">1</span><span class="lms-deck-sep">/</span><span class="js-pdf-tot">?</span>
                             <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
                         </button>
-                        <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="Trang sau"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="{{ _('Trang sau') }}"><span class="lms-deck-lbl-hide-sm">{{ _('Tiếp') }}</span> <i class="fa fa-chevron-right"></i></button>
                     </div>
                     <div class="lms-deck-bar-group">
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="Thu nhỏ"><i class="fa fa-minus"></i></button>
-                        <button type="button" class="lms-deck-btn js-pdf-zreset" title="Vừa chiều rộng (100%)"><span class="js-pdf-zoom-lbl">100%</span></button>
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="Phóng to"><i class="fa fa-plus"></i></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="{{ _('Thu nhỏ') }}"><i class="fa fa-minus"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-zreset" title="{{ _('Vừa chiều rộng (100%%)') }}"><span class="js-pdf-zoom-lbl">100%</span></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="{{ _('Phóng to') }}"><i class="fa fa-plus"></i></button>
                     </div>
                     <div class="lms-deck-bar-group">
                         <button type="button" class="lms-deck-btn js-pdf-mode-btn"></button>
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="Đổi nền khung đọc Sáng / Tối"><i class="fa fa-adjust"></i></button>
-                        <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="Toàn màn hình"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="{{ _('Đổi nền khung đọc Sáng / Tối') }}"><i class="fa fa-adjust"></i></button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="{{ _('Toàn màn hình') }}"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Toàn màn hình') }}</span></button>
                     </div>
                     <div class="lms-deck-popover js-pdf-popover">
                         <div class="lms-deck-pop-head">
-                            <span><i class="fa fa-th"></i> Chọn nhanh Trang</span>
+                            <span><i class="fa fa-th"></i> {{ _('Chọn nhanh Trang') }}</span>
                             <button type="button" class="lms-deck-btn is-icon js-pdf-pop-close" style="height:24px; width:24px; font-size:11px;">✕</button>
                         </div>
                         <div class="lms-deck-grid js-pdf-grid"></div>
@@ -222,20 +222,20 @@
                 </div>
             </div>
         {% else %}
-            <div class="alert alert-info">Tài liệu đang xử lý trình chiếu/PDF. Vui lòng tải lại sau ít giây.</div>
+            <div class="alert alert-info">{{ _('Tài liệu đang xử lý trình chiếu/PDF. Vui lòng tải lại sau ít giây.') }}</div>
         {% endif %}
 
     {# === 4. EMBED URL === #}
     {% elif handler_code == 'embed_url' %}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <a href="{{ original_embed_url or embed_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm">
-                <i class="fa fa-external-link"></i> Mở liên kết trong tab mới
+                <i class="fa fa-external-link"></i> {{ _('Mở liên kết trong tab mới') }}
             </a>
             {% if allow_self_complete %}
                 <form action="{{ submit_url }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
-                        <i class="fa fa-check-circle"></i> Xác nhận đã hoàn thành
+                        <i class="fa fa-check-circle"></i> {{ _('Xác nhận đã hoàn thành') }}
                     </button>
                 </form>
             {% endif %}
@@ -254,24 +254,24 @@
         <form action="{{ submit_url }}" method="post" class="lms-form">
             {% csrf_token %}
             {% if allow_text_answer %}
-                <p><label>Nội dung bài làm:</label><textarea name="text_answer" rows="6" placeholder="Nhập bài làm của bạn..."></textarea></p>
+                <p><label>{{ _('Nội dung bài làm:') }}</label><textarea name="text_answer" rows="6" placeholder="{{ _('Nhập bài làm của bạn...') }}"></textarea></p>
             {% endif %}
             {% if allow_link_url %}
-                <p><label>Liên kết sản phẩm (tùy chọn):</label><input type="text" name="link_url" placeholder="https://..."></p>
+                <p><label>{{ _('Liên kết sản phẩm (tùy chọn):') }}</label><input type="text" name="link_url" placeholder="https://..."></p>
             {% endif %}
-            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> Nộp bài</button>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-paper-plane"></i> {{ _('Nộp bài') }}</button>
         </form>
 
     {# === 6. ENGLISH SPEAKING (QR OPEN ACCESS: 4 MODES + OUTLINE + INSTANT PLAYBACK) === #}
     {% elif handler_code == 'english_speaking' %}
         {% if speaking_mode == 'external_upload' %}
             <div class="lms-card">
-                <h4 style="margin-top:0;"><i class="fa fa-upload" style="color:#e11d48;"></i> Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)</h4>
+                <h4 style="margin-top:0;"><i class="fa fa-upload" style="color:#e11d48;"></i> {{ _('Nộp tệp ghi âm Bài Nói (Ghi âm bên ngoài)') }}</h4>
                 {% if prompts %}
                     {% if prompts|length > 8 %}
                         <div style="margin-bottom:10px;">
                             <label for="oext-topic-select" style="font-weight:700; display:block; margin-bottom:6px;">
-                                Chọn Mã đề / Chủ đề <span class="lms-badge lms-badge-info">{{ prompts|length }} đề</span>:
+                                {{ _('Chọn Mã đề / Chủ đề') }} <span class="lms-badge lms-badge-info">{{ _('%(count)s đề', count=prompts|length) }}</span>:
                             </label>
                             <div class="lms-spk-ext-select-wrap">
                                 <select id="oext-topic-select" onchange="var opt=this.options[this.selectedIndex]; var h=document.getElementById('oext-code'); if(h && opt) h.value=opt.getAttribute('data-code')||''; document.querySelectorAll('.js-oext-card').forEach(function(c){c.style.display=(c.getAttribute('data-idx')===String(this.value))?'block':'none';}, this);">
@@ -303,9 +303,9 @@
                 <form action="{{ open_speaking_external_url }}" method="post" enctype="multipart/form-data" class="lms-form">
                     {% csrf_token %}
                     <input type="hidden" name="prompt_code" id="oext-code" value="{{ (prompts[0].get('code') or 'DE01') if prompts else 'DE01' }}">
-                    <p><label>Dàn ý (Outline — tùy chọn):</label><textarea name="outline_text" rows="3" placeholder="Ghi nhanh dàn ý bài nói..."></textarea></p>
-                    <p><label>Chọn tệp ghi âm (.mp3, .m4a, .wav, .ogg, .webm):</label><input type="file" name="audio_file" accept=".mp3,.m4a,.wav,.ogg,.webm,.aac,audio/*" required></p>
-                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-paper-plane"></i> Nộp tệp ghi âm</button>
+                    <p><label>{{ _('Dàn ý (Outline — tùy chọn):') }}</label><textarea name="outline_text" rows="3" placeholder="{{ _('Ghi nhanh dàn ý bài nói...') }}"></textarea></p>
+                    <p><label>{{ _('Chọn tệp ghi âm (.mp3, .m4a, .wav, .ogg, .webm):') }}</label><input type="file" name="audio_file" accept=".mp3,.m4a,.wav,.ogg,.webm,.aac,audio/*" required></p>
+                    <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-paper-plane"></i> {{ _('Nộp tệp ghi âm') }}</button>
                 </form>
             </div>
         {% else %}
@@ -313,42 +313,42 @@
             <div class="lms-spk-inner">
                 <div id="spk-step-setup">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                        <h3 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> Bước 1: Chuẩn bị Micro, Khuếch đại &amp; Khử nhiễu</h3>
+                        <h3 style="margin:0;"><i class="fa fa-microphone" style="color:#e11d48;"></i> {{ _('Bước 1: Chuẩn bị Micro, Khuếch đại & Khử nhiễu') }}</h3>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <span class="lms-badge lms-badge-info">Chuẩn bị: {{ item_config.prep_seconds or 60 }}s</span>
-                            <span class="lms-badge lms-badge-danger">Nói: {{ item_config.speak_seconds or 120 }}s</span>
+                            <span class="lms-badge lms-badge-info">{{ _('Chuẩn bị: %(sec)ss', sec=(item_config.prep_seconds or 60)) }}</span>
+                            <span class="lms-badge lms-badge-danger">{{ _('Nói: %(sec)ss', sec=(item_config.speak_seconds or 120)) }}</span>
                         </div>
                     </div>
                     <div id="spk-env-warn" class="lms-alert lms-alert-danger" style="display:none; margin-bottom:10px;"></div>
                     <div class="lms-grid-2">
                         <div class="lms-card lms-card-subtle" style="margin:0;">
-                            <h4 style="margin-top:0;">1. Micro, Gain &amp; Khử nhiễu</h4>
+                            <h4 style="margin-top:0;">{{ _('1. Micro, Gain & Khử nhiễu') }}</h4>
                             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                                <button type="button" id="spk-btn-mic" class="lms-btn lms-btn-primary"><i class="fa fa-microphone"></i> Bật Micro</button>
+                                <button type="button" id="spk-btn-mic" class="lms-btn lms-btn-primary"><i class="fa fa-microphone"></i> {{ _('Bật Micro') }}</button>
                                 <select id="spk-mic-select" style="display:none; flex:1; min-width:150px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px;"></select>
                             </div>
-                            <div id="spk-mic-status" class="lms-muted" style="font-size:0.86em; margin-bottom:6px;">Chưa kết nối Micro.</div>
+                            <div id="spk-mic-status" class="lms-muted" style="font-size:0.86em; margin-bottom:6px;">{{ _('Chưa kết nối Micro.') }}</div>
                             <div class="lms-spk-vu-track"><div id="spk-vu-setup" class="lms-spk-vu-fill"></div></div>
                             <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:8px;">
-                                <span class="lms-muted">Mức âm lượng thu</span>
-                                <span id="spk-clip-warn" style="display:none; color:#dc2626; font-weight:700;">⚠ Hơi lớn</span>
+                                <span class="lms-muted">{{ _('Mức âm lượng thu') }}</span>
+                                <span id="spk-clip-warn" style="display:none; color:#dc2626; font-weight:700;">{{ _('⚠ Hơi lớn') }}</span>
                             </div>
                             <div style="padding:8px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-bg);">
                                 <div style="display:flex; justify-content:space-between; font-size:0.84em; margin-bottom:4px;">
-                                    <strong>Khuếch đại (Gain):</strong>
+                                    <strong>{{ _('Khuếch đại (Gain):') }}</strong>
                                     <span id="spk-gain-label" class="lms-badge lms-badge-info">1.5x</span>
                                 </div>
                                 <input type="range" id="spk-gain-slider" min="1.0" max="4.0" step="0.1" value="1.5" style="width:100%;">
                                 <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.84em; margin-top:6px;">
-                                    <input type="checkbox" id="spk-noise-chk" checked> Khử nhiễu + Lọc ù quạt + Chống rè
+                                    <input type="checkbox" id="spk-noise-chk" checked> {{ _('Khử nhiễu + Lọc ù quạt + Chống rè') }}
                                 </label>
                             </div>
                         </div>
                         <div class="lms-card lms-card-subtle" style="margin:0;">
-                            <h4 style="margin-top:0;">2. Ghi âm thử &amp; Nghe lại</h4>
+                            <h4 style="margin-top:0;">{{ _('2. Ghi âm thử & Nghe lại') }}</h4>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled><i class="fa fa-circle"></i> Ghi âm thử</button>
-                                <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;"><i class="fa fa-play"></i> Nghe lại bản thử</button>
+                                <button type="button" id="spk-btn-test-rec" class="lms-btn lms-btn-warning" disabled><i class="fa fa-circle"></i> {{ _('Ghi âm thử') }}</button>
+                                <button type="button" id="spk-btn-test-play" class="lms-btn lms-btn-success" disabled style="display:none;"><i class="fa fa-play"></i> {{ _('Nghe lại bản thử') }}</button>
                             </div>
                             <div id="spk-test-status" class="lms-muted" style="margin-top:8px; font-size:0.86em;"></div>
                             <audio id="spk-test-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
@@ -356,29 +356,29 @@
                     </div>
                     <div style="margin-top:14px; text-align:center;">
                         <button type="button" id="spk-btn-start-exam" class="lms-btn lms-btn-danger" disabled style="font-size:1.1em; padding:11px 26px !important;">
-                            <i class="fa fa-arrow-right"></i> {% if speaking_mode == 'choose_code' %}Tiếp tục sang bước Chọn Mã đề{% elif speaking_mode == 'fixed' %}Bắt đầu thi Nói (Toàn màn hình){% else %}Tiếp tục sang bước Bốc thăm đề{% endif %}
+                            <i class="fa fa-arrow-right"></i> {% if speaking_mode == 'choose_code' %}{{ _('Tiếp tục sang bước Chọn Mã đề') }}{% elif speaking_mode == 'fixed' %}{{ _('Bắt đầu thi Nói (Toàn màn hình)') }}{% else %}{{ _('Tiếp tục sang bước Bốc thăm đề') }}{% endif %}
                         </button>
                     </div>
                 </div>
 
                 <div id="spk-step-draw" style="display:none; text-align:center; padding:24px 10px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> Bước 2: Bốc thăm đề nói</span>
-                    <div id="spk-draw-spinner" style="font-size:1.25em; font-weight:700; margin:14px 0; color:#0284c7;">Sẵn sàng bốc thăm từ {{ prompts|length }} phiếu đề...</div>
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-ticket"></i> {{ _('Bước 2: Bốc thăm đề nói') }}</span>
+                    <div id="spk-draw-spinner" style="font-size:1.25em; font-weight:700; margin:14px 0; color:#0284c7;">{{ _('Sẵn sàng bốc thăm từ %(count)s phiếu đề...', count=prompts|length) }}</div>
                     <button type="button" id="spk-btn-draw" class="lms-btn lms-btn-primary" style="font-size:1.2em; padding:14px 32px !important;">
-                        <i class="fa fa-random"></i> BỐC THĂM ĐỀ NGAY (Toàn màn hình)
+                        <i class="fa fa-random"></i> {{ _('BỐC THĂM ĐỀ NGAY (Toàn màn hình)') }}
                     </button>
                 </div>
 
                 <div id="spk-step-choose" style="display:none; text-align:center; padding:16px 8px;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> Bước 2: Chọn Mã đề thi Nói</span>
+                    <span class="lms-spk-phase-pill lms-spk-phase-prep"><i class="fa fa-th-large"></i> {{ _('Bước 2: Chọn Mã đề thi Nói') }}</span>
                     <div class="lms-spk-picker-wrap" style="margin-top:12px;">
                         {% if available_codes|length > 8 %}
                             <div class="lms-spk-picker-toolbar">
                                 <div class="lms-spk-picker-search">
                                     <i class="fa fa-search"></i>
-                                    <input type="text" id="ospk-code-search" placeholder="Tìm nhanh mã đề (VD: DE15 hoặc 15)..." autocomplete="off">
+                                    <input type="text" id="ospk-code-search" placeholder="{{ _('Tìm nhanh mã đề (VD: DE15 hoặc 15)...') }}" autocomplete="off">
                                 </div>
-                                <span id="ospk-code-count-badge" class="lms-badge lms-badge-info">Hiển thị {{ available_codes|length }} / {{ available_codes|length }} mã đề</span>
+                                <span id="ospk-code-count-badge" class="lms-badge lms-badge-info">{{ _('Hiển thị %(vis)s / %(total)s mã đề', vis=available_codes|length, total=available_codes|length) }}</span>
                             </div>
                         {% endif %}
                         <div id="ospk-code-grid" class="lms-spk-code-grid{% if available_codes|length > 12 %} is-many{% endif %}">
@@ -388,31 +388,31 @@
                                     <span>{{ ac['code'] }}</span>
                                 </button>
                             {% endfor %}
-                            <div id="ospk-code-empty" class="lms-spk-picker-empty" style="display:none;">Không tìm thấy mã đề nào khớp với từ khóa.</div>
+                            <div id="ospk-code-empty" class="lms-spk-picker-empty" style="display:none;">{{ _('Không tìm thấy mã đề nào khớp với từ khóa.') }}</div>
                         </div>
                         <div class="lms-spk-picker-footer">
                             <div id="ospk-choose-msg" style="font-weight:700; color:var(--lms-muted, #64748b); font-size:0.95em;">
-                                <i class="fa fa-hand-pointer-o"></i> Chưa chọn mã đề nào
+                                <i class="fa fa-hand-pointer-o"></i> {{ _('Chưa chọn mã đề nào') }}
                             </div>
                             <button type="button" id="ospk-btn-confirm-code" class="lms-btn lms-btn-success" disabled style="font-size:1.04em; padding:10px 24px !important;">
-                                <i class="fa fa-unlock-alt"></i> XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)
+                                <i class="fa fa-unlock-alt"></i> {{ _('XÁC NHẬN MỞ MÃ ĐỀ (Toàn màn hình)') }}
                             </button>
                         </div>
                     </div>
                 </div>
 
                 <div id="spk-step-active" style="display:none; text-align:center;">
-                    <div id="spk-phase-pill" class="lms-spk-phase-pill lms-spk-phase-prep">THỜI GIAN CHUẨN BỊ</div>
+                    <div id="spk-phase-pill" class="lms-spk-phase-pill lms-spk-phase-prep">{{ _('THỜI GIAN CHUẨN BỊ') }}</div>
                     <div id="spk-timer-text" class="lms-spk-timer-display lms-spk-timer-ok">01:00</div>
                     <div class="lms-spk-progress-track"><div id="spk-progress-fill" class="lms-spk-progress-fill"></div></div>
                     <div id="spk-live-rec-bar" style="display:none; max-width:580px; margin:0 auto 12px auto; padding:10px 14px; border-radius:10px; border:1px solid #475569; background:rgba(30,41,59,0.88);">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-                            <span style="color:#f87171; font-weight:700;"><span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI</span>
-                            <span style="font-size:0.86em; color:#e2e8f0;">Mức thu: <strong id="spk-vu-live-pct" style="color:#38bdf8;">0%</strong> <span id="spk-live-clip-warn" style="display:none; color:#fbbf24; font-weight:700;">⚠ Hơi lớn</span></span>
+                            <span style="color:#f87171; font-weight:700;"><span class="lms-spk-rec-dot"></span> {{ _('ĐANG GHI ÂM BÀI NÓI') }}</span>
+                            <span style="font-size:0.86em; color:#e2e8f0;">{{ _('Mức thu:') }} <strong id="spk-vu-live-pct" style="color:#38bdf8;">0%</strong> <span id="spk-live-clip-warn" style="display:none; color:#fbbf24; font-weight:700;">{{ _('⚠ Hơi lớn') }}</span></span>
                         </div>
                         <div class="lms-spk-vu-track" style="height:16px; margin-bottom:8px;"><div id="spk-vu-live" class="lms-spk-vu-fill"></div></div>
                         <div style="display:flex; align-items:center; gap:8px; font-size:0.86em; color:#cbd5e1;">
-                            <span><i class="fa fa-microphone"></i> Âm lượng thu:</span>
+                            <span><i class="fa fa-microphone"></i> {{ _('Âm lượng thu:') }}</span>
                             <input type="range" id="spk-live-gain-slider" min="0.5" max="4.0" step="0.1" value="1.5" style="flex:1; cursor:pointer;">
                             <span id="spk-live-gain-label" class="lms-badge lms-badge-info">1.5x</span>
                         </div>
@@ -424,38 +424,38 @@
                     </div>
                     <div class="lms-spk-prompt-card" style="border-left-color:#0284c7; padding:12px 16px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <label for="spk-outline-input" style="font-weight:700; margin:0;"><i class="fa fa-pencil-square-o"></i> Dàn ý nhanh (Speaking Outline)</label>
-                            <span id="spk-outline-wc" class="lms-badge lms-badge-info">0 từ</span>
+                            <label for="spk-outline-input" style="font-weight:700; margin:0;"><i class="fa fa-pencil-square-o"></i> {{ _('Dàn ý nhanh (Speaking Outline)') }}</label>
+                            <span id="spk-outline-wc" class="lms-badge lms-badge-info">{{ _('0 từ') }}</span>
                         </div>
-                        <textarea id="spk-outline-input" rows="4" placeholder="Ghi nhanh các ý chính khi chuẩn bị (tự lưu gửi kèm bài nói cho giáo viên)..."
+                        <textarea id="spk-outline-input" rows="4" placeholder="{{ _('Ghi nhanh các ý chính khi chuẩn bị (tự lưu gửi kèm bài nói cho giáo viên)...') }}"
                                   style="width:100%; padding:8px 10px; border-radius:8px; border:1px solid #475569; background:#fff; color:#0f172a; font-size:0.98em; box-sizing:border-box;"></textarea>
                     </div>
-                    <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-                        <button type="button" id="spk-btn-start-rec-now" class="lms-btn lms-btn-danger" style="display:none;"><i class="fa fa-microphone"></i> Ghi âm ngay</button>
-                        <button type="button" id="spk-btn-stop-rec" class="lms-btn lms-btn-warning" style="display:none;"><i class="fa fa-stop-circle"></i> Dừng ghi âm</button>
+                    <div id="spk-action-bar" class="lms-spk-action-bar lms-hidden">
+                        <button type="button" id="spk-btn-start-rec-now" class="lms-btn lms-btn-danger lms-hidden" hidden><i class="fa fa-microphone"></i> {{ _('Bắt đầu ghi âm ngay') }}</button>
+                        <button type="button" id="spk-btn-stop-rec" class="lms-btn lms-btn-warning lms-hidden" hidden disabled><i class="fa fa-stop-circle"></i> {{ _('Dừng ghi âm & Nghe lại') }}</button>
                     </div>
                 </div>
 
                 <div id="spk-step-review" style="display:none; text-align:center;">
-                    <span class="lms-spk-phase-pill lms-spk-phase-rev"><i class="fa fa-headphones"></i> Nghe lại &amp; Nộp bài</span>
-                    <div id="spk-upload-msg" style="margin-bottom:12px; font-weight:600;">Đang lưu bản ghi âm...</div>
+                    <span class="lms-spk-phase-pill lms-spk-phase-rev"><i class="fa fa-headphones"></i> {{ _('Nghe lại & Nộp bài') }}</span>
+                    <div id="spk-upload-msg" style="margin-bottom:12px; font-weight:600;">{{ _('Đang lưu bản ghi âm...') }}</div>
                     <div id="spk-retry-wrap" style="display:none; margin-bottom:12px;">
-                        <button type="button" id="spk-btn-retry-upload" class="lms-btn lms-btn-warning"><i class="fa fa-refresh"></i> Thử tải lại</button>
+                        <button type="button" id="spk-btn-retry-upload" class="lms-btn lms-btn-warning"><i class="fa fa-refresh"></i> {{ _('Thử tải lại') }}</button>
                     </div>
                     <div id="spk-playback-box" style="display:none; max-width:640px; margin:0 auto 16px auto; padding:16px; border-radius:10px; background:#1e293b; color:#f8fafc;" oncontextmenu="return false;">
                         <audio id="spk-final-audio" preload="auto" controlsList="nodownload noplaybackrate" style="display:none;"></audio>
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> Nghe lại</button>
+                            <button type="button" id="spk-btn-final-play" class="lms-btn lms-btn-primary"><i class="fa fa-play"></i> {{ _('Nghe lại') }}</button>
                             <div style="flex:1; min-width:100px; height:10px; background:#334155; border-radius:999px; overflow:hidden;"><div id="spk-final-prog" style="height:100%; width:0%; background:#38bdf8;"></div></div>
                             <span id="spk-final-time" style="font-family:monospace;">00:00 / 00:00</span>
-                            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.84em; color:#cbd5e1;" title="Âm lượng phát lại">
+                            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.84em; color:#cbd5e1;" title="{{ _('Âm lượng phát lại') }}">
                                 <i class="fa fa-volume-up"></i>
                                 <input type="range" id="spk-final-vol" min="0" max="1" step="0.05" value="1" style="width:70px; cursor:pointer;">
                             </label>
                         </div>
                     </div>
                     <button type="button" id="spk-btn-submit-final" class="lms-btn lms-btn-success" disabled style="font-size:1.15em; padding:12px 30px !important;">
-                        <i class="fa fa-paper-plane"></i> NỘP BÀI &amp; KẾT THÚC
+                        <i class="fa fa-paper-plane"></i> {{ _('NỘP BÀI & KẾT THÚC') }}
                     </button>
                 </div>
             </div>
@@ -467,9 +467,9 @@
         <div class="lms-lst-part-tabs" id="open-lst-tabs"></div>
         <div id="open-lst-stage"></div>
         <div class="lms-card lms-card-subtle" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
-            <div>Đã trả lời: <strong id="open-lst-done">0</strong> / <strong id="open-lst-tot">0</strong> câu</div>
+            <div>{{ _('Đã trả lời:') }} <strong id="open-lst-done">0</strong> / <strong id="open-lst-tot">0</strong> {{ _('câu') }}</div>
             <button type="button" id="open-lst-submit" class="lms-btn lms-btn-success" style="padding:10px 22px !important;">
-                <i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm
+                <i class="fa fa-check-circle"></i> {{ _('Nộp bài Nghe & Xem điểm') }}
             </button>
         </div>
     {% endif %}
@@ -479,13 +479,13 @@
     <div id="lms-fs-gate-overlay" class="lms-fs-overlay" style="display:none;">
         <div class="lms-fs-overlay-card">
             <div style="font-size:2.4em; color:#2563eb; margin-bottom:8px;"><i class="fa fa-arrows-alt"></i></div>
-            <h3>Bài học yêu cầu chế độ Toàn màn hình</h3>
+            <h3>{{ _('Bài học yêu cầu chế độ Toàn màn hình') }}</h3>
             <p style="color:#475569; line-height:1.55;">
-                Vui lòng bấm nút bên dưới để vào chế độ Toàn màn hình (Fullscreen Lockdown) và bắt đầu làm bài.
-                {% if policy.max_tab_switches %}Hệ thống tự động khóa bài sau <strong>{{ policy.max_tab_switches }}</strong> lần vi phạm.{% endif %}
+                {{ _('Vui lòng bấm nút bên dưới để vào chế độ Toàn màn hình (Fullscreen Lockdown) và bắt đầu làm bài.') }}
+                {% if policy.max_tab_switches %}{{ _('Hệ thống tự động khóa bài sau %(count)s lần vi phạm.', count=bold(policy.max_tab_switches)) }}{% endif %}
             </p>
             <button type="button" id="lms-fs-enter-btn" class="lms-btn lms-btn-primary" style="padding:10px 20px !important;">
-                <i class="fa fa-play"></i> Bắt đầu Toàn màn hình ngay
+                <i class="fa fa-play"></i> {{ _('Bắt đầu Toàn màn hình ngay') }}
             </button>
         </div>
     </div>
@@ -493,10 +493,10 @@
     <div id="lms-fs-warning-overlay" class="lms-fs-overlay" style="display:none;">
         <div class="lms-fs-overlay-card" style="border:2px solid #dc2626;">
             <div style="font-size:2.4em; color:#dc2626; margin-bottom:8px;"><i class="fa fa-exclamation-triangle"></i></div>
-            <h3 style="color:#b91c1c;">Cảnh báo: Bạn vừa thoát Toàn màn hình!</h3>
-            <p id="lms-fs-warning-text" style="color:#334155;">Hành vi này đã được ghi nhận vào hệ thống giám sát của giáo viên.</p>
+            <h3 style="color:#b91c1c;">{{ _('Cảnh báo: Bạn vừa thoát Toàn màn hình!') }}</h3>
+            <p id="lms-fs-warning-text" style="color:#334155;">{{ _('Hành vi này đã được ghi nhận vào hệ thống giám sát của giáo viên.') }}</p>
             <button type="button" id="lms-fs-resume-btn" class="lms-btn lms-btn-danger" style="padding:10px 20px !important;">
-                <i class="fa fa-arrows-alt"></i> Quay lại Toàn màn hình ngay
+                <i class="fa fa-arrows-alt"></i> {{ _('Quay lại Toàn màn hình ngay') }}
             </button>
         </div>
     </div>
@@ -505,7 +505,7 @@
 {% endblock %}
 
 {% block lms_js %}
-<script src="{{ static('lms/js/lms_shell.js') }}?v=20261226a"></script>
+<script src="{{ static('lms/js/lms_shell.js') }}?v=20270101a"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var openLockKey = "open_{{ sub.id }}";
@@ -529,6 +529,7 @@ document.addEventListener('DOMContentLoaded', function () {
         initialExtensionCount: {{ ((sub.result_detail or {}).get('time_extensions') or [])|length }},
         clockUrl: "{{ clock_url }}",
         antiCheatEnabled: {{ 'true' if (sub.status == 'in_progress' and policy.monitor_tab_switches) else 'false' }},
+        mobileGestureGuard: {{ 'true' if (sub.status == 'in_progress' and handler_code in ('quiz', 'html_ai')) else 'false' }},
         requireFullscreen: {{ 'true' if (sub.status == 'in_progress' and policy.require_fullscreen and handler_code != 'english_speaking') else 'false' }},
         lockdownAntiInspect: {{ 'true' if (sub.status == 'in_progress' and policy.lockdown_anti_inspect) else 'false' }},
         blockCopyPaste: {{ 'true' if (sub.status == 'in_progress' and policy.block_copy_paste) else 'false' }},
@@ -612,7 +613,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         saveInFlight = true;
-        if (statusEl) statusEl.textContent = 'Đang lưu...';
+        if (statusEl) statusEl.textContent = {{ _('Đang lưu...')|htmltojs }};
         fetch(progressUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
@@ -621,9 +622,9 @@ document.addEventListener('DOMContentLoaded', function () {
             saveInFlight = false;
             if (res && res.ok) {
                 lastSavedJson = serialized;
-                if (statusEl) statusEl.textContent = 'Đã lưu nháp ✓';
+                if (statusEl) statusEl.textContent = {{ _('Đã lưu nháp ✓')|htmltojs }};
             } else {
-                if (statusEl) statusEl.textContent = 'Hết phiên';
+                if (statusEl) statusEl.textContent = {{ _('Hết phiên')|htmltojs }};
             }
             if (hadNetErr && res && res.ok) {
                 hadNetErr = false;
@@ -632,7 +633,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).catch(function () {
             saveInFlight = false;
             hadNetErr = true;
-            if (statusEl) statusEl.textContent = 'Lưu tạm trên máy';
+            if (statusEl) statusEl.textContent = {{ _('Lưu tạm trên máy')|htmltojs }};
             if (window.lmsQuizRoom) window.lmsQuizRoom.setNetworkStatus(false);
         });
     }
@@ -679,7 +680,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (outlineInp) {
         if (cfg.outline_text) outlineInp.value = cfg.outline_text;
-        var updWc = function () { var t = (outlineInp.value || '').trim(); if (outlineWc) outlineWc.textContent = (t ? t.split(/\s+/).length : 0) + ' từ'; };
+        var updWc = function () { var t = (outlineInp.value || '').trim(); if (outlineWc) outlineWc.textContent = (t ? t.split(/\s+/).length : 0) + ' ' + {{ _('từ')|htmltojs }}; };
         outlineInp.addEventListener('input', updWc); updWc();
     }
     var env = engine.checkEnvironment();
@@ -715,33 +716,33 @@ document.addEventListener('DOMContentLoaded', function () {
                     micSel.style.display = 'inline-block';
                 }
             });
-        }).catch(function (e) { document.getElementById('spk-mic-status').innerHTML = '<span style="color:#dc2626;">Lỗi Micro: ' + e.message + '</span>'; });
+        }).catch(function (e) { document.getElementById('spk-mic-status').innerHTML = '<span style="color:#dc2626;">' + {{ _('Lỗi Micro:')|htmltojs }} + ' ' + e.message + '</span>'; });
     }
     document.getElementById('spk-btn-mic').addEventListener('click', function () { initMic(micSel ? micSel.value : ''); });
     if (micSel) micSel.addEventListener('change', function () { initMic(micSel.value); });
 
     var tRec = document.getElementById('spk-btn-test-rec'), tPlay = document.getElementById('spk-btn-test-play'), tAu = document.getElementById('spk-test-audio'), tTm = null;
-    function stopTestAu() { tAu.pause(); try { tAu.currentTime = 0; } catch (e) {} tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; }
+    function stopTestAu() { tAu.pause(); try { tAu.currentTime = 0; } catch (e) {} tPlay.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Nghe lại bản thử')|htmltojs }}; }
     tRec.addEventListener('click', function () {
         stopTestAu(); engine.resumeAudioContext();
         if (engine.isRecording()) { clearTimeout(tTm); engine.stopRecording(); return; }
         engine.startRecording(function (res) {
             clearTimeout(tTm); if (testBlobUrl) URL.revokeObjectURL(testBlobUrl); testBlobUrl = URL.createObjectURL(res.blob);
             window.csojPrepareAudioPlayback(tAu, testBlobUrl, res.durationSec, function () {
-                tRec.innerHTML = '<i class="fa fa-circle"></i> Ghi thử lại'; tPlay.style.display = 'inline-flex'; tPlay.disabled = false;
-                document.getElementById('spk-test-status').textContent = 'Đã ghi thử (' + res.durationSec + 's).';
+                tRec.innerHTML = '<i class="fa fa-circle"></i> ' + {{ _('Ghi thử lại')|htmltojs }}; tPlay.style.display = 'inline-flex'; tPlay.disabled = false;
+                document.getElementById('spk-test-status').textContent = {{ _('Đã ghi thử (%(sec)ss).', sec='__SEC__')|htmltojs }}.replace('__SEC__', res.durationSec);
             });
         });
-        tRec.innerHTML = '<i class="fa fa-stop"></i> Dừng';
+        tRec.innerHTML = '<i class="fa fa-stop"></i> ' + {{ _('Dừng')|htmltojs }};
         tTm = setTimeout(function () { if (engine.isRecording()) engine.stopRecording(); }, 10000);
     });
-    tPlay.addEventListener('click', function () { if (tAu.paused) { if (tAu.ended) { try { tAu.currentTime = 0; } catch (e) {} } tAu.play().catch(function () {}); tPlay.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { tAu.pause(); tPlay.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } });
-    tAu.addEventListener('ended', function () { tPlay.innerHTML = '<i class="fa fa-play"></i> Nghe lại bản thử'; });
+    tPlay.addEventListener('click', function () { if (tAu.paused) { if (tAu.ended) { try { tAu.currentTime = 0; } catch (e) {} } tAu.play().catch(function () {}); tPlay.innerHTML = '<i class="fa fa-pause"></i> ' + {{ _('Tạm dừng')|htmltojs }}; } else { tAu.pause(); tPlay.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Tiếp tục')|htmltojs }}; } });
+    tAu.addEventListener('ended', function () { tPlay.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Nghe lại bản thử')|htmltojs }}; });
 
     function callOpenDraw(codeVal) {
         fetch(cfg.draw_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ code: codeVal || '' }) })
             .then(function (r) { return r.json(); }).then(function (d) {
-                if (!d.ok) { alert(d.error || 'Lỗi chọn đề'); return; }
+                if (!d.ok) { alert(d.error || {{ _('Lỗi chọn đề')|htmltojs }}); return; }
                 currentPrompt = d.drawn_prompt;
                 beginPrep(d.drawn_prompt, d.prep_seconds, d.speak_seconds);
             });
@@ -772,7 +773,7 @@ document.addEventListener('DOMContentLoaded', function () {
         selCode = c.getAttribute('data-code') || '';
         if (cmEl) {
             cmEl.style.color = '#0284c7';
-            cmEl.innerHTML = '<i class="fa fa-check-circle"></i> Đã chọn Mã đề: <strong>' + selCode + '</strong>';
+            cmEl.innerHTML = '<i class="fa fa-check-circle"></i> ' + {{ _('Đã chọn Mã đề:')|htmltojs }} + ' <strong>' + selCode + '</strong>';
         }
         if (cfBtn) cfBtn.disabled = false;
     }
@@ -789,7 +790,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 c.style.display = show ? '' : 'none';
                 if (show) vis++;
             });
-            if (oBadge) oBadge.textContent = 'Hiển thị ' + vis + ' / ' + oCards.length + ' mã đề';
+            if (oBadge) oBadge.textContent = {{ _('Hiển thị %(vis)s / %(total)s mã đề', vis='__VIS__', total='__TOT__')|htmltojs }}.replace('__VIS__', vis).replace('__TOT__', oCards.length);
             if (oEmpty) oEmpty.style.display = (vis === 0) ? 'block' : 'none';
         });
         oSearch.addEventListener('keydown', function (ev) {
@@ -817,7 +818,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         upd(); countdownTimer = setInterval(upd, 200);
     }
+    var recPhaseStarted = false, recPhaseStopped = false, stopUnlockTimer = null;
+    function setSpkBtnVisible(btn, visible) {
+        if (!btn) return;
+        btn.hidden = !visible;
+        btn.classList.toggle('lms-hidden', !visible);
+        btn.style.display = visible ? '' : 'none';
+    }
     function beginPrep(p, prepS, spkS) {
+        recPhaseStarted = false; recPhaseStopped = false; clearTimeout(stopUnlockTimer);
         document.getElementById('spk-prompt-title').textContent = (p.code ? '[' + p.code + '] ' : '') + (p.title || '');
         var bodyEl = document.getElementById('spk-prompt-body');
         if (p.body_html) bodyEl.innerHTML = '<div class="lms-md-body">' + p.body_html + '</div>';
@@ -832,37 +841,66 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.LmsMarkdown) window.LmsMarkdown.typesetMath(bodyEl);
         if (outlineInp) outlineInp.readOnly = false;
         showStep('spk-step-active');
+        var actionBar = document.getElementById('spk-action-bar');
+        var stopBtn = document.getElementById('spk-btn-stop-rec');
+        stopBtn.disabled = true; stopBtn.onclick = null; setSpkBtnVisible(stopBtn, false);
         var early = document.getElementById('spk-btn-start-rec-now');
-        early.style.display = cfg.allow_early_start ? 'inline-flex' : 'none';
-        early.onclick = function () { engine.resumeAudioContext(); clearInterval(countdownTimer); beginRec(spkS); };
+        var showEarly = !!cfg.allow_early_start;
+        early.disabled = !showEarly; setSpkBtnVisible(early, showEarly);
+        if (actionBar) actionBar.classList.toggle('lms-hidden', !showEarly);
+        early.onclick = function () {
+            if (recPhaseStarted) return;
+            early.disabled = true; early.onclick = null; setSpkBtnVisible(early, false);
+            engine.resumeAudioContext(); clearInterval(countdownTimer); beginRec(spkS);
+        };
         runCd(prepS, Math.min(cfg.warn_seconds || 15, prepS), function () { beginRec(spkS); });
     }
     function beginRec(spkS) {
+        if (recPhaseStarted) return;
+        recPhaseStarted = true; recPhaseStopped = false; clearTimeout(stopUnlockTimer);
         if (outlineInp) outlineInp.readOnly = true;
         document.getElementById('spk-phase-pill').className = 'lms-spk-phase-pill lms-spk-phase-rec';
-        document.getElementById('spk-phase-pill').innerHTML = '<span class="lms-spk-rec-dot"></span> ĐANG GHI ÂM BÀI NÓI';
-        document.getElementById('spk-btn-start-rec-now').style.display = 'none';
+        document.getElementById('spk-phase-pill').innerHTML = '<span class="lms-spk-rec-dot"></span> ' + {{ _('ĐANG GHI ÂM BÀI NÓI')|htmltojs }};
+        var early = document.getElementById('spk-btn-start-rec-now');
+        early.disabled = true; early.onclick = null; setSpkBtnVisible(early, false);
         document.getElementById('spk-live-rec-bar').style.display = 'block';
-        var stopBtn = document.getElementById('spk-btn-stop-rec'); stopBtn.style.display = 'inline-flex'; stopBtn.disabled = false;
+        var actionBar = document.getElementById('spk-action-bar');
+        if (actionBar) actionBar.classList.remove('lms-hidden');
+        var stopBtn = document.getElementById('spk-btn-stop-rec');
+        var stopDefaultHtml = '<i class="fa fa-stop-circle"></i> ' + {{ _('Dừng ghi âm & Nghe lại')|htmltojs }};
+        setSpkBtnVisible(stopBtn, true); stopBtn.disabled = true; stopBtn.onclick = null;
         engine.resumeAudioContext();
         syncGain(engine.gainValue);
         engine.startVuMeter(document.getElementById('spk-vu-live'), document.getElementById('spk-live-clip-warn'), document.getElementById('spk-vu-live-pct'));
         engine.startRecording(function (res) { lastBlob = res.blob; lastDur = res.durationSec; doUpload(res.blob, res.durationSec); });
-        var endRec = function () { clearInterval(countdownTimer); stopBtn.disabled = true; if (engine.isRecording()) engine.stopRecording(); };
-        stopBtn.onclick = endRec;
+        var endRec = function () {
+            if (recPhaseStopped) return;
+            recPhaseStopped = true; clearInterval(countdownTimer); clearTimeout(stopUnlockTimer);
+            stopBtn.disabled = true; stopBtn.onclick = null; setSpkBtnVisible(stopBtn, false);
+            if (actionBar) actionBar.classList.add('lms-hidden');
+            if (engine.isRecording()) engine.stopRecording();
+        };
+        var unlockDelayMs = (spkS && spkS <= 3) ? 400 : 2500;
+        stopBtn.innerHTML = '<i class="fa fa-microphone"></i> ' + {{ _('Đang bắt đầu ghi âm...')|htmltojs }};
+        stopUnlockTimer = setTimeout(function () {
+            if (recPhaseStopped) return;
+            stopBtn.innerHTML = stopDefaultHtml;
+            stopBtn.disabled = false;
+            stopBtn.onclick = endRec;
+        }, unlockDelayMs);
         runCd(spkS, Math.min(cfg.warn_seconds || 15, spkS), endRec);
     }
     function setupPlayback(url, knownDur) {
-        document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#4ade80;">✓ Đã lưu bản ghi âm!</span>';
+        document.getElementById('spk-upload-msg').innerHTML = '<span style="color:#4ade80;">' + {{ _('✓ Đã lưu bản ghi âm!')|htmltojs }} + '</span>';
         document.getElementById('spk-btn-submit-final').disabled = false;
         if (!cfg.allow_playback) return;
         document.getElementById('spk-playback-box').style.display = 'block';
         var au = document.getElementById('spk-final-audio'), pb = document.getElementById('spk-btn-final-play'), pr = document.getElementById('spk-final-prog'), tm = document.getElementById('spk-final-time');
         var kd = knownDur || lastDur || 0;
         au.ontimeupdate = function () { var d = (isFinite(au.duration) && au.duration > 0) ? au.duration : kd; if (d > 0) pr.style.width = ((au.currentTime / d) * 100).toFixed(1) + '%'; tm.textContent = fmtTime(au.currentTime) + ' / ' + fmtTime(d); };
-        au.onended = function () { pb.innerHTML = '<i class="fa fa-play"></i> Nghe lại'; };
+        au.onended = function () { pb.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Nghe lại')|htmltojs }}; };
         window.csojPrepareAudioPlayback(au, url, kd, function (d) { if (d > 0) kd = d; tm.textContent = '00:00 / ' + fmtTime(kd); });
-        pb.onclick = function () { if (au.paused) { if (au.ended) { try { au.currentTime = 0; } catch (e) {} } au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; } };
+        pb.onclick = function () { if (au.paused) { if (au.ended) { try { au.currentTime = 0; } catch (e) {} } au.play().catch(function () {}); pb.innerHTML = '<i class="fa fa-pause"></i> ' + {{ _('Tạm dừng')|htmltojs }}; } else { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Tiếp tục')|htmltojs }}; } };
         var fv = document.getElementById('spk-final-vol');
         if (fv) { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 1)); fv.oninput = function () { au.volume = Math.max(0, Math.min(1, parseFloat(fv.value) || 0)); }; }
     }
@@ -878,8 +916,8 @@ document.addEventListener('DOMContentLoaded', function () {
         fd.append('dsp_noise_filter', engine.noiseFilterOn ? '1' : '0');
         fetch(cfg.upload_url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: fd }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.ok) setupPlayback(URL.createObjectURL(blob), dur);
-            else { document.getElementById('spk-upload-msg').textContent = 'Lỗi: ' + (d.error || ''); document.getElementById('spk-retry-wrap').style.display = 'block'; }
-        }).catch(function () { document.getElementById('spk-upload-msg').textContent = 'Lỗi mạng — bấm Thử tải lại.'; document.getElementById('spk-retry-wrap').style.display = 'block'; });
+            else { document.getElementById('spk-upload-msg').textContent = {{ _('Lỗi:')|htmltojs }} + ' ' + (d.error || ''); document.getElementById('spk-retry-wrap').style.display = 'block'; }
+        }).catch(function () { document.getElementById('spk-upload-msg').textContent = {{ _('Lỗi mạng — bấm Thử tải lại.')|htmltojs }}; document.getElementById('spk-retry-wrap').style.display = 'block'; });
     }
     document.getElementById('spk-btn-retry-upload').addEventListener('click', function () { if (lastBlob) doUpload(lastBlob, lastDur); });
     document.getElementById('spk-btn-submit-final').addEventListener('click', function () {
@@ -930,21 +968,21 @@ document.addEventListener('DOMContentLoaded', function () {
         var html = '<div class="lms-card"><h4 style="margin-top:0;">' + esc(p.title) + '</h4>';
         if (p.instructions_html || p.instructions) html += '<div class="lms-md-body" style="margin-bottom:8px;">' + (p.instructions_html || esc(p.instructions)) + '</div>';
         if (p.has_audio && p.audio_url) {
-            html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;"><button type="button" class="lms-btn lms-btn-primary" id="olst-play-' + esc(pid) + '"' + (maxP > 0 && used >= maxP ? ' disabled' : '') + '><i class="fa fa-play"></i> Phát file nghe</button>' +
+            html += '<div class="lms-lst-audio-bar" oncontextmenu="return false;"><button type="button" class="lms-btn lms-btn-primary" id="olst-play-' + esc(pid) + '"' + (maxP > 0 && used >= maxP ? ' disabled' : '') + '><i class="fa fa-play"></i> ' + {{ _('Phát file nghe')|htmltojs }} + '</button>' +
                 '<input type="range" id="olst-seek-' + esc(pid) + '" min="0" max="100" value="0" step="0.1" style="flex:1;"' + (p.allow_seek ? '' : ' disabled') + '>' +
                 '<span id="olst-tm-' + esc(pid) + '" style="font-family:monospace;">00:00 / 00:00</span>' +
-                '<span class="lms-badge lms-badge-info" id="olst-cnt-' + esc(pid) + '">' + (maxP > 0 ? ('Lượt: ' + used + '/' + maxP) : 'Không giới hạn') + '</span></div>';
+                '<span class="lms-badge lms-badge-info" id="olst-cnt-' + esc(pid) + '">' + (maxP > 0 ? ({{ _('Lượt:')|htmltojs }} + ' ' + used + '/' + maxP) : {{ _('Không giới hạn')|htmltojs }}) + '</span></div>';
         }
         (p.questions || []).forEach(function (q) {
             var v = responses[q.id] || '';
-            html += '<div class="lms-lst-q-card"><div><strong>Câu ' + esc(q.number) + '.</strong><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
+            html += '<div class="lms-lst-q-card"><div><strong>' + {{ _('Câu')|htmltojs }} + ' ' + esc(q.number) + '.</strong><div class="lms-md-body" style="margin-top:3px;">' + (q.prompt_html || esc(q.prompt)) + '</div></div>';
             if (q.type === 'mcq' || q.type === 'tf' || q.type === 'tfng') {
                 (q.choices || []).forEach(function (ch) {
                     var choiceBody = (q.type === 'mcq') ? (ch.text_html || esc(ch.text)) : '';
                     html += '<label class="lms-lst-choice"><input type="radio" class="js-olst-in" name="ol_' + esc(q.id) + '" data-qid="' + esc(q.id) + '" value="' + esc(ch.key) + '"' + (String(v).toLowerCase() === String(ch.key).toLowerCase() ? ' checked' : '') + '> <span class="lms-md-inline"><strong>' + esc(ch.key) + (q.type === 'mcq' ? '.' : '') + '</strong> ' + choiceBody + '</span></label>';
                 });
             } else {
-                html += '<input type="text" class="js-olst-in" data-qid="' + esc(q.id) + '" value="' + esc(v) + '" placeholder="Nhập đáp án..." style="width:100%; max-width:420px; padding:7px; border:1px solid var(--lms-border); border-radius:6px; margin-top:6px;">';
+                html += '<input type="text" class="js-olst-in" data-qid="' + esc(q.id) + '" value="' + esc(v) + '" placeholder="' + esc({{ _('Nhập đáp án...')|htmltojs }}) + '" style="width:100%; max-width:420px; padding:7px; border:1px solid var(--lms-border); border-radius:6px; margin-top:6px;">';
             }
             html += '</div>';
         });
@@ -955,17 +993,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!audioEls[pid]) { var a = document.createElement('audio'); if (maxP === 0) { a.src = p.audio_url; } a.preload = (maxP === 0) ? 'metadata' : 'none'; audioEls[pid] = a; }
             var au = audioEls[pid], pb = document.getElementById('olst-play-' + pid), sk = document.getElementById('olst-seek-' + pid), tm = document.getElementById('olst-tm-' + pid), ct = document.getElementById('olst-cnt-' + pid), counted = false;
             au.ontimeupdate = function () { var d = isFinite(au.duration) ? au.duration : 0; if (d > 0 && sk) sk.value = ((au.currentTime / d) * 100).toFixed(1); if (tm) tm.textContent = fmt(au.currentTime) + ' / ' + fmt(d); };
-            au.onended = function () { counted = false; pb.innerHTML = '<i class="fa fa-play"></i> Phát lại'; if (maxP > 0 && (playCounts[pid] || 0) >= maxP) pb.disabled = true; };
+            au.onended = function () { counted = false; pb.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Phát lại')|htmltojs }}; if (maxP > 0 && (playCounts[pid] || 0) >= maxP) pb.disabled = true; };
             pb.onclick = function () {
-                if (!au.paused) { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> Tiếp tục'; return; }
-                if (counted) { au.play(); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng'; return; }
+                if (!au.paused) { au.pause(); pb.innerHTML = '<i class="fa fa-play"></i> ' + {{ _('Tiếp tục')|htmltojs }}; return; }
+                if (counted) { au.play(); pb.innerHTML = '<i class="fa fa-pause"></i> ' + {{ _('Tạm dừng')|htmltojs }}; return; }
                 fetch(cfg.play_tick_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ part_id: pid }) })
                     .then(function (r) { return r.json(); }).then(function (d) {
-                        if (!d.ok || !d.allowed) { alert(d.error || 'Hết lượt nghe'); pb.disabled = true; return; }
+                        if (!d.ok || !d.allowed) { alert(d.error || {{ _('Hết lượt nghe')|htmltojs }}); pb.disabled = true; return; }
                         playCounts[pid] = d.used; counted = true;
-                        if (ct && maxP > 0) ct.textContent = 'Lượt: ' + d.used + '/' + maxP;
+                        if (ct && maxP > 0) ct.textContent = {{ _('Lượt:')|htmltojs }} + ' ' + d.used + '/' + maxP;
                         if (d.audio_url) au.src = d.audio_url;
-                        au.currentTime = 0; au.play(); pb.innerHTML = '<i class="fa fa-pause"></i> Tạm dừng';
+                        au.currentTime = 0; au.play(); pb.innerHTML = '<i class="fa fa-pause"></i> ' + {{ _('Tạm dừng')|htmltojs }};
                     });
             };
         }
@@ -977,20 +1015,20 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.setAttribute('data-confirm-armed', '1');
             btn.classList.remove('lms-btn-success');
             btn.classList.add('lms-btn-warning');
-            btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> Bấm lần nữa để xác nhận nộp bài';
+            btn.innerHTML = '<i class="fa fa-exclamation-circle"></i> ' + {{ _('Bấm lần nữa để xác nhận nộp bài')|htmltojs }};
             clearTimeout(openLstArmTimer);
             openLstArmTimer = setTimeout(function () {
                 btn.removeAttribute('data-confirm-armed');
                 btn.classList.remove('lms-btn-warning');
                 btn.classList.add('lms-btn-success');
-                btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                btn.innerHTML = '<i class="fa fa-check-circle"></i> ' + {{ _('Nộp bài Nghe & Xem điểm')|htmltojs }};
             }, 5000);
             return;
         }
         clearTimeout(openLstArmTimer);
         btn.removeAttribute('data-confirm-armed');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Đang nộp bài...';
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + {{ _('Đang nộp bài...')|htmltojs }};
         Object.keys(audioEls).forEach(function (k) { if (audioEls[k]) audioEls[k].pause(); });
         fetch(cfg.submit_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ responses: responses }) })
             .then(function (r) { return r.json(); }).then(function (d) {
@@ -1002,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     btn.disabled = false;
                     btn.classList.remove('lms-btn-warning');
                     btn.classList.add('lms-btn-success');
-                    btn.innerHTML = '<i class="fa fa-check-circle"></i> Nộp bài Nghe &amp; Xem điểm';
+                    btn.innerHTML = '<i class="fa fa-check-circle"></i> ' + {{ _('Nộp bài Nghe & Xem điểm')|htmltojs }};
                 }
             });
     });

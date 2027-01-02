@@ -7,73 +7,74 @@
             <h3>{{ classroom.name }}</h3>
             <div class="lms-muted">
                 {% if classroom.course.subject %}<strong>{{ classroom.course.subject.name }}</strong> · {% endif %}
-                {% if classroom.academic_year %}Năm học {{ classroom.academic_year }} · {% endif %}
-                {% if classroom.department %}Tổ: {{ classroom.department.name }}{% endif %}
+                {% if classroom.academic_year %}{{ _('Năm học %(year)s', year=classroom.academic_year) }} · {% endif %}
+                {% if classroom.department %}{{ _('Tổ:') }} {{ classroom.department.name }}{% endif %}
                 {% if staff_view %} · {% set jc_cls = classroom %}{% include "lms/partials/join_code_reveal.html" %}{% endif %}
             </div>
         </div>
         {% if staff_view %}
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 {# 1. Dạy học trực tiếp trên lớp #}
-                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-primary" title="Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR">
-                    <i class="fa fa-television"></i> Dạy học trên lớp
+                <a href="{{ url('lms:live_teach_board', classroom.code) }}" class="lms-btn lms-btn-primary" title="{{ _('Gọi tên ngẫu nhiên, đồng hồ nhóm, chia nhóm, điểm cộng & khảo sát QR') }}">
+                    <i class="fa fa-television"></i> {{ _('Dạy học trên lớp') }}
                 </a>
 
                 {# 2. Nhóm Phòng máy (CSRoom) #}
                 <div class="lms-action-menu">
-                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="Thực hành, Kiểm tra & Nhật ký phòng máy">
-                        <i class="fa fa-desktop"></i> Phòng máy <i class="fa fa-caret-down lms-action-caret"></i>
+                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="{{ _('Thực hành, Kiểm tra & Nhật ký phòng máy') }}">
+                        <i class="fa fa-desktop"></i> {{ _('Phòng máy') }} <i class="fa fa-caret-down lms-action-caret"></i>
                     </button>
                     <div class="lms-action-menu-pop" role="menu">
-                        <div class="lms-action-menu-heading">Hoạt động phòng máy</div>
-                        <a href="{{ url('lms:lab_session_list', classroom.code) }}" class="lms-action-menu-item" title="Tạo buổi học thực hành Offline tại phòng máy, đồng bộ CSRoom, đánh giá hàng loạt & chấm nhóm">
-                            <i class="fa fa-desktop"></i> <span>Thực hành phòng máy</span>
+                        <div class="lms-action-menu-heading">{{ _('Hoạt động phòng máy') }}</div>
+                        <a href="{{ url('lms:lab_session_list', classroom.code) }}" class="lms-action-menu-item" title="{{ _('Tạo buổi học thực hành Offline tại phòng máy, đồng bộ CSRoom, đánh giá hàng loạt & chấm nhóm') }}">
+                            <i class="fa fa-desktop"></i> <span>{{ _('Thực hành phòng máy') }}</span>
                         </a>
-                        <a href="{{ url('lms:lab_exam_hub', classroom.code) }}" class="lms-action-menu-item is-warn" title="Tổ chức kiểm tra Trắc nghiệm, HTML/AI, Lập trình có cô lập AI/Internet/LAN & giám sát màn hình CSRoom">
-                            <i class="fa fa-shield"></i> <span>Kiểm tra phòng máy</span>
+                        <a href="{{ url('lms:lab_exam_hub', classroom.code) }}" class="lms-action-menu-item is-warn" title="{{ _('Tổ chức kiểm tra Trắc nghiệm, HTML/AI, Lập trình có cô lập AI/Internet/LAN & giám sát màn hình CSRoom') }}">
+                            <i class="fa fa-shield"></i> <span>{{ _('Kiểm tra phòng máy') }}</span>
                         </a>
                         <div class="lms-action-menu-divider"></div>
-                        <a href="{{ url('lms:lab_history_classroom', classroom.code) }}" class="lms-action-menu-item" title="Xem Sổ Nhật ký phòng máy, phiên đăng nhập máy trạm, lịch sử thực hành & vi phạm của lớp">
-                            <i class="fa fa-history"></i> <span>Nhật ký phòng máy</span>
+                        <a href="{{ url('lms:lab_history_classroom', classroom.code) }}" class="lms-action-menu-item" title="{{ _('Xem Sổ Nhật ký phòng máy, phiên đăng nhập máy trạm, lịch sử thực hành & vi phạm của lớp') }}">
+                            <i class="fa fa-history"></i> <span>{{ _('Nhật ký phòng máy') }}</span>
                         </a>
                     </div>
                 </div>
 
                 {# 3. Nội dung & Sổ điểm (1-click) #}
-                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-outline-primary" title="Thêm/sửa chương mục, bài giảng và bài tập của lớp">
-                    <i class="fa fa-cogs"></i> Soạn nội dung
+                <a href="{{ url('lms:course_builder', classroom.course_id) }}" class="lms-btn lms-btn-outline-primary" title="{{ _('Thêm/sửa chương mục, bài giảng và bài tập của lớp') }}">
+                    <i class="fa fa-cogs"></i> {{ _('Soạn nội dung') }}
                 </a>
-                <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-success" title="Xem, nhập và xuất bảng điểm của lớp">
-                    <i class="fa fa-table"></i> Sổ điểm
+                <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-success" title="{{ _('Xem, nhập và xuất bảng điểm của lớp') }}">
+                    <i class="fa fa-table"></i> {{ _('Sổ điểm') }}
                 </a>
 
                 {# 4. Nhóm Quản lý lớp & Tiện ích #}
                 <div class="lms-action-menu">
-                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="Thành viên, QR vào lớp, xem như học sinh & cài đặt lớp">
-                        <i class="fa fa-sliders"></i> Quản lý lớp <i class="fa fa-caret-down lms-action-caret"></i>
+                    <button type="button" class="lms-btn lms-action-menu-btn" aria-expanded="false" title="{{ _('Thành viên, QR vào lớp, xem như học sinh & cài đặt lớp') }}">
+                        <i class="fa fa-sliders"></i> {{ _('Quản lý lớp') }} <i class="fa fa-caret-down lms-action-caret"></i>
                     </button>
                     <div class="lms-action-menu-pop" role="menu">
-                        <div class="lms-action-menu-heading">Học sinh &amp; Tương tác</div>
+                        <div class="lms-action-menu-heading">{{ _('Học sinh & Tương tác') }}</div>
                         <a href="{{ url('lms:classroom_roster', classroom.code) }}" class="lms-action-menu-item">
-                            <i class="fa fa-users"></i> <span>Thành viên &amp; Nhóm</span>
+                            <i class="fa fa-users"></i> <span>{{ _('Thành viên & Nhóm') }}</span>
                         </a>
-                        <a href="{{ url('lms:classroom_qr_projector', classroom.code) }}" target="_blank" class="lms-action-menu-item" title="Chiếu mã QR để học sinh quét vào lớp nhanh">
-                            <i class="fa fa-qrcode"></i> <span>QR Vào lớp</span>
+                        <a href="{{ url('lms:classroom_qr_projector', classroom.code) }}" target="_blank" class="lms-action-menu-item" title="{{ _('Chiếu mã QR để học sinh quét vào lớp nhanh') }}">
+                            <i class="fa fa-qrcode"></i> <span>{{ _('QR Vào lớp') }}</span>
                         </a>
-                        <a href="{{ preview_enter_url }}" class="lms-action-menu-item" title="Xem lớp học đúng như học sinh nhìn thấy">
-                            <i class="fa fa-eye"></i> <span>Xem như học sinh</span>
+                        <a href="{{ preview_enter_url }}" class="lms-action-menu-item" title="{{ _('Xem lớp học đúng như học sinh nhìn thấy') }}">
+                            <i class="fa fa-eye"></i> <span>{{ _('Xem như học sinh') }}</span>
                         </a>
                         {% if teacher_view %}
                             <div class="lms-action-menu-divider"></div>
-                            <div class="lms-action-menu-heading">Cài đặt lớp học</div>
+                            <div class="lms-action-menu-heading">{{ _('Cài đặt lớp học') }}</div>
                             <a href="{{ url('lms:classroom_edit', classroom.code) }}" class="lms-action-menu-item">
-                                <i class="fa fa-pencil"></i> <span>Sửa thông tin lớp</span>
+                                <i class="fa fa-pencil"></i> <span>{{ _('Sửa thông tin lớp') }}</span>
                             </a>
                             <form action="{{ url('lms:classroom_archive', classroom.code) }}" method="post" style="margin:0;"
-                                  onsubmit="return confirm('Thay đổi trạng thái lưu trữ lớp học này?');">
+                                  data-confirm="{{ _('Thay đổi trạng thái lưu trữ lớp học này?') }}"
+                                  onsubmit="return confirm(this.getAttribute('data-confirm'));">
                                 {% csrf_token %}
                                 <button type="submit" class="lms-action-menu-item is-warn">
-                                    <i class="fa fa-archive"></i> <span>{% if classroom.is_archived %}Khôi phục lớp{% else %}Lưu trữ lớp{% endif %}</span>
+                                    <i class="fa fa-archive"></i> <span>{% if classroom.is_archived %}{{ _('Khôi phục lớp') }}{% else %}{{ _('Lưu trữ lớp') }}{% endif %}</span>
                                 </button>
                             </form>
                         {% endif %}
@@ -90,7 +91,7 @@
     {% if not staff_view %}
         <div style="margin-top:10px;">
             <div style="display:flex; justify-content:space-between; font-size:0.9em; margin-bottom:4px;">
-                <span>Tiến độ hoàn thành</span>
+                <span>{{ _('Tiến độ hoàn thành') }}</span>
                 <strong>{{ completed_items }}/{{ total_items }} ({{ progress_pct }}%)</strong>
             </div>
             <div class="lms-progress-bar">
@@ -101,16 +102,16 @@
         <form action="{{ url('lms:apply_blueprint', classroom.code) }}" method="post"
               style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--lms-border);">
             {% csrf_token %}
-            <span class="lms-muted"><i class="fa fa-clone"></i> Áp dụng từ Khóa học mẫu:</span>
+            <span class="lms-muted"><i class="fa fa-clone"></i> {{ _('Áp dụng từ Khóa học mẫu:') }}</span>
             <div style="min-width:240px;">
-                <select name="blueprint_id" required data-lms-select="1" data-placeholder="-- Tìm khóa học mẫu --">
-                    <option value="">-- Chọn khóa học mẫu --</option>
+                <select name="blueprint_id" required data-lms-select="1" data-placeholder="{{ _('-- Tìm khóa học mẫu --') }}">
+                    <option value="">{{ _('-- Chọn khóa học mẫu --') }}</option>
                     {% for bp in blueprints %}
                         <option value="{{ bp.id }}">{{ bp.title }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <button type="submit" class="lms-btn lms-btn-sm">Sao chép vào lớp</button>
+            <button type="submit" class="lms-btn lms-btn-sm">{{ _('Sao chép vào lớp') }}</button>
         </form>
     {% endif %}
 </div>
@@ -119,15 +120,15 @@
 <div class="lms-card" style="border-left:4px solid #0284c7; background:var(--lms-surface);">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-            <span class="lms-badge lms-badge-primary"><i class="fa fa-bolt"></i> Khảo sát nhanh đang diễn ra trong lớp</span>
+            <span class="lms-badge lms-badge-primary"><i class="fa fa-bolt"></i> {{ _('Khảo sát nhanh đang diễn ra trong lớp') }}</span>
             {% for pl in active_polls %}
                 <div style="margin-top:6px;">
                     <strong>{{ pl.question_text }}</strong>
                     <a href="{{ url('lms:quick_poll_vote', pl.code) }}" class="lms-btn lms-btn-sm lms-btn-primary" style="margin-left:8px;">
-                        <i class="fa fa-hand-pointer-o"></i> Trả lời ngay
+                        <i class="fa fa-hand-pointer-o"></i> {{ _('Trả lời ngay') }}
                     </a>
                     {% if staff_view %}
-                        <a href="{{ url('lms:quick_poll_projector', pl.id) }}" class="lms-btn lms-btn-sm" target="_blank">Chiếu QR &amp; Kết quả</a>
+                        <a href="{{ url('lms:quick_poll_projector', pl.id) }}" class="lms-btn lms-btn-sm" target="_blank">{{ _('Chiếu QR & Kết quả') }}</a>
                     {% endif %}
                 </div>
             {% endfor %}
@@ -140,7 +141,7 @@
 <div class="lms-alert lms-alert-info" style="margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
     <div>
         <i class="fa fa-comments-o"></i>
-        Bạn có <strong>{{ pending_peer_total }} bài đánh giá chéo</strong> đang chờ chấm trong lớp này — bấm trực tiếp nút <strong>Chấm chéo</strong> nằm ngay cạnh bài tập bên dưới!
+        {{ _('Bạn có %(count)s đang chờ chấm trong lớp này — bấm trực tiếp nút %(btn)s nằm ngay cạnh bài tập bên dưới!', count=safe('<strong>' ~ _('%(n)s bài đánh giá chéo', n=pending_peer_total) ~ '</strong>'), btn=safe('<strong>' ~ _('Chấm chéo') ~ '</strong>')) }}
     </div>
 </div>
 {% endif %}
@@ -148,15 +149,15 @@
 {% if announcements or staff_view %}
 <div class="lms-card">
     <div class="lms-card-header">
-        <h4><i class="fa fa-bullhorn"></i> Thông báo lớp học</h4>
+        <h4><i class="fa fa-bullhorn"></i> {{ _('Thông báo lớp học') }}</h4>
     </div>
     {% if staff_view %}
         <details style="margin-bottom:12px;">
-            <summary class="lms-btn lms-btn-sm">+ Đăng thông báo mới</summary>
+            <summary class="lms-btn lms-btn-sm">{{ _('+ Đăng thông báo mới') }}</summary>
             <form action="{{ url('lms:announcement_create', classroom.code) }}" method="post" class="lms-form" style="margin-top:10px;">
                 {% csrf_token %}
                 {{ announcement_form.as_p() }}
-                <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">Đăng thông báo</button>
+                <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">{{ _('Đăng thông báo') }}</button>
             </form>
         </details>
     {% endif %}
@@ -168,14 +169,15 @@
                     <div style="display:flex; align-items:center; gap:6px;">
                         <span class="lms-muted">{{ ann.author.user.username }} · {{ ann.created_at|lms_dt('%d/%m/%Y %H:%M') }}</span>
                         {% if staff_view %}
-                            <button type="button" class="lms-btn lms-btn-sm" title="Sửa thông báo"
+                            <button type="button" class="lms-btn lms-btn-sm" title="{{ _('Sửa thông báo') }}"
                                     onclick="var el=document.getElementById('ann-edit-{{ ann.id }}'); if(el) el.style.display=(el.style.display==='none'?'block':'none');">
                                 <i class="fa fa-pencil"></i>
                             </button>
                             <form action="{{ url('lms:announcement_delete', classroom.code, ann.id) }}" method="post" style="display:inline;"
-                                  onsubmit="return confirm('Xóa thông báo này?');">
+                                  data-confirm="{{ _('Xóa thông báo này?') }}"
+                                  onsubmit="return confirm(this.getAttribute('data-confirm'));">
                                 {% csrf_token %}
-                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa thông báo"><i class="fa fa-trash"></i></button>
+                                <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="{{ _('Xóa thông báo') }}"><i class="fa fa-trash"></i></button>
                             </form>
                         {% endif %}
                     </div>
@@ -185,16 +187,16 @@
                     <form id="ann-edit-{{ ann.id }}" action="{{ url('lms:announcement_edit', classroom.code, ann.id) }}" method="post"
                           class="lms-form" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--lms-border);">
                         {% csrf_token %}
-                        <p><label>Tiêu đề:</label><input type="text" name="title" value="{{ ann.title }}" required></p>
-                        <p><label>Nội dung (hỗ trợ Markdown &amp; LaTeX):</label><textarea name="content" rows="3" data-lms-md="compact" required>{{ ann.content }}</textarea></p>
-                        <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="is_pinned" value="1" {% if ann.is_pinned %}checked{% endif %}> Ghim thông báo lên đầu</label></p>
-                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thông báo</button>
+                        <p><label>{{ _('Tiêu đề:') }}</label><input type="text" name="title" value="{{ ann.title }}" required></p>
+                        <p><label>{{ _('Nội dung (hỗ trợ Markdown & LaTeX):') }}</label><textarea name="content" rows="3" data-lms-md="compact" required>{{ ann.content }}</textarea></p>
+                        <p><label style="display:inline-flex; align-items:center; gap:6px;"><input type="checkbox" name="is_pinned" value="1" {% if ann.is_pinned %}checked{% endif %}> {{ _('Ghim thông báo lên đầu') }}</label></p>
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> {{ _('Lưu thông báo') }}</button>
                     </form>
                 {% endif %}
             </div>
         {% endfor %}
     {% else %}
-        <p class="lms-muted">Chưa có thông báo nào.</p>
+        <p class="lms-muted">{{ _('Chưa có thông báo nào.') }}</p>
     {% endif %}
 </div>
 {% endif %}
@@ -204,9 +206,9 @@
         <div class="lms-module-head">
             <div>
                 <strong>{{ entry.module.title }}</strong>
-                {% if not entry.module.is_visible %}<span class="lms-badge lms-badge-warning">Đang ẩn</span>{% endif %}
+                {% if not entry.module.is_visible %}<span class="lms-badge lms-badge-warning">{{ _('Đang ẩn') }}</span>{% endif %}
             </div>
-            <span class="lms-muted">{{ entry.item_rows|length }} mục</span>
+            <span class="lms-muted">{{ _('%(count)s mục', count=entry.item_rows|length) }}</span>
         </div>
         <ul class="lms-item-list">
             {% for row in entry.item_rows %}
@@ -214,7 +216,7 @@
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span class="lms-badge" style="border-color: {{ row.handler.color if row.handler else '#94a3b8' }}; color: {{ row.handler.color if row.handler else '#475569' }};">
                             <i class="fa {{ row.handler.icon if row.handler else 'fa-file-o' }}"></i>
-                            {{ row.handler.label if row.handler else row.item.resource.handler_code }}
+                            {{ _(row.handler.label) if row.handler else row.item.resource.handler_code }}
                         </span>
                         <div>
                             {% set item_play_href = url('lms:course_item_play', row.item.id) ~ ('?as_student=1' if preview_mode else '') %}
@@ -227,52 +229,53 @@
                                 </div>
                             {% endif %}
                             <div class="lms-muted">
-                                {% if row.item.due_at %}Hạn: {{ row.item.due_at|lms_dt('%d/%m/%Y %H:%M') }} · {% endif %}
-                                Thang điểm: {{ row.item.max_score }} (Trọng số {{ row.item.weight }})
+                                {% if row.item.due_at %}{{ _('Hạn:') }} {{ row.item.due_at|lms_dt('%d/%m/%Y %H:%M') }} · {% endif %}
+                                {{ _('Thang điểm: %(max)s (Trọng số %(weight)s)', max=row.item.max_score, weight=row.item.weight) }}
                             </div>
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         {% if staff_view and not row.item.scores_published %}
-                            <span class="lms-badge lms-badge-warning" title="Điểm bài này đang khóa công bố đối với học sinh"><i class="fa fa-lock"></i> Khóa điểm</span>
+                            <span class="lms-badge lms-badge-warning" title="{{ _('Điểm bài này đang khóa công bố đối với học sinh') }}"><i class="fa fa-lock"></i> {{ _('Khóa điểm') }}</span>
                         {% endif %}
                         {% if row.grade and row.grade.final_score is not none %}
                             {% if staff_view or row.item.scores_published %}
                                 <span class="lms-badge lms-badge-success">{{ row.grade.final_score }} / {{ row.item.max_score }}</span>
                             {% else %}
-                                <span class="lms-badge lms-badge-info" title="Giáo viên đang tạm khóa công bố điểm bài này"><i class="fa fa-lock"></i> Chờ công bố điểm</span>
+                                <span class="lms-badge lms-badge-info" title="{{ _('Giáo viên đang tạm khóa công bố điểm bài này') }}"><i class="fa fa-lock"></i> {{ _('Chờ công bố điểm') }}</span>
                             {% endif %}
                         {% elif row.grade and row.grade.status == 'disqualified' %}
-                            <span class="lms-badge lms-badge-danger">Vi phạm</span>
+                            <span class="lms-badge lms-badge-danger">{{ _('Vi phạm') }}</span>
                         {% elif row.grade and row.grade.status == 'submitted' %}
-                            <span class="lms-badge">Đã nộp</span>
+                            <span class="lms-badge">{{ _('Đã nộp') }}</span>
                         {% endif %}
                         {% if staff_view %}
                             <a href="{{ url('lms:course_builder', classroom.course_id) }}?edit_item={{ row.item.id }}"
                                class="lms-btn lms-btn-sm"
-                               title="Chỉnh sửa cấu hình, hạn nộp, thời gian & chống gian lận của hoạt động này">
-                                <i class="fa fa-sliders"></i> Sửa
+                               title="{{ _('Chỉnh sửa cấu hình, hạn nộp, thời gian & chống gian lận của hoạt động này') }}">
+                                <i class="fa fa-sliders"></i> {{ _('Sửa') }}
                             </a>
                             <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
                                     onclick="lmsOpenItemQrModal({{ row.item.id }})"
-                                    title="Mở & chiếu mã QR truy cập nhanh cho học sinh trong lớp quét vào làm bài">
+                                    title="{{ _('Mở & chiếu mã QR truy cập nhanh cho học sinh trong lớp quét vào làm bài') }}">
                                 <i class="fa fa-qrcode"></i> QR
                             </button>
                         {% endif %}
                         {% if row.unlocked %}
-                            <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">Mở</a>
+                            <a href="{{ item_play_href }}" class="lms-btn lms-btn-sm lms-btn-primary">{{ _('Mở') }}</a>
                         {% endif %}
                         {% if not staff_view and row.peer_assignments %}
                             {% for pa in row.peer_assignments %}
+                                {% set _pa_lbl = pa.anonymous_label or _('Bài #%(idx)s', idx=loop.index) %}
                                 {% if pa.status == 'completed' %}
                                     <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-success"
-                                       title="Xem hoặc sửa lại kết quả chấm chéo đã gửi">
-                                        <i class="fa fa-check-circle"></i> Đã chấm {{ pa.anonymous_label or ('Bài #' ~ loop.index) }} ({{ pa.total_score }}đ)
+                                       title="{{ _('Xem hoặc sửa lại kết quả chấm chéo đã gửi') }}">
+                                        <i class="fa fa-check-circle"></i> {{ _('Đã chấm %(label)s (%(score)sđ)', label=_pa_lbl, score=pa.total_score) }}
                                     </a>
                                 {% else %}
                                     <a href="{{ url('lms:peer_review_evaluate', pa.id) }}" class="lms-btn lms-btn-sm lms-btn-warning"
-                                       title="Mở giao diện chia đôi màn hình để xem và chấm chéo bài ẩn danh">
-                                        <i class="fa fa-comments-o"></i> Chấm chéo: {{ pa.anonymous_label or ('Bài #' ~ loop.index) }}
+                                       title="{{ _('Mở giao diện chia đôi màn hình để xem và chấm chéo bài ẩn danh') }}">
+                                        <i class="fa fa-comments-o"></i> {{ _('Chấm chéo: %(label)s', label=_pa_lbl) }}
                                     </a>
                                 {% endif %}
                             {% endfor %}
@@ -280,13 +283,13 @@
                     </div>
                 </li>
             {% else %}
-                <li class="lms-muted" style="padding:8px;">Chưa có nội dung trong chương này.</li>
+                <li class="lms-muted" style="padding:8px;">{{ _('Chưa có nội dung trong chương này.') }}</li>
             {% endfor %}
         </ul>
     </div>
 {% else %}
     <div class="lms-card">
-        <p class="lms-muted">Lớp học chưa có chương nào. {% if staff_view %}Hãy mở <strong>Soạn nội dung (Builder)</strong> để xây dựng bài học.{% endif %}</p>
+        <p class="lms-muted">{{ _('Lớp học chưa có chương nào.') }} {% if staff_view %}{{ _('Hãy mở %(builder)s để xây dựng bài học.', builder=safe('<strong>' ~ _('Soạn nội dung (Builder)') ~ '</strong>')) }}{% endif %}</p>
     </div>
 {% endfor %}
 
@@ -296,29 +299,29 @@
     <div class="lms-modal" style="max-width:480px; text-align:center;">
         <div class="lms-card-header" style="text-align:left;">
             <div>
-                <h4 id="lms-iqr-title" style="margin:0;"><i class="fa fa-qrcode"></i> Mã QR truy cập nhanh</h4>
+                <h4 id="lms-iqr-title" style="margin:0;"><i class="fa fa-qrcode"></i> {{ _('Mã QR truy cập nhanh') }}</h4>
                 <div id="lms-iqr-sub" class="lms-muted" style="font-size:0.84em;"></div>
             </div>
             <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('lms-item-qr-modal').classList.remove('open')">✕</button>
         </div>
         <div id="lms-iqr-svg" style="width:270px; height:270px; margin:12px auto; padding:10px; background:#fff; border:1px solid var(--lms-border); border-radius:12px; display:flex; align-items:center; justify-content:center;">
-            <span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> Đang tạo QR...</span>
+            <span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> {{ _('Đang tạo QR...') }}</span>
         </div>
         <div id="lms-iqr-url" style="font-family:monospace; font-size:0.86em; padding:6px 10px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:6px; word-break:break-all; margin-bottom:8px;"></div>
         <div id="lms-iqr-stats" class="lms-muted" style="font-size:0.85em; margin-bottom:12px;"></div>
         <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
             <a id="lms-iqr-proj" href="#" target="_blank" class="lms-btn lms-btn-primary">
-                <i class="fa fa-arrows-alt"></i> Chiếu toàn màn hình
+                <i class="fa fa-arrows-alt"></i> {{ _('Chiếu toàn màn hình') }}
             </a>
             <button type="button" class="lms-btn" onclick="lmsCopyItemQrUrl(this)">
-                <i class="fa fa-copy"></i> Chép link
+                <i class="fa fa-copy"></i> {{ _('Chép link') }}
             </button>
             <a id="lms-iqr-png" href="#" class="lms-btn">
-                <i class="fa fa-download"></i> Tải PNG
+                <i class="fa fa-download"></i> {{ _('Tải PNG') }}
             </a>
         </div>
         <div class="lms-muted" style="font-size:0.8em; margin-top:10px;">
-            Học sinh quét QR → tự chuyển đăng nhập CSOJ (nếu chưa) → vào thẳng bài làm trong lớp.
+            {{ _('Học sinh quét QR → tự chuyển đăng nhập CSOJ (nếu chưa) → vào thẳng bài làm trong lớp.') }}
         </div>
     </div>
 </div>
@@ -333,32 +336,32 @@ function lmsOpenItemQrModal(itemId) {
     var projBtn = document.getElementById('lms-iqr-proj');
     var pngBtn = document.getElementById('lms-iqr-png');
     if (!modal) return;
-    svgBox.innerHTML = '<span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> Đang tạo mã QR...</span>';
+    svgBox.innerHTML = '<span class="lms-muted"><i class="fa fa-spinner fa-spin"></i> ' + {{ _('Đang tạo mã QR...')|htmltojs }} + '</span>';
     modal.classList.add('open');
     fetch('/lms/items/' + itemId + '/qr/').then(function (r) { return r.json(); }).then(function (d) {
         if (!d || !d.ok) {
-            svgBox.innerHTML = '<span style="color:#dc2626;">Không tải được mã QR.</span>';
+            svgBox.innerHTML = '<span style="color:#dc2626;">' + {{ _('Không tải được mã QR.')|htmltojs }} + '</span>';
             return;
         }
         titleEl.innerHTML = '<i class="fa fa-qrcode" style="color:#2563eb;"></i> ';
-        titleEl.appendChild(document.createTextNode(d.title || 'Mã QR truy cập nhanh'));
-        subEl.textContent = d.classroom_name + ' · ' + d.handler_label + (d.due_text ? (' · Hạn: ' + d.due_text) : '');
+        titleEl.appendChild(document.createTextNode(d.title || {{ _('Mã QR truy cập nhanh')|htmltojs }}));
+        subEl.textContent = d.classroom_name + ' · ' + d.handler_label + (d.due_text ? (' · ' + {{ _('Hạn:')|htmltojs }} + ' ' + d.due_text) : '');
         svgBox.innerHTML = d.svg;
         urlEl.textContent = d.short_url;
         if (d.stats) {
-            statsEl.innerHTML = 'Đã vào: <strong>' + d.stats.entered_count + '/' + d.stats.total_students + '</strong> · Đã nộp: <strong>' + d.stats.submitted_count + '/' + d.stats.total_students + '</strong>';
+            statsEl.innerHTML = {{ _('Đã vào:')|htmltojs }} + ' <strong>' + d.stats.entered_count + '/' + d.stats.total_students + '</strong> · ' + {{ _('Đã nộp:')|htmltojs }} + ' <strong>' + d.stats.submitted_count + '/' + d.stats.total_students + '</strong>';
         }
         projBtn.href = d.projector_url;
         pngBtn.href = d.png_url;
     }).catch(function () {
-        svgBox.innerHTML = '<span style="color:#dc2626;">Lỗi kết nối khi tạo QR.</span>';
+        svgBox.innerHTML = '<span style="color:#dc2626;">' + {{ _('Lỗi kết nối khi tạo QR.')|htmltojs }} + '</span>';
     });
 }
 function lmsCopyItemQrUrl(btn) {
     var txt = (document.getElementById('lms-iqr-url') || {}).textContent || '';
     if (navigator.clipboard && txt) navigator.clipboard.writeText(txt).catch(function () {});
     var old = btn.innerHTML;
-    btn.innerHTML = '<i class="fa fa-check"></i> Đã chép!';
+    btn.innerHTML = '<i class="fa fa-check"></i> ' + {{ _('Đã chép!')|htmltojs }};
     setTimeout(function () { btn.innerHTML = old; }, 1400);
 }
 </script>

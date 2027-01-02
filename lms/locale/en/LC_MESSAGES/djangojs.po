@@ -1,0 +1,165 @@
+# English translations for CSOJ LMS JS.
+# Copyright (C) 2027 ORGANIZATION
+# This file is distributed under the same license as the CSOJ LMS JS project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: CSOJ LMS JS VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2027-01-02 06:45+0700\n"
+"PO-Revision-Date: 2027-01-01 09:43+0700\n"
+"Last-Translator: CSOJ LMS\n"
+"Language-Team: en\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Generated-By: Babel 2.10.3\n"
+
+#: lms/static/lms/js/lms_nav.js:87
+msgid "Chuyển sang menu đầy đủ chữ"
+msgstr "Switch to full text menu"
+
+#: lms/static/lms/js/lms_nav.js:87
+msgid "Thu gọn menu chỉ hiện icon"
+msgstr "Collapse menu to icons only"
+
+#: lms/static/lms/js/lms_nav.js:115
+msgid "Khác"
+msgstr "More"
+
+#: lms/static/lms/js/lms_shell.js:22
+msgid "Bài làm đã được nộp hoặc kết thúc. Đang tải lại trạng thái mới nhất..."
+msgstr "Your attempt has been submitted or ended. Reloading the latest status..."
+
+#: lms/static/lms/js/lms_shell.js:128
+msgid "Vi phạm:"
+msgstr "Violations:"
+
+#: lms/static/lms/js/lms_shell.js:276
+msgid "Đã bị khóa"
+msgstr "Locked"
+
+#: lms/static/lms/js/lms_shell.js:290
+msgid "Xem biên nhận bài làm"
+msgstr "View submission receipt"
+
+#: lms/static/lms/js/lms_shell.js:453
+msgid "Hết giờ — đang thu bài..."
+msgstr "Time is up — collecting submission..."
+
+#: lms/static/lms/js/lms_shell.js:515
+msgid "Bài làm đã bị khóa theo trạng thái máy chủ."
+msgstr "This attempt has been locked by the server."
+
+#: lms/static/lms/js/lms_shell.js:537
+msgid "Không giới hạn"
+msgstr "Unlimited"
+
+#: lms/static/lms/js/lms_shell.js:557
+msgid "Giáo viên vừa chuyển bài sang chế độ Không giới hạn thời gian!"
+msgstr "The teacher just switched this activity to Unlimited time!"
+
+#: lms/static/lms/js/lms_shell.js:559
+#, python-format
+msgid "Giáo viên vừa cộng thêm +%(mins)s phút! Thời gian còn lại: %(rem)s"
+msgstr "The teacher just added +%(mins)s minutes! Time remaining: %(rem)s"
+
+#: lms/static/lms/js/lms_shell.js:562
+#, python-format
+msgid "Giáo viên vừa cập nhật thời gian làm bài. Còn lại: %(rem)s"
+msgstr "The teacher just updated the time limit. Remaining: %(rem)s"
+
+#: lms/static/lms/js/lms_shell.js:606
+msgid "Còn 5 phút làm bài — hãy kiểm tra lại các câu chưa làm hoặc đã gắn cờ!"
+msgstr "5 minutes remaining — please review unanswered or flagged questions!"
+
+#: lms/static/lms/js/lms_shell.js:610
+msgid "Chỉ còn 1 phút cuối! Hệ thống sẽ tự động thu bài khi hết giờ."
+msgstr "Only 1 minute left! The system will automatically submit when time expires."
+
+#: lms/static/lms/js/lms_shell.js:686
+msgid "Thoát toàn màn hình"
+msgstr "Exit fullscreen"
+
+#: lms/static/lms/js/lms_shell.js:687
+msgid "Thoát chế độ toàn màn hình"
+msgstr "Exit fullscreen mode"
+
+#: lms/static/lms/js/lms_shell.js:689
+msgid "Vào toàn màn hình"
+msgstr "Enter fullscreen"
+
+#: lms/static/lms/js/lms_shell.js:689
+msgid "Toàn màn hình"
+msgstr "Fullscreen"
+
+#: lms/static/lms/js/lms_shell.js:690
+msgid "Chuyển sang chế độ toàn màn hình"
+msgstr "Switch to fullscreen mode"
+
+#: lms/static/lms/js/lms_shell.js:771
+msgid "Đang ở chế độ làm bài toàn màn hình."
+msgstr "Currently in fullscreen exam mode."
+
+#: lms/static/lms/js/lms_shell.js:866
+msgid "Đã khóa thao tác vuốt/bấm Quay lại để tránh thoát nhầm bài thi. Hãy bấm Nộp bài khi hoàn thành!"
+msgstr "Back navigation is locked to prevent accidentally leaving the exam. Click Submit when finished!"
+
+#: lms/static/lms/js/lms_shell.js:926
+msgid "Cảnh báo giám sát:"
+msgstr "Proctoring warning:"
+
+#: lms/static/lms/js/lms_shell.js:926
+msgid "Vi phạm lần"
+msgstr "Violation #"
+
+#: lms/static/lms/js/lms_shell.js:930
+msgid "Bài làm đã bị TỰ ĐỘNG KHÓA do vượt quá số lần vi phạm quy chế cho phép!"
+msgstr "This attempt has been AUTOMATICALLY LOCKED for exceeding the allowed violation limit!"
+
+#: lms/static/lms/js/lms_shell.js:938
+msgid "Vui lòng bấm nút bên dưới để quay lại chế độ Toàn màn hình."
+msgstr "Please click the button below to return to Fullscreen mode."
+
+#: lms/static/lms/js/lms_shell.js:1097
+msgid "[Xem thử] Học sinh nộp:"
+msgstr "[Preview] Student submitted:"
+
+#: lms/static/lms/js/lms_shell.js:1097
+msgid "(không lưu DB)"
+msgstr "(not saved to DB)"
+
+#: lms/static/lms/js/lms_shell.js:1108
+msgid "Đang nộp kết quả..."
+msgstr "Submitting results..."
+
+#: lms/static/lms/js/lms_shell.js:1123
+msgid "Đã nộp:"
+msgstr "Submitted:"
+
+#: lms/static/lms/js/lms_shell.js:1153
+msgid "Lỗi nộp bài:"
+msgstr "Submission error:"
+
+#: lms/static/lms/js/lms_shell.js:1153
+msgid "Không hợp lệ"
+msgstr "Invalid"
+
+#: lms/static/lms/js/lms_shell.js:1157
+msgid "Lỗi kết nối khi nộp bài"
+msgstr "Network error while submitting"
+
+#: lms/static/lms/js/lms_shell.js:1162
+msgid "[Xem thử] Tiến độ:"
+msgstr "[Preview] Progress:"
+
+#: lms/static/lms/js/lms_shell.js:1204
+msgid "Đã học"
+msgstr "Completed"
+
+#: lms/static/lms/js/lms_shell.js:1207
+msgid "Đang học"
+msgstr "In progress"

@@ -4,56 +4,56 @@
 <div class="lms-card">
     <div class="lms-card-header">
         <div>
-            <h3>Quản lý thành viên &amp; Nhóm: {{ classroom.name }}</h3>
+            <h3>{{ _('Quản lý thành viên & Nhóm: %(name)s', name=classroom.name) }}</h3>
             <div class="lms-muted" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                 {% set jc_cls = classroom %}{% include "lms/partials/join_code_reveal.html" %}
                 <span class="lms-badge {% if classroom.join_code_enabled %}lms-badge-success{% else %}lms-badge-warning{% endif %}">
-                    {% if classroom.join_code_enabled %}Đang bật{% else %}Đang tắt{% endif %}
+                    {% if classroom.join_code_enabled %}{{ _('Đang bật') }}{% else %}{{ _('Đang tắt') }}{% endif %}
                 </span>
             </div>
         </div>
         <div style="display:flex; gap:8px;">
             {% if teacher_view %}
-                <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="toggle_join_code"><button class="lms-btn lms-btn-sm">Bật/Tắt mã</button></form>
-                <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="regenerate_code"><button class="lms-btn lms-btn-sm">Đổi mã mới</button></form>
+                <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="toggle_join_code"><button class="lms-btn lms-btn-sm">{{ _('Bật/Tắt mã') }}</button></form>
+                <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="regenerate_code"><button class="lms-btn lms-btn-sm">{{ _('Đổi mã mới') }}</button></form>
             {% endif %}
-            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">Quay lại lớp</a>
+            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn">{{ _('Quay lại lớp') }}</a>
         </div>
     </div>
 
     <div class="lms-grid-2">
         <div>
-            <h4>Thêm thành viên hàng loạt (Username / Email)</h4>
+            <h4>{{ _('Thêm thành viên hàng loạt (Username / Email)') }}</h4>
             <form method="post" class="lms-form">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="bulk_enroll">
                 <p>
-                    <label>Danh sách username hoặc email (mỗi dòng hoặc cách nhau bởi dấu phẩy):</label>
+                    <label>{{ _('Danh sách username hoặc email (mỗi dòng hoặc cách nhau bởi dấu phẩy):') }}</label>
                     <textarea name="usernames" rows="4" placeholder="hs1, hs2, hs3..."></textarea>
                 </p>
                 {% if teacher_view %}
                 <p>
-                    <label>Vai trò:</label>
+                    <label>{{ _('Vai trò:') }}</label>
                     <select name="role">
-                        <option value="student">Học sinh</option>
-                        <option value="ta">Trợ giảng</option>
-                        <option value="teacher">Giáo viên</option>
+                        <option value="student">{{ _('Học sinh') }}</option>
+                        <option value="ta">{{ _('Trợ giảng') }}</option>
+                        <option value="teacher">{{ _('Giáo viên') }}</option>
                     </select>
                 </p>
                 {% endif %}
-                <button type="submit" class="lms-btn lms-btn-primary">Thêm vào lớp</button>
+                <button type="submit" class="lms-btn lms-btn-primary">{{ _('Thêm vào lớp') }}</button>
             </form>
         </div>
 
         {% if teacher_view %}
         <div>
-            <h4>Đồng bộ 1-click từ Tổ chức CSOJ (Organization)</h4>
+            <h4>{{ _('Đồng bộ 1-click từ Tổ chức CSOJ (Organization)') }}</h4>
             <form method="post" class="lms-form">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="sync_org">
                 <p>
-                    <label>Chọn Organization CSOJ:</label>
-                    <select name="organization_id" data-lms-select="1" data-placeholder="-- Chọn hoặc tìm Tổ chức CSOJ --">
+                    <label>{{ _('Chọn Organization CSOJ:') }}</label>
+                    <select name="organization_id" data-lms-select="1" data-placeholder="{{ _('-- Chọn hoặc tìm Tổ chức CSOJ --') }}">
                         {% for org in organizations %}
                             <option value="{{ org.id }}" {% if classroom.organization_id == org.id %}selected{% endif %}>
                                 {{ org.name }} ({{ org.slug }})
@@ -61,7 +61,7 @@
                         {% endfor %}
                     </select>
                 </p>
-                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-refresh"></i> Đồng bộ học sinh từ Organization</button>
+                <button type="submit" class="lms-btn lms-btn-success"><i class="fa fa-refresh"></i> {{ _('Đồng bộ học sinh từ Organization') }}</button>
             </form>
         </div>
         {% endif %}
@@ -70,21 +70,21 @@
 
 <div class="lms-grid-2">
     <div class="lms-card">
-        <h4>Danh sách thành viên ({{ enrollments|length }})</h4>
+        <h4>{{ _('Danh sách thành viên (%(count)s)', count=enrollments|length) }}</h4>
         <table class="lms-table">
-            <thead><tr><th style="width:48px; text-align:center;">STT</th><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th style="width:48px; text-align:center;">{{ _('STT') }}</th><th>{{ _('Tài khoản') }}</th><th>{{ _('Họ tên') }}</th><th>{{ _('Vai trò') }}</th><th>{{ _('Trạng thái') }}</th><th>{{ _('Thao tác') }}</th></tr></thead>
             <tbody>
                 {% for e in enrollments %}
                     <tr>
                         <td style="text-align:center; font-weight:700; color:var(--lms-muted);">{{ loop.index }}</td>
                         <td><code>{{ e.profile.user.username }}</code></td>
                         <td>{{ e.profile.user.get_full_name() or '-' }}</td>
-                        <td><span class="lms-badge">{{ e.get_role_display() }}</span></td>
+                        <td><span class="lms-badge">{{ _(e.get_role_display()) }}</span></td>
                         <td>
                             {% if e.status == 'active' %}
-                                <span class="lms-badge lms-badge-success">Hoạt động</span>
+                                <span class="lms-badge lms-badge-success">{{ _('Hoạt động') }}</span>
                             {% else %}
-                                <span class="lms-badge lms-badge-warning">Chờ duyệt</span>
+                                <span class="lms-badge lms-badge-warning">{{ _('Chờ duyệt') }}</span>
                             {% endif %}
                         </td>
                         <td>
@@ -93,7 +93,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="approve_enrollment">
                                     <input type="hidden" name="enrollment_id" value="{{ e.id }}">
-                                    <button class="lms-btn lms-btn-sm lms-btn-success">Duyệt</button>
+                                    <button class="lms-btn lms-btn-sm lms-btn-success">{{ _('Duyệt') }}</button>
                                 </form>
                             {% endif %}
                             {% if teacher_view %}
@@ -101,7 +101,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="remove_enrollment">
                                     <input type="hidden" name="enrollment_id" value="{{ e.id }}">
-                                    <button class="lms-btn lms-btn-sm lms-btn-danger">Xóa</button>
+                                    <button class="lms-btn lms-btn-sm lms-btn-danger">{{ _('Xóa') }}</button>
                                 </form>
                             {% endif %}
                         </td>
@@ -112,20 +112,20 @@
     </div>
 
     <div class="lms-card">
-        <h4>Phân nhóm học sinh (ClassGroup — giao bài phân hóa)</h4>
+        <h4>{{ _('Phân nhóm học sinh (ClassGroup — giao bài phân hóa)') }}</h4>
         <form method="post" class="lms-form" style="margin-bottom:14px;">
             {% csrf_token %}
             <input type="hidden" name="action" value="create_group">
-            <p><label>Tên nhóm:</label><input type="text" name="group_name" placeholder="Ví dụ: Nhóm Đội tuyển / Nhóm Khá" required></p>
+            <p><label>{{ _('Tên nhóm:') }}</label><input type="text" name="group_name" placeholder="{{ _('Ví dụ: Nhóm Đội tuyển / Nhóm Khá') }}" required></p>
             <p>
-                <label>Chọn học sinh trong nhóm:</label>
-                <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="Gõ tên/username để chọn nhiều học sinh...">
+                <label>{{ _('Chọn học sinh trong nhóm:') }}</label>
+                <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="{{ _('Gõ tên/username để chọn nhiều học sinh...') }}">
                     {% for st in students_active %}
                         <option value="{{ st.profile_id }}">{{ st.profile.user.username }} - {{ st.profile.user.get_full_name() }}</option>
                     {% endfor %}
                 </select>
             </p>
-            <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">Lưu nhóm</button>
+            <button type="submit" class="lms-btn lms-btn-primary lms-btn-sm">{{ _('Lưu nhóm') }}</button>
         </form>
         {% for grp in groups %}
             {% set grp_member_ids = grp.members.all()|map(attribute='id')|list %}
@@ -134,20 +134,20 @@
                     <div>
                         <strong>{{ grp.name }}</strong>
                         <div class="lms-muted">
-                            {% for m in grp.members.all() %}{{ m.user.username }}{% if not loop.last %}, {% endif %}{% else %}Chưa có thành viên{% endfor %}
+                            {% for m in grp.members.all() %}{{ m.user.username }}{% if not loop.last %}, {% endif %}{% else %}{{ _('Chưa có thành viên') }}{% endfor %}
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span class="lms-badge">{{ grp.members.count() }} HS</span>
-                        <button type="button" class="lms-btn lms-btn-sm" title="Sửa tên & thành viên nhóm"
+                        <span class="lms-badge">{{ _('%(count)s HS', count=grp.members.count()) }}</span>
+                        <button type="button" class="lms-btn lms-btn-sm" title="{{ _('Sửa tên & thành viên nhóm') }}"
                                 onclick="var el=document.getElementById('grp-edit-{{ grp.id }}'); if(el) el.style.display=(el.style.display==='none'?'block':'none');">
-                            <i class="fa fa-pencil"></i> Sửa
+                            <i class="fa fa-pencil"></i> {{ _('Sửa') }}
                         </button>
-                        <form method="post" style="display:inline;" onsubmit="return confirm('Xóa nhóm phân hóa này?');">
+                        <form method="post" style="display:inline;" data-confirm="{{ _('Xóa nhóm phân hóa này?') }}" onsubmit="return confirm(this.getAttribute('data-confirm'));">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="delete_group">
                             <input type="hidden" name="group_id" value="{{ grp.id }}">
-                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="Xóa nhóm"><i class="fa fa-trash"></i></button>
+                            <button type="submit" class="lms-btn lms-btn-sm lms-btn-danger" title="{{ _('Xóa nhóm') }}"><i class="fa fa-trash"></i></button>
                         </form>
                     </div>
                 </div>
@@ -155,20 +155,20 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="edit_group">
                     <input type="hidden" name="group_id" value="{{ grp.id }}">
-                    <p><label>Tên nhóm:</label><input type="text" name="group_name" value="{{ grp.name }}" required></p>
+                    <p><label>{{ _('Tên nhóm:') }}</label><input type="text" name="group_name" value="{{ grp.name }}" required></p>
                     <p>
-                        <label>Thành viên nhóm (giữ Ctrl/Cmd hoặc chọn nhiều):</label>
-                        <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="Chọn thành viên trong nhóm...">
+                        <label>{{ _('Thành viên nhóm (giữ Ctrl/Cmd hoặc chọn nhiều):') }}</label>
+                        <select name="member_ids" multiple size="5" data-lms-select="1" data-placeholder="{{ _('Chọn thành viên trong nhóm...') }}">
                             {% for st in students_active %}
                                 <option value="{{ st.profile_id }}" {% if st.profile_id in grp_member_ids %}selected{% endif %}>{{ st.profile.user.username }} - {{ st.profile.user.get_full_name() }}</option>
                             {% endfor %}
                         </select>
                     </p>
-                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> Lưu thay đổi nhóm</button>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-save"></i> {{ _('Lưu thay đổi nhóm') }}</button>
                 </form>
             </div>
         {% else %}
-            <p class="lms-muted">Chưa tạo nhóm phân hóa nào.</p>
+            <p class="lms-muted">{{ _('Chưa tạo nhóm phân hóa nào.') }}</p>
         {% endfor %}
     </div>
 </div>

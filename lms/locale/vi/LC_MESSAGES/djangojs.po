@@ -1,0 +1,165 @@
+# Vietnamese translations for CSOJ LMS JS.
+# Copyright (C) 2027 ORGANIZATION
+# This file is distributed under the same license as the CSOJ LMS JS project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: CSOJ LMS JS VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2027-01-01 10:15+0700\n"
+"PO-Revision-Date: 2027-01-01 09:43+0700\n"
+"Last-Translator: CSOJ LMS\n"
+"Language-Team: vi\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Generated-By: Babel 2.10.3\n"
+
+#: lms/static/lms/js/lms_nav.js:87
+msgid "Chuyển sang menu đầy đủ chữ"
+msgstr ""
+
+#: lms/static/lms/js/lms_nav.js:87
+msgid "Thu gọn menu chỉ hiện icon"
+msgstr ""
+
+#: lms/static/lms/js/lms_nav.js:115
+msgid "Khác"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:22
+msgid "Bài làm đã được nộp hoặc kết thúc. Đang tải lại trạng thái mới nhất..."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:128
+msgid "Vi phạm:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:276
+msgid "Đã bị khóa"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:290
+msgid "Xem biên nhận bài làm"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:453
+msgid "Hết giờ — đang thu bài..."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:515
+msgid "Bài làm đã bị khóa theo trạng thái máy chủ."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:537
+msgid "Không giới hạn"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:557
+msgid "Giáo viên vừa chuyển bài sang chế độ Không giới hạn thời gian!"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:559
+#, python-format
+msgid "Giáo viên vừa cộng thêm +%(mins)s phút! Thời gian còn lại: %(rem)s"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:562
+#, python-format
+msgid "Giáo viên vừa cập nhật thời gian làm bài. Còn lại: %(rem)s"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:606
+msgid "Còn 5 phút làm bài — hãy kiểm tra lại các câu chưa làm hoặc đã gắn cờ!"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:610
+msgid "Chỉ còn 1 phút cuối! Hệ thống sẽ tự động thu bài khi hết giờ."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:686
+msgid "Thoát toàn màn hình"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:687
+msgid "Thoát chế độ toàn màn hình"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:689
+msgid "Vào toàn màn hình"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:689
+msgid "Toàn màn hình"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:690
+msgid "Chuyển sang chế độ toàn màn hình"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:771
+msgid "Đang ở chế độ làm bài toàn màn hình."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:866
+msgid "Đã khóa thao tác vuốt/bấm Quay lại để tránh thoát nhầm bài thi. Hãy bấm Nộp bài khi hoàn thành!"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:926
+msgid "Cảnh báo giám sát:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:926
+msgid "Vi phạm lần"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:930
+msgid "Bài làm đã bị TỰ ĐỘNG KHÓA do vượt quá số lần vi phạm quy chế cho phép!"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:938
+msgid "Vui lòng bấm nút bên dưới để quay lại chế độ Toàn màn hình."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1097
+msgid "[Xem thử] Học sinh nộp:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1097
+msgid "(không lưu DB)"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1108
+msgid "Đang nộp kết quả..."
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1123
+msgid "Đã nộp:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1153
+msgid "Lỗi nộp bài:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1153
+msgid "Không hợp lệ"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1157
+msgid "Lỗi kết nối khi nộp bài"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1162
+msgid "[Xem thử] Tiến độ:"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1204
+msgid "Đã học"
+msgstr ""
+
+#: lms/static/lms/js/lms_shell.js:1207
+msgid "Đang học"
+msgstr ""

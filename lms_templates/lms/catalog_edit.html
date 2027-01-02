@@ -4,14 +4,15 @@
 <div class="lms-card" style="max-width:740px;">
     <div class="lms-card-header">
         <h3><i class="fa fa-pencil"></i> {{ title }}</h3>
-        <a href="{{ back_url_resolved if back_url_resolved else url(back_url or 'lms:organization_hub') }}" class="lms-btn">Quay lại</a>
+        <a href="{{ back_url_resolved if back_url_resolved else url(back_url or 'lms:organization_hub') }}" class="lms-btn">{{ _('Quay lại') }}</a>
     </div>
     <form method="post" class="lms-form">
         {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         {{ form.as_p() }}
         <div style="margin-top:14px; display:flex; gap:8px;">
-            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu thay đổi</button>
-            <a href="{{ back_url_resolved if back_url_resolved else url(back_url or 'lms:organization_hub') }}" class="lms-btn">Hủy</a>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> {{ _('Lưu thay đổi') }}</button>
+            <a href="{{ back_url_resolved if back_url_resolved else url(back_url or 'lms:organization_hub') }}" class="lms-btn">{{ _('Hủy') }}</a>
         </div>
     </form>
 </div>

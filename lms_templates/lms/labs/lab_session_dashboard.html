@@ -1,0 +1,1097 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<style>
+.lab-dash-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+.lab-kpi-card {
+    border: 1px solid #cfe2fa;
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: linear-gradient(180deg, #ffffff 0%, #f0f7ff 100%);
+}
+.lab-kpi-label { font-size: 0.82em; color: #475569; margin-bottom: 4px; font-weight: 600; }
+.lab-kpi-val { font-size: 1.45em; font-weight: 700; line-height: 1.15; color: #0f172a; }
+.lab-kpi-sub { font-size: 0.8em; color: #64748b; margin-top: 3px; }
+
+.lab-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+}
+.lab-stu-card {
+    border: 1px solid #cfe2fa;
+    border-left: 4px solid #94a3b8;
+    border-radius: 10px;
+    padding: 12px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.lab-stu-card:hover { box-shadow: 0 4px 14px rgba(37, 99, 235, 0.10); }
+.lab-stu-card.is-online { border-left-color: #16a34a; background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%); }
+.lab-stu-card.is-present { border-left-color: #2563eb; background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%); }
+.lab-stu-card.is-flagged { border-left-color: #ea580c; background: #fff7ed; }
+.lab-stu-card.is-absent { border-left-color: #94a3b8; opacity: 0.84; }
+
+.lab-app-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.82em;
+    font-weight: 600;
+    border: 1px solid #cfe2fa;
+}
+.lab-app-pill.flag-allowed { background: #dcfce7; color: #15803d; border-color: #86efac; }
+.lab-app-pill.flag-flagged { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+.lab-app-pill.flag-neutral { background: #eff6ff; color: #1e3a8a; }
+
+.lab-mini-bar {
+    height: 7px;
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.lab-mini-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2563eb, #16a34a);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+.lab-item-chip {
+    display: inline-block;
+    font-size: 0.78em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    margin: 2px 3px 2px 0;
+    border: 1px solid var(--lms-border);
+}
+.lab-item-chip.st-graded { background: rgba(22, 163, 74, 0.12); color: #15803d; border-color: rgba(22, 163, 74, 0.3); }
+.lab-item-chip.st-submitted { background: rgba(2, 132, 199, 0.12); color: #0369a1; border-color: rgba(2, 132, 199, 0.3); }
+.lab-item-chip.st-in_progress { background: rgba(217, 119, 6, 0.12); color: #b45309; border-color: rgba(217, 119, 6, 0.3); }
+.lab-item-chip.st-not_started { opacity: 0.65; }
+
+.lab-filter-pill { cursor: pointer; }
+.lab-filter-pill.active { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+/* Violation Review, Bulk Actions & Per-Student Filter UI */
+.viol-toolbar {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 10px 12px; margin-bottom: 12px;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px;
+}
+.viol-chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.viol-pill-btn {
+    display: inline-flex !important; align-items: center; gap: 5px;
+    background: #ffffff !important; color: #1e3a8a !important;
+    border: 1.5px solid #93c5fd !important; border-radius: 999px !important;
+    padding: 4px 11px !important; font-size: 0.83em !important; font-weight: 700 !important;
+    cursor: pointer; box-shadow: none !important; text-shadow: none !important;
+}
+.viol-pill-btn:hover { background: #eff6ff !important; border-color: #2563eb !important; color: #1d4ed8 !important; }
+.viol-pill-btn.active { background: #2563eb !important; border-color: #1d4ed8 !important; color: #ffffff !important; }
+
+.viol-act-btn {
+    display: inline-flex !important; align-items: center; gap: 4px;
+    border-radius: 6px !important; padding: 4px 9px !important;
+    font-size: 0.8em !important; font-weight: 700 !important; cursor: pointer;
+    box-shadow: none !important; text-shadow: none !important;
+}
+.viol-act-confirm { background: #dcfce7 !important; color: #166534 !important; border: 1.5px solid #86efac !important; }
+.viol-act-confirm:hover, .viol-act-confirm.is-cur { background: #16a34a !important; color: #ffffff !important; border-color: #15803d !important; }
+.viol-act-dismiss { background: #f1f5f9 !important; color: #334155 !important; border: 1.5px solid #cbd5e1 !important; }
+.viol-act-dismiss:hover, .viol-act-dismiss.is-cur { background: #475569 !important; color: #ffffff !important; border-color: #334155 !important; }
+.viol-act-delete { background: #fef2f2 !important; color: #b91c1c !important; border: 1.5px solid #fca5a5 !important; }
+.viol-act-delete:hover { background: #dc2626 !important; color: #ffffff !important; border-color: #b91c1c !important; }
+
+.viol-card {
+    border: 1.5px solid #fdba74; background: #fff7ed; border-radius: 9px;
+    padding: 10px; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color 0.15s, background-color 0.15s, opacity 0.15s;
+}
+.viol-card.st-confirmed { border-color: #dc2626; background: #fef2f2; }
+.viol-card.st-dismissed { border-color: #cbd5e1; background: #f8fafc; opacity: 0.72; }
+.viol-card.is-selected { box-shadow: 0 0 0 2.5px rgba(37,99,235,0.35); border-color: #2563eb; }
+.viol-status-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 0.76em; font-weight: 700;
+}
+.viol-status-tag.st-confirmed { background: #dc2626; color: #ffffff; }
+.viol-status-tag.st-dismissed { background: #64748b; color: #ffffff; }
+.viol-status-tag.st-pending { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+
+.stu-viol-btn {
+    display: inline-flex !important; align-items: center; gap: 4px;
+    background: #fef2f2 !important; color: #b91c1c !important;
+    border: 1.5px solid #fca5a5 !important; border-radius: 999px !important;
+    padding: 3px 9px !important; font-size: 0.8em !important; font-weight: 700 !important;
+    cursor: pointer; box-shadow: none !important; text-shadow: none !important;
+}
+.stu-viol-btn:hover { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }
+</style>
+
+<div id="labDashRoot">
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3>
+                <i class="fa fa-tachometer"></i> Dashboard Theo dõi Thực hành Live: {{ session.title }}
+                <span id="dashSessionBadge" class="lms-badge lms-badge-success" style="font-size:0.65em; vertical-align:middle;">{{ session.get_status_display() }}</span>
+            </h3>
+            <div class="lms-muted">
+                Lớp: <strong>{{ classroom.name }}</strong> · Phòng: <strong>{{ session.room_name }}</strong> · Mã CSRoom: <code>#{{ session.id }}</code>
+                · Cập nhật lúc: <strong id="dashServerTime">--:--:--</strong>
+                · Đồng bộ CSRoom gần nhất: <strong id="dashLastSync">Chưa có</strong>
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <select id="dashIntervalSel" class="lms-input" style="width:auto; padding:5px 8px; font-size:0.88em;" onchange="labDashSetInterval(this.value)">
+                <option value="10000" selected>Tự làm mới: 10 giây</option>
+                <option value="30000">Tự làm mới: 30 giây</option>
+                <option value="0">Tạm dừng tự làm mới</option>
+            </select>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="labDashRefresh(true)">
+                <i class="fa fa-refresh" id="dashRefreshIcon"></i> Làm mới ngay
+            </button>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="labDashToggleFullscreen()">
+                <i class="fa fa-arrows-alt"></i> Toàn màn hình
+            </button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="document.getElementById('dashItemsModal').style.display='flex'" title="Thêm hoặc bớt nhiều học liệu/bài tập cho buổi thực hành này ngay lập tức">
+                <i class="fa fa-plus-circle"></i> Gán nhiều Học liệu / Bài tập
+            </button>
+            <a href="{{ url('lms:lab_session_detail', classroom.code, session.id) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-check-square-o"></i> Chấm hàng loạt / Nhóm
+            </a>
+            <a href="{{ url('lms:lab_session_list', classroom.code) }}" class="lms-btn lms-btn-sm">
+                <i class="fa fa-arrow-left"></i> Danh sách buổi
+            </a>
+        </div>
+    </div>
+
+    <div id="examProctorBanner" style="display:none; margin-top:10px; padding:12px 14px; border-radius:10px; background:#fff7ed; border:1.5px solid #fdba74; color:#9a3412; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <strong id="examBannerTitle"><i class="fa fa-shield"></i> CHẾ ĐỘ KIỂM TRA CÔ LẬP</strong>
+                <span id="examCountdownBadge" style="display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; background:#1d4ed8; color:#ffffff; font-weight:700; font-size:0.92em; font-variant-numeric:tabular-nums;">⏱ --:--</span>
+            </div>
+            <div id="examBannerMeta" style="margin-top:3px; font-size:0.88em;"></div>
+            <div style="margin-top:3px; font-size:0.82em; color:#7c2d12;">
+                Mở <strong>CSRoom Master</strong> → <em>Buổi thực hành / Ca thi LMS</em> → chọn mã <code>#{{ session.id }}</code> → bấm <strong>🔒 Bật Cô lập Thi + Mở đề</strong>.
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span class="lms-badge lms-badge-success" id="examIsolatedBadge">🔒 Đã cô lập: 0 / 0 máy</span>
+            <span class="lms-badge lms-badge-danger" id="examViolationsBadge">⚠ 0 vi phạm</span>
+            <button type="button" class="lms-btn lms-btn-sm" style="background:#ffffff; border-color:#fdba74; color:#c2410c;" onclick="labExamExtend(5)" title="Gia hạn thêm 5 phút">+5p</button>
+            <button type="button" class="lms-btn lms-btn-sm" style="background:#ffffff; border-color:#fdba74; color:#c2410c;" onclick="labExamExtend(10)" title="Gia hạn thêm 10 phút">+10p</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-danger" onclick="labExamOpenViolationModal()" title="Ghi nhận vi phạm thủ công từ giáo viên coi thi"><i class="fa fa-gavel"></i> Lập biên bản</button>
+            <a href="{{ url('lms:lab_exam_export_docx', classroom.code, session.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Xuất Biên bản coi thi Word (.docx) kèm ảnh chụp bằng chứng"><i class="fa fa-file-word-o"></i> Biên bản (.docx)</a>
+        </div>
+    </div>
+
+    <div class="lab-dash-kpis">
+        <div class="lab-kpi-card">
+            <div class="lab-kpi-label"><i class="fa fa-users"></i> Có mặt / Sĩ số</div>
+            <div class="lab-kpi-val" style="color:#16a34a;" id="kpiPresent">0 / 0</div>
+            <div class="lab-kpi-sub" id="kpiOnlineNow">Đang online 5p gần đây: 0 máy</div>
+        </div>
+        <div class="lab-kpi-card">
+            <div class="lab-kpi-label"><i class="fa fa-upload"></i> Tiến độ nộp bài LMS</div>
+            <div class="lab-kpi-val" style="color:#2563eb;" id="kpiSubmitted">0%</div>
+            <div class="lab-kpi-sub" id="kpiCompletedAll">Hoàn thành đủ bài: 0 HS</div>
+        </div>
+        <div class="lab-kpi-card" style="cursor:pointer;" onclick="labDashSetFilter('flagged')" title="Bấm để lọc học sinh có cảnh báo">
+            <div class="lab-kpi-label"><i class="fa fa-exclamation-triangle"></i> Cảnh báo ứng dụng ngoài</div>
+            <div class="lab-kpi-val" style="color:#dc2626;" id="kpiFlagged">0 HS</div>
+            <div class="lab-kpi-sub">Bấm để lọc nhanh HS cần nhắc</div>
+        </div>
+        <div class="lab-kpi-card">
+            <div class="lab-kpi-label"><i class="fa fa-star"></i> Điểm TB các bài thực hành</div>
+            <div class="lab-kpi-val" id="kpiAvgScore">—</div>
+            <div class="lab-kpi-sub">Tính từ bài LMS đã chấm trong buổi</div>
+        </div>
+        <div class="lab-kpi-card" style="grid-column: span 2;">
+            <div class="lab-kpi-label"><i class="fa fa-window-maximize"></i> Ứng dụng đang mở nhiều nhất trong phòng</div>
+            <div id="kpiTopApps" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+                <span class="lms-muted" style="font-size:0.86em;">Đang chờ đồng bộ từ CSRoom-Master...</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ================= EXAM VIOLATIONS & EVIDENCE SNAPSHOTS ================= #}
+<div class="lms-card" id="examViolationsCard" style="display:none; border-left:4px solid #ea580c;">
+    <div class="lms-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h4 style="color:#c2410c; margin:0;"><i class="fa fa-exclamation-circle"></i> Biên bản Vi phạm &amp; Ảnh chụp bằng chứng giám sát</h4>
+        <span id="violSummaryMeta" class="lms-muted" style="font-size:0.84em;">Ảnh HD chụp trước khi đóng app · Tick duyệt đúng/sai hoặc xoá</span>
+    </div>
+    <div class="viol-toolbar">
+        <div class="viol-chip-row">
+            <strong style="font-size:0.84em; color:#334155;"><i class="fa fa-user"></i> Lọc theo thí sinh:</strong>
+            <div id="violStudentChips" style="display:inline-flex; flex-wrap:wrap; gap:6px;"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div class="viol-chip-row" id="violStatusTabs">
+                <strong style="font-size:0.84em; color:#334155;"><i class="fa fa-filter"></i> Trạng thái:</strong>
+                <button type="button" class="viol-pill-btn active" data-vstatus="all" onclick="labViolSetStatusFilter('all')">Tất cả</button>
+                <button type="button" class="viol-pill-btn" data-vstatus="pending" onclick="labViolSetStatusFilter('pending')">● Chờ duyệt</button>
+                <button type="button" class="viol-pill-btn" data-vstatus="confirmed" onclick="labViolSetStatusFilter('confirmed')">✓ Vi phạm đúng</button>
+                <button type="button" class="viol-pill-btn" data-vstatus="dismissed" onclick="labViolSetStatusFilter('dismissed')">✕ Báo sai</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.84em; font-weight:700; color:#1e293b; cursor:pointer;">
+                    <input type="checkbox" id="violSelectAllChk" onchange="labViolToggleSelectAll(this.checked)">
+                    <span>Chọn tất cả (<span id="violSelectedCount">0</span>)</span>
+                </label>
+                <button type="button" class="viol-act-btn viol-act-confirm" onclick="labViolBulkAction('confirm')" title="Xác nhận các mục đã tick là vi phạm đúng">✓ Đánh dấu Đúng</button>
+                <button type="button" class="viol-act-btn viol-act-dismiss" onclick="labViolBulkAction('dismiss')" title="Đánh dấu các mục đã tick là báo sai (không đưa vào Biên bản Word)">✕ Đánh dấu Sai</button>
+                {% if can_delete_violations %}
+                <button type="button" class="viol-act-btn viol-act-delete" onclick="labViolBulkAction('delete')" title="Chỉ Super Admin: xoá vĩnh viễn các minh chứng đã tick">🗑 Xoá đã chọn</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div id="examViolationsList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:10px;"></div>
+</div>
+
+{# ================= PER-ITEM SUBMISSION PROGRESS ================= #}
+<div class="lms-card" id="itemsProgressCard" style="display:none;">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-tasks"></i> Tiến độ nộp bài theo từng Học liệu / Bài tập LMS trong buổi học</h4>
+    </div>
+    <div id="itemsProgressGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px;"></div>
+</div>
+
+{# ================= TOOLBAR: FILTERS + SEARCH + VIEW SWITCH ================= #}
+<div class="lms-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="filterPills">
+            <button type="button" class="lms-btn lms-btn-sm lab-filter-pill active" data-filter="all" onclick="labDashSetFilter('all')">Tất cả</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-success lab-filter-pill" data-filter="online" onclick="labDashSetFilter('online')">Đang Online</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary lab-filter-pill" data-filter="submitted" onclick="labDashSetFilter('submitted')">Đã nộp bài</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-warning lab-filter-pill" data-filter="unsubmitted" onclick="labDashSetFilter('unsubmitted')">Chưa nộp đủ</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-danger lab-filter-pill" data-filter="flagged" onclick="labDashSetFilter('flagged')">Có cảnh báo app</button>
+            <button type="button" class="lms-btn lms-btn-sm lab-filter-pill" data-filter="absent" onclick="labDashSetFilter('absent')">Vắng mặt</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="dashGroupFilter" class="lms-input" style="width:auto; padding:5px 8px; font-size:0.88em;" onchange="labDashRender()">
+                <option value="">Tất cả nhóm</option>
+            </select>
+            <input type="text" id="dashSearchInput" class="lms-input" style="width:220px; padding:5px 10px; font-size:0.88em;"
+                   placeholder="Tìm HS, máy tính, ứng dụng..." oninput="labDashRender()">
+            <div style="display:inline-flex; gap:4px;">
+                <button type="button" id="btnViewGrid" class="lms-btn lms-btn-sm lms-btn-primary" onclick="labDashSetView('grid')" title="Xem dạng Thẻ lưới">
+                    <i class="fa fa-th-large"></i> Thẻ
+                </button>
+                <button type="button" id="btnViewTable" class="lms-btn lms-btn-sm" onclick="labDashSetView('table')" title="Xem dạng Bảng gọn">
+                    <i class="fa fa-list"></i> Bảng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="dashStudentsContainer"></div>
+</div>
+</div>
+
+{# ================= ASSIGN MULTIPLE ITEMS MODAL ================= #}
+<div id="dashItemsModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div class="lms-card" style="max-width:740px; width:100%; max-height:90vh; overflow-y:auto; margin:0;">
+        <div class="lms-card-header">
+            <h4><i class="fa fa-book"></i> Chọn nhiều Học liệu / Bài tập cho buổi: {{ session.title }}</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('dashItemsModal').style.display='none'">✕</button>
+        </div>
+        <form action="{{ url('lms:lab_session_update_items', classroom.code, session.id) }}" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <input type="text" class="lms-input" style="width:260px; padding:5px 8px;" placeholder="Tìm nhanh học liệu / bài tập..." oninput="dashFilterModalItems(this.value)">
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="dashToggleModalAll(true)">Chọn tất cả</button>
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="dashToggleModalAll(false)">Bỏ chọn</button>
+                </div>
+            </div>
+            <div style="max-height:340px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+                {% for mod in modules_with_items %}
+                <div class="dash-mod-box" style="border:1px solid var(--lms-border); border-radius:6px; padding:8px 10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <strong><i class="fa fa-folder-open-o"></i> {{ mod.title }} ({{ mod.course_items|length }})</strong>
+                        <button type="button" class="lms-btn lms-btn-sm" style="padding:2px 8px; font-size:0.8em;" onclick="dashToggleModalMod(this)">Chọn / Bỏ cả chương</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:6px;">
+                        {% for it in mod.course_items %}
+                        <label class="dash-item-opt" data-search="{{ (it.display_title ~ ' ' ~ mod.title ~ ' ' ~ (it.resource.handler_code if it.resource_id else ''))|lower }}"
+                               style="display:flex; align-items:flex-start; gap:6px; font-weight:normal; cursor:pointer; font-size:0.88em;">
+                            <input type="checkbox" name="assigned_item_ids" value="{{ it.id }}" {% if it.id in assigned_item_ids %}checked{% endif %} style="margin-top:3px;">
+                            <span>
+                                <strong>{{ it.display_title }}</strong>
+                                <span class="lms-muted" style="display:block; font-size:0.84em;">{{ it.resource.handler_code if it.resource_id else 'item' }} · /{{ it.max_score }}đ</span>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div style="margin-top:10px;">
+                <label class="lms-label">Bài tập chính nhận cộng/trừ điểm (+/-)</label>
+                <select name="primary_grade_item_id" class="lms-input">
+                    <option value="">-- Tự chọn bài đầu tiên --</option>
+                    {% for it in all_course_items %}
+                        <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>[{{ it.module.title }}] {{ it.display_title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+                <button type="button" class="lms-btn" onclick="document.getElementById('dashItemsModal').style.display='none'">Hủy</button>
+                <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-save"></i> Lưu &amp; Cập nhật Dashboard</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function dashFilterModalItems(q) {
+    var s = (q || '').trim().toLowerCase();
+    document.querySelectorAll('#dashItemsModal .dash-item-opt').forEach(function(el) {
+        el.style.display = (!s || (el.getAttribute('data-search') || '').indexOf(s) !== -1) ? 'flex' : 'none';
+    });
+}
+function dashToggleModalAll(v) {
+    document.querySelectorAll('#dashItemsModal .dash-item-opt').forEach(function(el) {
+        if (el.style.display !== 'none') {
+            var c = el.querySelector('input[type="checkbox"]');
+            if (c) c.checked = v;
+        }
+    });
+}
+function dashToggleModalMod(btn) {
+    var box = btn.closest('.dash-mod-box');
+    if (!box) return;
+    var chks = Array.from(box.querySelectorAll('input[type="checkbox"]'));
+    var all = chks.length > 0 && chks.every(function(c) { return c.checked; });
+    chks.forEach(function(c) { c.checked = !all; });
+}
+</script>
+
+{# ================= INSPECTOR & QUICK-GRADE MODAL ================= #}
+<div id="stuInspectorModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div class="lms-card" style="max-width:680px; width:100%; max-height:90vh; overflow-y:auto; margin:0;">
+        <div class="lms-card-header">
+            <h4 id="inspTitle">Chi tiết học sinh</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('stuInspectorModal').style.display='none'">✕</button>
+        </div>
+        <div id="inspBody"></div>
+        <hr style="margin:12px 0; border-color:var(--lms-border);">
+        <form action="{{ url('lms:lab_session_evaluate', classroom.code, session.id) }}" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="single">
+            <input type="hidden" name="record_id" id="inspRecId">
+            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+            <h5 style="margin:0 0 8px 0;"><i class="fa fa-pencil-square-o"></i> Chấm nhanh thực hành (+/- điểm vào Sổ điểm LMS)</h5>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
+                <div>
+                    <label class="lms-muted" style="font-size:0.82em;">Cộng / Trừ (+/-)</label>
+                    <input type="text" name="score_adjustment" id="inspAdj" class="lms-input" placeholder="+0.5 hoặc -0.5">
+                </div>
+                <div>
+                    <label class="lms-muted" style="font-size:0.82em;">Điểm TH riêng</label>
+                    <input type="text" name="practice_score" id="inspPrac" class="lms-input" placeholder="VD: 9.0">
+                </div>
+                <div>
+                    <label class="lms-muted" style="font-size:0.82em;">Bài LMS áp dụng</label>
+                    <select name="target_item_id" class="lms-input">
+                        <option value="">-- Không ghi Sổ điểm --</option>
+                        {% for it in all_course_items %}
+                            <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>{{ it.display_title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div style="margin-bottom:8px;">
+                <input type="text" name="teacher_comment" id="inspComment" class="lms-input" placeholder="Nhận xét nhanh của giáo viên...">
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <label style="font-weight:normal; font-size:0.88em;"><input type="checkbox" name="apply_to_gradebook" value="1" checked> Áp dụng ngay vào Sổ điểm LMS</label>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('stuInspectorModal').style.display='none'">Đóng</button>
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Lưu &amp; Áp dụng</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="manualViolationModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:10000; align-items:center; justify-content:center; padding:16px;">
+    <div class="lms-card" style="max-width:520px; width:100%; margin:0;">
+        <div class="lms-card-header">
+            <h4 style="color:#c2410c;"><i class="fa fa-gavel"></i> Lập Biên bản Vi phạm Coi thi</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('manualViolationModal').style.display='none'">✕</button>
+        </div>
+        <form action="{{ url('lms:lab_exam_record_violation', classroom.code, session.id) }}" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path() }}">
+            <div style="margin-bottom:10px;">
+                <label class="lms-label">Chọn thí sinh vi phạm *</label>
+                <select name="record_id" id="mvStudentSelect" class="lms-input" required></select>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+                <div>
+                    <label class="lms-label">Loại vi phạm</label>
+                    <select name="violation_type" class="lms-input">
+                        <option value="ai_tool">Sử dụng công cụ AI / Trợ lý</option>
+                        <option value="forbidden_app">Mở ứng dụng / tài liệu cấm</option>
+                        <option value="network_probe">Trao đổi bài / Kết nối trái phép</option>
+                        <option value="screen_switch">Chuyển cửa sổ / Quay cóp</option>
+                        <option value="clipboard">Sao chép / Dán bất thường</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="lms-label">Mức độ</label>
+                    <select name="severity" class="lms-input">
+                        <option value="warning">Cảnh báo nhắc nhở</option>
+                        <option value="critical" selected>Vi phạm nghiêm trọng (Lập biên bản)</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-bottom:10px;">
+                <label class="lms-label">Nguồn / Ứng dụng / Thiết bị liên quan</label>
+                <input type="text" name="app_name" class="lms-input" placeholder="VD: Điện thoại di động, Trao đổi bài, ChatGPT...">
+            </div>
+            <div style="margin-bottom:12px;">
+                <label class="lms-label">Nội dung biên bản chi tiết *</label>
+                <textarea name="detail" rows="3" required class="lms-input" placeholder="Mô tả rõ hành vi vi phạm quy chế phòng máy..."></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="lms-btn" onclick="document.getElementById('manualViolationModal').style.display='none'">Hủy</button>
+                <button type="submit" class="lms-btn lms-btn-danger"><i class="fa fa-save"></i> Lưu Biên bản vi phạm</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="evidenceImgModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.78); z-index:10000; align-items:center; justify-content:center; padding:20px;" onclick="this.style.display='none'">
+    <div class="lms-card" style="max-width:1060px; width:100%; max-height:92vh; overflow-y:auto; margin:0; text-align:center;" onclick="event.stopPropagation()">
+        <div class="lms-card-header">
+            <h4 id="evModalTitle">Ảnh bằng chứng giám sát</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('evidenceImgModal').style.display='none'">✕</button>
+        </div>
+        <img id="evModalImg" src="" alt="Evidence" style="max-width:100%; max-height:74vh; object-fit:contain; border-radius:8px; border:1px solid #cbd5e1;">
+        <div id="evModalCaption" class="lms-muted" style="margin-top:8px; font-size:0.9em;"></div>
+    </div>
+</div>
+
+<script>
+const LAB_DASH_DATA_URL = "{{ data_url }}";
+const LAB_EXAM_EXTEND_URL = "{{ url('lms:lab_exam_extend_time', classroom.code, session.id) }}";
+const LAB_VIOLATION_ACTION_URL = "{{ url('lms:lab_exam_violation_action', classroom.code, session.id) }}";
+const LAB_CAN_DELETE_VIOLATIONS = {% if can_delete_violations %}true{% else %}false{% endif %};
+const LAB_CSRF_TOKEN = "{{ csrf_token }}";
+let labDashState = {{ initial_json|safe }};
+let labDashFilter = 'all';
+let labDashView = 'grid';
+let labDashTimer = null;
+let labExamEndsAtMs = null;
+let labViolStudentFilter = null;   // null = all students, or student record_id
+let labViolStatusFilter = 'all';   // 'all' | 'pending' | 'confirmed' | 'dismissed'
+let labViolSelectedIds = new Set();
+let labInspectorOpenRecordId = null;
+
+function esc(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function labDashSetFilter(f) {
+    labDashFilter = f;
+    document.querySelectorAll('.lab-filter-pill').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-filter') === f);
+    });
+    labDashRender();
+}
+
+function labDashSetView(mode) {
+    labDashView = mode;
+    document.getElementById('btnViewGrid').classList.toggle('lms-btn-primary', mode === 'grid');
+    document.getElementById('btnViewTable').classList.toggle('lms-btn-primary', mode === 'table');
+    labDashRender();
+}
+
+function labDashToggleFullscreen() {
+    var el = document.getElementById('labDashRoot');
+    if (!document.fullscreenElement) {
+        if (el.requestFullscreen) el.requestFullscreen();
+    } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+    }
+}
+
+function labDashSetInterval(ms) {
+    if (labDashTimer) { clearInterval(labDashTimer); labDashTimer = null; }
+    var val = parseInt(ms, 10) || 0;
+    if (val > 0) {
+        labDashTimer = setInterval(function() { labDashRefresh(false); }, val);
+    }
+}
+
+async function labDashRefresh(manual) {
+    var icon = document.getElementById('dashRefreshIcon');
+    if (icon) icon.classList.add('fa-spin');
+    try {
+        var res = await fetch(LAB_DASH_DATA_URL, { credentials: 'same-origin', cache: 'no-store' });
+        if (res.ok) {
+            var data = await res.json();
+            if (data && data.ok) {
+                labDashState = data;
+                labDashRender();
+                if (labInspectorOpenRecordId && document.getElementById('stuInspectorModal').style.display === 'flex') {
+                    labDashOpenInspector(labInspectorOpenRecordId);
+                }
+            }
+        }
+    } catch (e) {
+        if (manual) console.warn('Refresh failed:', e);
+    } finally {
+        if (icon) icon.classList.remove('fa-spin');
+    }
+}
+
+function labViolSetStudentFilter(recordId) {
+    labViolStudentFilter = (recordId === null || recordId === undefined) ? null : Number(recordId);
+    labViolSelectedIds.clear();
+    labDashRenderViolations();
+}
+
+function labViolSetStatusFilter(st) {
+    labViolStatusFilter = st || 'all';
+    document.querySelectorAll('#violStatusTabs .viol-pill-btn').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-vstatus') === labViolStatusFilter);
+    });
+    labViolSelectedIds.clear();
+    labDashRenderViolations();
+}
+
+function labDashFocusStudentViolations(recordId) {
+    labViolStudentFilter = Number(recordId);
+    labViolStatusFilter = 'all';
+    document.querySelectorAll('#violStatusTabs .viol-pill-btn').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-vstatus') === 'all');
+    });
+    labViolSelectedIds.clear();
+    labDashRenderViolations();
+    var card = document.getElementById('examViolationsCard');
+    if (card && card.style.display !== 'none') {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+function labViolGetFiltered() {
+    var viols = (labDashState && labDashState.violations) || [];
+    return viols.filter(function(v) {
+        if (labViolStudentFilter !== null && Number(v.record_id) !== labViolStudentFilter) return false;
+        if (labViolStatusFilter !== 'all' && (v.review_status || 'pending') !== labViolStatusFilter) return false;
+        return true;
+    });
+}
+
+function labViolToggleOne(violId, checked) {
+    var id = Number(violId);
+    if (checked) labViolSelectedIds.add(id);
+    else labViolSelectedIds.delete(id);
+    labViolUpdateSelectionUi();
+}
+
+function labViolToggleSelectAll(checked) {
+    var filtered = labViolGetFiltered();
+    if (checked) {
+        filtered.forEach(function(v) { labViolSelectedIds.add(Number(v.id)); });
+    } else {
+        filtered.forEach(function(v) { labViolSelectedIds.delete(Number(v.id)); });
+    }
+    labDashRenderViolations();
+}
+
+function labViolUpdateSelectionUi() {
+    var filtered = labViolGetFiltered();
+    var visibleSelected = 0;
+    filtered.forEach(function(v) {
+        var sel = labViolSelectedIds.has(Number(v.id));
+        if (sel) visibleSelected++;
+        var card = document.getElementById('violCard_' + v.id);
+        if (card) card.classList.toggle('is-selected', sel);
+    });
+    var cntEl = document.getElementById('violSelectedCount');
+    if (cntEl) cntEl.textContent = String(visibleSelected);
+    var allChk = document.getElementById('violSelectAllChk');
+    if (allChk) allChk.checked = (filtered.length > 0 && visibleSelected === filtered.length);
+}
+
+async function labViolSendAction(action, ids) {
+    if (!ids || !ids.length) {
+        alert('Vui lòng tick chọn ít nhất 1 vi phạm trước.');
+        return;
+    }
+    if (action === 'delete') {
+        if (!confirm('Xoá vĩnh viễn ' + ids.length + ' biên bản vi phạm đã chọn?')) return;
+    }
+    try {
+        var res = await fetch(LAB_VIOLATION_ACTION_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': LAB_CSRF_TOKEN,
+            },
+            body: JSON.stringify({ action: action, violation_ids: ids }),
+        });
+        var data = await res.json();
+        if (data && data.ok && data.payload) {
+            ids.forEach(function(id) { labViolSelectedIds.delete(Number(id)); });
+            labDashState = data.payload;
+            labDashRender();
+            if (labInspectorOpenRecordId && document.getElementById('stuInspectorModal').style.display === 'flex') {
+                labDashOpenInspector(labInspectorOpenRecordId);
+            }
+        } else {
+            alert((data && data.error) || 'Không thể cập nhật trạng thái vi phạm.');
+        }
+    } catch (e) {
+        alert('Lỗi kết nối khi cập nhật vi phạm.');
+    }
+}
+
+function labViolSingleAction(violId, action) {
+    labViolSendAction(action, [Number(violId)]);
+}
+
+function labViolBulkAction(action) {
+    var filteredIds = labViolGetFiltered()
+        .map(function(v) { return Number(v.id); })
+        .filter(function(id) { return labViolSelectedIds.has(id); });
+    labViolSendAction(action, filteredIds);
+}
+
+function labDashRenderViolations() {
+    var d = labDashState || {};
+    var sum = d.summary || {};
+    var viols = d.violations || [];
+    var violCard = document.getElementById('examViolationsCard');
+    if (!viols.length) {
+        violCard.style.display = 'none';
+        return;
+    }
+    violCard.style.display = 'block';
+
+    // Keep summary subtitle fresh
+    var metaEl = document.getElementById('violSummaryMeta');
+    if (metaEl) {
+        metaEl.innerHTML =
+            '<strong style="color:#dc2626;">✓ ' + (sum.violations_confirmed || 0) + ' đúng</strong> · ' +
+            '<strong style="color:#c2410c;">● ' + (sum.violations_pending || 0) + ' chờ duyệt</strong> · ' +
+            '<span style="color:#64748b;">✕ ' + (sum.violations_dismissed || 0) + ' báo sai</span> ' +
+            '· Ảnh HD chụp trước khi đóng app';
+    }
+
+    // Build per-student filter chips from all violations
+    var stuMap = new Map();
+    viols.forEach(function(v) {
+        var rid = Number(v.record_id);
+        if (!stuMap.has(rid)) {
+            stuMap.set(rid, { record_id: rid, full_name: v.full_name, username: v.username, total: 0, active: 0 });
+        }
+        var entry = stuMap.get(rid);
+        entry.total++;
+        if (v.review_status !== 'dismissed') entry.active++;
+    });
+    if (labViolStudentFilter !== null && !stuMap.has(labViolStudentFilter)) {
+        labViolStudentFilter = null;
+    }
+    var chipsHtml = '<button type="button" class="viol-pill-btn' + (labViolStudentFilter === null ? ' active' : '') + '" onclick="labViolSetStudentFilter(null)">Tất cả thí sinh (' + viols.length + ')</button>';
+    stuMap.forEach(function(st) {
+        var isAct = (labViolStudentFilter === st.record_id);
+        chipsHtml += '<button type="button" class="viol-pill-btn' + (isAct ? ' active' : '') + '" onclick="labViolSetStudentFilter(' + st.record_id + ')">' +
+            esc(st.full_name) + ' (' + st.total + ')</button>';
+    });
+    document.getElementById('violStudentChips').innerHTML = chipsHtml;
+
+    var filtered = labViolGetFiltered();
+    if (!filtered.length) {
+        document.getElementById('examViolationsList').innerHTML =
+            '<div class="lms-muted" style="grid-column:1/-1; padding:14px; text-align:center;">Không có biên bản vi phạm nào khớp bộ lọc đang chọn.</div>';
+        labViolUpdateSelectionUi();
+        return;
+    }
+
+    document.getElementById('examViolationsList').innerHTML = filtered.map(function(v) {
+        var rSt = v.review_status || 'pending';
+        var isSel = labViolSelectedIds.has(Number(v.id));
+        var stTag = rSt === 'confirmed'
+            ? '<span class="viol-status-tag st-confirmed">✓ Vi phạm đúng</span>'
+            : (rSt === 'dismissed'
+                ? '<span class="viol-status-tag st-dismissed">✕ Báo sai</span>'
+                : '<span class="viol-status-tag st-pending">● Chờ duyệt</span>');
+        var thumb = v.has_evidence && v.evidence_image_b64
+            ? '<img src="data:image/jpeg;base64,' + v.evidence_image_b64 + '" alt="Evidence" title="Bấm để phóng to ảnh HD" style="width:100%; max-height:155px; object-fit:cover; border-radius:6px; cursor:pointer; border:1px solid #cbd5e1;" onclick="labDashOpenEvidence(' + v.id + ')">'
+            : '';
+        return '<div id="violCard_' + v.id + '" class="viol-card st-' + esc(rSt) + (isSel ? ' is-selected' : '') + '">' +
+            '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">' +
+                '<label style="display:inline-flex; align-items:flex-start; gap:7px; margin:0; cursor:pointer;">' +
+                    '<input type="checkbox" style="margin-top:3px;" ' + (isSel ? 'checked' : '') + ' onchange="labViolToggleOne(' + v.id + ', this.checked)">' +
+                    '<span>' +
+                        '<a href="javascript:void(0)" onclick="event.preventDefault(); labViolSetStudentFilter(' + v.record_id + ')" style="color:#0f172a; font-weight:700; text-decoration:none;" title="Bấm để chỉ xem vi phạm của thí sinh này">' + esc(v.full_name) + '</a> ' +
+                        '<code style="font-size:0.84em;">' + esc(v.username) + '</code>' +
+                        (v.machine_name ? '<div class="lms-muted" style="font-size:0.78em;">' + esc(v.machine_name) + ' · ' + esc(v.occurred_at) + '</div>' : '<div class="lms-muted" style="font-size:0.78em;">' + esc(v.occurred_at) + '</div>') +
+                    '</span>' +
+                '</label>' +
+                '<div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px;">' +
+                    stTag +
+                    '<span class="lms-badge ' + (v.severity === 'critical' ? 'lms-badge-danger' : 'lms-badge-warning') + '" style="font-size:0.74em;">' + esc(v.violation_label) + '</span>' +
+                '</div>' +
+            '</div>' +
+            '<div style="font-size:0.84em; color:#1e293b; word-break:break-word;"><strong>' + esc(v.app_name) + '</strong> — ' + esc(v.window_title || v.detail) + '</div>' +
+            thumb +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:auto; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.45);">' +
+                '<div style="display:flex; gap:5px;">' +
+                    '<button type="button" class="viol-act-btn viol-act-confirm' + (rSt === 'confirmed' ? ' is-cur' : '') + '" onclick="labViolSingleAction(' + v.id + ', \'confirm\')">✓ Đúng</button>' +
+                    '<button type="button" class="viol-act-btn viol-act-dismiss' + (rSt === 'dismissed' ? ' is-cur' : '') + '" onclick="labViolSingleAction(' + v.id + ', \'dismiss\')">✕ Sai</button>' +
+                '</div>' +
+                (LAB_CAN_DELETE_VIOLATIONS
+                    ? '<button type="button" class="viol-act-btn viol-act-delete" onclick="labViolSingleAction(' + v.id + ', \'delete\')" title="Chỉ Super Admin: xoá minh chứng này">🗑 Xoá</button>'
+                    : '') +
+            '</div>' +
+        '</div>';
+    }).join('');
+    labViolUpdateSelectionUi();
+}
+
+function labDashOpenInspector(recordId) {
+    var st = (labDashState.students || []).find(function(x) { return x.record_id === recordId; });
+    if (!st) return;
+    labInspectorOpenRecordId = recordId;
+    document.getElementById('inspTitle').textContent = st.full_name + ' (' + st.username + ')' + (st.machine_name ? ' — ' + st.machine_name : '');
+    document.getElementById('inspRecId').value = st.record_id;
+    document.getElementById('inspAdj').value = st.score_adjustment || '0.00';
+    document.getElementById('inspPrac').value = st.practice_score || '';
+    document.getElementById('inspComment').value = st.teacher_comment || '';
+
+    var stuViols = ((labDashState && labDashState.violations) || []).filter(function(v) {
+        return Number(v.record_id) === Number(recordId);
+    });
+    var stuViolsHtml = stuViols.length
+        ? '<div style="margin-bottom:10px;"><strong style="color:#c2410c;"><i class="fa fa-exclamation-circle"></i> Vi phạm của thí sinh này (' + stuViols.length + '):</strong>' +
+          '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; margin-top:6px; max-height:260px; overflow-y:auto;">' +
+          stuViols.map(function(v) {
+              var rSt = v.review_status || 'pending';
+              var stTag = rSt === 'confirmed'
+                  ? '<span class="viol-status-tag st-confirmed">✓ Đúng</span>'
+                  : (rSt === 'dismissed' ? '<span class="viol-status-tag st-dismissed">✕ Sai</span>' : '<span class="viol-status-tag st-pending">● Chờ duyệt</span>');
+              var thumb = v.has_evidence && v.evidence_image_b64
+                  ? '<img src="data:image/jpeg;base64,' + v.evidence_image_b64 + '" style="width:100%; max-height:110px; object-fit:cover; border-radius:5px; cursor:pointer; border:1px solid #cbd5e1;" onclick="labDashOpenEvidence(' + v.id + ')">'
+                  : '';
+              return '<div class="viol-card st-' + esc(rSt) + '" style="padding:8px;">' +
+                  '<div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">' +
+                      '<code style="font-size:0.8em;">' + esc(v.occurred_at) + '</code>' + stTag +
+                  '</div>' +
+                  '<div style="font-size:0.82em;"><strong>' + esc(v.app_name) + '</strong> — ' + esc(v.window_title || v.detail) + '</div>' +
+                  thumb +
+                  '<div style="display:flex; justify-content:space-between; gap:4px;">' +
+                      '<div style="display:flex; gap:4px;">' +
+                          '<button type="button" class="viol-act-btn viol-act-confirm' + (rSt === 'confirmed' ? ' is-cur' : '') + '" onclick="labViolSingleAction(' + v.id + ', \'confirm\')">✓ Đúng</button>' +
+                          '<button type="button" class="viol-act-btn viol-act-dismiss' + (rSt === 'dismissed' ? ' is-cur' : '') + '" onclick="labViolSingleAction(' + v.id + ', \'dismiss\')">✕ Sai</button>' +
+                      '</div>' +
+                      (LAB_CAN_DELETE_VIOLATIONS
+                          ? '<button type="button" class="viol-act-btn viol-act-delete" onclick="labViolSingleAction(' + v.id + ', \'delete\')" title="Chỉ Super Admin: xoá minh chứng">🗑</button>'
+                          : '') +
+                  '</div>' +
+              '</div>';
+          }).join('') + '</div></div>'
+        : '';
+
+    var appsHtml = (st.top_apps || []).length
+        ? st.top_apps.map(function(a) {
+            return '<span class="lms-badge" style="margin:2px;">' + esc(a.app) + ': <strong>' + a.minutes + ' phút</strong></span>';
+          }).join('')
+        : '<span class="lms-muted">Chưa có dữ liệu ứng dụng</span>';
+
+    var itemsHtml = (st.items || []).length
+        ? '<table class="lms-table" style="font-size:0.88em; margin-top:6px;"><thead><tr><th>Bài LMS</th><th>Trạng thái</th><th>Số lần nộp</th><th>Điểm</th></tr></thead><tbody>' +
+          st.items.map(function(it) {
+              var stLabel = it.status === 'graded' ? 'Đã chấm' : (it.status === 'submitted' ? 'Đã nộp' : (it.status === 'in_progress' ? 'Đang làm' : 'Chưa mở'));
+              var sc = it.score !== null ? (it.score + ' / ' + it.max_score) : '—';
+              return '<tr><td>' + esc(it.title) + '</td><td>' + stLabel + '</td><td>' + it.attempts + '</td><td><strong>' + sc + '</strong></td></tr>';
+          }).join('') + '</tbody></table>'
+        : '<div class="lms-muted">Buổi học chưa gán bài tập LMS.</div>';
+
+    var tlHtml = (st.timeline || []).length
+        ? '<div style="max-height:180px; overflow-y:auto; padding:8px; border:1px solid var(--lms-border); border-radius:6px; font-size:0.84em; margin-top:6px;">' +
+          st.timeline.slice().reverse().map(function(ev) {
+              var color = ev.flag === 'flagged' ? 'color:#dc2626;font-weight:600;' : (ev.flag === 'allowed' ? 'color:#15803d;' : '');
+              return '<div style="margin-bottom:3px;' + color + '"><code>' + esc((ev.ts || '').slice(-8)) + '</code> [' + esc(ev.app) + '] ' + esc(ev.title) + (ev.duration_sec ? ' (' + ev.duration_sec + 's)' : '') + '</div>';
+          }).join('') + '</div>'
+        : '<div class="lms-muted" style="font-size:0.86em;">Chưa có lịch sử chuyển ứng dụng.</div>';
+
+    document.getElementById('inspBody').innerHTML =
+        '<div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.9em; margin-bottom:10px;">' +
+        '<span>Trạng thái: <strong>' + esc(st.attendance_label) + '</strong></span>' +
+        '<span>· Máy: <strong>' + esc(st.machine_name || '—') + '</strong> (' + esc(st.lan_ip || '—') + ')</span>' +
+        '<span>· Hoạt động: <strong>' + st.active_minutes + ' phút</strong></span>' +
+        '<span>· Vào: <strong>' + esc(st.first_login_at || '—') + '</strong></span>' +
+        '</div>' +
+        '<div style="margin-bottom:10px;"><strong>Ứng dụng đã mở:</strong><div style="margin-top:4px;">' + appsHtml + '</div></div>' +
+        stuViolsHtml +
+        '<div style="margin-bottom:10px;"><strong>Tiến trình bài tập LMS (' + st.submitted_items + '/' + st.total_items + ' bài đã nộp · ' + st.total_attempts + ' lượt):</strong>' + itemsHtml + '</div>' +
+        '<div><strong>Lịch sử hoạt động gần nhất (mới nhất ở trên):</strong>' + tlHtml + '</div>';
+
+    document.getElementById('stuInspectorModal').style.display = 'flex';
+}
+
+function labDashRender() {
+    var d = labDashState || {};
+    var sum = d.summary || {};
+
+    document.getElementById('dashServerTime').textContent = d.server_time || '--:--:--';
+    document.getElementById('dashLastSync').textContent = (d.session && d.session.last_synced_at) ? d.session.last_synced_at : 'Chưa đồng bộ';
+    document.getElementById('kpiPresent').textContent = (sum.present_count || 0) + ' / ' + (sum.total_students || 0);
+    document.getElementById('kpiOnlineNow').textContent = 'Đang online 5p gần đây: ' + (sum.online_now_count || 0) + ' máy';
+    document.getElementById('kpiSubmitted').textContent = (sum.total_items > 0) ? ((sum.overall_submit_pct || 0) + '% (' + (sum.submitted_pairs || 0) + '/' + (sum.expected_pairs || 0) + ')') : 'Chưa gán bài';
+    document.getElementById('kpiCompletedAll').textContent = 'Hoàn thành đủ bài: ' + (sum.completed_all_count || 0) + ' HS';
+    document.getElementById('kpiFlagged').textContent = (sum.flagged_students_count || 0) + ' HS';
+    document.getElementById('kpiAvgScore').textContent = (sum.avg_score !== null && sum.avg_score !== undefined) ? sum.avg_score : '—';
+
+    // Exam Proctoring Banner & Violations Evidence Card
+    var sess = d.session || {};
+    var examBanner = document.getElementById('examProctorBanner');
+    if (sess.session_mode === 'exam') {
+        examBanner.style.display = 'flex';
+        document.getElementById('examBannerTitle').innerHTML = '<i class="fa fa-shield"></i> CA KIỂM TRA CÔ LẬP — ' + esc(sess.exam_type_label || 'Phòng máy');
+        document.getElementById('examBannerMeta').textContent = (sess.isolation_label || '') + ' · Thời lượng: ' + (sess.duration_minutes || 45) + ' phút';
+        document.getElementById('examIsolatedBadge').textContent = '🔒 Đã cô lập: ' + (sum.isolated_count || 0) + ' / ' + (sum.present_count || 0) + ' máy có mặt';
+        document.getElementById('examViolationsBadge').textContent = '⚠ ' + (sum.violations_count || 0) + ' vi phạm';
+        if (sess.ends_at_iso && sess.status === 'active') {
+            labExamEndsAtMs = Date.parse(sess.ends_at_iso);
+        } else {
+            labExamEndsAtMs = null;
+        }
+        labExamUpdateCountdown();
+    } else {
+        examBanner.style.display = 'none';
+        labExamEndsAtMs = null;
+    }
+
+    labDashRenderViolations();
+
+    // Top live apps
+    var topApps = d.top_live_apps || [];
+    var topAppsEl = document.getElementById('kpiTopApps');
+    if (topApps.length) {
+        topAppsEl.innerHTML = topApps.map(function(a) {
+            return '<span class="lms-badge lms-badge-primary">' + esc(a.app) + ': ' + a.count + ' máy</span>';
+        }).join('');
+    } else {
+        topAppsEl.innerHTML = '<span class="lms-muted" style="font-size:0.86em;">Chưa có dữ liệu ứng dụng từ CSRoom-Master</span>';
+    }
+
+    // Per-item progress bars
+    var itemsSum = d.items_summary || [];
+    var itemsCard = document.getElementById('itemsProgressCard');
+    if (itemsSum.length) {
+        itemsCard.style.display = 'block';
+        document.getElementById('itemsProgressGrid').innerHTML = itemsSum.map(function(it) {
+            return '<div style="border:1px solid var(--lms-border); border-radius:8px; padding:10px;">' +
+                '<div style="display:flex; justify-content:space-between; gap:6px; font-size:0.9em; margin-bottom:5px;">' +
+                '<strong>' + esc(it.title) + '</strong>' +
+                '<span><strong>' + it.submitted + '/' + it.total_students + '</strong> (' + it.pct + '%)</span>' +
+                '</div>' +
+                '<div class="lab-mini-bar"><div class="lab-mini-fill" style="width:' + it.pct + '%;"></div></div>' +
+                '<div class="lms-muted" style="font-size:0.78em; margin-top:4px;">Đã chấm: ' + it.graded + ' · Đang làm: ' + it.in_progress + '</div>' +
+                '</div>';
+        }).join('');
+    } else {
+        itemsCard.style.display = 'none';
+    }
+
+    // Populate group filter once / keep selection
+    var grpSel = document.getElementById('dashGroupFilter');
+    var prevGrp = grpSel.value;
+    var grps = d.groups || [];
+    grpSel.innerHTML = '<option value="">Tất cả nhóm</option>' + grps.map(function(g) {
+        return '<option value="' + esc(g) + '"' + (g === prevGrp ? ' selected' : '') + '>' + esc(g) + '</option>';
+    }).join('');
+
+    // Filter students
+    var q = (document.getElementById('dashSearchInput').value || '').trim().toLowerCase();
+    var selectedGrp = grpSel.value;
+    var list = (d.students || []).filter(function(st) {
+        if (selectedGrp && st.group_name !== selectedGrp) return false;
+        if (labDashFilter === 'online' && !st.is_online_now) return false;
+        if (labDashFilter === 'submitted' && !(st.submitted_items > 0)) return false;
+        if (labDashFilter === 'unsubmitted' && !(st.total_items > 0 && st.submitted_items < st.total_items)) return false;
+        if (labDashFilter === 'flagged' && !st.has_flag) return false;
+        if (labDashFilter === 'absent' && st.attendance_status !== 'absent') return false;
+        if (q) {
+            var hay = (st.full_name + ' ' + st.username + ' ' + st.machine_name + ' ' + st.lan_ip + ' ' + st.current_app + ' ' + st.group_name).toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+    });
+
+    var container = document.getElementById('dashStudentsContainer');
+    if (!list.length) {
+        container.innerHTML = '<div class="lms-muted" style="padding:18px; text-align:center;">Không có học sinh nào khớp bộ lọc hiện tại.</div>';
+        return;
+    }
+
+    if (labDashView === 'table') {
+        container.innerHTML =
+            '<div class="lms-table-wrap"><table class="lms-table"><thead><tr>' +
+            '<th>Học sinh</th><th>Máy / IP</th><th>Ứng dụng đang mở</th><th>Hoạt động</th><th>Tiến độ nộp bài</th><th>Cảnh báo</th><th>Chi tiết</th>' +
+            '</tr></thead><tbody>' +
+            list.map(function(st) {
+                var appBadge = st.current_app
+                    ? '<span class="lab-app-pill flag-' + esc(st.current_flag) + '">' + esc(st.current_app) + '</span>'
+                    : '<span class="lms-muted">—</span>';
+                return '<tr>' +
+                    '<td><strong>' + esc(st.full_name) + '</strong> <span class="lms-muted">(' + esc(st.username) + ')</span>' +
+                    (st.group_name ? ' <span class="lms-badge">' + esc(st.group_name) + '</span>' : '') + '</td>' +
+                    '<td>' + esc(st.machine_name || '—') + (st.lan_ip ? ' <span class="lms-muted">(' + esc(st.lan_ip) + ')</span>' : '') + '</td>' +
+                    '<td>' + appBadge + (st.current_title ? '<div class="lms-muted" style="font-size:0.78em;">' + esc(st.current_title) + '</div>' : '') + '</td>' +
+                    '<td>' + st.active_minutes + 'p</td>' +
+                    '<td><strong>' + st.submitted_items + '/' + st.total_items + ' bài</strong> (' + st.total_attempts + ' lượt)</td>' +
+                    '<td>' + ((st.violations_total || 0) > 0
+                        ? '<button type="button" class="stu-viol-btn" onclick="labDashFocusStudentViolations(' + st.record_id + ')" title="Bấm để xem & duyệt vi phạm của thí sinh này">⚠ ' + st.violations_active + '/' + st.violations_total + ' vi phạm</button>'
+                        : (st.has_flag ? '<span class="lms-badge lms-badge-danger">⚠ ' + st.flagged_events_count + '</span>' : '<span class="lms-muted">0</span>')) + '</td>' +
+                    '<td><button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" onclick="labDashOpenInspector(' + st.record_id + ')">Xem / Chấm</button></td>' +
+                    '</tr>';
+            }).join('') + '</tbody></table></div>';
+        return;
+    }
+
+    // Default: Rich Live Grid Cards
+    container.innerHTML = '<div class="lab-grid">' + list.map(function(st) {
+        var cls = 'lab-stu-card ';
+        if (st.has_flag) cls += 'is-flagged';
+        else if (st.is_online_now) cls += 'is-online';
+        else if (st.attendance_status === 'present' || st.attendance_status === 'late') cls += 'is-present';
+        else cls += 'is-absent';
+
+        var dot = (st.exam_isolated ? '<span class="lms-badge lms-badge-success" style="margin-right:4px;" title="Tường lửa cô lập đang bật">🔒 Cô lập</span>' : '') +
+            (st.is_online_now
+            ? '<span class="lms-badge lms-badge-success">● Online</span>'
+            : (st.attendance_status === 'absent' ? '<span class="lms-badge">Vắng</span>' : '<span class="lms-badge lms-badge-warning">' + esc(st.attendance_label) + '</span>'));
+
+        var appHtml = st.current_app
+            ? '<span class="lab-app-pill flag-' + esc(st.current_flag) + '"><i class="fa fa-window-maximize"></i> ' + esc(st.current_app) + '</span>' +
+              (st.current_title ? '<div class="lms-muted" style="font-size:0.78em; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(st.current_title) + '">' + esc(st.current_title) + '</div>' : '')
+            : '<span class="lms-muted" style="font-size:0.84em;">Chưa có tín hiệu ứng dụng</span>';
+
+        var itemChips = (st.items || []).map(function(it) {
+            var sc = it.score !== null ? (': ' + it.score) : (it.status === 'submitted' ? ' ✓' : (it.status === 'in_progress' ? ' …' : ''));
+            return '<span class="lab-item-chip st-' + esc(it.status) + '">' + esc(it.title) + sc + '</span>';
+        }).join('');
+
+        return '<div class="' + cls + '">' +
+            '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">' +
+                '<div>' +
+                    '<strong>' + esc(st.full_name) + '</strong>' +
+                    '<div class="lms-muted" style="font-size:0.82em;"><code>' + esc(st.username) + '</code>' +
+                    (st.group_name ? ' · <span class="lms-badge">' + esc(st.group_name) + '</span>' : '') + '</div>' +
+                '</div>' +
+                '<div>' + dot + '</div>' +
+            '</div>' +
+            '<div style="font-size:0.83em; display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px;" class="lms-muted">' +
+                '<span><i class="fa fa-desktop"></i> ' + esc(st.machine_name || 'Chưa gắn máy') + (st.lan_ip ? ' (' + esc(st.lan_ip) + ')' : '') + '</span>' +
+                '<span><i class="fa fa-clock-o"></i> ' + st.active_minutes + 'p</span>' +
+            '</div>' +
+            '<div>' + appHtml + '</div>' +
+            '<div>' +
+                '<div style="display:flex; justify-content:space-between; font-size:0.83em; margin-bottom:4px;">' +
+                    '<span>Bài đã nộp: <strong>' + st.submitted_items + '/' + st.total_items + '</strong> (' + st.total_attempts + ' lượt)</span>' +
+                    '<span>' + st.progress_pct + '%</span>' +
+                '</div>' +
+                '<div class="lab-mini-bar"><div class="lab-mini-fill" style="width:' + st.progress_pct + '%;"></div></div>' +
+                (itemChips ? '<div style="margin-top:5px;">' + itemChips + '</div>' : '') +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px; border-top:1px solid var(--lms-border);">' +
+                '<div>' +
+                    ((st.violations_total || 0) > 0
+                        ? '<button type="button" class="stu-viol-btn" onclick="labDashFocusStudentViolations(' + st.record_id + ')" title="Bấm để xem & duyệt các vi phạm của thí sinh này">⚠ ' + st.violations_active + ' vi phạm (' + st.violations_total + ')</button>'
+                        : (st.has_flag
+                            ? '<span class="lms-badge lms-badge-danger">⚠ ' + st.flagged_events_count + ' cảnh báo</span>'
+                            : '<span class="lms-muted" style="font-size:0.8em;">Điểm +/-: <strong>' + esc(st.score_adjustment) + '</strong></span>')) +
+                '</div>' +
+                '<button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" onclick="labDashOpenInspector(' + st.record_id + ')"><i class="fa fa-search-plus"></i> Chi tiết / Chấm</button>' +
+            '</div>' +
+        '</div>';
+    }).join('') + '</div>';
+}
+
+function labExamUpdateCountdown() {
+    var el = document.getElementById('examCountdownBadge');
+    if (!el) return;
+    var sess = (labDashState && labDashState.session) || {};
+    if (sess.status !== 'active') {
+        el.textContent = '⏹ Đã kết thúc';
+        el.style.background = '#64748b';
+        return;
+    }
+    if (!labExamEndsAtMs) return;
+    var sec = Math.max(0, Math.floor((labExamEndsAtMs - Date.now()) / 1000));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
+    el.textContent = sec > 0
+        ? ('⏱ Còn lại: ' + (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(s))
+        : '⏱ Đã hết giờ thi';
+    el.style.background = sec === 0 ? '#dc2626' : (sec <= 300 ? '#ea580c' : '#1d4ed8');
+}
+
+async function labExamExtend(mins) {
+    if (!confirm('Gia hạn thêm ' + mins + ' phút cho ca kiểm tra này?')) return;
+    var fd = new FormData();
+    fd.append('csrfmiddlewaretoken', LAB_CSRF_TOKEN);
+    fd.append('delta_minutes', String(mins));
+    fd.append('ajax', '1');
+    try {
+        var res = await fetch(LAB_EXAM_EXTEND_URL, { method: 'POST', body: fd, credentials: 'same-origin' });
+        var data = await res.json();
+        if (data && data.ok) {
+            labDashRefresh(true);
+        }
+    } catch (e) {
+        alert('Không thể gia hạn giờ thi.');
+    }
+}
+
+function labExamOpenViolationModal() {
+    var sel = document.getElementById('mvStudentSelect');
+    if (sel) {
+        sel.innerHTML = (labDashState.students || []).map(function(st) {
+            return '<option value="' + st.record_id + '">' + esc(st.full_name) + ' (' + esc(st.username) + ')' + (st.machine_name ? ' — ' + esc(st.machine_name) : '') + '</option>';
+        }).join('');
+    }
+    document.getElementById('manualViolationModal').style.display = 'flex';
+}
+
+function labDashOpenEvidence(violId) {
+    var v = (labDashState.violations || []).find(function(x) { return Number(x.id) === Number(violId); });
+    if (!v || !v.evidence_image_b64) return;
+    document.getElementById('evModalTitle').textContent = 'Bằng chứng vi phạm: ' + v.full_name + ' (' + v.username + ') — ' + v.occurred_at;
+    document.getElementById('evModalImg').src = 'data:image/jpeg;base64,' + v.evidence_image_b64;
+    document.getElementById('evModalCaption').textContent = '[' + v.violation_label + ' · ' + (v.review_label || 'Chờ duyệt') + '] ' + v.app_name + ' — ' + (v.window_title || v.detail);
+    document.getElementById('evidenceImgModal').style.display = 'flex';
+}
+
+labDashRender();
+labDashSetInterval(document.getElementById('dashIntervalSel').value);
+setInterval(labExamUpdateCountdown, 1000);
+</script>
+{% endblock %}

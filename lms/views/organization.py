@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 import json
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -9,6 +11,9 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from judge.models import Profile
@@ -44,6 +49,148 @@ def _can_edit_topic(user, topic):
     return can_edit_topic(user, topic)
 
 
+def _safe_org_next(request, default_sec=''):
+    """Return a validated /lms/org-hub/ URL preserving active tab, filters & open section."""
+    raw = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    base_url = reverse('lms:organization_hub')
+    if raw and url_has_allowed_host_and_scheme(
+        raw,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        parts = urlsplit(raw)
+        if parts.path == base_url:
+            params = dict(parse_qsl(parts.query, keep_blank_values=False))
+            if default_sec and not params.get('open'):
+                params['open'] = default_sec
+            return urlunsplit(('', '', base_url, urlencode(params), ''))
+    if default_sec:
+        return f'{base_url}?{urlencode({"open": default_sec})}'
+    return base_url
+
+
+def _redirect_org_hub(request, default_sec=''):
+    return redirect(_safe_org_next(request, default_sec=default_sec))
+
+
+def _natural_code_key(code):
+    parts = re.split(r'(\d+)', (code or '').strip())
+    return [(0, int(p)) if p.isdigit() else (1, p.lower()) for p in parts]
+
+
+def _build_topic_tree_groups(topics_iterable, user):
+    """Group topics by (Subject, Grade) and build a clean multi-level tree.
+
+    Hierarchy resolution order:
+    1. Explicit `topic.parent_id` FK (if present in the filtered set).
+    2. Dot-separated `topic.code` prefix matching (e.g. `10.A` -> `10.A.1` -> `10.A.1.1`).
+    3. Virtual prefix grouping when >= 2 root topics share the same prefix before the first `.`
+       (e.g. Grade 12 `F.1`..`F.10`, `A.1`..`A.4`).
+    """
+    grade_labels = dict(GRADE_LEVEL_CHOICES)
+    by_group = {}
+    for t in topics_iterable:
+        gkey = (t.subject.order, t.subject.name, t.subject_id, t.grade_level)
+        if gkey not in by_group:
+            by_group[gkey] = {
+                'subject_id': t.subject_id,
+                'subject_code': t.subject.code,
+                'subject_name': t.subject.name,
+                'subject_color': t.subject.color or '#2563eb',
+                'grade_level': t.grade_level,
+                'grade_label': grade_labels.get(t.grade_level, str(t.grade_level)),
+                'items': [],
+            }
+        by_group[gkey]['items'].append(t)
+
+    groups = []
+    for gkey in sorted(by_group.keys()):
+        g = by_group[gkey]
+        items = sorted(g['items'], key=lambda t: (t.order, _natural_code_key(t.code), t.name.lower()))
+        nodes_by_id = {}
+        nodes_by_code = {}
+        for t in items:
+            node = {
+                'topic': t,
+                'code': t.code,
+                'name': t.name,
+                'is_virtual': False,
+                'can_edit': can_edit_topic(user, t),
+                'children': [],
+                'descendant_count': 0,
+            }
+            nodes_by_id[t.id] = node
+            norm_code = (t.code or '').strip().upper()
+            if norm_code and norm_code not in nodes_by_code:
+                nodes_by_code[norm_code] = node
+
+        roots = []
+        for t in items:
+            node = nodes_by_id[t.id]
+            parent_node = None
+            if t.parent_id and t.parent_id in nodes_by_id and t.parent_id != t.id:
+                parent_node = nodes_by_id[t.parent_id]
+            else:
+                norm_code = (t.code or '').strip().upper()
+                if '.' in norm_code:
+                    segs = norm_code.split('.')
+                    for cut in range(len(segs) - 1, 0, -1):
+                        cand = '.'.join(segs[:cut])
+                        if cand in nodes_by_code and nodes_by_code[cand] is not node:
+                            parent_node = nodes_by_code[cand]
+                            break
+            if parent_node is not None:
+                parent_node['children'].append(node)
+            else:
+                roots.append(node)
+
+        # Group orphan dot-prefixed roots (e.g. A.1..A.4, F.1..F.10) into clean virtual branch headers
+        prefix_buckets = {}
+        for r in roots:
+            c = (r['code'] or '').strip()
+            if '.' in c and not r['children']:
+                pref = c.split('.', 1)[0].upper()
+                prefix_buckets.setdefault(pref, []).append(r)
+
+        final_roots = []
+        emitted_prefixes = set()
+        for r in roots:
+            c = (r['code'] or '').strip()
+            pref = c.split('.', 1)[0].upper() if ('.' in c and not r['children']) else ''
+            if pref and len(prefix_buckets.get(pref, [])) >= 2:
+                if pref not in emitted_prefixes:
+                    emitted_prefixes.add(pref)
+                    bucket = prefix_buckets[pref]
+                    final_roots.append({
+                        'topic': None,
+                        'code': pref,
+                        'name': f'{_("Nhánh")} {pref}',
+                        'is_virtual': True,
+                        'can_edit': False,
+                        'children': bucket,
+                        'descendant_count': len(bucket),
+                    })
+            else:
+                final_roots.append(r)
+
+        def _count_desc(n):
+            total = 0
+            for ch in n['children']:
+                total += 1 + _count_desc(ch)
+            n['descendant_count'] = total
+            return total
+
+        for r in final_roots:
+            _count_desc(r)
+
+        g['roots'] = final_roots
+        g['total_count'] = len(items)
+        del g['items']
+        groups.append(g)
+
+    return groups
+
+
 @login_required
 def organization_hub(request):
     """Central Catalog Management Hub with per-catalog filters, pagination & unified Import/Export."""
@@ -62,12 +209,22 @@ def organization_hub(request):
     grade_filter = (request.GET.get('grade') or '').strip()
     scope_filter = (request.GET.get('scope') or '').strip()
     tag_cat_filter = (request.GET.get('category') or '').strip()
+    tag_q_filter = (request.GET.get('tag_q') or '').strip()
+    tag_official_filter = (request.GET.get('tag_official') or '').strip()
+    status_filter = (request.GET.get('status') or '').strip()
 
     departments_qs = Department.objects.select_related('organization').prefetch_related(
         'subjects', 'memberships__profile__user',
     ).order_by('name')
-    if q and active_tab in ('all', 'departments'):
-        departments_qs = departments_qs.filter(Q(name__icontains=q) | Q(description__icontains=q))
+    if active_tab in ('all', 'departments'):
+        if q:
+            departments_qs = departments_qs.filter(Q(name__icontains=q) | Q(description__icontains=q))
+        if subj_filter.isdigit():
+            departments_qs = departments_qs.filter(subjects__id=int(subj_filter)).distinct()
+        if status_filter == 'active':
+            departments_qs = departments_qs.filter(is_active=True)
+        elif status_filter == 'inactive':
+            departments_qs = departments_qs.filter(is_active=False)
     dept_pag = paginate_queryset(request, departments_qs, default_per_page=10, page_param='dept_page')
     dept_rows = [
         {'dept': d, 'can_manage': is_department_head(request.user, d)}
@@ -76,19 +233,41 @@ def organization_hub(request):
 
     all_subjects = Subject.objects.order_by('order', 'name')
     subjects_qs = Subject.objects.prefetch_related('topics').order_by('order', 'name')
-    if q and active_tab in ('all', 'subjects'):
-        subjects_qs = subjects_qs.filter(Q(code__icontains=q) | Q(name__icontains=q))
-    subject_pag = paginate_queryset(request, subjects_qs, default_per_page=15, page_param='subj_page')
+    if active_tab in ('all', 'subjects'):
+        if q:
+            subjects_qs = subjects_qs.filter(Q(code__icontains=q) | Q(name__icontains=q))
+        if status_filter == 'active':
+            subjects_qs = subjects_qs.filter(is_active=True)
+        elif status_filter == 'inactive':
+            subjects_qs = subjects_qs.filter(is_active=False)
+    subject_pag = paginate_queryset(request, subjects_qs, default_per_page=10, page_param='subj_page')
 
     profile = get_profile(request.user)
-    topics_base = visible_topics_queryset(request.user).select_related('subject', 'owner__user', 'department')
+    topics_all_visible = visible_topics_queryset(request.user).select_related('subject', 'owner__user', 'department', 'parent')
+    topics_subject_filtered = topics_all_visible
     if active_tab in ('all', 'topics'):
         if q:
-            topics_base = topics_base.filter(Q(name__icontains=q) | Q(code__icontains=q))
+            topics_subject_filtered = topics_subject_filtered.filter(Q(name__icontains=q) | Q(code__icontains=q))
         if subj_filter.isdigit():
-            topics_base = topics_base.filter(subject_id=int(subj_filter))
-        if grade_filter.isdigit():
-            topics_base = topics_base.filter(grade_level=int(grade_filter))
+            topics_subject_filtered = topics_subject_filtered.filter(subject_id=int(subj_filter))
+
+    # Per-grade counts (after subject & keyword filter, before grade filter) for quick grade chips
+    grade_counts_map = {}
+    for g_val in topics_subject_filtered.values_list('grade_level', flat=True):
+        grade_counts_map[g_val] = grade_counts_map.get(g_val, 0) + 1
+    topic_grade_chips = [
+        {
+            'value': str(gval),
+            'label': glabel,
+            'count': grade_counts_map.get(gval, 0),
+        }
+        for gval, glabel in GRADE_LEVEL_CHOICES
+        if grade_counts_map.get(gval, 0) > 0 or grade_filter == str(gval)
+    ]
+
+    topics_base = topics_subject_filtered
+    if active_tab in ('all', 'topics') and grade_filter.isdigit():
+        topics_base = topics_base.filter(grade_level=int(grade_filter))
 
     official_qs = topics_base.filter(scope='official')
     personal_qs = topics_base.filter(scope='personal', owner=profile) if profile else Topic.objects.none()
@@ -98,31 +277,48 @@ def organization_hub(request):
         elif scope_filter == 'personal':
             official_qs = Topic.objects.none()
 
-    official_topic_pag = paginate_queryset(request, official_qs, default_per_page=15, page_param='off_page')
-    personal_topic_pag = paginate_queryset(request, personal_qs, default_per_page=15, page_param='per_page_topic')
+    topic_view = (request.GET.get('topic_view') or 'tree').strip()
+    if topic_view not in ('tree', 'table'):
+        topic_view = 'tree'
+
+    official_topic_pag = paginate_queryset(request, official_qs, default_per_page=10, page_param='off_page')
+    personal_topic_pag = paginate_queryset(request, personal_qs, default_per_page=10, page_param='per_page_topic')
     official_topic_rows = [
         {'topic': t, 'can_edit': can_edit_topic(request.user, t)}
         for t in official_topic_pag['items']
     ]
+    official_topic_tree = _build_topic_tree_groups(list(official_qs), request.user) if topic_view == 'tree' else []
+    personal_topic_tree = _build_topic_tree_groups(list(personal_qs), request.user) if topic_view == 'tree' else []
 
     tags_qs = ResourceTag.objects.all().order_by('-is_official', 'category', 'name')
     if active_tab in ('all', 'tags'):
         if q:
             tags_qs = tags_qs.filter(name__icontains=q)
+        if tag_q_filter:
+            tags_qs = tags_qs.filter(Q(name__icontains=tag_q_filter) | Q(slug__icontains=tag_q_filter))
         if tag_cat_filter:
             tags_qs = tags_qs.filter(category=tag_cat_filter)
-    tag_pag = paginate_queryset(request, tags_qs, default_per_page=30, page_param='tag_page')
+        if tag_official_filter == '1':
+            tags_qs = tags_qs.filter(is_official=True)
+        elif tag_official_filter == '0':
+            tags_qs = tags_qs.filter(is_official=False)
+    tag_pag = paginate_queryset(request, tags_qs, default_per_page=25, page_param='tag_page')
 
     topic_form = TopicForm()
     if not official_manager:
         topic_form.fields['scope'].initial = 'personal'
 
+    open_sec = (request.GET.get('open') or '').strip()
+    if open_sec not in ('departments', 'subjects', 'topics', 'official_topics', 'personal_topics', 'tags'):
+        open_sec = ''
+
     return render(request, 'lms/organization_hub.html', {
-        'title': 'Quản trị Danh mục LMS (Tổ, Môn, Chủ đề, Thẻ)',
+        'title': _('Quản trị Danh mục LMS'),
         'nav_tab': ['lms'],
         'admin_view': admin_view,
         'official_manager': official_manager,
         'active_tab': active_tab,
+        'open_sec': open_sec,
         'departments': dept_pag['items'],
         'dept_rows': dept_rows,
         'dept_pagination': dept_pag,
@@ -132,8 +328,12 @@ def organization_hub(request):
         'official_topics': official_topic_pag['items'],
         'official_topic_rows': official_topic_rows,
         'official_topic_pagination': official_topic_pag,
+        'official_topic_tree': official_topic_tree,
         'personal_topics': personal_topic_pag['items'],
         'personal_topic_pagination': personal_topic_pag,
+        'personal_topic_tree': personal_topic_tree,
+        'topic_view': topic_view,
+        'topic_grade_chips': topic_grade_chips,
         'tags': tag_pag['items'],
         'tag_pagination': tag_pag,
         'dept_form': DepartmentForm(),
@@ -153,6 +353,9 @@ def organization_hub(request):
             'grade': grade_filter,
             'scope': scope_filter,
             'category': tag_cat_filter,
+            'tag_q': tag_q_filter,
+            'tag_official': tag_official_filter,
+            'status': status_filter,
         },
     })
 
@@ -170,7 +373,7 @@ def department_create(request):
         messages.success(request, f'Đã tạo Tổ chuyên môn "{dept.name}".')
     else:
         messages.error(request, f'Lỗi tạo tổ: {form.errors.as_text()}')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'departments')
 
 
 @login_required
@@ -178,12 +381,13 @@ def department_edit(request, dept_id):
     dept = get_object_or_404(Department, pk=dept_id)
     if not is_department_head(request.user, dept):
         raise PermissionDenied('Chỉ Tổ trưởng hoặc Quản trị LMS mới được sửa Tổ chuyên môn.')
+    next_url = _safe_org_next(request, 'departments')
     if request.method == 'POST':
         form = DepartmentForm(request.POST, instance=dept)
         if form.is_valid():
             form.save()
             messages.success(request, f'Đã cập nhật Tổ chuyên môn "{dept.name}".')
-            return redirect('lms:organization_hub')
+            return redirect(next_url)
     else:
         form = DepartmentForm(instance=dept)
     return render(request, 'lms/catalog_edit.html', {
@@ -191,6 +395,8 @@ def department_edit(request, dept_id):
         'nav_tab': ['lms'],
         'form': form,
         'back_url': 'lms:organization_hub',
+        'back_url_resolved': next_url,
+        'next_url': next_url,
     })
 
 
@@ -220,7 +426,7 @@ def department_add_member(request, dept_id):
             defaults={'role': role},
         )
         messages.success(request, f'Đã thêm/cập nhật {profile.user.username} vào {dept.name}.')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'departments')
 
 
 @login_required
@@ -232,7 +438,7 @@ def department_remove_member(request, membership_id):
     uname = mem.profile.user.username
     mem.delete()
     messages.info(request, f'Đã gỡ {uname} khỏi {mem.department.name}.')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'departments')
 
 
 # --- Subject CRUD ---
@@ -248,7 +454,7 @@ def subject_create(request):
         messages.success(request, f'Đã thêm môn học "{subj.name}".')
     else:
         messages.error(request, f'Lỗi tạo môn học: {form.errors.as_text()}')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'subjects')
 
 
 @login_required
@@ -256,12 +462,13 @@ def subject_edit(request, subject_id):
     if not is_lms_admin(request.user):
         raise PermissionDenied('Chỉ quản trị LMS mới được sửa Môn học.')
     subj = get_object_or_404(Subject, pk=subject_id)
+    next_url = _safe_org_next(request, 'subjects')
     if request.method == 'POST':
         form = SubjectForm(request.POST, instance=subj)
         if form.is_valid():
             form.save()
             messages.success(request, f'Đã cập nhật môn học "{subj.name}".')
-            return redirect('lms:organization_hub')
+            return redirect(next_url)
     else:
         form = SubjectForm(instance=subj)
     return render(request, 'lms/catalog_edit.html', {
@@ -269,6 +476,8 @@ def subject_edit(request, subject_id):
         'nav_tab': ['lms'],
         'form': form,
         'back_url': 'lms:organization_hub',
+        'back_url_resolved': next_url,
+        'next_url': next_url,
     })
 
 
@@ -284,7 +493,7 @@ def topic_create(request):
     name = (request.POST.get('name') or '').strip()
     if not subject or not name:
         messages.error(request, 'Vui lòng chọn Môn học và nhập Tên chủ đề.')
-        return redirect('lms:organization_hub')
+        return _redirect_org_hub(request, 'topics')
 
     parent_id = request.POST.get('parent')
     parent = Topic.objects.filter(pk=parent_id).first() if (parent_id and parent_id.isdigit()) else None
@@ -307,7 +516,8 @@ def topic_create(request):
         messages.warning(request, res['message'])
     else:
         messages.success(request, res['message'])
-    return redirect('lms:organization_hub')
+    default_sec = 'official_topics' if (res.get('topic') and res['topic'].scope == 'official') else 'personal_topics'
+    return _redirect_org_hub(request, default_sec)
 
 
 @login_required
@@ -315,6 +525,8 @@ def topic_edit(request, topic_id):
     topic = get_object_or_404(Topic, pk=topic_id)
     if not _can_edit_topic(request.user, topic):
         raise PermissionDenied('Bạn không có quyền sửa chủ đề này.')
+    default_sec = 'official_topics' if topic.scope == 'official' else 'personal_topics'
+    next_url = _safe_org_next(request, default_sec)
     if request.method == 'POST':
         form = TopicForm(request.POST, instance=topic)
         if form.is_valid():
@@ -325,7 +537,7 @@ def topic_edit(request, topic_id):
                 updated.department = None
             updated.save()
             messages.success(request, f'Đã cập nhật chủ đề "{updated.name}".')
-            return redirect('lms:organization_hub')
+            return redirect(next_url)
     else:
         form = TopicForm(instance=topic)
     return render(request, 'lms/catalog_edit.html', {
@@ -333,6 +545,8 @@ def topic_edit(request, topic_id):
         'nav_tab': ['lms'],
         'form': form,
         'back_url': 'lms:organization_hub',
+        'back_url_resolved': next_url,
+        'next_url': next_url,
     })
 
 
@@ -342,10 +556,11 @@ def topic_delete(request, topic_id):
     topic = get_object_or_404(Topic, pk=topic_id)
     if not _can_edit_topic(request.user, topic):
         raise PermissionDenied('Bạn không có quyền xóa chủ đề này.')
+    default_sec = 'official_topics' if topic.scope == 'official' else 'personal_topics'
     name = topic.name
     topic.delete()
     messages.info(request, f'Đã xóa chủ đề "{name}".')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, default_sec)
 
 
 @login_required
@@ -374,7 +589,7 @@ def topic_promote(request, topic_id):
             topic.department = target_dept
     topic.save(update_fields=['scope', 'owner', 'department'])
     messages.success(request, f'Đã đưa chủ đề "{topic.name}" lên danh mục chuẩn Trường/Tổ!')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'personal_topics')
 
 
 # --- ResourceTag CRUD ---
@@ -387,7 +602,7 @@ def tag_create(request):
     name = (request.POST.get('name') or '').strip()
     if not name:
         messages.error(request, 'Tên thẻ không được để trống.')
-        return redirect('lms:organization_hub')
+        return _redirect_org_hub(request, 'tags')
     res = find_or_create_tag_smart(
         request.user,
         name=name,
@@ -395,7 +610,7 @@ def tag_create(request):
         requested_official=request.POST.get('is_official') == 'on',
     )
     messages.success(request, res['message'])
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'tags')
 
 
 @login_required
@@ -403,12 +618,13 @@ def tag_edit(request, tag_id):
     if not can_manage_official_catalog(request.user):
         raise PermissionDenied('Chỉ Tổ trưởng hoặc Quản trị LMS mới được sửa thẻ.')
     tag = get_object_or_404(ResourceTag, pk=tag_id)
+    next_url = _safe_org_next(request, 'tags')
     if request.method == 'POST':
         form = ResourceTagForm(request.POST, instance=tag)
         if form.is_valid():
             form.save()
             messages.success(request, f'Đã cập nhật thẻ "#{tag.name}".')
-            return redirect('lms:organization_hub')
+            return redirect(next_url)
     else:
         form = ResourceTagForm(instance=tag)
     return render(request, 'lms/catalog_edit.html', {
@@ -416,6 +632,8 @@ def tag_edit(request, tag_id):
         'nav_tab': ['lms'],
         'form': form,
         'back_url': 'lms:organization_hub',
+        'back_url_resolved': next_url,
+        'next_url': next_url,
     })
 
 
@@ -428,7 +646,7 @@ def tag_delete(request, tag_id):
     name = tag.name
     tag.delete()
     messages.info(request, f'Đã xóa thẻ "#{name}".')
-    return redirect('lms:organization_hub')
+    return _redirect_org_hub(request, 'tags')
 
 
 # --- Inline Quick-Add JSON APIs (no page reload from any LMS form!) ---

@@ -96,6 +96,20 @@
             </div>
         </div>
 
+        <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #ea580c; background:linear-gradient(180deg,#ffffff 0%,#fff7ed 100%);">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong><i class="fa fa-shield" style="color:#ea580c;"></i> Kiểm tra Offline Phòng máy</strong>
+                    <span class="lms-badge {% if kpis['active_lab_exams'] > 0 %}lms-badge-success{% else %}lms-badge-warning{% endif %}">{{ kpis['lab_exams'] }} ca{% if kpis['active_lab_exams'] > 0 %} · {{ kpis['active_lab_exams'] }} đang thi{% endif %}</span>
+                </div>
+                <p class="lms-muted" style="margin:6px 0 10px 0; font-size:0.87em;">Tổ chức thi Trắc nghiệm, HTML/AI &amp; Lập trình tại phòng máy: cô lập tuyệt đối AI/Internet/LAN, đếm ngược, chụp bằng chứng vi phạm &amp; xuất Biên bản Word.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="{{ url('lms:lab_exam_global_hub') }}" class="lms-btn lms-btn-sm lms-btn-primary" style="background:#ea580c; border-color:#c2410c;">Mở Trung tâm Thi</a>
+                <a href="{{ url('lms:lab_history_global') }}" class="lms-btn lms-btn-sm"><i class="fa fa-book"></i> Sổ Nhật ký</a>
+            </div>
+        </div>
+
         <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-top:3px solid #0284c7;">
             <div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">

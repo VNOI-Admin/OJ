@@ -5,22 +5,22 @@
     <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-bottom:16px;">
         <div style="background:rgba(59,130,246,0.18); border:1px solid rgba(147,197,253,0.4); border-radius:10px; padding:14px; text-align:center;">
             <div style="font-size:2.2em; font-weight:800; color:#93c5fd;">{{ stats['in_progress'] }}</div>
-            <div style="font-size:0.9em; color:#e2e8f0;">Đang làm bài</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">{{ _('Đang làm bài') }}</div>
         </div>
         <div style="background:rgba(16,185,129,0.18); border:1px solid rgba(110,231,183,0.4); border-radius:10px; padding:14px; text-align:center;">
             <div style="font-size:2.2em; font-weight:800; color:#6ee7b7;">{{ stats['completed'] }}</div>
-            <div style="font-size:0.9em; color:#e2e8f0;">Đã nộp bài</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">{{ _('Đã nộp bài') }}</div>
         </div>
         <div style="background:rgba(245,158,11,0.18); border:1px solid rgba(252,211,77,0.4); border-radius:10px; padding:14px; text-align:center;">
             <div style="font-size:2.2em; font-weight:800; color:#fcd34d;">{{ stats['avg_score'] if stats['avg_score'] is not none else '—' }}</div>
-            <div style="font-size:0.9em; color:#e2e8f0;">Điểm trung bình</div>
+            <div style="font-size:0.9em; color:#e2e8f0;">{{ _('Điểm trung bình') }}</div>
         </div>
     </div>
 
     {% if recent %}
         <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); border-radius:10px; padding:12px 14px;">
             <div style="font-size:0.86em; color:#94a3b8; margin-bottom:6px; font-weight:600;">
-                <i class="fa fa-bolt"></i> Hoạt động mới nhất (tự cập nhật mỗi 5 giây)
+                <i class="fa fa-bolt"></i> {{ _('Hoạt động mới nhất (tự cập nhật mỗi 5 giây)') }}
             </div>
             {% for r in recent %}
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:0.95em;">

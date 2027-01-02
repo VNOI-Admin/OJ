@@ -44,7 +44,7 @@
     <textarea id="{{ _ide_ta_id }}"
               name="{{ ide_source_name|default('source') }}"
               rows="16"
-              placeholder="Nhập hoặc dán mã nguồn tại đây..."
+              placeholder="{{ _('Nhập hoặc dán mã nguồn tại đây...') }}"
               data-lms-monaco="1"
               data-monaco-lang="{{ ide_lang|default('cpp') }}"
               data-monaco-height="{{ ide_height|default(480) }}"
@@ -63,31 +63,31 @@
         <div class="lms-ide-dock-top">
             <div class="lms-ide-tabs-wrap">
                 <div class="lms-ide-tabs js-ide-tabs"></div>
-                <button type="button" class="lms-ide-add-tab js-ide-add-test" title="Thêm bộ dữ liệu chạy thử tùy chọn">
-                    <i class="fa fa-plus"></i> Thêm test
+                <button type="button" class="lms-ide-add-tab js-ide-add-test" title="{{ _('Thêm bộ dữ liệu chạy thử tùy chọn') }}">
+                    <i class="fa fa-plus"></i> {{ _('Thêm test') }}
                 </button>
             </div>
             <div class="lms-ide-actions">
-                <span class="lms-ide-limits" title="Giới hạn thời gian và bộ nhớ">
+                <span class="lms-ide-limits" title="{{ _('Giới hạn thời gian và bộ nhớ') }}">
                     <i class="fa fa-clock-o"></i> {{ ide_time_limit|default(1) }}s · {{ ide_memory_limit_mb|default(256) }}MB
                 </span>
                 {% if _runner_ok %}
-                    <button type="button" class="lms-ide-btn lms-ide-btn-run js-ide-run-one" title="Chạy thử test đang chọn (phím tắt F9)">
-                        <i class="fa fa-play"></i> Chạy thử (F9)
+                    <button type="button" class="lms-ide-btn lms-ide-btn-run js-ide-run-one" title="{{ _('Chạy thử test đang chọn (phím tắt F9)') }}">
+                        <i class="fa fa-play"></i> {{ _('Chạy thử (F9)') }}
                     </button>
-                    <button type="button" class="lms-ide-btn lms-ide-btn-runall js-ide-run-all" title="Chạy toàn bộ các test mẫu / test tùy chọn">
-                        <i class="fa fa-play"></i> Chạy tất cả test mẫu
+                    <button type="button" class="lms-ide-btn lms-ide-btn-runall js-ide-run-all" title="{{ _('Chạy toàn bộ các test mẫu / test tùy chọn') }}">
+                        <i class="fa fa-play"></i> {{ _('Chạy tất cả test mẫu') }}
                     </button>
                 {% else %}
                     <span class="lms-ide-status-pill warn" title="{{ _runner_st['reason'] }}">
-                        <i class="fa fa-lock" style="margin-right:4px;"></i> Chạy thử (F9) đang tạm khóa
+                        <i class="fa fa-lock" style="margin-right:4px;"></i> {{ _('Chạy thử (F9) đang tạm khóa') }}
                     </span>
                 {% endif %}
                 {% if ide_submit_form_selector %}
                     <button type="button" class="lms-ide-btn lms-ide-btn-submit js-ide-submit"
-                            title="{{ ide_submit_title|default('Nộp bài chấm ngay lên máy chấm CSOJ') }}"
+                            title="{{ ide_submit_title|default(_('Nộp bài chấm ngay lên máy chấm CSOJ')) }}"
                             {% if ide_submit_disabled %}disabled{% endif %}>
-                        <i class="fa fa-cloud-upload"></i> {{ ide_submit_label|default('Nộp bài') }}
+                        <i class="fa fa-cloud-upload"></i> {{ ide_submit_label|default(_('Nộp bài')) }}
                     </button>
                 {% endif %}
             </div>
@@ -99,7 +99,7 @@
         {% endif %}
 
         <div class="lms-ide-io-bar">
-            <span class="lms-ide-io-lbl"><i class="fa fa-file-text-o"></i> I/O chạy thử:</span>
+            <span class="lms-ide-io-lbl"><i class="fa fa-file-text-o"></i> {{ _('I/O chạy thử:') }}</span>
             <div class="lms-ide-io-seg">
                 <button type="button" class="js-ide-io-btn" data-io="stdio">Standard IO</button>
                 <button type="button" class="js-ide-io-btn" data-io="file">File IO</button>
@@ -113,27 +113,27 @@
         <div class="lms-ide-io-grid">
             <div class="lms-ide-io-pane">
                 <div class="lms-ide-pane-head">
-                    <strong>Dữ liệu vào (Input)</strong>
-                    <button type="button" class="lms-ide-link-btn js-ide-copy-in">Sao chép</button>
+                    <strong>{{ _('Dữ liệu vào (Input)') }}</strong>
+                    <button type="button" class="lms-ide-link-btn js-ide-copy-in">{{ _('Sao chép') }}</button>
                 </div>
-                <textarea class="lms-ide-io-box js-ide-input" rows="5" placeholder="Nhập dữ liệu đầu vào (Input)..."></textarea>
+                <textarea class="lms-ide-io-box js-ide-input" rows="5" placeholder="{{ _('Nhập dữ liệu đầu vào (Input)...') }}"></textarea>
                 <div class="js-ide-expected-wrap" style="display:none; margin-top:6px;">
                     <div class="lms-ide-pane-head" style="margin-bottom:3px;">
-                        <span class="lms-muted" style="font-size:0.84em;"><strong>Đáp án mẫu (Expected Output):</strong></span>
+                        <span class="lms-muted" style="font-size:0.84em;"><strong>{{ _('Đáp án mẫu (Expected Output):') }}</strong></span>
                     </div>
-                    <textarea class="lms-ide-io-box js-ide-expected" rows="3" placeholder="(Tùy chọn) Dán output mong muốn để tự so sánh AC/WA..."></textarea>
+                    <textarea class="lms-ide-io-box js-ide-expected" rows="3" placeholder="{{ _('(Tùy chọn) Dán output mong muốn để tự so sánh AC/WA...') }}"></textarea>
                 </div>
             </div>
 
             <div class="lms-ide-io-pane">
                 <div class="lms-ide-pane-head">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <strong>Kết quả chạy</strong>
-                        <span class="lms-ide-status-pill js-ide-status">Chưa chạy</span>
+                        <strong>{{ _('Kết quả chạy') }}</strong>
+                        <span class="lms-ide-status-pill js-ide-status">{{ _('Chưa chạy') }}</span>
                     </div>
-                    <button type="button" class="lms-ide-link-btn js-ide-toggle-expected" title="Hiện/Ẩn ô đáp án mẫu để so sánh AC/WA">So sánh mẫu</button>
+                    <button type="button" class="lms-ide-link-btn js-ide-toggle-expected" title="{{ _('Hiện/Ẩn ô đáp án mẫu để so sánh AC/WA') }}">{{ _('So sánh mẫu') }}</button>
                 </div>
-                <pre class="lms-ide-out-box js-ide-output">(Chưa có output)</pre>
+                <pre class="lms-ide-out-box js-ide-output">{{ _('(Chưa có output)') }}</pre>
                 <pre class="lms-ide-err-box js-ide-stderr" style="display:none;"></pre>
             </div>
         </div>

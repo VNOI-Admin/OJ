@@ -1,0 +1,623 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<style>
+.geh-hero {
+    background: linear-gradient(135deg, #eff6ff 0%, #fff7ed 100%);
+    border: 1px solid #cfe2fa;
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+}
+.geh-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+.geh-kpi {
+    border: 1px solid #cfe2fa;
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: #ffffff;
+}
+.geh-step-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+.geh-step {
+    background: rgba(255,255,255,0.92);
+    border: 1px solid #cfe2fa;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 0.86em;
+    color: #334155;
+}
+.geh-badge-exam {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 9px; border-radius: 999px; font-size: 0.8em; font-weight: 700;
+    background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd;
+}
+.geh-badge-iso {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 9px; border-radius: 999px; font-size: 0.8em; font-weight: 700;
+    background: #ffedd5; color: #9a3412; border: 1px solid #fdba74;
+}
+
+/* Scoped CSRoom Form Layout & High-Contrast Controls */
+.csroom-form { display: flex; flex-direction: column; gap: 14px; }
+.csroom-row-5 {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.8fr) minmax(240px, 2.2fr) minmax(110px, 0.9fr) minmax(145px, 1.1fr) minmax(110px, 0.85fr);
+    gap: 12px;
+}
+.csroom-row-4 {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.8fr) minmax(120px, 0.95fr) minmax(120px, 0.95fr) minmax(210px, 1.6fr);
+    gap: 12px;
+}
+.csroom-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+@media (max-width: 960px) {
+    .csroom-row-5, .csroom-row-4, .csroom-row-2 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+}
+.csroom-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+.csroom-field > label {
+    display: block;
+    margin: 0;
+    font-size: 0.85em;
+    font-weight: 700;
+    color: #1e293b;
+    line-height: 1.3;
+}
+.csroom-field input[type="text"],
+.csroom-field input[type="number"],
+.csroom-field input[type="date"],
+.csroom-field select {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    height: 38px !important;
+    padding: 6px 10px !important;
+    margin: 0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 0.91em !important;
+}
+.csroom-field input:focus,
+.csroom-field select:focus {
+    outline: none;
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+.csroom-field .select2-container { width: 100% !important; }
+
+/* 4-Level CSRoom Isolation Selector Cards (100% synced with CSRoom Master) */
+.csroom-iso-wrap {
+    background: #f8fafc;
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+.csroom-iso-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.csroom-iso-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+@media (max-width: 1020px) {
+    .csroom-iso-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    .csroom-iso-grid { grid-template-columns: 1fr; }
+}
+.csroom-iso-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+    margin: 0;
+    font-weight: normal;
+}
+.csroom-iso-card:hover { border-color: #60a5fa; background: #f8fbff; }
+.csroom-iso-card input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+.csroom-iso-title { font-size: 0.9em; font-weight: 700; color: #0f172a; line-height: 1.3; }
+.csroom-iso-desc { font-size: 0.8em; color: #475569; line-height: 1.35; }
+.csroom-iso-card.active-l4 { border-color: #dc2626; background: #fef2f2; box-shadow: 0 0 0 2px rgba(220,38,38,0.16); }
+.csroom-iso-card.active-l4 .csroom-iso-title { color: #991b1b; }
+.csroom-iso-card.active-l3 { border-color: #ea580c; background: #fff7ed; box-shadow: 0 0 0 2px rgba(234,88,12,0.16); }
+.csroom-iso-card.active-l3 .csroom-iso-title { color: #9a3412; }
+.csroom-iso-card.active-l2 { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37,99,235,0.16); }
+.csroom-iso-card.active-l2 .csroom-iso-title { color: #1e40af; }
+.csroom-iso-card.active-l1 { border-color: #16a34a; background: #f0fdf4; box-shadow: 0 0 0 2px rgba(22,163,74,0.16); }
+.csroom-iso-card.active-l1 .csroom-iso-title { color: #166534; }
+
+/* High-Contrast Filter Pills & Buttons */
+.geh-cat-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px;
+    border: 1.5px solid #93c5fd !important;
+    background: #ffffff !important;
+    color: #1e3a8a !important;
+    border-radius: 7px !important;
+    padding: 5px 12px !important;
+    font-weight: 700 !important;
+    font-size: 0.85em !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+.geh-cat-btn:hover {
+    background: #eff6ff !important;
+    border-color: #2563eb !important;
+    color: #1d4ed8 !important;
+}
+.geh-cat-btn.active {
+    background: #2563eb !important;
+    border-color: #1d4ed8 !important;
+    color: #ffffff !important;
+}
+.csroom-btn-primary {
+    display: inline-flex !important; align-items: center; gap: 6px;
+    background: #2563eb !important; color: #ffffff !important;
+    border: 1px solid #1d4ed8 !important; border-radius: 8px !important;
+    padding: 8px 16px !important; font-weight: 700 !important; font-size: 0.9em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-primary:hover { background: #1d4ed8 !important; color: #ffffff !important; }
+.csroom-btn-neutral {
+    display: inline-flex !important; align-items: center; gap: 5px;
+    background: #ffffff !important; color: #1e293b !important;
+    border: 1.5px solid #cbd5e1 !important; border-radius: 7px !important;
+    padding: 5px 11px !important; font-weight: 600 !important; font-size: 0.85em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-neutral:hover { background: #f1f5f9 !important; border-color: #94a3b8 !important; color: #0f172a !important; }
+.csroom-btn-outline {
+    display: inline-flex !important; align-items: center; gap: 5px;
+    background: #eff6ff !important; color: #1d4ed8 !important;
+    border: 1.5px solid #93c5fd !important; border-radius: 7px !important;
+    padding: 5px 11px !important; font-weight: 700 !important; font-size: 0.85em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-outline:hover { background: #dbeafe !important; border-color: #2563eb !important; color: #1e40af !important; }
+.csroom-btn-danger {
+    display: inline-flex !important; align-items: center; gap: 4px;
+    background: #fef2f2 !important; color: #b91c1c !important;
+    border: 1.5px solid #fca5a5 !important; border-radius: 7px !important;
+    padding: 5px 10px !important; font-weight: 700 !important; font-size: 0.84em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-danger:hover { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }
+
+.csroom-footer-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 10px 14px;
+}
+.csroom-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 18px;
+    align-items: center;
+}
+.csroom-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 0.88em;
+    color: #1e293b;
+    cursor: pointer;
+}
+</style>
+
+<div class="geh-hero">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+        <div>
+            <h2 style="margin:0 0 6px; color:#1d4ed8;">
+                <i class="fa fa-shield"></i> Trung tâm Quản lý Kiểm tra Offline tại Phòng máy (CSRoom V1.0)
+            </h2>
+            <div style="color:#475569; font-size:0.93em;">
+                Tổ chức thi tập trung tại phòng máy cho <strong>Trắc nghiệm</strong>, <strong>Bài học tương tác HTML/AI</strong> và <strong>Lập trình CSOJ</strong> — 4 mức kiểm soát đồng bộ trực tiếp với CSRoom Master, đếm ngược và xuất Biên bản coi thi Word (<code>.docx</code>).
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url('lms:lab_history_global') }}" class="csroom-btn-outline">
+                <i class="fa fa-book"></i> Sổ Nhật ký Phòng máy
+            </a>
+            <a href="{{ url('lms:assessment_hub') }}" class="csroom-btn-neutral">
+                <i class="fa fa-arrow-left"></i> Kiểm tra &amp; Đánh giá
+            </a>
+        </div>
+    </div>
+
+    <div class="geh-step-bar">
+        <div class="geh-step"><strong style="color:#1d4ed8;">Bước 1 · Tạo ca thi trên LMS:</strong> Chọn lớp, đề thi, mức kiểm soát CSRoom (1–4) &amp; độ phân giải ảnh vi phạm.</div>
+        <div class="geh-step"><strong style="color:#c2410c;">Bước 2 · Bật kiểm soát trên CSRoom Master:</strong> Mở <em>Quản lý Thực hành &amp; Thi</em> → chọn ca <code>#ID</code> → bấm <strong>🔒 Bắt đầu thi</strong>.</div>
+        <div class="geh-step"><strong style="color:#15803d;">Bước 3 · Giám sát &amp; Xuất Biên bản:</strong> Theo dõi trực tiếp, chụp bằng chứng HD trước khi đóng app vi phạm &amp; xuất Word <code>.docx</code>.</div>
+    </div>
+
+    <div class="geh-kpis">
+        <div class="geh-kpi">
+            <div class="lms-muted" style="font-size:0.82em;">Tổng số ca kiểm tra phòng máy</div>
+            <div style="font-size:1.45em; font-weight:700; color:#2563eb;">{{ summary.total_exams }}</div>
+        </div>
+        <div class="geh-kpi">
+            <div class="lms-muted" style="font-size:0.82em;">Ca thi đang diễn ra</div>
+            <div style="font-size:1.45em; font-weight:700; color:#16a34a;">{{ summary.active_exams }}</div>
+        </div>
+        <div class="geh-kpi">
+            <div class="lms-muted" style="font-size:0.82em;">Lớp học bạn phụ trách</div>
+            <div style="font-size:1.45em; font-weight:700; color:#0f172a;">{{ summary.total_classrooms }}</div>
+        </div>
+        <div class="geh-kpi">
+            <div class="lms-muted" style="font-size:0.82em;">Tổng biên bản vi phạm ghi nhận</div>
+            <div style="font-size:1.45em; font-weight:700; color:{% if summary.total_violations > 0 %}#dc2626{% else %}#16a34a{% endif %};">{{ summary.total_violations }}</div>
+        </div>
+    </div>
+</div>
+
+{# ================= QUICK CREATE EXAM SESSION ACROSS ANY AUTHORIZED CLASSROOM ================= #}
+<div class="lms-card" style="border-color:#cfe2fa;">
+    <div class="lms-card-header" style="background:#eff6ff; border-bottom:1px solid #cfe2fa;">
+        <h4 style="margin:0; color:#1e3a8a;"><i class="fa fa-plus-circle"></i> Tạo nhanh Ca Kiểm tra Phòng máy mới</h4>
+    </div>
+    {% if teacher_classrooms %}
+    <form id="globalExamCreateForm" class="csroom-form" action="{{ url('lms:lab_session_create', teacher_classrooms[0].code) }}" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="session_mode" value="exam">
+
+        {# Hàng 1: Thông tin cơ bản ca thi #}
+        <div class="csroom-row-5">
+            <div class="csroom-field">
+                <label for="gehClassSelect">Lớp học kiểm tra *</label>
+                <select id="gehClassSelect" onchange="gehLoadClassItems(this.value)">
+                    {% for c in teacher_classrooms %}
+                        <option value="{{ c.code }}">[{{ c.code }}] {{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="csroom-field">
+                <label for="gehTitleInput">Tên kỳ / bài kiểm tra *</label>
+                <input type="text" id="gehTitleInput" name="title" required placeholder="VD: Kiểm tra Giữa kỳ 1 — Tin học 11">
+            </div>
+            <div class="csroom-field">
+                <label for="gehRoomInput">Phòng máy</label>
+                <input type="text" id="gehRoomInput" name="room_name" value="LAB-01">
+            </div>
+            <div class="csroom-field">
+                <label for="gehDateInput">Ngày thi</label>
+                <input type="date" id="gehDateInput" name="session_date" value="{{ today_iso }}">
+            </div>
+            <div class="csroom-field">
+                <label for="gehDurInput">Thời lượng (phút)</label>
+                <input type="number" id="gehDurInput" name="duration_minutes" value="45" min="5" max="240">
+            </div>
+        </div>
+
+        {# Hàng 2: Loại đề & thông số giám sát #}
+        <div class="csroom-row-4">
+            <div class="csroom-field">
+                <label for="gehExamType">Loại hình kiểm tra *</label>
+                <select name="exam_type" id="gehExamType" onchange="gehOnTypeChange()">
+                    <option value="quiz">1. Kiểm tra Trắc nghiệm (Quiz)</option>
+                    <option value="html_ai">2. Bài học / Kiểm tra tương tác HTML / AI</option>
+                    <option value="programming">3. Kiểm tra Lập trình (CSOJ / IDE)</option>
+                </select>
+            </div>
+            <div class="csroom-field">
+                <label for="gehMonSec">Quét máy HS (giây)</label>
+                <input type="number" id="gehMonSec" name="monitor_interval_sec" value="2" min="2" max="60">
+            </div>
+            <div class="csroom-field">
+                <label for="gehSyncSec">Đồng bộ LMS (giây)</label>
+                <input type="number" id="gehSyncSec" name="sync_interval_sec" value="10" min="5" max="120">
+            </div>
+            <div class="csroom-field">
+                <label for="gehSnapRes">Độ phân giải ảnh vi phạm</label>
+                <select id="gehSnapRes" name="snapshot_max_width">
+                    <option value="1280" selected>720p HD (1280px · Khuyên dùng)</option>
+                    <option value="1600">900p (1600px · Rõ chữ)</option>
+                    <option value="1920">1080p Full HD (1920px)</option>
+                    <option value="800">Nhẹ (800px)</option>
+                </select>
+            </div>
+        </div>
+
+        {# Khối 4 Mức kiểm soát CSRoom (khớp 100% nhãn & thứ tự CSRoom Master) #}
+        <div class="csroom-iso-wrap">
+            <div class="csroom-iso-heading">
+                <strong style="color:#1e3a8a; font-size:0.9em;"><i class="fa fa-lock"></i> Mức kiểm soát phòng máy (khớp 4 mức trên CSRoom Master) *</strong>
+                <span style="font-size:0.8em; color:#64748b;">Giáo viên có thể đổi trực tiếp trên CSRoom Master bất cứ lúc nào</span>
+            </div>
+            <div class="csroom-iso-grid" id="gehIsoCards">
+                <label class="csroom-iso-card active-l4" data-mode="strict_csoj_only" data-cls="active-l4">
+                    <input type="radio" name="isolation_mode" value="strict_csoj_only" checked onchange="gehOnIsolationChange('strict_csoj_only')">
+                    <span class="csroom-iso-title">🔴 Mức 4 · Cô lập tuyệt đối</span>
+                    <span class="csroom-iso-desc">Chỉ cho phép CSOJ và máy GV; chặn 100% Internet, AI và LAN.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="block_ai_lan" data-cls="active-l3">
+                    <input type="radio" name="isolation_mode" value="block_ai_lan" onchange="gehOnIsolationChange('block_ai_lan')">
+                    <span class="csroom-iso-title">🟠 Mức 3 · Chặn AI, MXH &amp; LAN</span>
+                    <span class="csroom-iso-desc">Chặn công cụ AI, mạng xã hội và LAN; vẫn mở web tài liệu khác.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="allow_ai_block_lan" data-cls="active-l2">
+                    <input type="radio" name="isolation_mode" value="allow_ai_block_lan" onchange="gehOnIsolationChange('allow_ai_block_lan')">
+                    <span class="csroom-iso-title">🔵 Mức 2 · Mở AI · Chặn Chat &amp; LAN</span>
+                    <span class="csroom-iso-desc">Cho dùng Internet và AI; chặn chat, mạng xã hội và trao đổi LAN.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="open_monitored" data-cls="active-l1">
+                    <input type="radio" name="isolation_mode" value="open_monitored" onchange="gehOnIsolationChange('open_monitored')">
+                    <span class="csroom-iso-title">🟢 Mức 1 · Mở · Chỉ giám sát</span>
+                    <span class="csroom-iso-desc">Không chặn mạng; chỉ theo dõi và ghi nhật ký ứng dụng.</span>
+                </label>
+            </div>
+        </div>
+
+        {# Chọn đề kiểm tra / học liệu #}
+        <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <strong style="color:#1e293b; font-size:0.88em;">Chọn đề kiểm tra / học liệu của lớp đang chọn:</strong>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="geh-cat-btn active" data-cat="all" onclick="gehFilterCat('all', this)">Tất cả</button>
+                    <button type="button" class="geh-cat-btn" data-cat="quiz" onclick="gehFilterCat('quiz', this)">Trắc nghiệm</button>
+                    <button type="button" class="geh-cat-btn" data-cat="html_ai" onclick="gehFilterCat('html_ai', this)">HTML / AI</button>
+                    <button type="button" class="geh-cat-btn" data-cat="programming" onclick="gehFilterCat('programming', this)">Lập trình</button>
+                </div>
+            </div>
+            <div id="gehItemsBox" style="max-height:200px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; background:#f8fafc;">
+                <span class="lms-muted">Đang tải danh sách đề kiểm tra của lớp...</span>
+            </div>
+        </div>
+
+        {# Ứng dụng cho phép & Từ khóa chặn #}
+        <div class="csroom-row-2">
+            <div class="csroom-field">
+                <label for="gehAllowedApps">Ứng dụng cho phép</label>
+                <input type="text" name="allowed_apps" id="gehAllowedApps" value="{{ default_exam_allowed_web }}">
+            </div>
+            <div class="csroom-field">
+                <label for="gehFlaggedApps">Từ khóa chặn / cảnh báo (tự khớp theo mức kiểm soát)</label>
+                <input type="text" name="flagged_apps" id="gehFlaggedApps" value="{{ default_exam_flagged }}">
+            </div>
+        </div>
+
+        {# Thanh tùy chọn & nút tạo ca #}
+        <div class="csroom-footer-bar">
+            <div class="csroom-checks">
+                <label style="font-weight:700; color:#b91c1c;">
+                    <input type="checkbox" name="enforce_app_blocking" id="gehEnforceChk" value="1" checked>
+                    <span>🚫 Chặn ứng dụng (tự đóng app/tab vi phạm)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="block_clipboard" value="1" checked>
+                    <span>Chặn clipboard qua mạng</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="auto_snapshot_on_violation" value="1" checked>
+                    <span>📸 Tự chụp ảnh bằng chứng HD trước khi đóng</span>
+                </label>
+            </div>
+            <button type="submit" class="csroom-btn-primary">
+                <i class="fa fa-lock"></i> Tạo Ca thi &amp; Mở Phòng Điều khiển
+            </button>
+        </div>
+    </form>
+    {% else %}
+        <div class="lms-muted" style="padding:12px 0;">Bạn chưa có lớp học nào. Hãy tạo lớp học trước để tổ chức kiểm tra phòng máy.</div>
+    {% endif %}
+</div>
+
+{# ================= FILTER & LIST OF ALL EXAM SESSIONS ================= #}
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-list"></i> Danh sách Ca Kiểm tra Phòng máy ({{ exam_sessions|length }})</h4>
+    </div>
+    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <select name="classroom_code" class="lms-input" style="width:auto; min-width:170px; height:34px;">
+            <option value="">-- Tất cả lớp --</option>
+            {% for c in teacher_classrooms %}
+                <option value="{{ c.code }}" {% if filters.classroom_code == c.code %}selected{% endif %}>[{{ c.code }}] {{ c.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="exam_type" class="lms-input" style="width:auto; min-width:150px; height:34px;">
+            <option value="">-- Mọi loại đề --</option>
+            <option value="quiz" {% if filters.exam_type == 'quiz' %}selected{% endif %}>Trắc nghiệm</option>
+            <option value="html_ai" {% if filters.exam_type == 'html_ai' %}selected{% endif %}>Tương tác HTML / AI</option>
+            <option value="programming" {% if filters.exam_type == 'programming' %}selected{% endif %}>Lập trình CSOJ</option>
+        </select>
+        <select name="status" class="lms-input" style="width:auto; min-width:140px; height:34px;">
+            <option value="">-- Mọi trạng thái --</option>
+            <option value="active" {% if filters.status == 'active' %}selected{% endif %}>Đang diễn ra</option>
+            <option value="closed" {% if filters.status == 'closed' %}selected{% endif %}>Đã kết thúc</option>
+        </select>
+        <input type="text" name="room" class="lms-input" style="width:140px; height:34px;" value="{{ filters.room }}" placeholder="Phòng (LAB-01)">
+        <button type="submit" class="csroom-btn-primary" style="padding:6px 12px !important; font-size:0.85em !important;"><i class="fa fa-filter"></i> Lọc</button>
+        <a href="{{ url('lms:lab_exam_global_hub') }}" class="csroom-btn-neutral">Xóa lọc</a>
+    </form>
+
+    {% if exam_sessions %}
+    <div class="lms-table-wrap">
+        <table class="lms-table" style="font-size:0.9em;">
+            <thead>
+                <tr>
+                    <th>Ca thi &amp; Lớp</th>
+                    <th>Loại &amp; Mức kiểm soát</th>
+                    <th>Trạng thái</th>
+                    <th>Thí sinh / Cô lập</th>
+                    <th>Vi phạm</th>
+                    <th>Điều khiển &amp; Biên bản</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in exam_sessions %}
+                <tr>
+                    <td>
+                        <strong><a href="{{ url('lms:lab_session_dashboard', s.classroom.code, s.id) }}">{{ s.title }}</a></strong>
+                        <div class="lms-muted" style="font-size:0.84em;">
+                            Lớp <code>{{ s.classroom.code }}</code> · Phòng <strong>{{ s.room_name }}</strong> · {{ s.session_date }} · {{ s.duration_minutes }}p · Mã <code>#{{ s.id }}</code>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="geh-badge-exam">{{ s.get_exam_type_display() }}</span>
+                        <div style="margin-top:4px;"><span class="geh-badge-iso">🔒 {{ s.get_isolation_mode_display() }}</span></div>
+                    </td>
+                    <td>
+                        {% if s.status == 'active' %}
+                            <span class="lms-badge lms-badge-success">● Đang thi</span>
+                        {% else %}
+                            <span class="lms-badge">Đã kết thúc</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ s.present_records }}/{{ s.total_records }}</strong> có mặt
+                        <div style="font-size:0.83em; color:#15803d;">🔒 {{ s.isolated_records }} máy cô lập</div>
+                    </td>
+                    <td>
+                        {% if s.violations_total > 0 %}
+                            <span class="lms-badge lms-badge-danger">⚠ {{ s.violations_total }}</span>
+                        {% else %}
+                            <span style="color:#16a34a; font-weight:600;">✓ 0</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <div style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <a href="{{ url('lms:lab_session_dashboard', s.classroom.code, s.id) }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-tachometer"></i> Điều khiển</a>
+                            <a href="{{ url('lms:lab_session_detail', s.classroom.code, s.id) }}" class="lms-btn lms-btn-sm lms-btn-primary"><i class="fa fa-check-square-o"></i> Chấm</a>
+                            <a href="{{ url('lms:lab_exam_export_docx', s.classroom.code, s.id) }}" class="csroom-btn-outline" title="Xuất Biên bản coi thi Word (.docx) kèm ảnh bằng chứng"><i class="fa fa-file-word-o"></i> Word</a>
+                            <form method="post" action="{{ url('lms:lab_session_delete', s.classroom.code, s.id) }}" style="display:inline; margin:0;" onsubmit="return confirm('Xoá vĩnh viễn kỳ thi #{{ s.id }} ({{ s.title|escapejs }}) cùng toàn bộ biên bản giám sát?');">
+                                <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+                                <input type="hidden" name="next" value="global_exam">
+                                <button type="submit" class="csroom-btn-danger" title="Xoá kỳ thi này"><i class="fa fa-trash"></i> Xoá</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <div class="lms-muted" style="padding:16px; text-align:center;">Chưa có ca kiểm tra phòng máy nào khớp bộ lọc.</div>
+    {% endif %}
+</div>
+
+<script>
+const GEH_ALLOWED_WEB = "{{ default_exam_allowed_web|escapejs }}";
+const GEH_ALLOWED_CODE = "{{ default_exam_allowed_code|escapejs }}";
+const GEH_FLAGGED_FULL = "{{ default_exam_flagged|escapejs }}";
+const GEH_FLAGGED_CHAT = "{{ default_exam_flagged_chat_only|escapejs }}";
+let gehActiveCat = 'all';
+
+function gehOnIsolationChange(mode) {
+    document.querySelectorAll('#gehIsoCards .csroom-iso-card').forEach(function(card) {
+        var cls = card.getAttribute('data-cls');
+        card.classList.remove('active-l1', 'active-l2', 'active-l3', 'active-l4');
+        if (card.getAttribute('data-mode') === mode) {
+            card.classList.add(cls);
+        }
+    });
+    var fInp = document.getElementById('gehFlaggedApps');
+    var chk = document.getElementById('gehEnforceChk');
+    if (mode === 'open_monitored') {
+        if (fInp) fInp.value = GEH_FLAGGED_CHAT;
+        if (chk) chk.checked = false;
+    } else if (mode === 'allow_ai_block_lan') {
+        if (fInp) fInp.value = GEH_FLAGGED_CHAT;
+        if (chk) chk.checked = true;
+    } else {
+        if (fInp) fInp.value = GEH_FLAGGED_FULL;
+        if (chk) chk.checked = true;
+    }
+}
+
+function gehOnTypeChange() {
+    var sel = document.getElementById('gehExamType');
+    var inp = document.getElementById('gehAllowedApps');
+    if (sel && inp) {
+        inp.value = (sel.value === 'programming') ? GEH_ALLOWED_CODE : GEH_ALLOWED_WEB;
+    }
+}
+
+function gehFilterCat(cat, btn) {
+    gehActiveCat = cat;
+    document.querySelectorAll('.geh-cat-btn').forEach(function(b) { b.classList.toggle('active', b === btn); });
+    document.querySelectorAll('#gehItemsBox .geh-item-row').forEach(function(el) {
+        el.style.display = (cat === 'all' || el.getAttribute('data-cat') === cat) ? 'flex' : 'none';
+    });
+}
+
+async function gehLoadClassItems(code) {
+    var box = document.getElementById('gehItemsBox');
+    var form = document.getElementById('globalExamCreateForm');
+    if (!code || !box) return;
+    box.innerHTML = '<span class="lms-muted">Đang tải đề kiểm tra của lớp ' + code + '...</span>';
+    try {
+        var res = await fetch('/lms/classes/' + encodeURIComponent(code) + '/labs/exam-items/', { credentials: 'same-origin' });
+        var data = await res.json();
+        if (!data || !data.ok) {
+            box.innerHTML = '<span class="lms-muted">Không tải được danh sách bài tập của lớp này.</span>';
+            return;
+        }
+        if (form && data.create_url) form.action = data.create_url;
+        var items = data.items || [];
+        if (!items.length) {
+            box.innerHTML = '<span class="lms-muted">Lớp này chưa có bài tập/đề thi nào được mở hiển thị.</span>';
+            return;
+        }
+        box.innerHTML = items.map(function(it) {
+            var disp = (gehActiveCat === 'all' || it.category === gehActiveCat) ? 'flex' : 'none';
+            return '<label class="geh-item-row" data-cat="' + it.category + '" style="display:' + disp + '; align-items:center; gap:8px; padding:5px 6px; border-bottom:1px dashed #e2e8f0; cursor:pointer; font-weight:normal; margin:0;">' +
+                '<input type="checkbox" name="assigned_item_ids" value="' + it.id + '">' +
+                '<span class="geh-badge-exam">' + it.category_label + '</span>' +
+                '<strong style="color:#0f172a;">' + it.title.replace(/</g, '&lt;') + '</strong>' +
+                '<span class="lms-muted" style="font-size:0.84em;">(' + it.module_title.replace(/</g, '&lt;') + ')</span>' +
+                '</label>';
+        }).join('');
+    } catch (e) {
+        box.innerHTML = '<span class="lms-muted">Lỗi kết nối khi tải danh sách đề thi.</span>';
+    }
+}
+
+var initCls = document.getElementById('gehClassSelect');
+if (initCls && initCls.value) {
+    gehLoadClassItems(initCls.value);
+}
+</script>
+{% endblock %}

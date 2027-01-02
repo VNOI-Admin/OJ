@@ -3,15 +3,15 @@
 {% block lms_body %}
 <div class="lms-card" style="max-width:760px;">
     <div class="lms-card-header">
-        <h3><i class="fa fa-plus-circle"></i> Tạo lớp học mới</h3>
-        <a href="{{ url('lms:classroom_list') }}" class="lms-btn">Quay lại</a>
+        <h3><i class="fa fa-plus-circle"></i> {{ _('Tạo lớp học mới') }}</h3>
+        <a href="{{ url('lms:classroom_list') }}" class="lms-btn">{{ _('Quay lại') }}</a>
     </div>
     <form method="post" class="lms-form">
         {% csrf_token %}
         {{ form.as_p() }}
         <div style="margin-top:14px; display:flex; gap:8px;">
-            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-check"></i> Tạo lớp học</button>
-            <a href="{{ url('lms:classroom_list') }}" class="lms-btn">Hủy</a>
+            <button type="submit" class="lms-btn lms-btn-primary"><i class="fa fa-check"></i> {{ _('Tạo lớp học') }}</button>
+            <a href="{{ url('lms:classroom_list') }}" class="lms-btn">{{ _('Hủy') }}</a>
         </div>
     </form>
 </div>

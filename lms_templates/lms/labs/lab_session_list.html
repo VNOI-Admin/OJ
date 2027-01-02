@@ -1,0 +1,398 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<style>
+.csroom-form { display: flex; flex-direction: column; gap: 14px; }
+.csroom-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.csroom-row-4 { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(210px, 1.6fr) minmax(130px, 1fr) minmax(130px, 1fr); gap: 12px; }
+.csroom-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 960px) {
+    .csroom-row-3, .csroom-row-4, .csroom-row-2 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+}
+.csroom-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.csroom-field > label { display: block; margin: 0; font-size: 0.85em; font-weight: 700; color: #1e293b; line-height: 1.3; }
+.csroom-field input[type="text"],
+.csroom-field input[type="number"],
+.csroom-field input[type="date"],
+.csroom-field select {
+    display: block !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+    box-sizing: border-box !important; height: 38px !important; padding: 6px 10px !important; margin: 0 !important;
+    border: 1px solid #cbd5e1 !important; border-radius: 8px !important;
+    background: #ffffff !important; color: #0f172a !important; font-size: 0.91em !important;
+}
+.csroom-field input:focus, .csroom-field select:focus {
+    outline: none; border-color: #2563eb !important; box-shadow: 0 0 0 3px rgba(37,99,235,0.14);
+}
+.csroom-iso-wrap { background: #f8fafc; border: 1px solid #dbeafe; border-radius: 10px; padding: 12px 14px; }
+.csroom-iso-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+@media (max-width: 1020px) { .csroom-iso-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .csroom-iso-grid { grid-template-columns: 1fr; } }
+.csroom-iso-card {
+    position: relative; display: flex; flex-direction: column; gap: 4px;
+    padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 9px;
+    background: #ffffff; cursor: pointer; margin: 0; font-weight: normal;
+}
+.csroom-iso-card:hover { border-color: #60a5fa; background: #f8fbff; }
+.csroom-iso-card input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+.csroom-iso-title { font-size: 0.9em; font-weight: 700; color: #0f172a; line-height: 1.3; }
+.csroom-iso-desc { font-size: 0.8em; color: #475569; line-height: 1.35; }
+.csroom-iso-card.active-l4 { border-color: #dc2626; background: #fef2f2; box-shadow: 0 0 0 2px rgba(220,38,38,0.16); }
+.csroom-iso-card.active-l4 .csroom-iso-title { color: #991b1b; }
+.csroom-iso-card.active-l3 { border-color: #ea580c; background: #fff7ed; box-shadow: 0 0 0 2px rgba(234,88,12,0.16); }
+.csroom-iso-card.active-l3 .csroom-iso-title { color: #9a3412; }
+.csroom-iso-card.active-l2 { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37,99,235,0.16); }
+.csroom-iso-card.active-l2 .csroom-iso-title { color: #1e40af; }
+.csroom-iso-card.active-l1 { border-color: #16a34a; background: #f0fdf4; box-shadow: 0 0 0 2px rgba(22,163,74,0.16); }
+.csroom-iso-card.active-l1 .csroom-iso-title { color: #166534; }
+
+.csroom-btn-primary {
+    display: inline-flex !important; align-items: center; gap: 6px;
+    background: #2563eb !important; color: #ffffff !important;
+    border: 1px solid #1d4ed8 !important; border-radius: 8px !important;
+    padding: 8px 16px !important; font-weight: 700 !important; font-size: 0.9em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-primary:hover { background: #1d4ed8 !important; color: #ffffff !important; }
+.csroom-btn-neutral {
+    display: inline-flex !important; align-items: center; gap: 5px;
+    background: #ffffff !important; color: #1e293b !important;
+    border: 1.5px solid #cbd5e1 !important; border-radius: 7px !important;
+    padding: 5px 11px !important; font-weight: 600 !important; font-size: 0.85em !important;
+    cursor: pointer; text-decoration: none !important; box-shadow: none !important; text-shadow: none !important;
+}
+.csroom-btn-neutral:hover { background: #f1f5f9 !important; border-color: #94a3b8 !important; color: #0f172a !important; }
+.csroom-btn-warn {
+    display: inline-flex !important; align-items: center; gap: 5px;
+    background: #fff7ed !important; color: #9a3412 !important;
+    border: 1.5px solid #fdba74 !important; border-radius: 7px !important;
+    padding: 5px 11px !important; font-weight: 700 !important; font-size: 0.85em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-warn:hover { background: #ffedd5 !important; border-color: #ea580c !important; color: #7c2d12 !important; }
+.csroom-btn-danger {
+    display: inline-flex !important; align-items: center; gap: 4px;
+    background: #fef2f2 !important; color: #b91c1c !important;
+    border: 1.5px solid #fca5a5 !important; border-radius: 7px !important;
+    padding: 5px 10px !important; font-weight: 700 !important; font-size: 0.84em !important;
+    cursor: pointer; text-decoration: none !important;
+}
+.csroom-btn-danger:hover { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }
+
+.csroom-footer-bar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 10px 14px;
+}
+.csroom-checks { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; }
+.csroom-checks label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.88em; color: #1e293b; cursor: pointer; }
+</style>
+
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-desktop"></i> Học thực hành Offline tại Phòng máy (CSRoom): {{ classroom.name }}</h3>
+            <div class="lms-muted">
+                Tạo buổi thực hành, gán học liệu/bài tập LMS, đồng bộ hoạt động máy trạm từ CSRoom Master và đánh giá cộng/trừ điểm hàng loạt hoặc theo nhóm.
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <a href="{{ url('lms:lab_history_classroom', classroom.code) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-book"></i> Sổ Nhật ký &amp; Lịch sử
+            </a>
+            <a href="{{ url('lms:lab_exam_hub', classroom.code) }}" class="csroom-btn-warn">
+                <i class="fa fa-shield"></i> Kiểm tra phòng máy
+            </a>
+            <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-table"></i> Sổ điểm lớp
+            </a>
+            <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="csroom-btn-neutral">
+                <i class="fa fa-arrow-left"></i> Quay lại lớp
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="lms-card">
+    <div class="lms-card-header" style="background:#eff6ff; border-bottom:1px solid #cfe2fa;">
+        <h4 style="margin:0; color:#1e3a8a;"><i class="fa fa-plus-circle"></i> Tạo buổi học thực hành Offline mới</h4>
+    </div>
+    <form class="csroom-form" action="{{ url('lms:lab_session_create', classroom.code) }}" method="post">
+        {% csrf_token %}
+        <div class="csroom-row-3">
+            <div class="csroom-field">
+                <label>Tên buổi thực hành *</label>
+                <input type="text" name="title" required placeholder="VD: Thực hành Tuần 5 — Vòng lặp & Đệ quy">
+            </div>
+            <div class="csroom-field">
+                <label>Phòng máy</label>
+                <input type="text" name="room_name" value="LAB-01" placeholder="VD: LAB-01, PM-02">
+            </div>
+            <div class="csroom-field">
+                <label>Ngày thực hành</label>
+                <input type="date" name="session_date" value="{{ today_iso }}">
+            </div>
+            <div class="csroom-field">
+                <label>Chương / Chủ đề (tùy chọn)</label>
+                <select name="module_id">
+                    <option value="">-- Không gắn chương --</option>
+                    {% for m in modules %}
+                        <option value="{{ m.id }}">{{ m.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="csroom-field">
+                <label>Bài tập nhận cộng/trừ điểm (+/-)</label>
+                <select name="primary_grade_item_id">
+                    <option value="">-- Tự chọn bài đầu tiên hoặc chọn sau --</option>
+                    {% for it in course_items %}
+                        <option value="{{ it.id }}">[{{ it.module.title }}] {{ it.display_title }} (/{{ it.max_score }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="csroom-field">
+                <label>Nguồn nhóm thực hành (chấm nhóm)</label>
+                <select name="grouping_session_id">
+                    <option value="">-- Tự lấy từ Nhóm lớp / Nhóm bài tập --</option>
+                    {% for gs in grouping_sessions %}
+                        <option value="{{ gs.id }}">{{ gs.title }} ({{ gs.group_count }} nhóm / {{ gs.total_students }} HS)</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        {% if modules_with_items %}
+        <div id="createItemsPicker">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <strong style="color:#1e293b; font-size:0.88em;">Gán học liệu / bài tập LMS cho buổi thực hành:</strong>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <input type="text" class="lms-input" style="width:210px; height:32px; padding:4px 8px; font-size:0.86em;" placeholder="Tìm nhanh học liệu/bài tập..." oninput="createFilterItems(this.value)">
+                    <button type="button" class="csroom-btn-neutral" onclick="createToggleAll(true)">Chọn tất cả</button>
+                    <button type="button" class="csroom-btn-neutral" onclick="createToggleAll(false)">Bỏ chọn</button>
+                </div>
+            </div>
+            <div style="max-height:230px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:8px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                {% for mod in modules_with_items %}
+                <div class="create-mod-box" style="border:1px solid #dbeafe; border-radius:7px; padding:8px 10px; background:#ffffff;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <strong style="font-size:0.9em; color:#1e3a8a;"><i class="fa fa-folder-open-o"></i> {{ mod.title }} ({{ mod.course_items|length }})</strong>
+                        <button type="button" class="csroom-btn-neutral" style="padding:2px 8px !important; font-size:0.78em !important;" onclick="createToggleMod(this)">Chọn / Bỏ cả chương</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px;">
+                        {% for it in mod.course_items %}
+                        <label class="create-item-opt" data-search="{{ (it.display_title ~ ' ' ~ mod.title ~ ' ' ~ (it.resource.handler_code if it.resource_id else ''))|lower }}"
+                               style="display:flex; align-items:flex-start; gap:6px; font-weight:normal; cursor:pointer; font-size:0.9em; margin:0;">
+                            <input type="checkbox" name="assigned_item_ids" value="{{ it.id }}" style="margin-top:3px;">
+                            <span>
+                                <strong style="color:#0f172a;">{{ it.display_title }}</strong>
+                                <span class="lms-muted" style="display:block; font-size:0.84em;">{{ it.resource.handler_code if it.resource_id else 'item' }} · /{{ it.max_score }}đ</span>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <script>
+        function createFilterItems(q) {
+            var s = (q || '').trim().toLowerCase();
+            document.querySelectorAll('#createItemsPicker .create-item-opt').forEach(function(el) {
+                el.style.display = (!s || (el.getAttribute('data-search') || '').indexOf(s) !== -1) ? 'flex' : 'none';
+            });
+        }
+        function createToggleAll(val) {
+            document.querySelectorAll('#createItemsPicker .create-item-opt').forEach(function(el) {
+                if (el.style.display !== 'none') {
+                    var c = el.querySelector('input[type="checkbox"]');
+                    if (c) c.checked = val;
+                }
+            });
+        }
+        function createToggleMod(btn) {
+            var box = btn.closest('.create-mod-box');
+            if (!box) return;
+            var chks = Array.from(box.querySelectorAll('input[type="checkbox"]'));
+            var all = chks.length > 0 && chks.every(function(c) { return c.checked; });
+            chks.forEach(function(c) { c.checked = !all; });
+        }
+        </script>
+        {% endif %}
+
+        {# Khối 4 Mức kiểm soát CSRoom (khớp 100% nhãn CSRoom Master) #}
+        <div class="csroom-iso-wrap">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <strong style="color:#1e3a8a; font-size:0.9em;"><i class="fa fa-lock"></i> Mức kiểm soát phòng máy (khớp 4 mức trên CSRoom Master)</strong>
+                <span style="font-size:0.8em; color:#64748b;">Mặc định Mức 1 (Mở · Chỉ giám sát) — có thể đổi bất cứ lúc nào</span>
+            </div>
+            <div class="csroom-iso-grid" id="practiceIsoCards">
+                <label class="csroom-iso-card active-l1" data-mode="open_monitored" data-cls="active-l1">
+                    <input type="radio" name="isolation_mode" value="open_monitored" checked onchange="practiceOnIsolationChanged('open_monitored')">
+                    <span class="csroom-iso-title">🟢 Mức 1 · Mở · Chỉ giám sát</span>
+                    <span class="csroom-iso-desc">Không chặn mạng; chỉ theo dõi và ghi nhật ký ứng dụng.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="allow_ai_block_lan" data-cls="active-l2">
+                    <input type="radio" name="isolation_mode" value="allow_ai_block_lan" onchange="practiceOnIsolationChanged('allow_ai_block_lan')">
+                    <span class="csroom-iso-title">🔵 Mức 2 · Mở AI · Chặn Chat &amp; LAN</span>
+                    <span class="csroom-iso-desc">Cho dùng Internet và AI; chặn chat, mạng xã hội và trao đổi LAN.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="block_ai_lan" data-cls="active-l3">
+                    <input type="radio" name="isolation_mode" value="block_ai_lan" onchange="practiceOnIsolationChanged('block_ai_lan')">
+                    <span class="csroom-iso-title">🟠 Mức 3 · Chặn AI, MXH &amp; LAN</span>
+                    <span class="csroom-iso-desc">Chặn công cụ AI, mạng xã hội và LAN; vẫn mở web tài liệu khác.</span>
+                </label>
+                <label class="csroom-iso-card" data-mode="strict_csoj_only" data-cls="active-l4">
+                    <input type="radio" name="isolation_mode" value="strict_csoj_only" onchange="practiceOnIsolationChanged('strict_csoj_only')">
+                    <span class="csroom-iso-title">🔴 Mức 4 · Cô lập tuyệt đối</span>
+                    <span class="csroom-iso-desc">Chỉ cho phép CSOJ và máy GV; chặn 100% Internet, AI và LAN.</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="csroom-row-4">
+            <div class="csroom-field">
+                <label>Thời lượng ca học (phút)</label>
+                <input type="number" name="duration_minutes" value="90" min="5" max="240">
+            </div>
+            <div class="csroom-field">
+                <label>Độ phân giải ảnh chụp vi phạm</label>
+                <select name="snapshot_max_width">
+                    <option value="1280" selected>720p HD (1280px · Khuyên dùng)</option>
+                    <option value="1600">900p (1600px · Rõ chữ)</option>
+                    <option value="1920">1080p Full HD (1920px)</option>
+                    <option value="800">Nhẹ (800px)</option>
+                </select>
+            </div>
+            <div class="csroom-field">
+                <label>Quét máy HS (giây)</label>
+                <input type="number" name="monitor_interval_sec" value="3" min="2" max="60">
+            </div>
+            <div class="csroom-field">
+                <label>Đồng bộ LMS (giây)</label>
+                <input type="number" name="sync_interval_sec" value="15" min="5" max="120">
+            </div>
+        </div>
+
+        <div class="csroom-row-2">
+            <div class="csroom-field">
+                <label>Ứng dụng khuyến khích / cho phép</label>
+                <input type="text" name="allowed_apps" value="{{ default_allowed_apps }}">
+            </div>
+            <div class="csroom-field">
+                <label>Từ khóa chặn / cảnh báo ngoài giờ học</label>
+                <input type="text" name="flagged_apps" id="practiceFlaggedInput" value="{{ default_flagged_apps }}">
+            </div>
+        </div>
+
+        <div class="csroom-footer-bar">
+            <div class="csroom-checks">
+                <label style="font-weight:700; color:#b91c1c;">
+                    <input type="checkbox" name="enforce_app_blocking" id="practiceEnforceChk" value="1">
+                    <span>🚫 Chặn ứng dụng (tự đóng app/tab vi phạm)</span>
+                </label>
+                <label>
+                    <input type="checkbox" name="auto_snapshot_on_violation" value="1" checked>
+                    <span>📸 Tự chụp ảnh bằng chứng HD trước khi đóng</span>
+                </label>
+            </div>
+            <button type="submit" class="csroom-btn-primary">
+                <i class="fa fa-play-circle"></i> Tạo &amp; Mở buổi thực hành
+            </button>
+        </div>
+        <script>
+        function practiceOnIsolationChanged(mode) {
+            document.querySelectorAll('#practiceIsoCards .csroom-iso-card').forEach(function(card) {
+                var cls = card.getAttribute('data-cls');
+                card.classList.remove('active-l1', 'active-l2', 'active-l3', 'active-l4');
+                if (card.getAttribute('data-mode') === mode) {
+                    card.classList.add(cls);
+                }
+            });
+            var chk = document.getElementById('practiceEnforceChk');
+            if (chk) chk.checked = (mode !== 'open_monitored');
+        }
+        </script>
+    </form>
+</div>
+
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-history"></i> Danh sách các buổi thực hành phòng máy ({{ sessions|length }})</h4>
+    </div>
+    {% if sessions %}
+    <div class="lms-table-wrap">
+        <table class="lms-table">
+            <thead>
+                <tr>
+                    <th>Buổi thực hành</th>
+                    <th>Phòng / Ngày</th>
+                    <th>Mức kiểm soát</th>
+                    <th>Trạng thái</th>
+                    <th>Học liệu / Bài tập gán</th>
+                    <th>Có mặt</th>
+                    <th>Cảnh báo</th>
+                    <th>Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td>
+                        <strong><a href="{{ url('lms:lab_session_detail', classroom.code, s.id) }}">{{ s.title }}</a></strong>
+                        {% if s.primary_grade_item %}
+                            <div class="lms-muted" style="font-size:0.84em;">Cột điểm +/-: {{ s.primary_grade_item.display_title }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="lms-badge">{{ s.room_name }}</span>
+                        <div class="lms-muted" style="font-size:0.85em;">{{ s.session_date }}</div>
+                    </td>
+                    <td>
+                        <span class="lms-badge" style="background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe;">{{ s.get_isolation_mode_display() }}</span>
+                    </td>
+                    <td>
+                        {% if s.status == 'active' %}
+                            <span class="lms-badge lms-badge-success">Đang diễn ra</span>
+                        {% elif s.status == 'closed' %}
+                            <span class="lms-badge">Đã kết thúc</span>
+                        {% else %}
+                            <span class="lms-badge lms-badge-warning">Chuẩn bị</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for it in s.assigned_items.all() %}
+                            <span class="lms-badge" style="margin-bottom:2px;">{{ it.display_title }}</span>
+                        {% else %}
+                            <span class="lms-muted">—</span>
+                        {% endfor %}
+                    </td>
+                    <td><strong>{{ s.present_records }}/{{ s.total_records }}</strong></td>
+                    <td>
+                        {% if s.flagged_students > 0 %}
+                            <span class="lms-badge lms-badge-danger">{{ s.flagged_students }} HS</span>
+                        {% else %}
+                            <span class="lms-muted">0</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <div style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <a href="{{ url('lms:lab_session_dashboard', classroom.code, s.id) }}" class="lms-btn lms-btn-sm lms-btn-success">
+                                <i class="fa fa-tachometer"></i> Theo dõi Live
+                            </a>
+                            <a href="{{ url('lms:lab_session_detail', classroom.code, s.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                                <i class="fa fa-check-square-o"></i> Đánh giá
+                            </a>
+                            <form method="post" action="{{ url('lms:lab_session_delete', classroom.code, s.id) }}" style="display:inline; margin:0;" onsubmit="return confirm('Xoá vĩnh viễn buổi thực hành #{{ s.id }} ({{ s.title|escapejs }}) cùng toàn bộ dữ liệu giám sát?');">
+                                <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+                                <button type="submit" class="csroom-btn-danger" title="Xoá buổi thực hành này"><i class="fa fa-trash"></i> Xoá</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <div class="lms-muted" style="padding:16px 0;">Chưa có buổi thực hành phòng máy nào cho lớp này. Hãy tạo buổi đầu tiên ở biểu mẫu phía trên.</div>
+    {% endif %}
+</div>
+{% endblock %}

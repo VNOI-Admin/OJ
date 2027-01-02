@@ -10,26 +10,26 @@
 <div class="lms-card" style="max-width:{{ '1080px' if (is_open_quiz_receipt and open_quiz_review_policy and open_quiz_review_policy.show_answers) else ('960px' if (review_mode == 'keep_html_review' and review_html_url) else '680px') }}; margin:22px auto; padding:24px; text-align:center;">
     {% if sub.status == 'locked' %}
         <div style="font-size:2.8em; color:#dc2626;"><i class="fa fa-lock"></i></div>
-        <h2 style="color:#b91c1c; margin:8px 0;">Bài làm đã bị khóa do vi phạm quy chế</h2>
+        <h2 style="color:#b91c1c; margin:8px 0;">{{ _('Bài làm đã bị khóa do vi phạm quy chế') }}</h2>
     {% else %}
         <div style="font-size:2.8em; color:#059669;"><i class="fa fa-check-circle"></i></div>
-        <h2 style="margin:8px 0;">Đã ghi nhận bài làm thành công!</h2>
+        <h2 style="margin:8px 0;">{{ _('Đã ghi nhận bài làm thành công!') }}</h2>
     {% endif %}
 
     <div class="lms-muted" style="margin-bottom:16px;">
-        <strong>{{ share.display_title }}</strong> · Mã biên nhận: <code>{{ sub.receipt_code }}</code>
+        <strong>{{ share.display_title }}</strong> · {{ _('Mã biên nhận:') }} <code>{{ sub.receipt_code }}</code>
     </div>
 
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; text-align:left;
                 padding:14px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px; margin-bottom:16px;">
-        <div><div class="lms-muted" style="font-size:0.82em;">Họ và tên</div><strong>{{ sub.full_name }}</strong></div>
-        <div><div class="lms-muted" style="font-size:0.82em;">Lớp</div><strong>{{ sub.class_name or '—' }}</strong></div>
-        {% if sub.student_code %}<div><div class="lms-muted" style="font-size:0.82em;">Mã HS / SBD</div><strong>{{ sub.student_code }}</strong></div>{% endif %}
-        <div><div class="lms-muted" style="font-size:0.82em;">Thời gian làm</div><strong>{{ sub.elapsed_seconds // 60 }}p {{ sub.elapsed_seconds % 60 }}s</strong></div>
-        <div><div class="lms-muted" style="font-size:0.82em;">Trạng thái</div><strong>{{ sub.get_status_display() }}</strong></div>
+        <div><div class="lms-muted" style="font-size:0.82em;">{{ _('Họ và tên') }}</div><strong>{{ sub.full_name }}</strong></div>
+        <div><div class="lms-muted" style="font-size:0.82em;">{{ _('Lớp') }}</div><strong>{{ sub.class_name or '—' }}</strong></div>
+        {% if sub.student_code %}<div><div class="lms-muted" style="font-size:0.82em;">{{ _('Mã HS / SBD') }}</div><strong>{{ sub.student_code }}</strong></div>{% endif %}
+        <div><div class="lms-muted" style="font-size:0.82em;">{{ _('Thời gian làm') }}</div><strong>{{ _('%(mins)sp %(secs)ss', mins=(sub.elapsed_seconds // 60), secs=(sub.elapsed_seconds % 60)) }}</strong></div>
+        <div><div class="lms-muted" style="font-size:0.82em;">{{ _('Trạng thái') }}</div><strong>{{ _(sub.get_status_display()) }}</strong></div>
         {% if share.show_result_after_submit and sub.score is not none %}
             <div>
-                <div class="lms-muted" style="font-size:0.82em;">Điểm số</div>
+                <div class="lms-muted" style="font-size:0.82em;">{{ _('Điểm số') }}</div>
                 <strong style="font-size:1.35em; color:#059669;">{{ sub.score }} / {{ sub.max_score }}</strong>
             </div>
         {% endif %}
@@ -37,18 +37,17 @@
 
     {% if share.show_result_after_submit and sub.result_detail and sub.result_detail.get('summary') %}
         <div class="alert alert-success" style="text-align:left;">
-            <strong>Tóm tắt kết quả:</strong> {{ sub.result_detail.get('summary') }}
+            <strong>{{ _('Tóm tắt kết quả:') }}</strong> {{ sub.result_detail.get('summary') }}
         </div>
     {% elif not share.show_result_after_submit %}
         <div class="alert alert-info">
-            <i class="fa fa-lock"></i> <strong>Giáo viên đang tạm khóa công bố điểm</strong> cho phiên học liệu mở <code>{{ share.access_code }}</code>.
-            Hãy lưu lại đường dẫn hoặc Mã biên nhận <code>{{ sub.receipt_code }}</code> để xem điểm ngay khi giáo viên công bố.
+            <i class="fa fa-lock"></i> {{ _('%(locked)s cho phiên học liệu mở %(code)s. Hãy lưu lại đường dẫn hoặc Mã biên nhận %(receipt)s để xem điểm ngay khi giáo viên công bố.', locked=safe('<strong>' ~ _('Giáo viên đang tạm khóa công bố điểm') ~ '</strong>'), code=safe('<code>' ~ share.access_code|e ~ '</code>'), receipt=safe('<code>' ~ sub.receipt_code|e ~ '</code>')) }}
         </div>
     {% endif %}
 
     {% if share.show_result_after_submit and sub.status != 'locked' and review_mode in ('show_summary', 'keep_html_review') %}
         <div style="text-align:left; margin-top:16px; padding-top:14px; border-top:1px solid var(--lms-border);">
-            <h4 style="margin:0 0 10px 0;"><i class="fa fa-eye" style="color:#059669;"></i> Xem lại bài làm &amp; đáp án đã chọn</h4>
+            <h4 style="margin:0 0 10px 0;"><i class="fa fa-eye" style="color:#059669;"></i> {{ _('Xem lại bài làm & đáp án đã chọn') }}</h4>
             {% if review_mode == 'keep_html_review' and review_html_url %}
                 <iframe id="lms-open-review-iframe"
                         src="{{ review_html_url }}"
@@ -74,14 +73,14 @@
             {% if sub.result_detail and sub.result_detail.get('items') %}
                 <div class="lms-table-wrap">
                     <table class="lms-table">
-                        <thead><tr><th>Câu / Mục</th><th>Bạn đã chọn</th><th>Đáp án đúng</th><th>KQ</th><th>Điểm</th></tr></thead>
+                        <thead><tr><th>{{ _('Câu / Mục') }}</th><th>{{ _('Bạn đã chọn') }}</th><th>{{ _('Đáp án đúng') }}</th><th>{{ _('KQ') }}</th><th>{{ _('Điểm') }}</th></tr></thead>
                         <tbody>
                             {% for it in sub.result_detail.get('items') %}
                                 <tr>
                                     <td><strong>{{ it.get('label') or it.get('id') }}</strong></td>
                                     <td><code>{{ it.get('student_answer', '—') }}</code></td>
                                     <td><code>{{ it.get('correct_answer', '—') }}</code></td>
-                                    <td>{% if it.get('is_correct') %}<span class="lms-badge lms-badge-success">Đúng</span>{% else %}<span class="lms-badge lms-badge-danger">Sai</span>{% endif %}</td>
+                                    <td>{% if it.get('is_correct') %}<span class="lms-badge lms-badge-success">{{ _('Đúng') }}</span>{% else %}<span class="lms-badge lms-badge-danger">{{ _('Sai') }}</span>{% endif %}</td>
                                     <td>{{ it.get('score', 0) }}/{{ it.get('max_score', 1) }}</td>
                                 </tr>
                             {% endfor %}
@@ -96,7 +95,7 @@
         {% if open_quiz_review_policy and open_quiz_review_policy.show_answers %}
             <details style="margin-top:16px; text-align:left;">
                 <summary class="lms-btn lms-btn-primary" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; list-style:none;">
-                    <i class="fa fa-eye"></i> Xem lại chi tiết bài làm
+                    <i class="fa fa-eye"></i> {{ _('Xem lại chi tiết bài làm') }}
                 </summary>
                 <div style="margin-top:12px;">
                     {% set review_snapshot = sub.attempt_snapshot %}
@@ -113,7 +112,7 @@
             </details>
         {% else %}
             <div class="lms-muted" style="margin-top:14px; font-size:0.92em;">
-                <i class="fa fa-lock"></i> Quay lại xem sau khi giáo viên công bố
+                <i class="fa fa-lock"></i> {{ _('Quay lại xem sau khi giáo viên công bố') }}
             </div>
         {% endif %}
     {% endif %}
@@ -121,11 +120,11 @@
     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
         {% if can_retry %}
             <a href="{{ url('lms:open_share_checkin', share.access_code) }}?new=1" class="lms-btn lms-btn-primary">
-                <i class="fa fa-repeat"></i> Làm lượt mới
+                <i class="fa fa-repeat"></i> {{ _('Làm lượt mới') }}
             </a>
         {% endif %}
         <a href="{{ url('lms:open_code_portal') }}" class="lms-btn">
-            <i class="fa fa-qrcode"></i> Nhập mã học liệu khác
+            <i class="fa fa-qrcode"></i> {{ _('Nhập mã học liệu khác') }}
         </a>
     </div>
 </div>

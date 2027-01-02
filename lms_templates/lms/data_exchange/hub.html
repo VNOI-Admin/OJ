@@ -4,9 +4,9 @@
 <div class="lms-card">
     <div class="lms-page-header">
         <div>
-            <h3><i class="fa fa-exchange"></i> Trung tâm Nhập / Xuất dữ liệu dùng chung</h3>
+            <h3><i class="fa fa-exchange"></i> {{ _('Trung tâm Nhập / Xuất dữ liệu dùng chung') }}</h3>
             <div class="lms-muted">
-                Một công cụ thống nhất cho mọi danh mục &amp; bảng điểm: Nhập bằng <strong>Excel (.xlsx)</strong>, <strong>JSON</strong> hoặc <strong>Prompt AI</strong> (có kiểm tra trước khi lưu) và Xuất nhanh ra <strong>Excel, CSV, PDF</strong>.
+                {{ _('Một công cụ thống nhất cho mọi danh mục & bảng điểm: Nhập bằng %(excel)s, %(json)s hoặc %(ai)s (có kiểm tra trước khi lưu) và Xuất nhanh ra %(exports)s.', excel=bold('Excel (.xlsx)'), json=bold('JSON'), ai=bold('Prompt AI'), exports=bold('Excel, CSV, PDF')) }}
             </div>
         </div>
     </div>
@@ -17,7 +17,7 @@
             <div class="lms-grid" style="margin-bottom:18px;">
                 {% for row in group['items'] %}
                     {% set sp = row['spec'] %}
-                    <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                    <div class="lms-card lms-card-compact" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; gap:10px; min-width:0;">
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
                                 <strong style="font-size:1.02em;"><i class="fa {{ sp.icon }}" style="color:var(--lms-primary);"></i> {{ sp.label }}</strong>
@@ -25,16 +25,16 @@
                             </div>
                             <p class="lms-muted" style="margin:0; font-size:0.86em;">{{ sp.description }}</p>
                         </div>
-                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding-top:8px; border-top:1px solid var(--lms-border);">
+                        <div class="lms-cls-actions">
                             {% if row['can_import'] %}
-                                <a href="{{ url('lms:data_exchange_import', sp.slug) }}" class="lms-btn lms-btn-sm lms-btn-primary">
-                                    <i class="fa fa-magic"></i> Nhập Excel / JSON / AI
+                                <a href="{{ url('lms:data_exchange_import', sp.slug) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="{{ _('Nhập dữ liệu từ Excel, JSON hoặc Prompt AI') }}">
+                                    <i class="fa fa-upload"></i> {{ _('Nhập') }}
                                 </a>
                             {% endif %}
                             {% if row['can_export'] %}
-                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success"><i class="fa fa-file-excel-o"></i> Excel</a>
-                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'csv') }}" class="lms-btn lms-btn-sm"><i class="fa fa-file-text-o"></i> CSV</a>
-                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger"><i class="fa fa-file-pdf-o"></i> PDF</a>
+                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'xlsx') }}" class="lms-btn lms-btn-sm lms-btn-success" title="{{ _('Xuất file Excel (.xlsx)') }}"><i class="fa fa-file-excel-o"></i> Excel</a>
+                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'csv') }}" class="lms-btn lms-btn-sm" title="{{ _('Xuất file CSV (UTF-8)') }}"><i class="fa fa-file-text-o"></i> CSV</a>
+                                <a href="{{ url('lms:data_exchange_export', sp.slug, 'pdf') }}" class="lms-btn lms-btn-sm lms-btn-danger" title="{{ _('Xuất tài liệu PDF in ấn') }}"><i class="fa fa-file-pdf-o"></i> PDF</a>
                             {% endif %}
                         </div>
                     </div>

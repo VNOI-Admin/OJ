@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
-    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20261229a">
+    <link rel="stylesheet" href="{{ static('lms/css/lms.css') }}?v=20270102a">
     {% block lms_media %}{% endblock %}
 {% endblock %}
 
@@ -10,7 +10,7 @@
     <script src="{{ static('lms/vendor/Sortable.min.js') }}"></script>
     <script src="{{ static('lms/js/lms_select.js') }}?v=20261219b"></script>
     <script src="{{ static('lms/js/lms_quick_add.js') }}?v=20261219b"></script>
-    <script src="{{ static('lms/js/lms_nav.js') }}?v=20261229a"></script>
+    <script src="{{ static('lms/js/lms_nav.js') }}?v=20270101a"></script>
 {% endblock %}
 
 {% block body %}
@@ -18,13 +18,13 @@
 
     {% if not is_open_minimal %}
     {% set _p = request.path %}
-    <nav id="lms-nav-bar" class="lms-subnav lms-hide-in-fs" aria-label="Điều hướng LMS">
+    <nav id="lms-nav-bar" class="lms-subnav lms-hide-in-fs" aria-label="{{ _('Điều hướng LMS') }}">
         <div class="lms-nav-left">
-            <a href="/" class="lms-back-csoj" title="Quay lại hệ thống chấm bài CSOJ">
-                <i class="fa fa-arrow-left"></i> <span class="lms-nav-lbl">Về CSOJ</span>
+            <a href="/" class="lms-back-csoj" title="{{ _('Quay lại hệ thống chấm bài CSOJ') }}">
+                <i class="fa fa-arrow-left"></i> <span class="lms-nav-lbl">{{ _('Về CSOJ') }}</span>
             </a>
-            <button type="button" id="lms-nav-mobile-toggle" class="lms-nav-ctrl lms-nav-mobile-btn" aria-expanded="false" title="Mở / Đóng danh sách menu LMS">
-                <i class="fa fa-bars"></i> Menu LMS
+            <button type="button" id="lms-nav-mobile-toggle" class="lms-nav-ctrl lms-nav-mobile-btn" aria-expanded="false" title="{{ _('Mở / Đóng danh sách menu LMS') }}">
+                <i class="fa fa-bars"></i> {{ _('Menu LMS') }}
             </button>
             <span class="lms-subnav-sep" aria-hidden="true"></span>
         </div>
@@ -33,78 +33,78 @@
             {% if request.user.is_authenticated %}
                 {# 1. Tổng quan (chung cho GV & HS) #}
                 <a href="{{ url('lms:dashboard') }}" class="lms-nav-item {% if _p == '/lms/' %}active{% endif %}">
-                    <i class="fa fa-home"></i> <span class="lms-nav-lbl">Tổng quan</span>
+                    <i class="fa fa-home"></i> <span class="lms-nav-lbl">{{ _('Tổng quan') }}</span>
                 </a>
 
                 {# 2. Lớp học (mục dùng nhiều nhất hằng ngày) #}
                 {% set _peer_cnt = lms_pending_peer_count(request.user) %}
                 <a href="{{ url('lms:classroom_list') }}" class="lms-nav-item {% if _p.startswith('/lms/classes/') or _p.startswith('/lms/builder/') or _p.startswith('/lms/play/') or _p.startswith('/lms/a/') or _p.startswith('/lms/peer-review/') or _p.startswith('/lms/attempts/') or _p.startswith('/lms/assignments/') %}active{% endif %}">
-                    <i class="fa fa-graduation-cap"></i> <span class="lms-nav-lbl">Lớp học{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;" title="Bạn có {{ _peer_cnt }} bài chấm chéo chờ thực hiện trong lớp">{{ _peer_cnt }}</span>{% endif %}</span>
+                    <i class="fa fa-graduation-cap"></i> <span class="lms-nav-lbl">{{ _('Lớp học') }}{% if _peer_cnt %} <span class="lms-badge lms-badge-danger" style="padding:0 5px;" title="{{ _('Bạn có %(count)s bài chấm chéo chờ thực hiện trong lớp', count=_peer_cnt) }}">{{ _peer_cnt }}</span>{% endif %}</span>
                 </a>
 
                 {% if lms_is_teacher(request.user) %}
                     {# 3. Kiểm tra & Đánh giá (1 click cho GV) #}
                     <a href="{{ url('lms:assessment_hub') }}" class="lms-nav-item {% if _p.startswith('/lms/assessment/') or _p.startswith('/lms/questions/') or _p.startswith('/lms/quizzes/') or _p.startswith('/lms/quiz/') or _p.startswith('/lms/rubrics/') %}active{% endif %}">
-                        <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">Kiểm tra &amp; Đánh giá</span>
+                        <i class="fa fa-check-square-o"></i> <span class="lms-nav-lbl">{{ _('Kiểm tra & Đánh giá') }}</span>
                     </a>
 
                     {# 4. Nhóm Học liệu & Chia sẻ #}
                     {% set _grp_content_active = _p.startswith('/lms/library/') or _p.startswith('/lms/blueprints/') or _p.startswith('/lms/open-manage/') or _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}
                     <div class="lms-nav-item lms-nav-group {% if _grp_content_active %}active{% endif %}">
-                        <button type="button" class="lms-nav-group-btn {% if _grp_content_active %}active{% endif %}" aria-expanded="false" title="Kho học liệu, Khóa mẫu, Học liệu mở & QR">
-                            <i class="fa fa-book"></i> <span class="lms-nav-lbl">Học liệu &amp; QR</span> <i class="fa fa-caret-down lms-nav-caret"></i>
+                        <button type="button" class="lms-nav-group-btn {% if _grp_content_active %}active{% endif %}" aria-expanded="false" title="{{ _('Kho học liệu, Khóa mẫu, Học liệu mở & QR') }}">
+                            <i class="fa fa-book"></i> <span class="lms-nav-lbl">{{ _('Học liệu & QR') }}</span> <i class="fa fa-caret-down lms-nav-caret"></i>
                         </button>
                         <div class="lms-nav-group-menu" role="menu">
-                            <div class="lms-nav-group-heading">Biên soạn &amp; Lưu trữ</div>
+                            <div class="lms-nav-group-heading">{{ _('Biên soạn & Lưu trữ') }}</div>
                             <a href="{{ url('lms:library_list') }}" class="{% if _p.startswith('/lms/library/') %}active{% endif %}">
-                                <i class="fa fa-archive"></i> <span>Kho học liệu</span>
+                                <i class="fa fa-archive"></i> <span>{{ _('Kho học liệu') }}</span>
                             </a>
                             <a href="{{ url('lms:blueprint_list') }}" class="{% if _p.startswith('/lms/blueprints/') %}active{% endif %}">
-                                <i class="fa fa-files-o"></i> <span>Khóa mẫu</span>
+                                <i class="fa fa-files-o"></i> <span>{{ _('Khóa mẫu') }}</span>
                             </a>
                             <div class="lms-nav-group-divider"></div>
-                            <div class="lms-nav-group-heading">Chia sẻ nhanh</div>
+                            <div class="lms-nav-group-heading">{{ _('Chia sẻ nhanh') }}</div>
                             <a href="{{ url('lms:open_manage_dashboard') }}" class="{% if _p.startswith('/lms/open-manage/') %}active{% endif %}">
-                                <i class="fa fa-share-square-o"></i> <span>Học liệu mở &amp; QR</span>
+                                <i class="fa fa-share-square-o"></i> <span>{{ _('Học liệu mở & QR') }}</span>
                             </a>
                             <a href="{{ url('lms:open_code_portal') }}" class="{% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
-                                <i class="fa fa-qrcode"></i> <span>Vào bằng mã</span>
+                                <i class="fa fa-qrcode"></i> <span>{{ _('Vào bằng mã') }}</span>
                             </a>
                         </div>
                     </div>
 
                     {# 5. Phòng máy (1 click khi dạy thực hành) #}
                     <a href="{{ url('lms:lab_history_global') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/history') %}active{% endif %}">
-                        <i class="fa fa-desktop"></i> <span class="lms-nav-lbl">Phòng máy</span>
+                        <i class="fa fa-desktop"></i> <span class="lms-nav-lbl">{{ _('Phòng máy') }}</span>
                     </a>
 
                     {# 6. Nhóm AI & Quản trị #}
                     {% set _grp_sys_active = _p.startswith('/lms/ai-gateway/') or _p.startswith('/lms/ai-prompts/') or _p.startswith('/lms/org-hub/') or _p.startswith('/lms/data/') or _p.startswith('/lms/ide/') %}
                     <div class="lms-nav-item lms-nav-group lms-nav-group-right {% if _grp_sys_active %}active{% endif %}">
-                        <button type="button" class="lms-nav-group-btn {% if _grp_sys_active %}active{% endif %}" aria-expanded="false" title="Công cụ AI, Danh mục, Nhập/Xuất & Cấu hình">
-                            <i class="fa fa-cogs"></i> <span class="lms-nav-lbl">AI &amp; Quản trị</span> <i class="fa fa-caret-down lms-nav-caret"></i>
+                        <button type="button" class="lms-nav-group-btn {% if _grp_sys_active %}active{% endif %}" aria-expanded="false" title="{{ _('Công cụ AI, Danh mục, Nhập/Xuất & Cấu hình') }}">
+                            <i class="fa fa-cogs"></i> <span class="lms-nav-lbl">{{ _('AI & Quản trị') }}</span> <i class="fa fa-caret-down lms-nav-caret"></i>
                         </button>
                         <div class="lms-nav-group-menu" role="menu">
-                            <div class="lms-nav-group-heading">Trợ lý AI</div>
+                            <div class="lms-nav-group-heading">{{ _('Trợ lý AI') }}</div>
                             <a href="{{ url('lms:ai_gateway_settings') }}" class="{% if _p.startswith('/lms/ai-gateway/') %}active{% endif %}">
-                                <i class="fa fa-microchip"></i> <span>AI Studio</span>
+                                <i class="fa fa-bolt"></i> <span>{{ _('AI Studio') }}</span>
                             </a>
                             {% if request.user.is_superuser %}
                                 <a href="{{ url('lms:ai_prompt_list') }}" class="{% if _p.startswith('/lms/ai-prompts/') %}active{% endif %}">
-                                    <i class="fa fa-magic"></i> <span>Prompt AI</span>
+                                    <i class="fa fa-magic"></i> <span>{{ _('Prompt AI') }}</span>
                                 </a>
                             {% endif %}
                             <div class="lms-nav-group-divider"></div>
-                            <div class="lms-nav-group-heading">Hệ thống &amp; Dữ liệu</div>
+                            <div class="lms-nav-group-heading">{{ _('Hệ thống & Dữ liệu') }}</div>
                             <a href="{{ url('lms:organization_hub') }}" class="{% if _p.startswith('/lms/org-hub/') %}active{% endif %}">
-                                <i class="fa fa-sitemap"></i> <span>Danh mục LMS</span>
+                                <i class="fa fa-sitemap"></i> <span>{{ _('Danh mục LMS') }}</span>
                             </a>
                             <a href="{{ url('lms:data_exchange_hub') }}" class="{% if _p.startswith('/lms/data/') %}active{% endif %}">
-                                <i class="fa fa-exchange"></i> <span>Nhập / Xuất</span>
+                                <i class="fa fa-exchange"></i> <span>{{ _('Nhập / Xuất') }}</span>
                             </a>
                             {% if lms_is_admin(request.user) %}
                                 <a href="{{ url('lms:ide_runner_settings') }}" class="{% if _p.startswith('/lms/ide/') %}active{% endif %}">
-                                    <i class="fa fa-sliders"></i> <span>Cấu hình IDE</span>
+                                    <i class="fa fa-sliders"></i> <span>{{ _('Cấu hình IDE') }}</span>
                                 </a>
                             {% endif %}
                         </div>
@@ -112,30 +112,30 @@
                 {% else %}
                     {# Menu gọn cho Học sinh: Tổng quan | Lớp học | Vào bằng mã | Lịch sử Thực hành #}
                     <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
-                        <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào bằng mã</span>
+                        <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">{{ _('Vào bằng mã') }}</span>
                     </a>
                     <a href="{{ url('lms:student_lab_history') }}" class="lms-nav-item {% if _p.startswith('/lms/labs/my-history') %}active{% endif %}">
-                        <i class="fa fa-history"></i> <span class="lms-nav-lbl">Lịch sử Thực hành</span>
+                        <i class="fa fa-history"></i> <span class="lms-nav-lbl">{{ _('Lịch sử Thực hành') }}</span>
                     </a>
                 {% endif %}
             {% else %}
                 <a href="{{ url('lms:open_code_portal') }}" class="lms-nav-item {% if _p.startswith('/lms/go') or _p.startswith('/lms/open/') %}active{% endif %}">
-                    <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">Vào Học liệu mở bằng mã</span>
+                    <i class="fa fa-qrcode"></i> <span class="lms-nav-lbl">{{ _('Vào Học liệu mở bằng mã') }}</span>
                 </a>
             {% endif %}
         </div>
 
         <div class="lms-nav-right">
             <div id="lms-nav-more-wrap" class="lms-nav-more-wrap" style="display:none;">
-                <button type="button" id="lms-nav-more-btn" class="lms-nav-ctrl" aria-expanded="false" title="Các mục menu khác">
-                    <i class="fa fa-ellipsis-h"></i> Thêm <span id="lms-nav-more-count"></span> <i class="fa fa-caret-down"></i>
+                <button type="button" id="lms-nav-more-btn" class="lms-nav-ctrl" aria-expanded="false" title="{{ _('Các mục menu khác') }}">
+                    <i class="fa fa-ellipsis-h"></i> {{ _('Thêm') }} <span id="lms-nav-more-count"></span> <i class="fa fa-caret-down"></i>
                 </button>
                 <div id="lms-nav-more-menu" class="lms-nav-more-menu" role="menu"></div>
             </div>
-            <button type="button" id="lms-nav-compact-btn" class="lms-nav-ctrl lms-nav-desktop-only" title="Thu gọn menu chỉ hiện icon">
+            <button type="button" id="lms-nav-compact-btn" class="lms-nav-ctrl lms-nav-desktop-only" title="{{ _('Thu gọn menu chỉ hiện icon') }}">
                 <i class="fa fa-compress"></i>
             </button>
-            <button type="button" id="lms-nav-hide-btn" class="lms-nav-ctrl" title="Ẩn thanh menu LMS để mở rộng không gian làm việc">
+            <button type="button" id="lms-nav-hide-btn" class="lms-nav-ctrl" title="{{ _('Ẩn thanh menu LMS để mở rộng không gian làm việc') }}">
                 <i class="fa fa-chevron-up"></i>
             </button>
         </div>
@@ -152,10 +152,10 @@
         rubric=rubric if rubric is defined else none,
     ) %}
     {% if _bc and _bc['crumbs'] %}
-    <div class="lms-breadcrumb-bar lms-hide-in-fs" aria-label="Vị trí hiện tại">
+    <div class="lms-breadcrumb-bar lms-hide-in-fs" aria-label="{{ _('Vị trí hiện tại') }}">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
-            <button type="button" id="lms-nav-show-btn" class="lms-nav-ctrl lms-nav-show-btn" style="display:none;" title="Hiện lại thanh menu LMS">
-                <i class="fa fa-bars"></i> Hiện Menu LMS
+            <button type="button" id="lms-nav-show-btn" class="lms-nav-ctrl lms-nav-show-btn" style="display:none;" title="{{ _('Hiện lại thanh menu LMS') }}">
+                <i class="fa fa-bars"></i> {{ _('Hiện Menu LMS') }}
             </button>
             <ol class="lms-breadcrumb-list">
                 {% for c in _bc['crumbs'] %}
@@ -171,7 +171,7 @@
             </ol>
         </div>
         {% if _bc['parent_url'] %}
-            <a href="{{ _bc['parent_url'] }}" class="lms-breadcrumb-back" title="Quay lại {{ _bc['parent_label'] }}">
+            <a href="{{ _bc['parent_url'] }}" class="lms-breadcrumb-back" title="{{ _('Quay lại %(label)s', label=_bc['parent_label']) }}">
                 <i class="fa fa-level-up fa-rotate-270"></i> {{ _bc['parent_label'] }}
             </a>
         {% endif %}
@@ -191,6 +191,7 @@
     </script>
     <script src="{{ static('lms/js/lms_monaco.js') }}?v=20261224b"></script>
     <script src="{{ static('lms/js/lms_markdown.js') }}?v=20261225a"></script>
+    <script src="{{ static('lms/js/lms_split_bar.js') }}?v=20261231b"></script>
     <script>
         if (document.body) {
             document.body.addEventListener('htmx:configRequest', function (evt) {

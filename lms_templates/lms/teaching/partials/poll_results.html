@@ -1,8 +1,8 @@
 <div>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:8px;">
-        <h2 style="margin:0; font-size:1.35em;">Kết quả trực tiếp</h2>
+        <h2 style="margin:0; font-size:1.35em;">{{ _('Kết quả trực tiếp') }}</h2>
         <span style="background:#059669; color:#fff; padding:5px 14px; border-radius:999px; font-weight:800; font-size:1.05em;">
-            {{ results['total_votes'] }} phản hồi
+            {{ _('%(count)s phản hồi', count=results['total_votes']) }}
         </span>
     </div>
 
@@ -12,7 +12,7 @@
                 <div style="display:flex; justify-content:space-between; font-size:1.08em; font-weight:700;">
                     <span>
                         {{ opt['key'] }}. {{ opt['label'] }}
-                        {% if opt['is_correct'] %}<span style="color:#34d399;">✔ (Đáp án đúng)</span>{% endif %}
+                        {% if opt['is_correct'] %}<span style="color:#34d399;">✔ ({{ _('Đáp án đúng') }})</span>{% endif %}
                     </span>
                     <span>{{ opt['count'] }} ({{ opt['pct'] }}%)</span>
                 </div>
@@ -36,7 +36,7 @@
 
     {% if results['total_votes'] == 0 %}
         <div style="padding:26px; text-align:center; color:#94a3b8; font-size:1.05em;">
-            Đang chờ học sinh quét QR bình chọn... (tự cập nhật mỗi 3 giây)
+            {{ _('Đang chờ học sinh quét QR bình chọn... (tự cập nhật mỗi 3 giây)') }}
         </div>
     {% endif %}
 </div>

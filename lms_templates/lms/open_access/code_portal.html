@@ -5,9 +5,9 @@
     <div style="font-size:2.6em; color:#2563eb; margin-bottom:8px;">
         <i class="fa fa-qrcode"></i>
     </div>
-    <h2 style="margin:0 0 8px 0;">Vào Học liệu mở bằng mã</h2>
+    <h2 style="margin:0 0 8px 0;">{{ _('Vào Học liệu mở bằng mã') }}</h2>
     <p class="lms-muted" style="margin-bottom:18px;">
-        Nhập mã gồm 6 ký tự giáo viên chiếu trên bảng hoặc quét mã QR trực tiếp bằng điện thoại.
+        {{ _('Nhập mã gồm 6 ký tự giáo viên chiếu trên bảng hoặc quét mã QR trực tiếp bằng điện thoại.') }}
     </p>
 
     {% if error %}
@@ -17,12 +17,12 @@
     <form method="post" class="lms-form">
         {% csrf_token %}
         <input type="text" name="access_code" value="{{ code_input }}"
-               placeholder="VD: K7M4P9" maxlength="16" required autofocus autocomplete="off"
+               placeholder="{{ _('VD: K7M4P9') }}" maxlength="16" required autofocus autocomplete="off"
                style="width:100%; text-align:center; font-size:1.7em; font-weight:700; letter-spacing:6px;
                       text-transform:uppercase; padding:12px 14px; border:2px solid #93c5fd; border-radius:10px;
                       box-sizing:border-box; margin-bottom:14px;">
         <button type="submit" class="lms-btn lms-btn-primary" style="width:100%; padding:11px 16px !important; font-size:1.05em !important;">
-            <i class="fa fa-arrow-right"></i> Tiếp tục vào bài học
+            <i class="fa fa-arrow-right"></i> {{ _('Tiếp tục vào bài học') }}
         </button>
     </form>
 </div>

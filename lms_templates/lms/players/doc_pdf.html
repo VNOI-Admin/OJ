@@ -4,34 +4,34 @@
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <span class="lms-badge lms-badge-primary">
-            Tiến độ xem: <strong id="lms-reading-pct">{{ reading_log.completion_pct if reading_log else '0.00' }}%</strong>
+            {{ _('Tiến độ xem:') }} <strong id="lms-reading-pct">{{ reading_log.completion_pct if reading_log else '0.00' }}%</strong>
         </span>
         <span class="lms-badge">
-            Thời gian học thực: <strong id="lms-reading-time">
-                {% if reading_log %}{{ (reading_log.active_seconds // 60) }}p {{ (reading_log.active_seconds % 60) }}s{% else %}0p 0s{% endif %}
+            {{ _('Thời gian học thực:') }} <strong id="lms-reading-time">
+                {% if reading_log %}{{ _('%(mins)sp %(secs)ss', mins=(reading_log.active_seconds // 60), secs=(reading_log.active_seconds % 60)) }}{% else %}{{ _('%(mins)sp %(secs)ss', mins=0, secs=0) }}{% endif %}
             </strong>
         </span>
         {% if item_config.min_reading_minutes %}
-            <span class="lms-muted">(Yêu cầu ≥ {{ item_config.min_reading_minutes }} phút, ≥ {{ item_config.min_pages_pct or 0 }}% trang/slide)</span>
+            <span class="lms-muted">{{ _('(Yêu cầu ≥ %(mins)s phút, ≥ %(pct)s%% trang/slide)', mins=item_config.min_reading_minutes, pct=(item_config.min_pages_pct or 0)) }}</span>
         {% endif %}
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
         {% if version %}
             {% if not student_allow_download %}
-                <span class="lms-badge lms-badge-info" title="Học sinh không được tải tệp gốc về máy">
-                    <i class="fa fa-lock"></i> {% if is_staff_view and not preview_mode %}HS bị chặn tải về{% else %}Chỉ xem trực tuyến (Không cho tải){% endif %}
+                <span class="lms-badge lms-badge-info" title="{{ _('Học sinh không được tải tệp gốc về máy') }}">
+                    <i class="fa fa-lock"></i> {% if is_staff_view and not preview_mode %}{{ _('HS bị chặn tải về') }}{% else %}{{ _('Chỉ xem trực tuyến (Không cho tải)') }}{% endif %}
                 </span>
             {% endif %}
             {% if can_download_original %}
                 <a href="{{ original_file_url }}" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-download"></i> Tải tệp gốc ({{ version.original_filename }})
+                    <i class="fa fa-download"></i> {{ _('Tải tệp gốc (%(filename)s)', filename=version.original_filename) }}
                 </a>
             {% endif %}
             {% if is_staff_view and course_item.id and (version.conversion_status != 'ready' or (is_pptx_file and not has_interactive_svg)) %}
                 <form action="{{ url('lms:doc_retry_convert', course_item.id) }}" method="post" style="display:inline;">
                     {% csrf_token %}
                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-warning">
-                        <i class="fa fa-refresh"></i> {% if is_pptx_file %}Chuyển đổi trình chiếu hiệu ứng{% else %}Thử chuyển đổi PDF lại{% endif %}
+                        <i class="fa fa-refresh"></i> {% if is_pptx_file %}{{ _('Chuyển đổi trình chiếu hiệu ứng') }}{% else %}{{ _('Thử chuyển đổi PDF lại') }}{% endif %}
                     </button>
                 </form>
             {% endif %}
@@ -40,16 +40,16 @@
 </div>
 
 {% if not version %}
-    <div class="alert alert-warning">Chưa có tệp tài liệu.</div>
+    <div class="alert alert-warning">{{ _('Chưa có tệp tài liệu.') }}</div>
 {% elif version.conversion_status == 'pending' or version.conversion_status == 'processing' %}
     <div class="alert alert-info">
-        <i class="fa fa-spinner fa-spin"></i> Đang xử lý tài liệu trên máy chủ bằng LibreOffice. Vui lòng tải lại trang sau vài giây.
+        <i class="fa fa-spinner fa-spin"></i> {{ _('Đang xử lý tài liệu trên máy chủ bằng LibreOffice. Vui lòng tải lại trang sau vài giây.') }}
     </div>
 {% elif has_interactive_svg %}
     {# === PRIMARY PPTX VIEWER: CINEMA INTERACTIVE SVG SLIDE DECK (NO SELECT2 HIJACK, SINGLE SLEEK CONTROL BAR) === #}
     <div id="lms-svg-stage" class="lms-deck-stage">
         <div class="lms-deck-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-            <button type="button" id="svg-side-prev" class="lms-deck-side-nav is-prev" title="Lùi hiệu ứng / Slide trước (←)" aria-label="Lùi slide">
+            <button type="button" id="svg-side-prev" class="lms-deck-side-nav is-prev" title="{{ _('Lùi hiệu ứng / Slide trước (←)') }}" aria-label="{{ _('Lùi slide') }}">
                 <i class="fa fa-chevron-left"></i>
             </button>
             <iframe id="lms-svg-iframe"
@@ -57,56 +57,56 @@
                     src="{{ svg_file_url }}"
                     sandbox="allow-scripts"
                     referrerpolicy="no-referrer"></iframe>
-            <button type="button" id="svg-side-next" class="lms-deck-side-nav is-next" title="Hiệu ứng tiếp / Slide sau (→)" aria-label="Slide tiếp">
+            <button type="button" id="svg-side-next" class="lms-deck-side-nav is-next" title="{{ _('Hiệu ứng tiếp / Slide sau (→)') }}" aria-label="{{ _('Slide tiếp') }}">
                 <i class="fa fa-chevron-right"></i>
             </button>
         </div>
 
-        <div id="svg-progress-track" class="lms-deck-progress" title="Bấm lên thanh tiến độ để chuyển nhanh slide">
+        <div id="svg-progress-track" class="lms-deck-progress" title="{{ _('Bấm lên thanh tiến độ để chuyển nhanh slide') }}">
             <div id="svg-progress-fill" class="lms-deck-progress-fill"></div>
         </div>
 
         <div class="lms-deck-bar">
             <div class="lms-deck-bar-group">
-                <button type="button" id="svg-first" class="lms-deck-btn is-icon" title="Về slide đầu (Home)">
+                <button type="button" id="svg-first" class="lms-deck-btn is-icon" title="{{ _('Về slide đầu (Home)') }}">
                     <i class="fa fa-step-backward"></i>
                 </button>
-                <button type="button" id="svg-prev" class="lms-deck-btn" title="Lùi hiệu ứng / Slide trước (←)">
-                    <i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span>
+                <button type="button" id="svg-prev" class="lms-deck-btn" title="{{ _('Lùi hiệu ứng / Slide trước (←)') }}">
+                    <i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Lùi') }}</span>
                 </button>
-                <button type="button" id="svg-counter-btn" class="lms-deck-counter" title="Bấm để mở lưới chọn nhanh slide">
+                <button type="button" id="svg-counter-btn" class="lms-deck-counter" title="{{ _('Bấm để mở lưới chọn nhanh slide') }}">
                     <span id="svg-cur-num">1</span>
                     <span class="lms-deck-sep">/</span>
                     <span id="svg-tot-num">{{ svg_slide_count or version.page_count or 1 }}</span>
                     <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
                 </button>
-                <button type="button" id="svg-next" class="lms-deck-btn is-primary" title="Chạy hiệu ứng tiếp / Slide sau (→ hoặc Space)">
-                    <span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i>
+                <button type="button" id="svg-next" class="lms-deck-btn is-primary" title="{{ _('Chạy hiệu ứng tiếp / Slide sau (→ hoặc Space)') }}">
+                    <span class="lms-deck-lbl-hide-sm">{{ _('Tiếp') }}</span> <i class="fa fa-chevron-right"></i>
                 </button>
             </div>
 
             <div class="lms-deck-hint">
-                <i class="fa fa-hand-pointer-o"></i> Bấm trực tiếp lên slide hoặc phím <code>←</code> <code>→</code> <code>Space</code> để chạy từng hiệu ứng
+                <i class="fa fa-hand-pointer-o"></i> {{ _('Bấm trực tiếp lên slide hoặc phím %(keys)s để chạy từng hiệu ứng', keys=safe('<code>←</code> <code>→</code> <code>Space</code>')) }}
             </div>
 
             <div class="lms-deck-bar-group">
-                <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> Hiệu ứng</span>
-                <button type="button" id="svg-theme-toggle" class="lms-deck-btn is-icon" title="Đổi nền khung chiếu Sáng / Tối phù hợp màu slide">
+                <span class="lms-deck-pill-live"><i class="fa fa-magic"></i> {{ _('Hiệu ứng') }}</span>
+                <button type="button" id="svg-theme-toggle" class="lms-deck-btn is-icon" title="{{ _('Đổi nền khung chiếu Sáng / Tối phù hợp màu slide') }}">
                     <i class="fa fa-adjust"></i>
                 </button>
                 {% if has_pdf %}
-                    <button type="button" id="lms-toggle-pdf-fallback" class="lms-deck-btn" title="Chuyển xem thêm bản PDF tĩnh">
+                    <button type="button" id="lms-toggle-pdf-fallback" class="lms-deck-btn" title="{{ _('Chuyển xem thêm bản PDF tĩnh') }}">
                         <i class="fa fa-file-pdf-o"></i> <span class="lms-deck-lbl-hide-sm">PDF</span>
                     </button>
                 {% endif %}
-                <button type="button" id="svg-fullscreen-btn" class="lms-deck-btn is-primary" title="Trình chiếu toàn màn hình">
-                    <i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span>
+                <button type="button" id="svg-fullscreen-btn" class="lms-deck-btn is-primary" title="{{ _('Trình chiếu toàn màn hình') }}">
+                    <i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Toàn màn hình') }}</span>
                 </button>
             </div>
 
-            <div id="svg-slide-popover" class="lms-deck-popover" role="dialog" aria-label="Chọn nhanh slide">
+            <div id="svg-slide-popover" class="lms-deck-popover" role="dialog" aria-label="{{ _('Chọn nhanh slide') }}">
                 <div class="lms-deck-pop-head">
-                    <span><i class="fa fa-th"></i> Chọn nhanh Slide</span>
+                    <span><i class="fa fa-th"></i> {{ _('Chọn nhanh Slide') }}</span>
                     <button type="button" id="svg-pop-close" class="lms-deck-btn is-icon" style="height:24px; width:24px; font-size:11px;">✕</button>
                 </div>
                 <div id="svg-slide-grid" class="lms-deck-grid"></div>
@@ -118,36 +118,36 @@
         <div id="lms-pdf-fallback-wrap" style="display:none; margin-top:12px;">
             <div id="lms-pdf-stage" class="lms-deck-stage">
                 <div class="lms-pdf-viewport js-pdf-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-                    <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="Trang trước"><i class="fa fa-chevron-left"></i></button>
+                    <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i></button>
                     <div class="lms-pdf-pages js-pdf-pages"></div>
-                    <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="Trang sau"><i class="fa fa-chevron-right"></i></button>
+                    <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="{{ _('Trang sau') }}"><i class="fa fa-chevron-right"></i></button>
                 </div>
-                <div class="lms-deck-progress js-pdf-track" title="Bấm lên thanh tiến độ để chuyển nhanh trang">
+                <div class="lms-deck-progress js-pdf-track" title="{{ _('Bấm lên thanh tiến độ để chuyển nhanh trang') }}">
                     <div class="lms-deck-progress-fill js-pdf-fill"></div>
                 </div>
                 <div class="lms-deck-bar">
                     <div class="lms-deck-bar-group">
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="Về trang đầu"><i class="fa fa-step-backward"></i></button>
-                        <button type="button" class="lms-deck-btn js-pdf-prev" title="Trang trước"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
-                        <button type="button" class="lms-deck-counter js-pdf-counter" title="Bấm để chọn nhanh trang">
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="{{ _('Về trang đầu') }}"><i class="fa fa-step-backward"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-prev" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Lùi') }}</span></button>
+                        <button type="button" class="lms-deck-counter js-pdf-counter" title="{{ _('Bấm để chọn nhanh trang') }}">
                             <span class="js-pdf-cur">1</span><span class="lms-deck-sep">/</span><span class="js-pdf-tot">?</span>
                             <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
                         </button>
-                        <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="Trang sau"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="{{ _('Trang sau') }}"><span class="lms-deck-lbl-hide-sm">{{ _('Tiếp') }}</span> <i class="fa fa-chevron-right"></i></button>
                     </div>
                     <div class="lms-deck-bar-group">
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="Thu nhỏ"><i class="fa fa-minus"></i></button>
-                        <button type="button" class="lms-deck-btn js-pdf-zreset" title="Vừa chiều rộng (100%)"><span class="js-pdf-zoom-lbl">100%</span></button>
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="Phóng to"><i class="fa fa-plus"></i></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="{{ _('Thu nhỏ') }}"><i class="fa fa-minus"></i></button>
+                        <button type="button" class="lms-deck-btn js-pdf-zreset" title="{{ _('Vừa chiều rộng (100%%)') }}"><span class="js-pdf-zoom-lbl">100%</span></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="{{ _('Phóng to') }}"><i class="fa fa-plus"></i></button>
                     </div>
                     <div class="lms-deck-bar-group">
                         <button type="button" class="lms-deck-btn js-pdf-mode-btn"></button>
-                        <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="Đổi nền khung đọc Sáng / Tối"><i class="fa fa-adjust"></i></button>
-                        <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="Toàn màn hình"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span></button>
+                        <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="{{ _('Đổi nền khung đọc Sáng / Tối') }}"><i class="fa fa-adjust"></i></button>
+                        <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="{{ _('Toàn màn hình') }}"><i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Toàn màn hình') }}</span></button>
                     </div>
-                    <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="Chọn nhanh trang PDF">
+                    <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="{{ _('Chọn nhanh trang PDF') }}">
                         <div class="lms-deck-pop-head">
-                            <span><i class="fa fa-th"></i> Chọn nhanh Trang</span>
+                            <span><i class="fa fa-th"></i> {{ _('Chọn nhanh Trang') }}</span>
                             <button type="button" class="lms-deck-btn is-icon js-pdf-pop-close" style="height:24px; width:24px; font-size:11px;">✕</button>
                         </div>
                         <div class="lms-deck-grid js-pdf-grid"></div>
@@ -160,17 +160,17 @@
     {% if is_staff_view or preview_mode %}
         <div class="alert alert-warning" style="margin-bottom:10px; font-size:0.9em;">
             <i class="fa fa-info-circle"></i>
-            <strong>Đang hiển thị ở chế độ Slide dự phòng ({{ pptx_slides|length }} slide)</strong>. Bấm <strong>Chuyển đổi trình chiếu hiệu ứng</strong> để tạo trình chiếu đầy đủ hiệu ứng.
+            {{ _('%(mode)s. Bấm %(btn)s để tạo trình chiếu đầy đủ hiệu ứng.', mode=safe('<strong>' ~ _('Đang hiển thị ở chế độ Slide dự phòng (%(count)s slide)', count=pptx_slides|length) ~ '</strong>'), btn=safe('<strong>' ~ _('Chuyển đổi trình chiếu hiệu ứng') ~ '</strong>')) }}
         </div>
     {% endif %}
     <div style="display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px; background:var(--lms-surface); border:1px solid var(--lms-border); border-radius:8px 8px 0 0;">
-        <button type="button" id="pptx-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> Slide trước</button>
+        <button type="button" id="pptx-prev" class="lms-btn lms-btn-sm"><i class="fa fa-chevron-left"></i> {{ _('Slide trước') }}</button>
         <select id="pptx-jump" style="padding:4px 8px; border:1px solid var(--lms-border); border-radius:6px; max-width:280px;">
             {% for sl in pptx_slides %}
                 <option value="{{ loop.index0 }}">Slide {{ sl.number }}/{{ pptx_slides|length }}: {{ sl.title[:48] }}</option>
             {% endfor %}
         </select>
-        <button type="button" id="pptx-next" class="lms-btn lms-btn-sm">Slide sau <i class="fa fa-chevron-right"></i></button>
+        <button type="button" id="pptx-next" class="lms-btn lms-btn-sm">{{ _('Slide sau') }} <i class="fa fa-chevron-right"></i></button>
     </div>
     <div id="pptx-stage" style="background:#1e293b; padding:18px; border-radius:0 0 8px 8px; min-height:460px; display:flex; align-items:center; justify-content:center;"
          {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
@@ -214,56 +214,56 @@
                     </div>
                 {% endif %}
                 {% if not sl.paragraphs and not sl.tables and not sl.images %}
-                    <p style="color:#64748b; font-style:italic;">(Slide trình bày bằng đồ họa/hình khối).</p>
+                    <p style="color:#64748b; font-style:italic;">{{ _('(Slide trình bày bằng đồ họa/hình khối).') }}</p>
                 {% endif %}
             </div>
         {% endfor %}
     </div>
 {% elif version.conversion_status == 'failed' %}
     <div class="alert alert-danger">
-        <strong>Không thể chuyển đổi tài liệu:</strong> {{ version.conversion_error }}
+        <strong>{{ _('Không thể chuyển đổi tài liệu:') }}</strong> {{ version.conversion_error }}
     </div>
 {% else %}
     {# === UNIFIED CINEMA PDF READER (CONTINUOUS SCROLL + SINGLE PAGE + ZOOM + BOTTOM NAVIGATOR) === #}
     <div id="lms-pdf-stage" class="lms-deck-stage">
         <div class="lms-pdf-viewport js-pdf-viewport" {% if not can_download_original %}oncontextmenu="return false;"{% endif %}>
-            <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="Trang trước"><i class="fa fa-chevron-left"></i></button>
+            <button type="button" class="lms-deck-side-nav is-prev js-pdf-side-prev" style="display:none;" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i></button>
             <div class="lms-pdf-pages js-pdf-pages"></div>
-            <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="Trang sau"><i class="fa fa-chevron-right"></i></button>
+            <button type="button" class="lms-deck-side-nav is-next js-pdf-side-next" style="display:none;" title="{{ _('Trang sau') }}"><i class="fa fa-chevron-right"></i></button>
         </div>
 
-        <div class="lms-deck-progress js-pdf-track" title="Bấm lên thanh tiến độ để chuyển nhanh trang">
+        <div class="lms-deck-progress js-pdf-track" title="{{ _('Bấm lên thanh tiến độ để chuyển nhanh trang') }}">
             <div class="lms-deck-progress-fill js-pdf-fill"></div>
         </div>
 
         <div class="lms-deck-bar">
             <div class="lms-deck-bar-group">
-                <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="Về trang đầu"><i class="fa fa-step-backward"></i></button>
-                <button type="button" class="lms-deck-btn js-pdf-prev" title="Trang trước"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">Lùi</span></button>
-                <button type="button" class="lms-deck-counter js-pdf-counter" title="Bấm để chọn nhanh trang">
+                <button type="button" class="lms-deck-btn is-icon js-pdf-first" title="{{ _('Về trang đầu') }}"><i class="fa fa-step-backward"></i></button>
+                <button type="button" class="lms-deck-btn js-pdf-prev" title="{{ _('Trang trước') }}"><i class="fa fa-chevron-left"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Lùi') }}</span></button>
+                <button type="button" class="lms-deck-counter js-pdf-counter" title="{{ _('Bấm để chọn nhanh trang') }}">
                     <span class="js-pdf-cur">1</span><span class="lms-deck-sep">/</span><span class="js-pdf-tot">?</span>
                     <i class="fa fa-caret-up" style="font-size:11px; color:var(--deck-muted); margin-left:2px;"></i>
                 </button>
-                <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="Trang sau"><span class="lms-deck-lbl-hide-sm">Tiếp</span> <i class="fa fa-chevron-right"></i></button>
+                <button type="button" class="lms-deck-btn is-primary js-pdf-next" title="{{ _('Trang sau') }}"><span class="lms-deck-lbl-hide-sm">{{ _('Tiếp') }}</span> <i class="fa fa-chevron-right"></i></button>
             </div>
 
             <div class="lms-deck-bar-group">
-                <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="Thu nhỏ"><i class="fa fa-minus"></i></button>
-                <button type="button" class="lms-deck-btn js-pdf-zreset" title="Vừa chiều rộng (100%)"><span class="js-pdf-zoom-lbl">100%</span></button>
-                <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="Phóng to"><i class="fa fa-plus"></i></button>
+                <button type="button" class="lms-deck-btn is-icon js-pdf-zout" title="{{ _('Thu nhỏ') }}"><i class="fa fa-minus"></i></button>
+                <button type="button" class="lms-deck-btn js-pdf-zreset" title="{{ _('Vừa chiều rộng (100%%)') }}"><span class="js-pdf-zoom-lbl">100%</span></button>
+                <button type="button" class="lms-deck-btn is-icon js-pdf-zin" title="{{ _('Phóng to') }}"><i class="fa fa-plus"></i></button>
             </div>
 
             <div class="lms-deck-bar-group">
                 <button type="button" class="lms-deck-btn js-pdf-mode-btn"></button>
-                <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="Đổi nền khung đọc Sáng / Tối"><i class="fa fa-adjust"></i></button>
-                <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="Toàn màn hình">
-                    <i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span>
+                <button type="button" class="lms-deck-btn is-icon js-pdf-theme" title="{{ _('Đổi nền khung đọc Sáng / Tối') }}"><i class="fa fa-adjust"></i></button>
+                <button type="button" class="lms-deck-btn is-primary js-pdf-fs-btn" title="{{ _('Toàn màn hình') }}">
+                    <i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">{{ _('Toàn màn hình') }}</span>
                 </button>
             </div>
 
-            <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="Chọn nhanh trang PDF">
+            <div class="lms-deck-popover js-pdf-popover" role="dialog" aria-label="{{ _('Chọn nhanh trang PDF') }}">
                 <div class="lms-deck-pop-head">
-                    <span><i class="fa fa-th"></i> Chọn nhanh Trang</span>
+                    <span><i class="fa fa-th"></i> {{ _('Chọn nhanh Trang') }}</span>
                     <button type="button" class="lms-deck-btn is-icon js-pdf-pop-close" style="height:24px; width:24px; font-size:11px;">✕</button>
                 </div>
                 <div class="lms-deck-grid js-pdf-grid"></div>
@@ -427,8 +427,8 @@
             var inFs = !!(document.fullscreenElement === stage || document.webkitFullscreenElement === stage);
             if (bFs) {
                 bFs.innerHTML = inFs
-                    ? '<i class="fa fa-compress"></i> <span class="lms-deck-lbl-hide-sm">Thoát</span>'
-                    : '<i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">Toàn màn hình</span>';
+                    ? ('<i class="fa fa-compress"></i> <span class="lms-deck-lbl-hide-sm">' + {{ _('Thoát')|htmltojs }} + '</span>')
+                    : ('<i class="fa fa-expand"></i> <span class="lms-deck-lbl-hide-sm">' + {{ _('Toàn màn hình')|htmltojs }} + '</span>');
             }
         }
         document.addEventListener('fullscreenchange', syncFsBtn);
@@ -473,7 +473,7 @@
             var showPdf = pdfWrap.style.display === 'none';
             pdfWrap.style.display = showPdf ? 'block' : 'none';
             togBtn.innerHTML = showPdf
-                ? '<i class="fa fa-eye-slash"></i> <span class="lms-deck-lbl-hide-sm">Ẩn PDF</span>'
+                ? ('<i class="fa fa-eye-slash"></i> <span class="lms-deck-lbl-hide-sm">' + {{ _('Ẩn PDF')|htmltojs }} + '</span>')
                 : '<i class="fa fa-file-pdf-o"></i> <span class="lms-deck-lbl-hide-sm">PDF</span>';
             if (showPdf && !pdfLoaded && window.lmsBootPdfCanvas) {
                 pdfLoaded = true;

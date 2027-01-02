@@ -1,0 +1,592 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3>
+                <i class="fa fa-desktop"></i> {{ session.title }}
+                {% if session.status == 'active' %}
+                    <span class="lms-badge lms-badge-success" style="font-size:0.65em; vertical-align:middle;">Đang diễn ra</span>
+                {% else %}
+                    <span class="lms-badge" style="font-size:0.65em; vertical-align:middle;">{{ session.get_status_display() }}</span>
+                {% endif %}
+            </h3>
+            <div class="lms-muted">
+                Lớp: <strong>{{ classroom.name }}</strong> · Phòng: <strong>{{ session.room_name }}</strong> · Ngày: {{ session.session_date }}
+                · Mã buổi CSRoom: <code>#{{ session.id }}</code>
+                {% if session.last_synced_at %} · Đồng bộ gần nhất: <strong>{{ session.last_synced_at.strftime('%H:%M:%S %d/%m/%Y') }}</strong>{% endif %}
+            </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <a href="{{ url('lms:lab_session_dashboard', classroom.code, session.id) }}" class="lms-btn lms-btn-sm lms-btn-primary" title="Mở Dashboard theo dõi trực tiếp tiến độ làm bài, số bài nộp và ứng dụng đang mở">
+                <i class="fa fa-tachometer"></i> Dashboard Theo dõi Live
+            </a>
+            <form action="{{ url('lms:lab_session_sync_groups', classroom.code, session.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="lms-btn lms-btn-sm" title="Nạp lại danh sách HS và phân nhóm từ lớp học">
+                    <i class="fa fa-refresh"></i> Nạp nhóm &amp; sĩ số
+                </button>
+            </form>
+            <form action="{{ url('lms:lab_session_toggle_status', classroom.code, session.id) }}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit" class="lms-btn lms-btn-sm {% if session.status == 'active' %}lms-btn-warning{% else %}lms-btn-primary{% endif %}">
+                    <i class="fa {% if session.status == 'active' %}fa-stop-circle{% else %}fa-play-circle{% endif %}"></i>
+                    {% if session.status == 'active' %}Kết thúc buổi học{% else %}Mở lại buổi học{% endif %}
+                </button>
+            </form>
+            <a href="{{ url('lms:lab_session_export_xlsx', classroom.code, session.id) }}" class="lms-btn lms-btn-sm lms-btn-success">
+                <i class="fa fa-file-excel-o"></i> Xuất Excel
+            </a>
+            {% if session.session_mode == 'exam' %}
+            <a href="{{ url('lms:lab_exam_export_docx', classroom.code, session.id) }}" class="lms-btn lms-btn-sm lms-btn-primary">
+                <i class="fa fa-file-word-o"></i> Biên bản thi (.docx)
+            </a>
+            {% endif %}
+            <a href="{{ url('lms:lab_history_classroom', classroom.code) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-book"></i> Sổ Nhật ký
+            </a>
+            <a href="{{ url('lms:classroom_gradebook', classroom.code) }}" class="lms-btn lms-btn-sm lms-btn-outline-primary">
+                <i class="fa fa-table"></i> Sổ điểm
+            </a>
+            <a href="{{ url('lms:lab_session_list', classroom.code) }}" class="lms-btn lms-btn-sm">Danh sách buổi</a>
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:12px;">
+        <div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px;">
+            <div class="lms-muted" style="font-size:0.84em;">Có mặt / Muộn</div>
+            <div style="font-size:1.35em; font-weight:700; color:#15803d;">{{ stats.present + stats.late }} / {{ stats.total }}</div>
+        </div>
+        <div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px;">
+            <div class="lms-muted" style="font-size:0.84em;">Vắng mặt</div>
+            <div style="font-size:1.35em; font-weight:700;">{{ stats.absent }}</div>
+        </div>
+        <div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px;">
+            <div class="lms-muted" style="font-size:0.84em;">Cảnh báo app ngoài</div>
+            <div style="font-size:1.35em; font-weight:700; color:{% if stats.flagged_total > 0 %}#dc2626{% else %}inherit{% endif %};">{{ stats.flagged_total }}</div>
+        </div>
+        <div style="padding:10px 12px; border:1px solid var(--lms-border); border-radius:8px;">
+            <div class="lms-muted" style="font-size:0.84em;">Đã chấm thực hành</div>
+            <div style="font-size:1.35em; font-weight:700; color:#0284c7;">{{ stats.evaluated }} / {{ stats.total }}</div>
+        </div>
+    </div>
+
+    <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--lms-border); font-size:0.92em;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <strong>Học liệu / Bài tập LMS trong buổi thực hành ({{ assigned_items|length }} bài):</strong>
+                {% for it in assigned_items %}
+                    <a href="{{ url('lms:course_item_play', it.id) }}" target="_blank" class="lms-badge lms-badge-primary" style="margin-left:4px; text-decoration:none;">
+                        {{ it.display_title }}
+                    </a>
+                {% else %}
+                    <span class="lms-muted" style="margin-left:6px;">Chưa gán học liệu / bài tập nào</span>
+                {% endfor %}
+            </div>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary" onclick="var p=document.getElementById('labItemsEditor'); p.style.display=(p.style.display==='none'?'block':'none');">
+                <i class="fa fa-plus-circle"></i> Gán / Sửa nhiều Học liệu &amp; Bài tập
+            </button>
+        </div>
+
+        <div id="labItemsEditor" style="display:{% if not assigned_items %}block{% else %}none{% endif %}; margin-top:12px; padding:12px; border:1px solid var(--lms-border); border-radius:8px; background:var(--lms-surface);">
+            <form action="{{ url('lms:lab_session_update_items', classroom.code, session.id) }}" method="post">
+                {% csrf_token %}
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <strong><i class="fa fa-book"></i> Chọn nhiều Học liệu / Bài giảng / Bài tập cho tiết thực hành này:</strong>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <input type="text" class="lms-input" style="width:210px; padding:4px 8px; font-size:0.88em;" placeholder="Tìm nhanh bài học/bài tập..." oninput="labFilterItemPicker('labItemsEditor', this.value)">
+                        <button type="button" class="lms-btn lms-btn-sm" onclick="labToggleAllItems('labItemsEditor', true)">Chọn tất cả</button>
+                        <button type="button" class="lms-btn lms-btn-sm" onclick="labToggleAllItems('labItemsEditor', false)">Bỏ chọn</button>
+                    </div>
+                </div>
+
+                {% if modules_with_items %}
+                <div style="max-height:260px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding-right:4px;">
+                    {% for mod in modules_with_items %}
+                    <div class="lab-mod-box" style="border:1px solid var(--lms-border); border-radius:6px; padding:8px 10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <strong style="font-size:0.92em;"><i class="fa fa-folder-open-o"></i> {{ mod.title }} ({{ mod.course_items|length }})</strong>
+                            <button type="button" class="lms-btn lms-btn-sm" style="padding:2px 8px; font-size:0.8em;" onclick="labToggleModItems(this)">Chọn / Bỏ cả chương</button>
+                        </div>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px;">
+                            {% for it in mod.course_items %}
+                            <label class="lab-item-opt" data-search="{{ (it.display_title ~ ' ' ~ mod.title ~ ' ' ~ (it.resource.handler_code if it.resource_id else ''))|lower }}"
+                                   style="display:flex; align-items:flex-start; gap:6px; font-weight:normal; cursor:pointer; font-size:0.88em; padding:4px 6px; border-radius:5px; border:1px solid transparent;">
+                                <input type="checkbox" name="assigned_item_ids" value="{{ it.id }}" {% if it.id in assigned_item_ids %}checked{% endif %} style="margin-top:3px;">
+                                <span>
+                                    <strong>{{ it.display_title }}</strong>
+                                    <span class="lms-muted" style="display:block; font-size:0.84em;">{{ it.resource.handler_code if it.resource_id else 'item' }} · /{{ it.max_score }}đ</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                    <div class="lms-muted">Lớp học chưa có Học liệu/Bài tập nào. Hãy vào mục <strong>Soạn nội dung</strong> của lớp để thêm trước.</div>
+                {% endif %}
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:10px; align-items:end;">
+                    <div>
+                        <label class="lms-label">Bài tập LMS chính nhận cộng/trừ điểm (+/-)</label>
+                        <select name="primary_grade_item_id" class="lms-input">
+                            <option value="">-- Tự chọn bài đầu tiên trong danh sách --</option>
+                            {% for it in all_course_items %}
+                                <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>[{{ it.module.title }}] {{ it.display_title }} (/{{ it.max_score }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="lms-label">Ứng dụng cho phép (cách nhau dấu phẩy)</label>
+                        <input type="text" name="allowed_apps" class="lms-input" value="{{ session.allowed_apps|join(', ') }}">
+                    </div>
+                    <div>
+                        <label class="lms-label">Ứng dụng cảnh báo (cách nhau dấu phẩy)</label>
+                        <input type="text" name="flagged_apps" class="lms-input" value="{{ session.flagged_apps|join(', ') }}">
+                    </div>
+                    <div>
+                        <button type="submit" class="lms-btn lms-btn-primary" style="width:100%;">
+                            <i class="fa fa-save"></i> Lưu danh sách Học liệu &amp; Bài tập
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+function labFilterItemPicker(rootId, q) {
+    var root = document.getElementById(rootId);
+    if (!root) return;
+    var s = (q || '').trim().toLowerCase();
+    root.querySelectorAll('.lab-item-opt').forEach(function(el) {
+        var hay = el.getAttribute('data-search') || '';
+        el.style.display = (!s || hay.indexOf(s) !== -1) ? 'flex' : 'none';
+    });
+}
+function labToggleAllItems(rootId, checked) {
+    var root = document.getElementById(rootId);
+    if (!root) return;
+    root.querySelectorAll('.lab-item-opt').forEach(function(el) {
+        if (el.style.display !== 'none') {
+            var chk = el.querySelector('input[type="checkbox"]');
+            if (chk) chk.checked = checked;
+        }
+    });
+}
+function labToggleModItems(btn) {
+    var box = btn.closest('.lab-mod-box');
+    if (!box) return;
+    var chks = Array.from(box.querySelectorAll('input[type="checkbox"]'));
+    var allChecked = chks.length > 0 && chks.every(function(c) { return c.checked; });
+    chks.forEach(function(c) { c.checked = !allChecked; });
+}
+</script>
+
+{# ================= PANEL 1: GROUP PRACTICE GRADING ================= #}
+{% if groups %}
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-users"></i> Chấm điểm Thực hành theo Nhóm ({{ groups|length }} nhóm)</h4>
+        <span class="lms-muted" style="font-size:0.86em;">Chấm 1 lần cho cả nhóm và áp dụng trực tiếp vào bài tập LMS; vẫn có thể chỉnh riêng từng học sinh bên dưới.</span>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px;">
+        {% for g in groups %}
+            {% if g.is_grouped %}
+            <div style="border:1px solid var(--lms-border); border-radius:8px; padding:12px; background:var(--lms-surface);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <strong><i class="fa fa-object-group"></i> {{ g.name }}</strong>
+                    <div>
+                        <span class="lms-badge lms-badge-success">{{ g.present_count }}/{{ g.members|length }} có mặt</span>
+                        {% if g.flagged_count > 0 %}
+                            <span class="lms-badge lms-badge-danger">{{ g.flagged_count }} cảnh báo</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="lms-muted" style="font-size:0.85em; margin-bottom:8px;">
+                    {% for m in g.members %}
+                        <span style="display:inline-block; margin-right:6px;">
+                            • {{ m.profile.user.get_full_name() or m.profile.user.username }}
+                            {% if m.machine_name %}({{ m.machine_name }}){% endif %}
+                            {% if m.attendance_status == 'absent' %}<span style="color:#dc2626;">[Vắng]</span>{% endif %}
+                        </span>
+                    {% endfor %}
+                </div>
+                <form action="{{ url('lms:lab_session_evaluate', classroom.code, session.id) }}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="mode" value="group">
+                    <input type="hidden" name="group_name" value="{{ g.name }}">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+                        <div>
+                            <label class="lms-muted" style="font-size:0.8em;">Cộng/Trừ (+/-)</label>
+                            <input type="text" name="score_adjustment" class="lms-input" value="+0.50" placeholder="+1.0 hoặc -0.5">
+                        </div>
+                        <div>
+                            <label class="lms-muted" style="font-size:0.8em;">Điểm TH riêng</label>
+                            <input type="text" name="practice_score" class="lms-input" placeholder="VD: 9.0">
+                        </div>
+                    </div>
+                    <div style="margin-bottom:6px;">
+                        <select name="target_item_id" class="lms-input" style="font-size:0.88em;">
+                            <option value="">-- Chọn bài LMS nhận điểm +/- --</option>
+                            {% for it in all_course_items %}
+                                <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>{{ it.display_title }} (/{{ it.max_score }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div style="margin-bottom:6px;">
+                        <input type="text" name="teacher_comment" class="lms-input" placeholder="Nhận xét chung cho {{ g.name }}...">
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:0.84em;">
+                        <div>
+                            <label style="font-weight:normal; margin-right:8px;"><input type="checkbox" name="apply_to_gradebook" value="1" checked> Áp vào Sổ điểm</label>
+                            <label style="font-weight:normal;"><input type="checkbox" name="skip_absent" value="1" checked> Bỏ qua HS vắng</label>
+                        </div>
+                        <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">Chấm {{ g.name }}</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{# ================= PANEL 2: BULK EVALUATION + STUDENT TELEMETRY TABLE ================= #}
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-check-square-o"></i> Kiểm tra hoạt động máy trạm &amp; Đánh giá hàng loạt ({{ records|length }} HS)</h4>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="lms-btn lms-btn-sm" onclick="csroomSelectFilter('all')">Chọn tất cả</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-success" onclick="csroomSelectFilter('present')">Chỉ HS Có mặt</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-primary" onclick="csroomSelectFilter('clean')">Có mặt &amp; Không cảnh báo</button>
+            <button type="button" class="lms-btn lms-btn-sm lms-btn-danger" onclick="csroomSelectFilter('flagged')">HS Có cảnh báo app</button>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="csroomSelectFilter('none')">Bỏ chọn</button>
+        </div>
+    </div>
+
+    <form id="bulkEvalForm" action="{{ url('lms:lab_session_evaluate', classroom.code, session.id) }}" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="mode" value="bulk">
+
+        <div style="padding:12px; border:1px solid var(--lms-border); border-radius:8px; margin-bottom:14px; background:var(--lms-surface);">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">
+                <div>
+                    <label class="lms-label">Bài tập LMS cộng/trừ điểm</label>
+                    <select name="target_item_id" class="lms-input">
+                        <option value="">-- Không ghi vào Sổ điểm --</option>
+                        {% for it in all_course_items %}
+                            <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>{{ it.display_title }} (/{{ it.max_score }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="lms-label">Cộng / Trừ điểm (+/-)</label>
+                    <input type="text" name="score_adjustment" class="lms-input" value="+0.50" placeholder="VD: +1.0, +0.5, -0.5, -1.0">
+                </div>
+                <div>
+                    <label class="lms-label">Điểm thực hành riêng (tùy chọn)</label>
+                    <input type="text" name="practice_score" class="lms-input" placeholder="Để trống nếu chỉ +/-">
+                </div>
+                <div>
+                    <label class="lms-label">Nhận xét hàng loạt</label>
+                    <input type="text" name="teacher_comment" class="lms-input" placeholder="VD: Thực hành nghiêm túc, hoàn thành đúng giờ">
+                </div>
+                <div>
+                    <button type="submit" class="lms-btn lms-btn-primary" style="width:100%;">
+                        <i class="fa fa-bolt"></i> Áp dụng hàng loạt (<span id="selectedCount">0</span>)
+                    </button>
+                </div>
+            </div>
+            <div style="margin-top:8px; display:flex; gap:16px; flex-wrap:wrap; font-size:0.88em;">
+                <label style="font-weight:normal;"><input type="checkbox" name="apply_to_gradebook" value="1" checked> Cộng/trừ trực tiếp vào điểm bài tập LMS trong Sổ điểm (không cộng dồn khi chấm lại)</label>
+                <label style="font-weight:normal;"><input type="checkbox" name="record_participation" value="1"> Ghi thêm vào Nhật ký đánh giá thường xuyên của lớp</label>
+                <label style="font-weight:normal;"><input type="checkbox" name="skip_absent" value="1"> Bỏ qua HS vắng mặt</label>
+            </div>
+        </div>
+
+        <div class="lms-table-wrap">
+            <table class="lms-table">
+                <thead>
+                    <tr>
+                        <th style="width:32px;"><input type="checkbox" id="checkAllBox" onchange="csroomSelectFilter(this.checked ? 'all' : 'none')"></th>
+                        <th>Học sinh &amp; Nhóm</th>
+                        <th>Trạng thái &amp; Máy tính (CSRoom)</th>
+                        <th>Thời gian &amp; Ứng dụng đã mở</th>
+                        <th>Bài tập LMS đã gán</th>
+                        <th>Đánh giá thực hành (+/-)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in records %}
+                    {% set u = rec.profile.user %}
+                    <tr data-att="{{ rec.attendance_status }}" data-flagged="{{ rec.flagged_events_count }}">
+                        <td>
+                            <input type="checkbox" class="csroom-rec-chk" name="record_ids" value="{{ rec.id }}" onchange="csroomUpdateCount()">
+                        </td>
+                        <td>
+                            <strong>{{ u.get_full_name() or u.username }}</strong>
+                            <div class="lms-muted" style="font-size:0.84em;"><code>{{ u.username }}</code></div>
+                            {% if rec.group_name %}
+                                <span class="lms-badge" style="margin-top:3px;">{{ rec.group_name }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if rec.attendance_status == 'present' %}
+                                <span class="lms-badge lms-badge-success">Có mặt</span>
+                            {% elif rec.attendance_status == 'late' %}
+                                <span class="lms-badge lms-badge-warning">Đi muộn</span>
+                            {% elif rec.attendance_status == 'excused' %}
+                                <span class="lms-badge">Có phép</span>
+                            {% else %}
+                                <span class="lms-badge lms-badge-danger">Vắng mặt</span>
+                            {% endif %}
+                            {% if rec.machine_name or rec.lan_ip %}
+                                <div style="font-size:0.85em; margin-top:4px;">
+                                    <strong>{{ rec.machine_name or 'PC' }}</strong>
+                                    {% if rec.lan_ip %}<span class="lms-muted">({{ rec.lan_ip }})</span>{% endif %}
+                                </div>
+                            {% endif %}
+                            {% if rec.first_login_at %}
+                                <div class="lms-muted" style="font-size:0.82em;">
+                                    Vào: {{ rec.first_login_at.strftime('%H:%M') }}
+                                    {% if rec.explicit_logout_at %} · Ra: {{ rec.explicit_logout_at.strftime('%H:%M') }}
+                                    {% elif rec.last_seen_at %} · Cuối: {{ rec.last_seen_at.strftime('%H:%M') }}{% endif %}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td style="min-width:210px;">
+                            <div><strong>{{ rec.active_minutes }} phút</strong> hoạt động
+                                {% if rec.flagged_events_count > 0 %}
+                                    <span class="lms-badge lms-badge-danger" style="margin-left:4px;">⚠ {{ rec.flagged_events_count }} cảnh báo</span>
+                                {% endif %}
+                            </div>
+                            <div style="margin-top:4px;">
+                                {% for app, secs, mins in rec.top_apps %}
+                                    <span class="lms-badge" style="margin:1px 2px; font-size:0.8em;">{{ app }}: {{ mins }}p</span>
+                                {% else %}
+                                    <span class="lms-muted" style="font-size:0.84em;">Chưa có dữ liệu ứng dụng</span>
+                                {% endfor %}
+                            </div>
+                            {% if rec.activity_timeline %}
+                            <details style="margin-top:4px; font-size:0.83em;">
+                                <summary style="cursor:pointer; color:var(--lms-primary, #2563eb);">Xem lịch sử hoạt động ({{ rec.activity_timeline|length }})</summary>
+                                <div style="max-height:150px; overflow-y:auto; margin-top:4px; padding:6px; border:1px solid var(--lms-border); border-radius:6px;">
+                                    {% for ev in rec.activity_timeline %}
+                                        <div style="margin-bottom:3px; {% if ev.flag == 'flagged' %}color:#dc2626; font-weight:600;{% elif ev.flag == 'allowed' %}color:#15803d;{% endif %}">
+                                            <code>{{ ev.ts[-8:] if ev.ts else '' }}</code>
+                                            [{{ ev.app }}] {{ ev.title }}
+                                            {% if ev.duration_sec %}({{ ev.duration_sec }}s){% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                            {% endif %}
+                        </td>
+                        <td style="min-width:160px;">
+                            {% for ig in rec.lms_item_grades %}
+                                <div style="font-size:0.86em; margin-bottom:3px;">
+                                    <span>{{ ig.item.display_title }}:</span>
+                                    {% if ig.entry and ig.entry.final_score is not none %}
+                                        <strong>{{ ig.entry.final_score }}/{{ ig.item.max_score }}</strong>
+                                    {% elif ig.entry %}
+                                        <span class="lms-muted">{{ ig.entry.get_status_display() }}</span>
+                                    {% else %}
+                                        <span class="lms-muted">Chưa làm</span>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <span class="lms-muted" style="font-size:0.84em;">Chưa gán bài</span>
+                            {% endfor %}
+                        </td>
+                        <td style="min-width:200px;">
+                            <div>
+                                Điều chỉnh:
+                                <strong style="color:{% if rec.score_adjustment > 0 %}#15803d{% elif rec.score_adjustment < 0 %}#dc2626{% else %}inherit{% endif %};">
+                                    {% if rec.score_adjustment > 0 %}+{% endif %}{{ rec.score_adjustment }}
+                                </strong>
+                                {% if rec.practice_score is not none %} · TH: <strong>{{ rec.practice_score }}</strong>{% endif %}
+                            </div>
+                            {% if rec.applied_to_item %}
+                                <div class="lms-muted" style="font-size:0.8em;">Đã cộng/trừ vào: {{ rec.applied_to_item.display_title }}</div>
+                            {% endif %}
+                            {% if rec.teacher_comment %}
+                                <div style="font-size:0.83em; margin-top:2px;">💬 {{ rec.teacher_comment }}</div>
+                            {% endif %}
+                            <details style="margin-top:4px; font-size:0.84em;">
+                                <summary style="cursor:pointer;">Chỉnh riêng HS này</summary>
+                                <div style="margin-top:6px; padding:8px; border:1px solid var(--lms-border); border-radius:6px;">
+                                    <button type="button" class="lms-btn lms-btn-sm lms-btn-outline-primary"
+                                            onclick="csroomOpenSingleModal({{ rec.id }}, '{{ (u.get_full_name() or u.username)|replace("'", "\\'") }}', '{{ rec.score_adjustment }}', '{{ rec.practice_score if rec.practice_score is not none else '' }}', '{{ rec.teacher_comment|replace("'", "\\'") }}', '{{ rec.attendance_status }}', '{{ rec.group_name|replace("'", "\\'") }}')">
+                                        <i class="fa fa-pencil"></i> Sửa điểm / nhận xét riêng
+                                    </button>
+                                </div>
+                            </details>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+
+{# ================= PANEL 3: EXAM / LAB VIOLATIONS & EVIDENCE ARCHIVE ================= #}
+{% if violations %}
+<div class="lms-card" style="border-left:4px solid #ea580c;">
+    <div class="lms-card-header">
+        <h4 style="color:#c2410c;"><i class="fa fa-shield"></i> Biên bản Vi phạm &amp; Ảnh chụp bằng chứng ({{ violations|length }})</h4>
+        <span class="lms-muted" style="font-size:0.86em;">Lưu vĩnh viễn kèm hồ sơ buổi học và xuất tại Sheet 2 file Excel</span>
+    </div>
+    <div class="lms-table-wrap">
+        <table class="lms-table" style="font-size:0.88em;">
+            <thead>
+                <tr>
+                    <th>Thời điểm</th>
+                    <th>Học sinh &amp; Máy</th>
+                    <th>Loại vi phạm</th>
+                    <th>Ứng dụng / Cửa sổ</th>
+                    <th>Ảnh bằng chứng</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in violations %}
+                {% set vu = v.profile.user %}
+                <tr>
+                    <td style="white-space:nowrap;"><strong>{{ v.occurred_at.strftime('%H:%M:%S %d/%m/%Y') if v.occurred_at else '—' }}</strong></td>
+                    <td>
+                        <strong>{{ vu.get_full_name() or vu.username }}</strong> (<code>{{ vu.username }}</code>)
+                        {% if v.student_record and v.student_record.machine_name %}
+                            <div class="lms-muted" style="font-size:0.84em;">{{ v.student_record.machine_name }} ({{ v.student_record.lan_ip }})</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="lms-badge {% if v.severity == 'critical' %}lms-badge-danger{% else %}lms-badge-warning{% endif %}">{{ v.get_violation_type_display() }}</span>
+                    </td>
+                    <td>
+                        <strong>{{ v.app_name or '—' }}</strong>
+                        <div class="lms-muted" style="font-size:0.84em;">{{ v.window_title or v.detail }}</div>
+                    </td>
+                    <td>
+                        {% if v.evidence_image_b64 %}
+                            <img src="data:image/jpeg;base64,{{ v.evidence_image_b64 }}" alt="Evidence"
+                                 style="width:92px; height:54px; object-fit:cover; border-radius:6px; cursor:pointer; border:1px solid #fdba74;"
+                                 onclick="csroomOpenEvidence(this.src, '{{ (vu.get_full_name() or vu.username)|replace("'", "\\'") }} — {{ v.app_name|replace("'", "\\'") }}')">
+                        {% else %}
+                            <span class="lms-muted">Không có ảnh</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="detailEvidenceModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:10000; align-items:center; justify-content:center; padding:20px;" onclick="this.style.display='none'">
+    <div class="lms-card" style="max-width:760px; width:100%; margin:0; text-align:center;" onclick="event.stopPropagation()">
+        <div class="lms-card-header">
+            <h4 id="detailEvTitle">Ảnh bằng chứng</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('detailEvidenceModal').style.display='none'">✕</button>
+        </div>
+        <img id="detailEvImg" src="" alt="Evidence" style="max-width:100%; border-radius:8px; border:1px solid #cbd5e1;">
+    </div>
+</div>
+{% endif %}
+
+{# Single-student inline modal (avoids nested forms inside bulkEvalForm) #}
+<div id="singleEvalModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div class="lms-card" style="max-width:460px; width:100%; margin:0;">
+        <div class="lms-card-header">
+            <h4 id="singleModalTitle">Chấm riêng học sinh</h4>
+            <button type="button" class="lms-btn lms-btn-sm" onclick="document.getElementById('singleEvalModal').style.display='none'">✕</button>
+        </div>
+        <form action="{{ url('lms:lab_session_evaluate', classroom.code, session.id) }}" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="single">
+            <input type="hidden" name="record_id" id="singleRecId">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+                <div>
+                    <label class="lms-label">Điểm danh</label>
+                    <select name="attendance_status" id="singleAtt" class="lms-input">
+                        <option value="present">Có mặt</option>
+                        <option value="late">Đi muộn</option>
+                        <option value="absent">Vắng mặt</option>
+                        <option value="excused">Có phép</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="lms-label">Nhóm thực hành</label>
+                    <input type="text" name="group_name" id="singleGroup" class="lms-input" placeholder="VD: Nhóm 1">
+                </div>
+                <div>
+                    <label class="lms-label">Cộng / Trừ (+/-)</label>
+                    <input type="text" name="score_adjustment" id="singleAdj" class="lms-input">
+                </div>
+                <div>
+                    <label class="lms-label">Điểm TH riêng</label>
+                    <input type="text" name="practice_score" id="singlePrac" class="lms-input">
+                </div>
+            </div>
+            <div style="margin-bottom:8px;">
+                <label class="lms-label">Bài tập LMS áp dụng điểm +/-</label>
+                <select name="target_item_id" class="lms-input">
+                    <option value="">-- Không ghi Sổ điểm --</option>
+                    {% for it in all_course_items %}
+                        <option value="{{ it.id }}" {% if session.primary_grade_item_id == it.id %}selected{% endif %}>{{ it.display_title }} (/{{ it.max_score }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="margin-bottom:8px;">
+                <label class="lms-label">Nhận xét GV</label>
+                <input type="text" name="teacher_comment" id="singleComment" class="lms-input">
+            </div>
+            <div style="margin-bottom:10px; font-size:0.88em;">
+                <label style="font-weight:normal;"><input type="checkbox" name="apply_to_gradebook" value="1" checked> Áp dụng vào Sổ điểm LMS</label>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="lms-btn" onclick="document.getElementById('singleEvalModal').style.display='none'">Hủy</button>
+                <button type="submit" class="lms-btn lms-btn-primary">Lưu đánh giá</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function csroomUpdateCount() {
+    var n = document.querySelectorAll('.csroom-rec-chk:checked').length;
+    var el = document.getElementById('selectedCount');
+    if (el) el.textContent = n;
+}
+function csroomSelectFilter(kind) {
+    document.querySelectorAll('.csroom-rec-chk').forEach(function(chk) {
+        var tr = chk.closest('tr');
+        var att = tr ? tr.getAttribute('data-att') : '';
+        var flagged = parseInt(tr ? tr.getAttribute('data-flagged') : '0', 10) || 0;
+        if (kind === 'all') chk.checked = true;
+        else if (kind === 'none') chk.checked = false;
+        else if (kind === 'present') chk.checked = (att === 'present' || att === 'late');
+        else if (kind === 'clean') chk.checked = ((att === 'present' || att === 'late') && flagged === 0);
+        else if (kind === 'flagged') chk.checked = (flagged > 0);
+    });
+    csroomUpdateCount();
+}
+function csroomOpenSingleModal(id, name, adj, prac, comment, att, grp) {
+    document.getElementById('singleModalTitle').textContent = 'Chấm riêng: ' + name;
+    document.getElementById('singleRecId').value = id;
+    document.getElementById('singleAdj').value = adj;
+    document.getElementById('singlePrac').value = prac;
+    document.getElementById('singleComment').value = comment;
+    document.getElementById('singleAtt').value = att;
+    document.getElementById('singleGroup').value = grp;
+    document.getElementById('singleEvalModal').style.display = 'flex';
+}
+function csroomOpenEvidence(src, title) {
+    document.getElementById('detailEvTitle').textContent = 'Bằng chứng vi phạm: ' + title;
+    document.getElementById('detailEvImg').src = src;
+    document.getElementById('detailEvidenceModal').style.display = 'flex';
+}
+</script>
+{% endblock %}

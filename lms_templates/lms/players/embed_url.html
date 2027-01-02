@@ -4,22 +4,22 @@
     {% if embed_url %}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <a href="{{ original_embed_url or embed_url }}" target="_blank" rel="noopener noreferrer" class="lms-btn lms-btn-sm">
-                <i class="fa fa-external-link"></i> Mở liên kết trong tab mới
+                <i class="fa fa-external-link"></i> {{ _('Mở liên kết trong tab mới') }}
             </a>
             {% if allow_self_complete and not is_staff_view %}
                 {% if grade_entry and grade_entry.status == 'graded' %}
                     {% if course_item.scores_published %}
-                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> Đã hoàn thành ({{ grade_entry.final_score }}/{{ course_item.max_score }})</span>
+                        <span class="lms-badge lms-badge-success"><i class="fa fa-check"></i> {{ _('Đã hoàn thành (%(score)s/%(max)s)', score=grade_entry.final_score, max=course_item.max_score) }}</span>
                     {% else %}
-                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Đã hoàn thành · Chờ công bố điểm</span>
+                        <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> {{ _('Đã hoàn thành · Chờ công bố điểm') }}</span>
                     {% endif %}
                 {% else %}
                     <form action="{% if preview_mode or not course_item.id %}#{% else %}{{ url('lms:api_embed_self_complete', course_item.id) }}{% endif %}"
                           method="post" style="display:inline;"
-                          {% if preview_mode %}onsubmit="return lmsPreviewBlockSubmit(event, 'Đang xem như học sinh: nút xác nhận hoàn thành hoạt động bình thường (không ghi sổ điểm).');"{% endif %}>
+                          {% if preview_mode %}data-preview-msg="{{ _('Đang xem như học sinh: nút xác nhận hoàn thành hoạt động bình thường (không ghi sổ điểm).') }}" onsubmit="return lmsPreviewBlockSubmit(event, this.getAttribute('data-preview-msg'));"{% endif %}>
                         {% csrf_token %}
                         <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
-                            <i class="fa fa-check-circle"></i> Xác nhận đã hoàn thành
+                            <i class="fa fa-check-circle"></i> {{ _('Xác nhận đã hoàn thành') }}
                         </button>
                     </form>
                 {% endif %}
@@ -35,6 +35,6 @@
             allowfullscreen
         ></iframe>
     {% else %}
-        <div class="alert alert-warning">Chưa cấu hình đường dẫn nhúng.</div>
+        <div class="alert alert-warning">{{ _('Chưa cấu hình đường dẫn nhúng.') }}</div>
     {% endif %}
 {% endblock %}

@@ -8,24 +8,24 @@
                 <i class="fa fa-code" style="color:#059669;"></i> {{ course_item.display_title }}
             </h3>
             <div class="lms-muted" style="margin-top:4px;">
-                {% if classroom %}Lớp: <strong>{{ classroom.name }}</strong> · {{ course_item.module.title }}{% endif %}
+                {% if classroom %}{{ _('Lớp:') }} <strong>{{ classroom.name }}</strong> · {{ course_item.module.title }}{% endif %}
                 {% if alias %} · Alias: <code>{{ alias.alias_slug }}</code>{% endif %}
-                {% if course_item.due_at %} · Hạn nộp: <strong>{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>{% endif %}
+                {% if course_item.due_at %} · {{ _('Hạn nộp:') }} <strong>{{ course_item.due_at|lms_dt('%d/%m/%Y %H:%M') }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             {% if can_toggle_preview and not preview_mode and preview_enter_url %}
-                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-sm lms-btn-warning" title="Xem bài tập này đúng như học sinh nhìn thấy">
-                    <i class="fa fa-eye"></i> Xem như học sinh
+                <a href="{{ preview_enter_url }}" class="lms-btn lms-btn-sm lms-btn-warning" title="{{ _('Xem bài tập này đúng như học sinh nhìn thấy') }}">
+                    <i class="fa fa-eye"></i> {{ _('Xem như học sinh') }}
                 </a>
             {% endif %}
             {% if grade_entry and grade_entry.final_score is not none %}
                 {% if is_staff_view or course_item.scores_published %}
                     <span class="lms-badge lms-badge-success">
-                        Điểm LMS: {{ grade_entry.final_score }} / {{ course_item.max_score }}
+                        {{ _('Điểm LMS:') }} {{ grade_entry.final_score }} / {{ course_item.max_score }}
                     </span>
                 {% else %}
-                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> Chờ GV công bố điểm</span>
+                    <span class="lms-badge lms-badge-info"><i class="fa fa-lock"></i> {{ _('Chờ GV công bố điểm') }}</span>
                 {% endif %}
             {% endif %}
             {% if is_staff_view %}
@@ -33,18 +33,18 @@
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.path }}">
                     <button type="submit" class="lms-btn lms-btn-sm lms-btn-success">
-                        <i class="fa fa-refresh"></i> Tính lại điểm lớp
+                        <i class="fa fa-refresh"></i> {{ _('Tính lại điểm lớp') }}
                     </button>
                 </form>
                 {% if problem and can_link_target %}
                     <a href="{{ url('problem_detail', problem.code) }}" class="lms-btn lms-btn-sm" target="_blank">
-                        <i class="fa fa-external-link"></i> Mở bài gốc CSOJ
+                        <i class="fa fa-external-link"></i> {{ _('Mở bài gốc CSOJ') }}
                     </a>
                 {% endif %}
             {% endif %}
             {% if classroom %}
                 <a href="{{ url('lms:classroom_detail', classroom.code) }}" class="lms-btn lms-btn-sm">
-                    <i class="fa fa-arrow-left"></i> Quay lại lớp
+                    <i class="fa fa-arrow-left"></i> {{ _('Quay lại lớp') }}
                 </a>
             {% endif %}
         </div>
@@ -64,21 +64,21 @@
 
         <hr style="margin:18px 0;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <h4 style="margin:0;"><i class="fa fa-history"></i> Lịch sử nộp bài qua LMS Alias</h4>
+            <h4 style="margin:0;"><i class="fa fa-history"></i> {{ _('Lịch sử nộp bài qua LMS Alias') }}</h4>
             {% if is_staff_view %}
                 <div style="display:flex; gap:6px;">
                     <button type="button" class="lms-btn lms-btn-sm"
                             hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=mine"
-                            hx-target="#alias-submissions-box" hx-swap="outerHTML">Bài nộp của tôi</button>
+                            hx-target="#alias-submissions-box" hx-swap="outerHTML">{{ _('Bài nộp của tôi') }}</button>
                     <button type="button" class="lms-btn lms-btn-sm lms-btn-primary"
                             hx-get="{{ url('lms:alias_submissions_partial', alias.alias_slug) }}?scope=all"
-                            hx-target="#alias-submissions-box" hx-swap="outerHTML">Tất cả bài nộp trong lớp</button>
+                            hx-target="#alias-submissions-box" hx-swap="outerHTML">{{ _('Tất cả bài nộp trong lớp') }}</button>
                 </div>
             {% endif %}
         </div>
         {% include "lms/partials/alias_submissions_table.html" %}
     {% else %}
-        <div class="alert alert-warning">Không tìm thấy Problem liên kết trên CSOJ.</div>
+        <div class="alert alert-warning">{{ _('Không tìm thấy Problem liên kết trên CSOJ.') }}</div>
     {% endif %}
 </div>
 {% endblock %}

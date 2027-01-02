@@ -71,7 +71,7 @@
         <div class="js-csoj-code-only" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:0.86em;">
             <span id="csoj-lang-runtime-info" class="lms-muted"></span>
             <label for="file_select" style="display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer; color:#2563eb; font-weight:600;">
-                <i class="fa fa-folder-open-o"></i> Nạp mã nguồn từ tệp (hoặc kéo-thả vào khung code)
+                <i class="fa fa-folder-open-o"></i> {{ _('Nạp mã nguồn từ tệp (hoặc kéo-thả vào khung code)') }}
                 <input id="file_select" type="file" onchange="handleFileSelect()" style="display:none;">
             </label>
         </div>
@@ -133,7 +133,7 @@
     {% else %}
         <div class="submit-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px;">
             <div class="lms-muted" style="font-size:0.84em;">
-                <i class="fa fa-keyboard-o"></i> Phím tắt: <strong>F9</strong> chạy thử · <strong>Ctrl+Space</strong> gợi ý code · <strong>Ctrl+S</strong> lưu mẫu ngôn ngữ · <strong>Ctrl+O</strong> nạp tệp.
+                <i class="fa fa-keyboard-o"></i> {{ _('Phím tắt: %(f9)s chạy thử · %(ctrl_space)s gợi ý code · %(ctrl_s)s lưu mẫu ngôn ngữ · %(ctrl_o)s nạp tệp.', f9=safe('<strong>F9</strong>'), ctrl_space=safe('<strong>Ctrl+Space</strong>'), ctrl_s=safe('<strong>Ctrl+S</strong>'), ctrl_o=safe('<strong>Ctrl+O</strong>')) }}
             </div>
             <div style="display:inline-flex; align-items:center; gap:8px;">
                 {{ form.judge }}

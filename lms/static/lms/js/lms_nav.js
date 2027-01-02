@@ -2,6 +2,7 @@
 (function () {
     'use strict';
 
+    var gettext = (typeof window.gettext === 'function') ? window.gettext : function (s) { return s; };
     var STORAGE_KEY = 'csoj_lms_nav_mode'; // 'normal' | 'compact' | 'hidden'
 
     function getSavedMode() {
@@ -83,7 +84,7 @@
             }
             if (compactBtn) {
                 compactBtn.classList.toggle('is-on', mode === 'compact');
-                compactBtn.title = (mode === 'compact') ? 'Chuyển sang menu đầy đủ chữ' : 'Thu gọn menu chỉ hiện icon';
+                compactBtn.title = (mode === 'compact') ? gettext('Chuyển sang menu đầy đủ chữ') : gettext('Thu gọn menu chỉ hiện icon');
             }
             if (showBtn) {
                 showBtn.style.display = (mode === 'hidden') ? 'inline-flex' : 'none';
@@ -111,7 +112,7 @@
                 var btnLbl = el.querySelector('.lms-nav-group-btn .lms-nav-lbl');
                 var h = document.createElement('div');
                 h.className = 'lms-nav-group-heading';
-                h.textContent = btnLbl ? btnLbl.textContent.trim() : 'Khác';
+                h.textContent = btnLbl ? btnLbl.textContent.trim() : gettext('Khác');
                 wrap.appendChild(h);
                 el.querySelectorAll('.lms-nav-group-menu a').forEach(function (lnk) {
                     wrap.appendChild(lnk.cloneNode(true));

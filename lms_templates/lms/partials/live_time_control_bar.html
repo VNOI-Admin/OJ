@@ -4,23 +4,24 @@
 <div class="lms-card lms-hide-in-fs" style="margin-bottom:14px; border-left:4px solid var(--lms-primary); background:var(--lms-surface); padding:12px 14px;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
         <div>
-            <strong><i class="fa fa-clock-o" style="color:var(--lms-primary);"></i> Điều khiển Thời gian thi trực tiếp (Tự đồng bộ xuống HS không cần F5)</strong>
+            <strong><i class="fa fa-clock-o" style="color:var(--lms-primary);"></i> {{ _('Điều khiển Thời gian thi trực tiếp (Tự đồng bộ xuống HS không cần F5)') }}</strong>
             <div class="lms-muted" style="font-size:0.84em; margin-top:2px;">
-                Nguồn áp dụng: <strong>{{ item_config.get('time_limit_source_label') or 'Đồng hồ máy chủ' }}</strong>
-                · Đang làm bài: <span class="lms-badge lms-badge-info">{{ _active_cnt }} HS</span>
-                {% if course_item.due_at %} · Hạn đóng: <strong>{{ course_item.due_at|lms_dt('%d/%m %H:%M') }}</strong>{% endif %}
+                {{ _('Nguồn áp dụng:') }} <strong>{{ item_config.get('time_limit_source_label') or _('Đồng hồ máy chủ') }}</strong>
+                · {{ _('Đang làm bài:') }} <span class="lms-badge lms-badge-info">{{ _('%(count)s HS', count=_active_cnt) }}</span>
+                {% if course_item.due_at %} · {{ _('Hạn đóng:') }} <strong>{{ course_item.due_at|lms_dt('%d/%m %H:%M') }}</strong>{% endif %}
             </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             {% for mins_btn in (5, 10, 15) %}
                 <form action="{{ url('lms:course_item_extend_time', course_item.id) }}" method="post" style="display:inline;"
-                      onsubmit="return confirm('Cộng thêm +{{ mins_btn }} phút cho TẤT CẢ học sinh đang làm bài? (Tự đồng bộ ngay sang máy học sinh)');">
+                      data-confirm="{{ _('Cộng thêm +%(mins)s phút cho TẤT CẢ học sinh đang làm bài? (Tự đồng bộ ngay sang máy học sinh)', mins=mins_btn) }}"
+                      onsubmit="return confirm(this.getAttribute('data-confirm'));">
                     {% csrf_token %}
                     <input type="hidden" name="add_minutes" value="{{ mins_btn }}">
                     <input type="hidden" name="update_default" value="1">
                     <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="Cộng +{{ mins_btn }} phút cho tất cả học sinh đang thi và học sinh vào sau">
-                        <i class="fa fa-plus-circle"></i> +{{ mins_btn }} phút
+                    <button type="submit" class="lms-btn lms-btn-sm lms-btn-success" title="{{ _('Cộng +%(mins)s phút cho tất cả học sinh đang thi và học sinh vào sau', mins=mins_btn) }}">
+                        <i class="fa fa-plus-circle"></i> {{ _('+%(mins)s phút', mins=mins_btn) }}
                     </button>
                 </form>
             {% endfor %}
@@ -29,25 +30,25 @@
 
     <details style="font-size:0.88em;">
         <summary style="cursor:pointer; color:var(--lms-primary); font-weight:600;">
-            <i class="fa fa-sliders"></i> Tùy chọn gia hạn nâng cao (số phút bất kỳ / mở lại bài vừa hết giờ)
+            <i class="fa fa-sliders"></i> {{ _('Tùy chọn gia hạn nâng cao (số phút bất kỳ / mở lại bài vừa hết giờ)') }}
         </summary>
         <form action="{{ url('lms:course_item_extend_time', course_item.id) }}" method="post"
               style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid var(--lms-border);">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path() }}">
-            <label style="margin:0; font-weight:600;">Thêm (phút):</label>
+            <label style="margin:0; font-weight:600;">{{ _('Thêm (phút):') }}</label>
             <input type="number" name="add_minutes" min="1" max="180" value="5" required
                    style="width:72px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text);">
-            <input type="text" name="reason" placeholder="Lý do (tùy chọn, VD: Lỗi mạng phòng máy)..."
+            <input type="text" name="reason" placeholder="{{ _('Lý do (tùy chọn, VD: Lỗi mạng phòng máy)...') }}"
                    style="flex:1; min-width:180px; padding:5px 8px; border:1px solid var(--lms-border); border-radius:6px; background:var(--lms-bg); color:var(--lms-text);">
             <label style="display:inline-flex; align-items:center; gap:5px; margin:0;">
-                <input type="checkbox" name="reopen_expired" value="1"> Mở lại bài vừa hết giờ (15p gần đây)
+                <input type="checkbox" name="reopen_expired" value="1"> {{ _('Mở lại bài vừa hết giờ (15p gần đây)') }}
             </label>
             <label style="display:inline-flex; align-items:center; gap:5px; margin:0;">
-                <input type="checkbox" name="update_default" value="1" checked> Áp dụng cho HS vào sau
+                <input type="checkbox" name="update_default" value="1" checked> {{ _('Áp dụng cho HS vào sau') }}
             </label>
             <button type="submit" class="lms-btn lms-btn-sm lms-btn-primary">
-                <i class="fa fa-paper-plane"></i> Gia hạn ngay
+                <i class="fa fa-paper-plane"></i> {{ _('Gia hạn ngay') }}
             </button>
         </form>
     </details>

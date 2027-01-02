@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.core.cache import cache
 from django.db import models
+from django.utils.translation import gettext as _
 
 
 IDE_SETTING_CACHE_KEY = 'lms_ide_runner_setting_v1'
@@ -137,14 +138,20 @@ class IdeRunnerSetting(models.Model):
 def is_ide_runner_allowed_for_request(request):
     """Server-side authoritative check whether Try-Run (F9) is allowed for the current request."""
     cfg = IdeRunnerSetting.get_cached()
+    default_disabled_msgs = {
+        'Chức năng Chạy thử (F9) đang tạm khóa.',
+        'Chức năng Chạy thử (F9) đang tạm khóa. Bạn vẫn có thể soạn code và bấm Nộp bài trực tiếp.',
+    }
+    raw_disabled_msg = cfg['disabled_message']
+    disabled_msg = _(raw_disabled_msg) if raw_disabled_msg in default_disabled_msgs else raw_disabled_msg
     if getattr(settings, 'LMS_CODE_RUNNER_BACKEND', 'auto') == 'disabled':
-        return False, cfg['disabled_message'], cfg
+        return False, disabled_msg, cfg
     if not cfg['enabled']:
-        return False, cfg['disabled_message'], cfg
+        return False, disabled_msg, cfg
     if cfg['disable_in_contest'] and bool(getattr(request, 'in_contest', False)):
         return (
             False,
-            'Đang trong kỳ thi Contest CSOJ: chức năng Chạy thử (F9) được tự động khóa. Hãy bấm Nộp bài để chấm.',
+            _('Đang trong kỳ thi Contest CSOJ: chức năng Chạy thử (F9) được tự động khóa. Hãy bấm Nộp bài để chấm.'),
             cfg,
         )
     return True, '', cfg

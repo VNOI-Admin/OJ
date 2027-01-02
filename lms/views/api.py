@@ -25,7 +25,11 @@ from lms.permissions import (
     get_profile,
     is_class_staff,
 )
-from lms.services.anti_cheat import COUNTED_VIOLATION_EVENTS, inject_html_anti_inspect_guard
+from lms.services.anti_cheat import (
+    COUNTED_VIOLATION_EVENTS,
+    inject_html_anti_inspect_guard,
+    inject_html_mobile_gesture_guard,
+)
 from lms.services.grading import (
     clear_attempt_violations_and_unlock,
     delete_attempt_for_retry,
@@ -746,6 +750,8 @@ def secure_html_ai_asset(request, item_id, asset_path):
             raw_html = fh.read().decode('utf-8', errors='replace')
         origin = f'{request.scheme}://{request.get_host()}'
         processed = inject_html_ai_local_mathjax(raw_html, origin=origin)
+        if not is_staff and not is_review_fetch:
+            processed = inject_html_mobile_gesture_guard(processed)
         if lockdown_anti_inspect and not is_staff:
             processed = inject_html_anti_inspect_guard(processed)
         response = HttpResponse(processed, content_type='text/html; charset=utf-8')

@@ -3,6 +3,8 @@
 (function () {
     'use strict';
 
+    var gettext = (typeof window.gettext === 'function') ? window.gettext : function (s) { return s; };
+
     function isEditableElement(el) {
         if (!el) return false;
         var tag = (el.tagName || '').toUpperCase();
@@ -17,7 +19,7 @@
         }
         var examEl = document.getElementById('lms-exam-content');
         if (examEl) {
-            examEl.innerHTML = '<div class="alert alert-info" style="margin:12px 0;"><i class="fa fa-lock"></i> Bài làm đã được nộp hoặc kết thúc. Đang tải lại trạng thái mới nhất...</div>';
+            examEl.innerHTML = '<div class="alert alert-info" style="margin:12px 0;"><i class="fa fa-lock"></i> ' + gettext('Bài làm đã được nộp hoặc kết thúc. Đang tải lại trạng thái mới nhất...') + '</div>';
         }
     }
 
@@ -123,7 +125,7 @@
             if (!violBadge) return;
             if (count > 0) {
                 violBadge.style.display = 'inline-flex';
-                violBadge.textContent = 'Vi phạm: ' + count + (maxSw > 0 ? '/' + maxSw : '');
+                violBadge.textContent = gettext('Vi phạm:') + ' ' + count + (maxSw > 0 ? '/' + maxSw : '');
             }
         }
 
@@ -261,6 +263,7 @@
 
         function lockExamUI(reasonMsg) {
             isLocked = true;
+            if (typeof disarmMobileGestureGuard === 'function') disarmMobileGestureGuard();
             window.lmsMarkExamSubmitted(shellLockKey);
             if (iframe) {
                 iframe.setAttribute('src', 'about:blank');
@@ -270,7 +273,7 @@
                 examContentEl.innerHTML = '';
                 examContentEl.classList.add('lms-exam-masked');
             }
-            setStatus('Đã bị khóa', 'danger');
+            setStatus(gettext('Đã bị khóa'), 'danger');
             if (alertBanner) {
                 alertBanner.style.display = 'block';
                 alertBanner.textContent = reasonMsg;
@@ -284,7 +287,7 @@
                 if (resumeBtn) {
                     if (cfg.receiptUrl) {
                         resumeBtn.style.display = 'inline-flex';
-                        resumeBtn.textContent = 'Xem biên nhận bài làm';
+                        resumeBtn.textContent = gettext('Xem biên nhận bài làm');
                         resumeBtn.onclick = function () { window.location.replace(cfg.receiptUrl); };
                     } else {
                         resumeBtn.style.display = 'none';
@@ -444,9 +447,10 @@
             if (isLocked) return;
             isSubmitting = true;
             strictFs = false;
+            if (typeof disarmMobileGestureGuard === 'function') disarmMobileGestureGuard();
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
             if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
-            setStatus('Hết giờ — đang thu bài...', 'danger');
+            setStatus(gettext('Hết giờ — đang thu bài...'), 'danger');
             if (cfg.autoSubmitOnTimeout && cfg.enablePostMessage && iframe && iframe.contentWindow) {
                 try {
                     iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_FORCE_SUBMIT', reason: 'timeout' }, '*');
@@ -508,7 +512,7 @@
         function applyServerClock(data) {
             if (!data || !data.ok) return false;
             if (data.status === 'locked') {
-                lockExamUI('Bài làm đã bị khóa theo trạng thái máy chủ.');
+                lockExamUI(gettext('Bài làm đã bị khóa theo trạng thái máy chủ.'));
                 return false;
             }
             if (data.status === 'submitted' || data.status === 'graded') {
@@ -530,7 +534,7 @@
             localAnchorMs = Date.now();
 
             if (srvUnlim) {
-                setAllTimersText('Không giới hạn', true);
+                setAllTimersText(gettext('Không giới hạn'), true);
                 updateTimerPillVisual(null, true);
             } else {
                 setAllTimersText(formatSecs(srvRem), true);
@@ -550,11 +554,13 @@
                     : ((prevLeft !== null && srvRem !== null) ? Math.round((srvRem - prevLeft) / 60) : 0);
                 var toastText;
                 if (srvUnlim) {
-                    toastText = 'Giáo viên vừa chuyển bài sang chế độ Không giới hạn thời gian!';
+                    toastText = gettext('Giáo viên vừa chuyển bài sang chế độ Không giới hạn thời gian!');
                 } else if (deltaMins > 0) {
-                    toastText = 'Giáo viên vừa cộng thêm +' + deltaMins + ' phút! Thời gian còn lại: ' + formatSecs(srvRem);
+                    toastText = gettext('Giáo viên vừa cộng thêm +%(mins)s phút! Thời gian còn lại: %(rem)s')
+                        .replace('%(mins)s', deltaMins).replace('%(rem)s', formatSecs(srvRem));
                 } else {
-                    toastText = 'Giáo viên vừa cập nhật thời gian làm bài. Còn lại: ' + formatSecs(srvRem);
+                    toastText = gettext('Giáo viên vừa cập nhật thời gian làm bài. Còn lại: %(rem)s')
+                        .replace('%(rem)s', formatSecs(srvRem));
                 }
                 if (srvUnlim || deltaMins > 0) flashTimerExtended();
                 showTimeSyncToast(toastText, srvUnlim || deltaMins >= 0);
@@ -597,11 +603,11 @@
             updateTimerPillVisual(left, false);
             if (left <= 300 && left > 60 && !warned5m) {
                 warned5m = true;
-                showTimeSyncToast('Còn 5 phút làm bài — hãy kiểm tra lại các câu chưa làm hoặc đã gắn cờ!', false);
+                showTimeSyncToast(gettext('Còn 5 phút làm bài — hãy kiểm tra lại các câu chưa làm hoặc đã gắn cờ!'), false);
                 playGentleChime(1);
             } else if (left <= 60 && left > 0 && !warned1m) {
                 warned1m = true;
-                showTimeSyncToast('Chỉ còn 1 phút cuối! Hệ thống sẽ tự động thu bài khi hết giờ.', false);
+                showTimeSyncToast(gettext('Chỉ còn 1 phút cuối! Hệ thống sẽ tự động thu bài khi hết giờ.'), false);
                 playGentleChime(2);
             }
             if (left <= 0 && !timeoutFinalizing) {
@@ -677,11 +683,11 @@
             }
             fsBtn.style.display = 'inline-flex';
             if (inFs) {
-                fsBtn.innerHTML = '<i class="fa fa-compress"></i> Thoát toàn màn hình';
-                fsBtn.title = 'Thoát chế độ toàn màn hình';
+                fsBtn.innerHTML = '<i class="fa fa-compress"></i> ' + gettext('Thoát toàn màn hình');
+                fsBtn.title = gettext('Thoát chế độ toàn màn hình');
             } else {
-                fsBtn.innerHTML = '<i class="fa fa-expand"></i> ' + (strictFs ? 'Vào toàn màn hình' : 'Toàn màn hình');
-                fsBtn.title = 'Chuyển sang chế độ toàn màn hình';
+                fsBtn.innerHTML = '<i class="fa fa-expand"></i> ' + (strictFs ? gettext('Vào toàn màn hình') : gettext('Toàn màn hình'));
+                fsBtn.title = gettext('Chuyển sang chế độ toàn màn hình');
             }
         }
 
@@ -701,6 +707,7 @@
         function prepareSubmit(customLockKey) {
             isSubmitting = true;
             strictFs = false;
+            if (typeof disarmMobileGestureGuard === 'function') disarmMobileGestureGuard();
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
             if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
             window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
@@ -712,6 +719,7 @@
             isLocked = true;
             strictFs = false;
             examSessionActive = false;
+            if (typeof disarmMobileGestureGuard === 'function') disarmMobileGestureGuard();
             if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
             if (clockPollHandle) { clearTimeout(clockPollHandle); clockPollHandle = null; }
             window.lmsMarkExamSubmitted(customLockKey || shellLockKey);
@@ -760,7 +768,7 @@
             if (useCssFullscreenMode) {
                 // On Mobile (iOS/Android/WebView), CSS Full-Viewport needs no extra browser gesture -> seamless 1-tap entry!
                 activateFullscreenSession();
-                showTimeSyncToast('Đang ở chế độ làm bài toàn màn hình.', true);
+                showTimeSyncToast(gettext('Đang ở chế độ làm bài toàn màn hình.'), true);
             } else if (gateOverlay) {
                 maskExamContent(true);
                 gateOverlay.style.display = 'flex';
@@ -781,6 +789,124 @@
             });
         }
 
+        // 2B. Mobile & Tablet Pull-to-Refresh + Edge-Swipe Back Protection (Quiz & HTML+JS AI)
+        var mobileGuardActive = false;
+        var mobileGuardDisarmed = false;
+
+        function isInteractiveTouchTarget(el) {
+            if (!el || !el.closest) return false;
+            return !!el.closest('button, a, input, label, select, textarea, [role="button"], summary');
+        }
+
+        function isAllScrollAncestorsAtTop(el) {
+            var scrollTopDoc = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+            if (scrollTopDoc > 0) return false;
+            var node = el;
+            while (node && node !== document.body && node !== document.documentElement) {
+                if (node.scrollHeight > node.clientHeight + 1) {
+                    var st = window.getComputedStyle(node);
+                    var oy = st ? st.overflowY : '';
+                    if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && node.scrollTop > 0) {
+                        return false;
+                    }
+                }
+                node = node.parentElement;
+            }
+            return true;
+        }
+
+        var mgTouchStartX = 0;
+        var mgTouchStartY = 0;
+        var mgStartNearEdge = false;
+        var mgAtTopOnStart = false;
+        var mgLastBackToastMs = 0;
+
+        function onMobileTouchStart(e) {
+            if (!mobileGuardActive || isLocked || isSubmitting) return;
+            if (!e.touches || e.touches.length !== 1) return;
+            var t = e.touches[0];
+            mgTouchStartX = t.clientX;
+            mgTouchStartY = t.clientY;
+            var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+            mgStartNearEdge = (vw > 0 && (mgTouchStartX <= 28 || mgTouchStartX >= (vw - 28)));
+            mgAtTopOnStart = isAllScrollAncestorsAtTop(e.target);
+            // On iOS / iPadOS Safari, edge-swipe Back/Forward must be cancelled at touchstart
+            if (mgStartNearEdge && !isInteractiveTouchTarget(e.target) && e.cancelable) {
+                e.preventDefault();
+            }
+        }
+
+        function onMobileTouchMove(e) {
+            if (!mobileGuardActive || isLocked || isSubmitting) return;
+            if (!e.touches || e.touches.length !== 1) return;
+            var t = e.touches[0];
+            var dx = t.clientX - mgTouchStartX;
+            var dy = t.clientY - mgTouchStartY;
+            var absDx = Math.abs(dx);
+            var absDy = Math.abs(dy);
+            // 1. Block accidental edge-swipe Back / Forward
+            if (mgStartNearEdge && absDx > 6 && absDx > absDy && e.cancelable) {
+                e.preventDefault();
+                return;
+            }
+            // 2. Block pull-to-refresh when pulling downward from top of page/container
+            if (dy > 0 && absDy >= absDx && mgAtTopOnStart && isAllScrollAncestorsAtTop(e.target) && e.cancelable) {
+                e.preventDefault();
+            }
+        }
+
+        function onMobilePopState() {
+            if (!mobileGuardActive || isLocked || isSubmitting) return;
+            try {
+                window.history.pushState({ lmsExamBackTrap: true }, '', window.location.href);
+            } catch (e) {}
+            var now = Date.now();
+            if (now - mgLastBackToastMs > 2500) {
+                mgLastBackToastMs = now;
+                showTimeSyncToast(gettext('Đã khóa thao tác vuốt/bấm Quay lại để tránh thoát nhầm bài thi. Hãy bấm Nộp bài khi hoàn thành!'), false);
+            }
+        }
+
+        function onMobileBeforeUnload(e) {
+            if (!mobileGuardActive || isLocked || isSubmitting) return;
+            e.preventDefault();
+            e.returnValue = '';
+            return '';
+        }
+
+        function disarmMobileGestureGuard() {
+            if (mobileGuardDisarmed) return;
+            mobileGuardDisarmed = true;
+            mobileGuardActive = false;
+            document.documentElement.classList.remove('lms-mobile-exam-guard');
+            document.body.classList.remove('lms-mobile-exam-guard');
+            document.removeEventListener('touchstart', onMobileTouchStart, { passive: false });
+            document.removeEventListener('touchmove', onMobileTouchMove, { passive: false });
+            window.removeEventListener('popstate', onMobilePopState);
+            window.removeEventListener('beforeunload', onMobileBeforeUnload);
+        }
+
+        var isTouchOrTablet = isMobileDevice || (navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
+        if (cfg.mobileGestureGuard && examSessionActive && !cfg.isStaffView && !cfg.previewMode && !isLocked) {
+            mobileGuardActive = true;
+            mobileGuardDisarmed = false;
+            document.documentElement.classList.add('lms-mobile-exam-guard');
+            document.body.classList.add('lms-mobile-exam-guard');
+            document.addEventListener('touchstart', onMobileTouchStart, { passive: false });
+            document.addEventListener('touchmove', onMobileTouchMove, { passive: false });
+            window.addEventListener('beforeunload', onMobileBeforeUnload);
+            if (isTouchOrTablet || cfg.antiCheatEnabled) {
+                // Push sentinel state after page scripts finish any initial replaceState (e.g. stripping ?start=1)
+                setTimeout(function () {
+                    if (!mobileGuardActive || isLocked || isSubmitting) return;
+                    try {
+                        window.history.pushState({ lmsExamBackTrap: true }, '', window.location.href);
+                    } catch (e) {}
+                    window.addEventListener('popstate', onMobilePopState);
+                }, 60);
+            }
+        }
+
         // 3. Anti-Cheat, Anti-Inspect & Anti-Copy Telemetry
         var lastEventMs = 0;
         function reportCheat(eventType, detail, forceImmediate) {
@@ -797,11 +923,11 @@
             }).then(function (res) {
                 if (!res || !res.ok) return;
                 updateViolationBadge(res.violation_count, res.max_tab_switches || 0);
-                var msg = 'Cảnh báo giám sát: ' + detail + ' (Vi phạm lần ' + res.violation_count;
+                var msg = gettext('Cảnh báo giám sát:') + ' ' + detail + ' (' + gettext('Vi phạm lần') + ' ' + res.violation_count;
                 if (res.max_tab_switches > 0) msg += '/' + res.max_tab_switches;
                 msg += ').';
                 if (res.locked) {
-                    lockExamUI('Bài làm đã bị TỰ ĐỘNG KHÓA do vượt quá số lần vi phạm quy chế cho phép!');
+                    lockExamUI(gettext('Bài làm đã bị TỰ ĐỘNG KHÓA do vượt quá số lần vi phạm quy chế cho phép!'));
                 } else {
                     if (alertBanner) {
                         alertBanner.style.display = 'block';
@@ -809,7 +935,7 @@
                     }
                     var warnText = document.getElementById('lms-fs-warning-text');
                     if (warnText && warnOverlay && warnOverlay.style.display === 'flex') {
-                        warnText.textContent = msg + ' Vui lòng bấm nút bên dưới để quay lại chế độ Toàn màn hình.';
+                        warnText.textContent = msg + ' ' + gettext('Vui lòng bấm nút bên dưới để quay lại chế độ Toàn màn hình.');
                     }
                 }
             }).catch(function () {});
@@ -968,7 +1094,7 @@
                     if (cfg.previewMode) {
                         var simMax = msg.maxScore || cfg.maxScore;
                         var summaryTxt = (msg.detail && msg.detail.summary) ? (' — ' + msg.detail.summary) : '';
-                        setStatus('[Xem thử] Học sinh nộp: ' + msg.score + '/' + simMax + summaryTxt + ' (không lưu DB)', 'success');
+                        setStatus(gettext('[Xem thử] Học sinh nộp:') + ' ' + msg.score + '/' + simMax + summaryTxt + ' ' + gettext('(không lưu DB)'), 'success');
                         try {
                             iframe.contentWindow.postMessage({
                                 type: 'CSOJ_LMS_SUBMIT_ACK',
@@ -979,7 +1105,7 @@
                         return;
                     }
                     isSubmitting = true;
-                    setStatus('Đang nộp kết quả...', 'warning');
+                    setStatus(gettext('Đang nộp kết quả...'), 'warning');
                     var submitPayload = {
                         attemptToken: cfg.attemptToken,
                         score: msg.score,
@@ -994,7 +1120,7 @@
                         isSubmitting = false;
                         if (res && res.ok) {
                             finishExamSession();
-                            setStatus('Đã nộp: ' + res.score + '/' + res.max_score, 'success');
+                            setStatus(gettext('Đã nộp:') + ' ' + res.score + '/' + res.max_score, 'success');
                             try {
                                 iframe.contentWindow.postMessage({ type: 'CSOJ_LMS_SUBMIT_ACK', ok: true, result: res }, '*');
                                 if (cfg.reviewAfterSubmit === 'keep_html_review' && res.scores_published !== false) {
@@ -1024,16 +1150,16 @@
                                 }, 700);
                             }
                         } else {
-                            setStatus('Lỗi nộp bài: ' + ((res && res.error) || 'Không hợp lệ'), 'danger');
+                            setStatus(gettext('Lỗi nộp bài:') + ' ' + ((res && res.error) || gettext('Không hợp lệ')), 'danger');
                         }
                     }).catch(function () {
                         isSubmitting = false;
-                        setStatus('Lỗi kết nối khi nộp bài', 'danger');
+                        setStatus(gettext('Lỗi kết nối khi nộp bài'), 'danger');
                     });
                 } else if (msg.type === 'CSOJ_LMS_PROGRESS' || msg.type === 'CSOJ_LMS_SAVE_STATE') {
                     if (cfg.previewMode) {
                         if (msg.progressPct != null) {
-                            setStatus('[Xem thử] Tiến độ: ' + msg.progressPct + '%', 'warning');
+                            setStatus(gettext('[Xem thử] Tiến độ:') + ' ' + msg.progressPct + '%', 'warning');
                         }
                         return;
                     }
@@ -1075,10 +1201,10 @@
                     if (badgeEl) {
                         if (res.is_studied) {
                             badgeEl.className = 'lms-badge lms-badge-success';
-                            badgeEl.innerHTML = '<i class="fa fa-check-circle"></i> Đã học';
+                            badgeEl.innerHTML = '<i class="fa fa-check-circle"></i> ' + gettext('Đã học');
                         } else if (res.active_seconds > 0) {
                             badgeEl.className = 'lms-badge lms-badge-info';
-                            badgeEl.innerHTML = '<i class="fa fa-clock-o"></i> Đang học';
+                            badgeEl.innerHTML = '<i class="fa fa-clock-o"></i> ' + gettext('Đang học');
                         }
                     }
                 }).catch(function () {});

@@ -32,9 +32,11 @@
             if (!sel || !infoEl || sel.selectedIndex < 0) return;
             var opt = sel.options[sel.selectedIndex];
             var detail = opt.getAttribute('data-info') || opt.getAttribute('data-judge-info') || '';
+            var lblCompiler = {{ _('Trình biên dịch:')|htmltojs }};
+            var lblLanguage = {{ _('Ngôn ngữ:')|htmltojs }};
             infoEl.innerHTML = detail
-                ? ('<i class="fa fa-microchip"></i> Trình biên dịch: <strong>' + opt.textContent + '</strong> (' + detail + ')')
-                : ('<i class="fa fa-code"></i> Ngôn ngữ: <strong>' + opt.textContent + '</strong>');
+                ? ('<i class="fa fa-microchip"></i> ' + lblCompiler + ' <strong>' + opt.textContent + '</strong> (' + detail + ')')
+                : ('<i class="fa fa-code"></i> ' + lblLanguage + ' <strong>' + opt.textContent + '</strong>');
         }
 
         function updateLanguageTemplate() {
@@ -89,9 +91,12 @@
                 var fd = document.getElementById('file_drag');
                 if (fu) { fu.value = ''; fu.setAttribute('accept', fileExt); }
                 if (fd) {
+                    var fileHint = {{ _('Chỉ chấp nhận "%(ext)s". Dung lượng tối đa %(size)sMB.', ext='__EXT__', size='__SIZE__')|htmltojs }}
+                        .replace('__EXT__', fileExt)
+                        .replace('__SIZE__', sizeLimit);
                     fd.innerHTML =
                         '<b>{{ _("Click to select a file or drag a file into this box") }}</b><br>' +
-                        'Chỉ chấp nhận "' + fileExt + '". Dung lượng tối đa ' + sizeLimit + 'MB.';
+                        fileHint;
                 }
             } else {
                 if (stage) stage.style.display = '';
@@ -238,7 +243,7 @@
                         var limitMb = parseInt(sel.options[sel.selectedIndex].getAttribute('data-file-size') || '10', 10);
                         var fu = document.getElementById('file_upload');
                         if (fu && fu.files && fu.files.length > 0 && fu.files[0].size > limitMb * 1024 * 1024) {
-                            alert('Dung lượng tệp tối đa là ' + limitMb + 'MB.');
+                            alert({{ _('Dung lượng tệp tối đa là %(size)sMB.', size='__SIZE__')|htmltojs }}.replace('__SIZE__', limitMb));
                             event.preventDefault();
                         }
                     }

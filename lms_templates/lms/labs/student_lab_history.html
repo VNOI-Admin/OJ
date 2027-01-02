@@ -1,0 +1,138 @@
+{% extends "lms/base_lms.html" %}
+
+{% block lms_body %}
+<div class="lms-card">
+    <div class="lms-page-header">
+        <div>
+            <h3><i class="fa fa-history"></i> Lịch sử Thực hành &amp; Đăng nhập Phòng máy của tôi</h3>
+            <div class="lms-muted">
+                Tổng hợp các buổi thực hành, kiểm tra, phần mềm đã sử dụng, điểm đánh giá và các phiên đăng nhập máy tính của tài khoản <code>{{ request.user.username }}</code>.
+            </div>
+        </div>
+        <a href="{{ url('lms:dashboard') }}" class="lms-btn lms-btn-sm"><i class="fa fa-arrow-left"></i> Về Tổng quan</a>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-top:12px;">
+        <div style="border:1px solid #cfe2fa; border-radius:10px; padding:12px; background:#f0f7ff;">
+            <div class="lms-muted" style="font-size:0.84em;">Số buổi thực hành / thi</div>
+            <div style="font-size:1.4em; font-weight:700; color:#2563eb;">{{ stats.session_count }}</div>
+        </div>
+        <div style="border:1px solid #cfe2fa; border-radius:10px; padding:12px; background:#f0fdf4;">
+            <div class="lms-muted" style="font-size:0.84em;">Tổng thời gian thực hành</div>
+            <div style="font-size:1.4em; font-weight:700; color:#16a34a;">{{ stats.total_minutes }} phút</div>
+        </div>
+        <div style="border:1px solid #cfe2fa; border-radius:10px; padding:12px; background:#f8fafc;">
+            <div class="lms-muted" style="font-size:0.84em;">Lượt đăng nhập máy trạm</div>
+            <div style="font-size:1.4em; font-weight:700;">{{ stats.login_count }}</div>
+        </div>
+        <div style="border:1px solid #cfe2fa; border-radius:10px; padding:12px; background:{% if stats.violation_count > 0 %}#fff7ed{% else %}#f8fafc{% endif %};">
+            <div class="lms-muted" style="font-size:0.84em;">Cảnh báo / Vi phạm</div>
+            <div style="font-size:1.4em; font-weight:700; color:{% if stats.violation_count > 0 %}#ea580c{% else %}#16a34a{% endif %};">{{ stats.violation_count }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-laptop"></i> Lịch sử các Buổi thực hành &amp; Kiểm tra ({{ records|length }})</h4>
+    </div>
+    {% if records %}
+    <div class="lms-table-wrap">
+        <table class="lms-table" style="font-size:0.9em;">
+            <thead>
+                <tr>
+                    <th>Ngày &amp; Phòng</th>
+                    <th>Lớp &amp; Nội dung</th>
+                    <th>Tên máy</th>
+                    <th>Giờ vào – ra</th>
+                    <th>Phần mềm đã sử dụng</th>
+                    <th>Đánh giá của Giáo viên</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td style="white-space:nowrap;">
+                        <strong>{{ r.lab_session.session_date }}</strong>
+                        <div><span class="lms-badge">{{ r.lab_session.room_name }}</span></div>
+                    </td>
+                    <td>
+                        {% if r.lab_session.session_mode == 'exam' %}
+                            <span class="lms-badge lms-badge-warning" style="background:#fff7ed; color:#c2410c;">🔒 Kiểm tra</span>
+                        {% else %}
+                            <span class="lms-badge lms-badge-primary">Thực hành</span>
+                        {% endif %}
+                        <strong>{{ r.lab_session.title }}</strong>
+                        <div class="lms-muted" style="font-size:0.84em;">Lớp: {{ r.lab_session.classroom.name }}</div>
+                    </td>
+                    <td>
+                        <strong>{{ r.machine_name or '—' }}</strong>
+                        {% if r.lan_ip %}<div class="lms-muted" style="font-size:0.82em;">{{ r.lan_ip }}</div>{% endif %}
+                    </td>
+                    <td style="white-space:nowrap;">
+                        {{ r.first_login_at.strftime('%H:%M') if r.first_login_at else '—' }} →
+                        {{ r.explicit_logout_at.strftime('%H:%M') if r.explicit_logout_at else (r.last_seen_at.strftime('%H:%M') if r.last_seen_at else '—') }}
+                        <div class="lms-muted" style="font-size:0.82em;">{{ r.active_minutes }} phút</div>
+                    </td>
+                    <td>
+                        {% for app, secs, mins in r.top_apps %}
+                            <span class="lms-badge" style="margin:1px 2px; font-size:0.8em;">{{ app }}: {{ mins }}p</span>
+                        {% else %}
+                            <span class="lms-muted">—</span>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        Điểm +/-: <strong>{% if r.score_adjustment > 0 %}+{% endif %}{{ r.score_adjustment }}</strong>
+                        {% if r.practice_score is not none %} · TH: <strong>{{ r.practice_score }}</strong>{% endif %}
+                        {% if r.flagged_events_count > 0 %}<span class="lms-badge lms-badge-danger" style="margin-left:4px;">⚠ {{ r.flagged_events_count }} cảnh báo</span>{% endif %}
+                        {% if r.teacher_comment %}<div class="lms-muted" style="font-size:0.84em;">💬 {{ r.teacher_comment }}</div>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <div class="lms-muted" style="padding:14px 0;">Bạn chưa có bản ghi buổi thực hành nào.</div>
+    {% endif %}
+</div>
+
+<div class="lms-card">
+    <div class="lms-card-header">
+        <h4><i class="fa fa-key"></i> Nhật ký Phiên đăng nhập Máy phòng máy ({{ login_logs|length }})</h4>
+    </div>
+    {% if login_logs %}
+    <div class="lms-table-wrap">
+        <table class="lms-table" style="font-size:0.9em;">
+            <thead>
+                <tr>
+                    <th>Giờ đăng nhập</th>
+                    <th>Giờ đăng xuất</th>
+                    <th>Thời lượng</th>
+                    <th>Phòng máy &amp; Tên máy</th>
+                    <th>Lớp / Buổi học</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lg in login_logs %}
+                <tr>
+                    <td style="white-space:nowrap;"><strong>{{ lg.login_at.strftime('%H:%M:%S %d/%m/%Y') if lg.login_at else '—' }}</strong></td>
+                    <td style="white-space:nowrap;">
+                        {% if lg.logout_at %}{{ lg.logout_at.strftime('%H:%M:%S %d/%m/%Y') }}{% else %}<span class="lms-badge lms-badge-success">Đang mở</span>{% endif %}
+                    </td>
+                    <td>{% if lg.duration_minutes is not none %}{{ lg.duration_minutes }} phút{% else %}—{% endif %}</td>
+                    <td><span class="lms-badge">{{ lg.room_name }}</span> <strong>{{ lg.machine_name or '—' }}</strong> {% if lg.lan_ip %}<span class="lms-muted">({{ lg.lan_ip }})</span>{% endif %}</td>
+                    <td>
+                        {% if lg.classroom %}{{ lg.classroom.name }}{% else %}<span class="lms-muted">Phiên đăng nhập tự do</span>{% endif %}
+                        {% if lg.lab_session %}<div class="lms-muted" style="font-size:0.84em;">{{ lg.lab_session.title }}</div>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <div class="lms-muted" style="padding:14px 0;">Chưa có phiên đăng nhập máy phòng máy nào.</div>
+    {% endif %}
+</div>
+{% endblock %}
